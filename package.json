@@ -14,9 +14,11 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test:auth": "tsx --test tests/auth.test.ts",
+    "test:props": "tsx --conditions=react-server --test tests/prop-assets.test.mjs tests/prop-catalog.test.ts tests/prop-career.test.ts",
     "db:check": "tsx scripts/db-check.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed:props": "tsx scripts/seed-base-props.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.30",
@@ -34,6 +36,7 @@
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@next/env": "16.5.1",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.0.0",
@@ -43,7 +46,9 @@
     "drizzle-kit": "0.31.11",
     "eslint": "^9.39.0",
     "eslint-config-next": "16.5.1",
+    "pngjs": "7.0.0",
     "tailwindcss": "^4.1.0",
+    "three": "0.187.0",
     "tsx": "4.23.15",
     "typescript": "^5.9.3"
   }

@@ -2,7 +2,10 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  doublePrecision,
   index,
+  integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -87,6 +90,66 @@ export const verification = pgTable(
       .notNull(),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const props = pgTable(
+  "props",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    creatorId: text("creator_id").references(() => user.id),
+    status: text("status", { enum: ["GENERATING", "READY", "FAILED"] }).notNull(),
+    archetype: text("archetype", { enum: ["CYLINDER", "ROUND", "BOX", "IRREGULAR"] }),
+    glbUrl: text("glb_url"),
+    thumbnailUrl: text("thumbnail_url"),
+    colliderData: jsonb("collider_data").$type<{ version: 1; points: number[] }>(),
+    mass: doublePrecision("mass"),
+    friction: doublePrecision("friction"),
+    restitution: doublePrecision("restitution"),
+    rollingScore: integer("rolling_score"),
+    stabilityScore: integer("stability_score"),
+    tags: text("tags").array().default(sql`'{}'`).notNull(),
+    totalRaces: integer("total_races").default(0).notNull(),
+    totalWins: integer("total_wins").default(0).notNull(),
+    priorityQueue: boolean("priority_queue").default(false).notNull(),
+  },
+  (table) => [
+    uniqueIndex("props_normalized_name_unique").on(table.normalizedName),
+    check("props_name_check", sql`
+      ${table.name} ~ '[^[:space:]]' and ${table.normalizedName} ~ '[^[:space:]]'
+    `),
+    check("props_status_check", sql`${table.status} in ('GENERATING', 'READY', 'FAILED')`),
+    check("props_archetype_check", sql`${table.archetype} in ('CYLINDER', 'ROUND', 'BOX', 'IRREGULAR')`),
+    check("props_mass_check", sql`${table.mass} > 0 and ${table.mass} < 'Infinity'::double precision`),
+    check("props_friction_check", sql`${table.friction} >= 0 and ${table.friction} < 'Infinity'::double precision`),
+    check("props_restitution_check", sql`${table.restitution} between 0 and 1`),
+    check("props_rolling_score_check", sql`${table.rollingScore} between 0 and 100`),
+    check("props_stability_score_check", sql`${table.stabilityScore} between 0 and 100`),
+    check("props_record_check", sql`${table.totalWins} >= 0 and ${table.totalRaces} >= ${table.totalWins}`),
+    check("props_collider_data_check", sql`
+      case
+        when ${table.colliderData} is null then true
+        when jsonb_typeof(${table.colliderData}) = 'object'
+          and ${table.colliderData}->'version' = '1'::jsonb
+          and jsonb_typeof(${table.colliderData}->'points') = 'array'
+        then jsonb_array_length(${table.colliderData}->'points') >= 12
+          and jsonb_array_length(${table.colliderData}->'points') % 3 = 0
+          and not jsonb_path_exists(${table.colliderData}->'points', 'strict $[*] ? (@.type() != "number")')
+        else false
+      end
+    `),
+    check("props_ready_check", sql`
+      ${table.status} <> 'READY' or (
+        coalesce(${table.glbUrl}, '') ~ '[^[:space:]]'
+        and coalesce(${table.thumbnailUrl}, '') ~ '[^[:space:]]'
+        and ${table.colliderData} is not null
+        and ${table.archetype} is not null
+        and ${table.mass} is not null and ${table.friction} is not null and ${table.restitution} is not null
+        and ${table.rollingScore} is not null and ${table.stabilityScore} is not null
+      )
+    `),
+  ],
 );
 
 export const userRelations = relations(user, ({ many }) => ({

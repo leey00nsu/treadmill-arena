@@ -1,0 +1,36 @@
+type PropCareerTotals = { totalRaces: number; totalWins: number };
+
+type FinishedPropRace = { raceId: string; status: "FINISHED"; finishedAt: Date; finalRank: number };
+
+export type PropRaceResult = FinishedPropRace | {
+  raceId: string;
+  status: "BETTING" | "LOCKED" | "RACING";
+  finishedAt: Date | null;
+  finalRank: number | null;
+};
+
+export function projectPropCareer(
+  { totalRaces, totalWins }: PropCareerTotals,
+  results: readonly PropRaceResult[] = [],
+) {
+  if (totalRaces === 0) {
+    return { totalRaces, totalWins: 0, winRate: null, recentRaces: [] };
+  }
+
+  const recentRaces = results
+    .filter((race) => race.status === "FINISHED")
+    .sort((a, b) => {
+      const byFinishedAt = b.finishedAt.getTime() - a.finishedAt.getTime();
+      if (byFinishedAt !== 0) return byFinishedAt;
+      if (a.raceId === b.raceId) return 0;
+      return a.raceId < b.raceId ? -1 : 1;
+    })
+    .slice(0, 5)
+    .map(({ raceId, finishedAt, finalRank }) => ({
+      raceId,
+      finishedAt: finishedAt.toISOString(),
+      finalRank,
+    }));
+
+  return { totalRaces, totalWins, winRate: totalWins / totalRaces, recentRaces };
+}

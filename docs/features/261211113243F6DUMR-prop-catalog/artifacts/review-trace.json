@@ -1,0 +1,42 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "08d7dc0fcfc3a486f7358d7d402c269724f293b2",
+  "targetSha": "0c13a13d9d3ea27a12b9d3a99929674673a22ef1",
+  "targetTree": "392d8aba5044c98365d792929cff0ad38db1cec1",
+  "reviewer": {
+    "runtimeReported": "GPT-6",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a26666-9351-7b31-ac3c-4256f0422ba7",
+    "nickname": "Bacon"
+  },
+  "findings": [
+    {
+      "severity": "P2",
+      "blocking": false,
+      "path": "src/entities/prop/catalog.server.ts",
+      "line": 17,
+      "detail": "DB 조회가 같은 평면 위의 점만 담은 콜라이더를 반환할 수 있다. 시드의 3차원 볼륨 검사를 재사용하고 회귀 검증한다."
+    }
+  ],
+  "findingCount": 1,
+  "blockingFindings": 0,
+  "report": "**Decision `changes_requested` · Feature review round 1/1**\n\n| Review metadata | Value |\n|---|---|\n| Feature | `261211113243F6DUMR-prop-catalog` |\n| Base | `08d7dc0fcfc3a486f7358d7d402c269724f293b2` |\n| Target | `0c13a13d9d3ea27a12b9d3a99929674673a22ef1` |\n| Verified target tree | `392d8aba5044c98365d792929cff0ad38db1cec1` |\n| Reviewer | Codex GPT-6, session `01a26666-9351-7b31-ac3c-4256f0422ba7` |\n| Runtime settings | `model=inherit`, `reasoningEffort=high`, `onUnavailable=inherit` |\n\nThe workspace HEAD differed from the target only in Feature review bookkeeping in `tasks.md`. I read the required documents from the pinned commit and verified that the tested files matched it.\n\n**P2 · The catalog can return a `READY` collider with zero volume.** The SQL constraint accepts any version-1 array with at least 12 numeric coordinates and a length divisible by three. The catalog checks for `null` and returns the array as-is. I passed a `READY` brick row with four coplanar points through the actual catalog mapper using a mock DB. Rapier reported a valid handle, but the collider had zero mass at unit density, confirming zero volume. This violates AC-2’s usable 3D collider contract for persisted catalog data. The 12 shipped colliders all have positive volume. Reuse the seed’s noncoplanarity check at the catalog boundary or enforce it when persisting `READY` data. Cover the coplanar case and document where the invariant is enforced. [Migration](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113243F6DUMR-prop-catalog/drizzle/0002_props.sql:31) · [Catalog mapper](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113243F6DUMR-prop-catalog/src/entities/prop/catalog.server.ts:17)\n\n**Independent evidence**\n\n- All 18 prop and auth tests passed. The tests decoded 12 GLBs and 12 PNGs, checked the 0.75 m scale and hull alignment, and verified the empty career and deterministic latest-five results. A separate Rapier check confirmed positive volume for all 12 shipped hulls. ESLint, TypeScript, and `git diff --check` passed.\n- I matched all 24 deployed blob hashes and sizes to the evidence and recalculated the reductions from the recorded source baseline. Every deployed file was smaller. The totals agree with the ADR and comparison HTML at **88.78% for GLB** and **81.60% for PNG**. All 12 props were identifiable in the retained comparison sheets. The softened watermelon stripes and noodle-cup label were visible and documented.\n- I traced the seed’s single transaction, insert-only conflict handling, and identity checks. A conflict throws inside the transaction, and a matching existing row receives no update. The curated overview is linked from both relevant tasks, and the root README deferral has a recorded reason.\n\n**Prior evidence and residuals.** The isolated PostgreSQL migration, rollback injection, concurrent seeding, rerun preservation, and Next HTTP decoding are prior task records. I did not rerun them or regenerate assets from the original files. The visual evidence covers two orthographic views. A single convex hull fills concavities, actual race handling remains outside this Feature, and transfer latency and FPS were unmeasured. Live history remains deferred to the race Feature. [Task verification record](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113243F6DUMR-prop-catalog/docs/features/261211113243F6DUMR-prop-catalog/tasks.md:152)\n\nCommands used included `git rev-parse`, `git merge-base --is-ancestor`, `git show`, `git diff --check`, `git diff --name-status`, `TSX_DISABLE_CACHE=1 node --import tsx --test tests/prop-assets.test.mjs tests/prop-career.test.ts tests/auth.test.ts`, `./node_modules/.bin/eslint .`, and `./node_modules/.bin/tsc --noEmit --incremental false`. Inline `python3 -B` audited the Git blobs and measurement JSON. Inline Node checks exercised Rapier directly and through the mocked catalog. No files, commits, or databases were modified.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../tasks.md#테스트-실행-기록",
+    "changes": [
+      "콜라이더 3차원 부피 검증을 시드와 서버 조회에서 공유했다.",
+      "회귀 테스트 수정 전 실패와 수정 후 통과를 확인했다. 격리 PostgreSQL에서 실제 평면 좌표 저장, 조회 거부, 정상 값 복원 뒤 12종 조회를 확인했다.",
+      "공용 개요에 DB 형식 검사와 애플리케이션의 부피 검사 경계를 명시했다."
+    ],
+    "residualRisks": [
+      "설정된 1회 한도에 따라 독립 검수 이후 바뀐 코드는 격리 DB와 자동 검사로 검증했다.",
+      "단일 convex hull은 오목한 부분을 채운다. 실제 경주 거동과 렌더링 성능은 이 기능의 측정 범위 밖이다."
+    ]
+  }
+}

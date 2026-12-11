@@ -39,6 +39,12 @@
         "args": [
           "test:auth"
         ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "test:props"
+        ]
       }
     ],
     "postMergeChecks": [],

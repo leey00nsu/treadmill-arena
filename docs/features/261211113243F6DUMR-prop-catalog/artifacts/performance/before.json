@@ -1,0 +1,154 @@
+{
+  "measuredAt": "2026-12-11T23:03:08+09:00",
+  "revision": "08d7dc0fcfc3a486f7358d7d402c269724f293b2",
+  "tooling": "Python 3.14.7, file bytes (local filesystem)",
+  "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+  "samples": [
+    {
+      "stem": "01-cola-can",
+      "glbBytes": 1684496,
+      "glbSha256": "6e04b624979c7b138e0b0ca32c8bda3ad396dfb53a7c9b190cd8bd93e1a55969",
+      "triangles": 84172,
+      "thumbnailBytes": 540293,
+      "thumbnailSha256": "d78e91027f449f22139d70a55d9cc9b3e6ae7398d5b7dffebab9245f647cc64b",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "02-blue-duct-tape",
+      "glbBytes": 2405344,
+      "glbSha256": "9360e77b6bd0767f368dfff359b94e3cf7649c9d0037974b329b5438ff97416e",
+      "triangles": 120088,
+      "thumbnailBytes": 983351,
+      "thumbnailSha256": "3f0cbd8e310e6c30ba16cabcbeb4d72799222e33c81e3091bb24806e8c292cb0",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "04-instant-noodle-cup",
+      "glbBytes": 3020304,
+      "glbSha256": "dc5a35191e18ec16e35d1a839d626f92e8ba3130acb02c5cb11287bf185ffa12",
+      "triangles": 150940,
+      "thumbnailBytes": 649239,
+      "thumbnailSha256": "2ad402645e92ce66a2faa4f4148fa0bdb84669c22ed893c0de0e941b1af5e41d",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "06-watermelon",
+      "glbBytes": 2614048,
+      "glbSha256": "009646fec3d16c7ab836c4cc53e68fb0687d4442bb996a63822337383e6ae6b8",
+      "triangles": 130648,
+      "thumbnailBytes": 752031,
+      "thumbnailSha256": "e4bf9e6cb8171074d84b7a63c45061150ffaa28d3f0509b7f0366911745fd36a",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "09-tennis-ball",
+      "glbBytes": 2909920,
+      "glbSha256": "5ee4a74e60f92f03174ee8b3a604042531d1a0cd2e02b8d00f1ce782f616e4a9",
+      "triangles": 144880,
+      "thumbnailBytes": 830249,
+      "thumbnailSha256": "4ee71639a5a67293b3cfde04195f3f4fd6d9aab38f79693fc6832dc745f9fbd3",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "10-egg",
+      "glbBytes": 2002896,
+      "glbSha256": "316b03c1633eb1c13733456e8f0902ee82b737fdb48e6b295b59722c12fb0682",
+      "triangles": 100084,
+      "thumbnailBytes": 781084,
+      "thumbnailSha256": "59d9d3d95fc5e3f1c4ec3185d1a4b56d755b51fb7100d9f4a5fa2c724439328c",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "11-brick",
+      "glbBytes": 3364868,
+      "glbSha256": "61eade4a7a5714575cbb77e0d60370bce2924c87424135ccc1f666f54eaf7f2d",
+      "triangles": 167848,
+      "thumbnailBytes": 892286,
+      "thumbnailSha256": "f7e16e786542bad2df34589acd4f80b811cc50bf998f04dd2ac7a64369a58626",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "12-milk-carton",
+      "glbBytes": 1409500,
+      "glbSha256": "48a81ba6748ef8afb7376c0e0451893c604b3778aec288016b2c2b32b2800afa",
+      "triangles": 70416,
+      "thumbnailBytes": 522563,
+      "thumbnailSha256": "1de78f0ac2c6e0c7a3c922785c1006fac8826e4d07b3037f8a935ebc9c591661",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "13-smartphone",
+      "glbBytes": 789772,
+      "glbSha256": "f5517a07094f553fcb4ce7db3e93846bdc0ff81f96b18ceb0a8cceb473b011a0",
+      "triangles": 39436,
+      "thumbnailBytes": 346181,
+      "thumbnailSha256": "68fe9a4dd9d1fb445b7c22e664d53959d7f7443579f5cc4eab6f6a1313179682",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "15-banana",
+      "glbBytes": 904572,
+      "glbSha256": "58ab0958fb148b55fbe83f8cee398627636d1349bf52cacf3add92996584d5aa",
+      "triangles": 45176,
+      "thumbnailBytes": 439483,
+      "thumbnailSha256": "38d2a2ccfcd08451c449c677318e751038e197e3d9ff8137c60b89e020571271",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "16-rubber-duck",
+      "glbBytes": 2305264,
+      "glbSha256": "71d4692262ffac2ca3d93e35d4462c4ed1f7157ce5f9d2600021092242d1a95d",
+      "triangles": 115204,
+      "thumbnailBytes": 586897,
+      "thumbnailSha256": "4b5adfad2cb6f3982e1693a721a190fc3e5550ca0cbcdc8734b420be17f42c69",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "stem": "17-toy-car",
+      "glbBytes": 1168524,
+      "glbSha256": "4041e55d67e3881ce57d255202068d7e83da8ee71c5520b3b09116ddf5afea9b",
+      "triangles": 58332,
+      "thumbnailBytes": 956799,
+      "thumbnailSha256": "790ccde573732ce69384684b080452d90d656595238b74fbeeb9a88fa62e9ac0",
+      "thumbnailSize": [
+        1024,
+        1024
+      ]
+    }
+  ],
+  "glbBytes": 24579508,
+  "thumbnailBytes": 8280456
+}

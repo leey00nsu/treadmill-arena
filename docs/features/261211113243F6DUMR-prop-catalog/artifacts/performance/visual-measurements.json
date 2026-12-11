@@ -1,0 +1,386 @@
+{
+  "cola-can": {
+    "viewA": {
+      "silhouetteIoU": 0.9990024352316405,
+      "overlappingOpaquePixels": 33563,
+      "rgbMeanAbsError0to255": 1.9666497829951632,
+      "meanRGBSource": [
+        190.86,
+        115.37,
+        111.641
+      ],
+      "meanRGBDeployed": [
+        190.886,
+        116.062,
+        112.291
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9993554246872345,
+      "overlappingOpaquePixels": 33618,
+      "rgbMeanAbsError0to255": 1.6948955916473318,
+      "meanRGBSource": [
+        203.233,
+        133.972,
+        129.928
+      ],
+      "meanRGBDeployed": [
+        203.151,
+        134.211,
+        130.116
+      ]
+    }
+  },
+  "blue-duct-tape": {
+    "viewA": {
+      "silhouetteIoU": 0.9975724005880945,
+      "overlappingOpaquePixels": 28715,
+      "rgbMeanAbsError0to255": 1.7098264553949736,
+      "meanRGBSource": [
+        131.543,
+        182.148,
+        216.196
+      ],
+      "meanRGBDeployed": [
+        131.899,
+        182.055,
+        215.93
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9977194982896237,
+      "overlappingOpaquePixels": 28408,
+      "rgbMeanAbsError0to255": 1.8866281798554398,
+      "meanRGBSource": [
+        122.078,
+        165.207,
+        195.633
+      ],
+      "meanRGBDeployed": [
+        122.442,
+        165.162,
+        195.36
+      ]
+    }
+  },
+  "instant-noodle-cup": {
+    "viewA": {
+      "silhouetteIoU": 0.9976345868296557,
+      "overlappingOpaquePixels": 57193,
+      "rgbMeanAbsError0to255": 5.033821155269584,
+      "meanRGBSource": [
+        222.194,
+        147.177,
+        140.919
+      ],
+      "meanRGBDeployed": [
+        222.185,
+        147.624,
+        141.274
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.99763821607737,
+      "overlappingOpaquePixels": 57267,
+      "rgbMeanAbsError0to255": 3.670613093055337,
+      "meanRGBSource": [
+        204.412,
+        126.422,
+        119.036
+      ],
+      "meanRGBDeployed": [
+        204.683,
+        127.489,
+        120.067
+      ]
+    }
+  },
+  "watermelon": {
+    "viewA": {
+      "silhouetteIoU": 0.9985304922850845,
+      "overlappingOpaquePixels": 41598,
+      "rgbMeanAbsError0to255": 8.01448787601968,
+      "meanRGBSource": [
+        150.616,
+        163.189,
+        134.844
+      ],
+      "meanRGBDeployed": [
+        151.459,
+        163.767,
+        135.169
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9989485757981266,
+      "overlappingOpaquePixels": 41291,
+      "rgbMeanAbsError0to255": 6.811629652951006,
+      "meanRGBSource": [
+        171.492,
+        186.357,
+        155.524
+      ],
+      "meanRGBDeployed": [
+        172.179,
+        186.696,
+        155.842
+      ]
+    }
+  },
+  "tennis-ball": {
+    "viewA": {
+      "silhouetteIoU": 0.9988979016046553,
+      "overlappingOpaquePixels": 44798,
+      "rgbMeanAbsError0to255": 2.3973317261187255,
+      "meanRGBSource": [
+        223.681,
+        235.557,
+        184.026
+      ],
+      "meanRGBDeployed": [
+        223.423,
+        235.209,
+        184.325
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9989589332388251,
+      "overlappingOpaquePixels": 44593,
+      "rgbMeanAbsError0to255": 3.0075871399846013,
+      "meanRGBSource": [
+        203.561,
+        216.501,
+        151.36
+      ],
+      "meanRGBDeployed": [
+        203.328,
+        216.077,
+        151.276
+      ]
+    }
+  },
+  "egg": {
+    "viewA": {
+      "silhouetteIoU": 0.9987273211590256,
+      "overlappingOpaquePixels": 33294,
+      "rgbMeanAbsError0to255": 1.5280030435914378,
+      "meanRGBSource": [
+        224.819,
+        191.154,
+        167.61
+      ],
+      "meanRGBDeployed": [
+        224.45,
+        190.994,
+        167.572
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9990867579908675,
+      "overlappingOpaquePixels": 33447,
+      "rgbMeanAbsError0to255": 1.3556671749334768,
+      "meanRGBSource": [
+        200.209,
+        170.184,
+        149.686
+      ],
+      "meanRGBDeployed": [
+        200.023,
+        170.086,
+        149.668
+      ]
+    }
+  },
+  "brick": {
+    "viewA": {
+      "silhouetteIoU": 0.9891808986901012,
+      "overlappingOpaquePixels": 23504,
+      "rgbMeanAbsError0to255": 3.757672452915816,
+      "meanRGBSource": [
+        222.445,
+        184.53,
+        164.498
+      ],
+      "meanRGBDeployed": [
+        221.146,
+        183.204,
+        163.255
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9895369358769645,
+      "overlappingOpaquePixels": 23178,
+      "rgbMeanAbsError0to255": 3.8377196767049213,
+      "meanRGBSource": [
+        207.84,
+        169.236,
+        149.205
+      ],
+      "meanRGBDeployed": [
+        206.453,
+        167.484,
+        147.572
+      ]
+    }
+  },
+  "milk-carton": {
+    "viewA": {
+      "silhouetteIoU": 0.9985299106638019,
+      "overlappingOpaquePixels": 17254,
+      "rgbMeanAbsError0to255": 1.622290483366176,
+      "meanRGBSource": [
+        132.358,
+        187.421,
+        234.724
+      ],
+      "meanRGBDeployed": [
+        132.678,
+        187.332,
+        234.389
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9988982952568711,
+      "overlappingOpaquePixels": 16834,
+      "rgbMeanAbsError0to255": 1.465545918973506,
+      "meanRGBSource": [
+        104.518,
+        144.834,
+        197.729
+      ],
+      "meanRGBDeployed": [
+        104.784,
+        144.846,
+        197.563
+      ]
+    }
+  },
+  "smartphone": {
+    "viewA": {
+      "silhouetteIoU": 0.9990693345742205,
+      "overlappingOpaquePixels": 12576,
+      "rgbMeanAbsError0to255": 1.6024438083121288,
+      "meanRGBSource": [
+        140.131,
+        140.486,
+        145.143
+      ],
+      "meanRGBDeployed": [
+        140.301,
+        140.702,
+        145.343
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9995358910891089,
+      "overlappingOpaquePixels": 12611,
+      "rgbMeanAbsError0to255": 1.4279068538048794,
+      "meanRGBSource": [
+        139.46,
+        139.792,
+        144.513
+      ],
+      "meanRGBDeployed": [
+        139.548,
+        139.955,
+        144.672
+      ]
+    }
+  },
+  "banana": {
+    "viewA": {
+      "silhouetteIoU": 0.9988530725582518,
+      "overlappingOpaquePixels": 16063,
+      "rgbMeanAbsError0to255": 1.2450974288738095,
+      "meanRGBSource": [
+        227.717,
+        210.516,
+        147.587
+      ],
+      "meanRGBDeployed": [
+        227.496,
+        210.332,
+        147.665
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9981965734896303,
+      "overlappingOpaquePixels": 16109,
+      "rgbMeanAbsError0to255": 1.06540857077824,
+      "meanRGBSource": [
+        214.653,
+        199.836,
+        126.714
+      ],
+      "meanRGBDeployed": [
+        214.542,
+        199.719,
+        126.753
+      ]
+    }
+  },
+  "rubber-duck": {
+    "viewA": {
+      "silhouetteIoU": 0.999115296803653,
+      "overlappingOpaquePixels": 34437,
+      "rgbMeanAbsError0to255": 1.004888153246024,
+      "meanRGBSource": [
+        245.879,
+        231.93,
+        157.875
+      ],
+      "meanRGBDeployed": [
+        245.752,
+        231.665,
+        157.897
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9988358217643121,
+      "overlappingOpaquePixels": 33744,
+      "rgbMeanAbsError0to255": 1.061818397344713,
+      "meanRGBSource": [
+        222.999,
+        204.325,
+        133.608
+      ],
+      "meanRGBDeployed": [
+        222.621,
+        204.031,
+        133.609
+      ]
+    }
+  },
+  "toy-car": {
+    "viewA": {
+      "silhouetteIoU": 0.9982998225901834,
+      "overlappingOpaquePixels": 13181,
+      "rgbMeanAbsError0to255": 3.584856991123587,
+      "meanRGBSource": [
+        128.223,
+        188.885,
+        195.702
+      ],
+      "meanRGBDeployed": [
+        128.204,
+        189.261,
+        196.066
+      ]
+    },
+    "viewB": {
+      "silhouetteIoU": 0.9983016526226403,
+      "overlappingOpaquePixels": 14944,
+      "rgbMeanAbsError0to255": 3.8306789793004996,
+      "meanRGBSource": [
+        133.798,
+        182.557,
+        188.281
+      ],
+      "meanRGBDeployed": [
+        133.922,
+        182.817,
+        188.65
+      ]
+    }
+  }
+}

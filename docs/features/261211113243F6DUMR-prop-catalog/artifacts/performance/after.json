@@ -1,0 +1,2871 @@
+{
+  "verifier": "Three.js GLTFLoader, pngjs PNG decoder, Rapier WASM. HTTP loopback static server rooted at public/.",
+  "nodeVersion": "v22.23.2",
+  "rapierVersion": "0.21.0",
+  "baselineRevision": "08d7dc0fcfc3a486f7358d7d402c269724f293b2",
+  "originalSha256Matches": 24,
+  "http200sDecoded": 24,
+  "collidersCreated": 12,
+  "totals": {
+    "model": {
+      "before": 24579508,
+      "after": 2758280,
+      "saved": 21821228,
+      "reductionPercent": 88.77813176732423,
+      "beforeDistribution": {
+        "sum": 24579508,
+        "min": 789772,
+        "max": 3364868
+      },
+      "afterDistribution": {
+        "sum": 2758280,
+        "min": 199896,
+        "max": 456808
+      },
+      "count": 12
+    },
+    "thumbnail": {
+      "before": 8280456,
+      "after": 1523809,
+      "saved": 6756647,
+      "reductionPercent": 81.59752313157634,
+      "beforeDistribution": {
+        "sum": 8280456,
+        "min": 346181,
+        "max": 983351
+      },
+      "afterDistribution": {
+        "sum": 1523809,
+        "min": 67303,
+        "max": 166897
+      },
+      "count": 12
+    }
+  },
+  "samples": [
+    {
+      "stem": "01-cola-can",
+      "slug": "cola-can",
+      "model": {
+        "path": "/props/base/cola-can.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 1684496,
+          "after": 203104,
+          "saved": 1481392,
+          "reductionPercent": 87.94274370494202
+        },
+        "sha256": {
+          "before": "6e04b624979c7b138e0b0ca32c8bda3ad396dfb53a7c9b190cd8bd93e1a55969",
+          "after": "207588fd39737dc1dbdaa20101a7415af4ce8bc113cb79452266c97e4d53f823"
+        },
+        "triangles": {
+          "before": 84172,
+          "after": 9000,
+          "saved": 75172,
+          "reductionPercent": 89.30760823076558
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "cola-can",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.21938863396644592,
+            -0.375,
+            -0.22225363552570343
+          ],
+          "max": [
+            0.21938863396644592,
+            0.375,
+            0.22225363552570343
+          ],
+          "size": [
+            0.43877726793289185,
+            0.75,
+            0.44450727105140686
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.5785185098648071,
+            -0.9852792620658875,
+            -0.585711658000946
+          ],
+          "max": [
+            0.5765374302864075,
+            0.9901400804519653,
+            0.5848709940910339
+          ],
+          "size": [
+            1.1550559401512146,
+            1.9754193425178528,
+            1.17058265209198
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/cola-can.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 540293,
+          "after": 109506,
+          "saved": 430787,
+          "reductionPercent": 79.7321083190047
+        },
+        "sha256": {
+          "before": "d78e91027f449f22139d70a55d9cc9b3e6ae7398d5b7dffebab9245f647cc64b",
+          "after": "c2f7a6dfeb48739a41f5b1926fe3632478dd5befced01cbaafe1f005d61962c5"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 75,
+        "boundsMetres": {
+          "min": [
+            -0.219389,
+            -0.375,
+            -0.222254
+          ],
+          "max": [
+            0.219389,
+            0.375,
+            0.222254
+          ],
+          "size": [
+            0.438778,
+            0.75,
+            0.444508
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            3.66033554077827e-7,
+            0,
+            3.644742965769332e-7
+          ],
+          "max": [
+            3.66033554077827e-7,
+            0,
+            3.644742965769332e-7
+          ]
+        },
+        "maxHullVertexDistance": 8.193102730399735e-7,
+        "maxSampledSupportDeltaMetres": 0.011339963668435316,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 0,
+        "volumeAtUnitDensityM3": 0.09455467760562897
+      }
+    },
+    {
+      "stem": "02-blue-duct-tape",
+      "slug": "blue-duct-tape",
+      "model": {
+        "path": "/props/base/blue-duct-tape.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 2405344,
+          "after": 224108,
+          "saved": 2181236,
+          "reductionPercent": 90.68291271435604
+        },
+        "sha256": {
+          "before": "9360e77b6bd0767f368dfff359b94e3cf7649c9d0037974b329b5438ff97416e",
+          "after": "722347b759c48d066bc79d840fffcee08f6caa7ba33b086e1de336b7c00f053b"
+        },
+        "triangles": {
+          "before": 120088,
+          "after": 8923,
+          "saved": 111165,
+          "reductionPercent": 92.56961561521551
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "blue-duct-tape",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.3677713871002197,
+            -0.375,
+            -0.3320668041706085
+          ],
+          "max": [
+            0.36777135729789734,
+            0.3750000298023224,
+            0.3320668339729309
+          ],
+          "size": [
+            0.7355427443981171,
+            0.7500000298023224,
+            0.6641336381435394
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.983157753944397,
+            -1.0034866333007812,
+            -0.9209449887275696
+          ],
+          "max": [
+            0.9844128489494324,
+            1.002393126487732,
+            0.8563541173934937
+          ],
+          "size": [
+            1.9675706028938293,
+            2.005879759788513,
+            1.7772991061210632
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/blue-duct-tape.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 983351,
+          "after": 161184,
+          "saved": 822167,
+          "reductionPercent": 83.60870126740096
+        },
+        "sha256": {
+          "before": "3f0cbd8e310e6c30ba16cabcbeb4d72799222e33c81e3091bb24806e8c292cb0",
+          "after": "c740accba5761ba322bca0a5d5120cfa8da8560b17c80305167c7c9713dd231d"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 86,
+        "boundsMetres": {
+          "min": [
+            -0.367771,
+            -0.375,
+            -0.332067
+          ],
+          "max": [
+            0.367771,
+            0.375,
+            0.332067
+          ],
+          "size": [
+            0.735542,
+            0.75,
+            0.664134
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            3.8710021971199993e-7,
+            0,
+            1.958293914805509e-7
+          ],
+          "max": [
+            3.572978973243046e-7,
+            2.9802322387695312e-8,
+            1.6602706909285558e-7
+          ]
+        },
+        "maxHullVertexDistance": 7.371095451358002e-7,
+        "maxSampledSupportDeltaMetres": 0.012996750704621751,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 5e-324,
+        "volumeAtUnitDensityM3": 0.11649537086486816
+      }
+    },
+    {
+      "stem": "04-instant-noodle-cup",
+      "slug": "instant-noodle-cup",
+      "model": {
+        "path": "/props/base/instant-noodle-cup.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 3020304,
+          "after": 214904,
+          "saved": 2805400,
+          "reductionPercent": 92.88468975308446
+        },
+        "sha256": {
+          "before": "dc5a35191e18ec16e35d1a839d626f92e8ba3130acb02c5cb11287bf185ffa12",
+          "after": "b61286114ba66b112708d9501f8ba7c77d75f9ad0dcd08ffb4ada80c2f06acf7"
+        },
+        "triangles": {
+          "before": 150940,
+          "after": 8985,
+          "saved": 141955,
+          "reductionPercent": 94.04730356433019
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "instant-noodle-cup",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.33310285210609436,
+            -0.3743215501308441
+          ],
+          "max": [
+            0.375,
+            0.333102822303772,
+            0.37432152032852173
+          ],
+          "size": [
+            0.75,
+            0.6662056744098663,
+            0.7486430704593658
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9913363456726074,
+            -0.8496303558349609,
+            -0.9905627369880676
+          ],
+          "max": [
+            0.9907274842262268,
+            0.9148257970809937,
+            0.991172194480896
+          ],
+          "size": [
+            1.9820638298988342,
+            1.7644561529159546,
+            1.9817349314689636
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/instant-noodle-cup.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 649239,
+          "after": 131333,
+          "saved": 517906,
+          "reductionPercent": 79.77123986698274
+        },
+        "sha256": {
+          "before": "2ad402645e92ce66a2faa4f4148fa0bdb84669c22ed893c0de0e941b1af5e41d",
+          "after": "3ef3fd9d3ba90b7b08a870a83c920f1dce4ff90bd3ae031717faba0a9b2898f6"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 68,
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.333103,
+            -0.374322
+          ],
+          "max": [
+            0.375,
+            0.333103,
+            0.374322
+          ],
+          "size": [
+            0.75,
+            0.666206,
+            0.748644
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            0,
+            1.4789390562208737e-7,
+            4.498691558718626e-7
+          ],
+          "max": [
+            0,
+            1.7769622800978269e-7,
+            4.796714782595579e-7
+          ]
+        },
+        "maxHullVertexDistance": 6.753976683342702e-7,
+        "maxSampledSupportDeltaMetres": 0.008677802558046954,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 1e-323,
+        "volumeAtUnitDensityM3": 0.24587656557559967
+      }
+    },
+    {
+      "stem": "06-watermelon",
+      "slug": "watermelon",
+      "model": {
+        "path": "/props/base/watermelon.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 2614048,
+          "after": 201072,
+          "saved": 2412976,
+          "reductionPercent": 92.30802188789188
+        },
+        "sha256": {
+          "before": "009646fec3d16c7ab836c4cc53e68fb0687d4442bb996a63822337383e6ae6b8",
+          "after": "c61d77eefda3165f1e3b8508e9ebac6c3b4d1b9c1febcf388206f72de2eff11e"
+        },
+        "triangles": {
+          "before": 130648,
+          "after": 9000,
+          "saved": 121648,
+          "reductionPercent": 93.1112607923581
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "watermelon",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.35759931802749634,
+            -0.3749999701976776,
+            -0.3626696467399597
+          ],
+          "max": [
+            0.35759928822517395,
+            0.375,
+            0.3626696467399597
+          ],
+          "size": [
+            0.7151986062526703,
+            0.7499999701976776,
+            0.7253392934799194
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9520010948181152,
+            -1.003654956817627,
+            -0.9713966846466064
+          ],
+          "max": [
+            0.9573530554771423,
+            1.0002754926681519,
+            0.9657764434814453
+          ],
+          "size": [
+            1.9093541502952576,
+            2.003930449485779,
+            1.9371731281280518
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/watermelon.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 752031,
+          "after": 136342,
+          "saved": 615689,
+          "reductionPercent": 81.87016226724695
+        },
+        "sha256": {
+          "before": "e4bf9e6cb8171074d84b7a63c45061150ffaa28d3f0509b7f0366911745fd36a",
+          "after": "41e10afc1b3736175f1ec4dfd424eb5ecdfc9b289e443a45aed8b1c03d6e5492"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 84,
+        "boundsMetres": {
+          "min": [
+            -0.357599,
+            -0.375,
+            -0.36267
+          ],
+          "max": [
+            0.357599,
+            0.375,
+            0.36267
+          ],
+          "size": [
+            0.715198,
+            0.75,
+            0.72534
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            3.1802749633769167e-7,
+            2.9802322387695312e-8,
+            3.5326004027558255e-7
+          ],
+          "max": [
+            2.8822517394999636e-7,
+            0,
+            3.5326004027558255e-7
+          ]
+        },
+        "maxHullVertexDistance": 8.096667059091192e-7,
+        "maxSampledSupportDeltaMetres": 0.016223633864158316,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 1.5e-323,
+        "volumeAtUnitDensityM3": 0.18720656633377075
+      }
+    },
+    {
+      "stem": "09-tennis-ball",
+      "slug": "tennis-ball",
+      "model": {
+        "path": "/props/base/tennis-ball.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 2909920,
+          "after": 240328,
+          "saved": 2669592,
+          "reductionPercent": 91.74107879254413
+        },
+        "sha256": {
+          "before": "5ee4a74e60f92f03174ee8b3a604042531d1a0cd2e02b8d00f1ce782f616e4a9",
+          "after": "1d1f8b6998c26cef4449729c3302d956081317c4f5f348424ee23041a96d45b5"
+        },
+        "triangles": {
+          "before": 144880,
+          "after": 8673,
+          "saved": 136207,
+          "reductionPercent": 94.0136664826063
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "tennis-ball",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.37430235743522644,
+            -0.375,
+            -0.3741031587123871
+          ],
+          "max": [
+            0.37430238723754883,
+            0.3749999701976776,
+            0.3741031587123871
+          ],
+          "size": [
+            0.7486047446727753,
+            0.7499999701976776,
+            0.7482063174247742
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9839455485343933,
+            -0.9852253794670105,
+            -0.9760332703590393
+          ],
+          "max": [
+            0.9793164730072021,
+            0.9824121594429016,
+            0.9843494296073914
+          ],
+          "size": [
+            1.9632620215415955,
+            1.967637538909912,
+            1.9603826999664307
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/tennis-ball.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 830249,
+          "after": 145449,
+          "saved": 684800,
+          "reductionPercent": 82.4812797124718
+        },
+        "sha256": {
+          "before": "4ee71639a5a67293b3cfde04195f3f4fd6d9aab38f79693fc6832dc745f9fbd3",
+          "after": "a56371cce1935d1907ded6bee3165505d6c5341a60849ac1140260e93c6013c9"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 88,
+        "boundsMetres": {
+          "min": [
+            -0.374302,
+            -0.375,
+            -0.374103
+          ],
+          "max": [
+            0.374302,
+            0.375,
+            0.374103
+          ],
+          "size": [
+            0.748604,
+            0.75,
+            0.748206
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            3.574352264168468e-7,
+            0,
+            1.5871238706610669e-7
+          ],
+          "max": [
+            3.872375488045421e-7,
+            2.9802322387695312e-8,
+            1.5871238706610669e-7
+          ]
+        },
+        "maxHullVertexDistance": 7.372876243624074e-7,
+        "maxSampledSupportDeltaMetres": 0.011611759670472566,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 2e-323,
+        "volumeAtUnitDensityM3": 0.21225309371948242
+      }
+    },
+    {
+      "stem": "10-egg",
+      "slug": "egg",
+      "model": {
+        "path": "/props/base/egg.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 2002896,
+          "after": 201412,
+          "saved": 1801484,
+          "reductionPercent": 89.94396114426311
+        },
+        "sha256": {
+          "before": "316b03c1633eb1c13733456e8f0902ee82b737fdb48e6b295b59722c12fb0682",
+          "after": "9a2aac388f43da77fc3af4fb05c00635c98a7c485526cacb1b9ae50b75afb0af"
+        },
+        "triangles": {
+          "before": 100084,
+          "after": 8995,
+          "saved": 91089,
+          "reductionPercent": 91.0125494584549
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "egg",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.2810291647911072,
+            -0.3750000298023224,
+            -0.29578548669815063
+          ],
+          "max": [
+            0.2810291647911072,
+            0.375,
+            0.29578548669815063
+          ],
+          "size": [
+            0.5620583295822144,
+            0.7500000298023224,
+            0.5915709733963013
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.7543948292732239,
+            -1.0005687475204468,
+            -0.7877640128135681
+          ],
+          "max": [
+            0.7367221713066101,
+            0.9878671169281006,
+            0.7810072302818298
+          ],
+          "size": [
+            1.491117000579834,
+            1.9884358644485474,
+            1.568771243095398
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/egg.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 781084,
+          "after": 127672,
+          "saved": 653412,
+          "reductionPercent": 83.65451091047827
+        },
+        "sha256": {
+          "before": "59d9d3d95fc5e3f1c4ec3185d1a4b56d755b51fb7100d9f4a5fa2c724439328c",
+          "after": "6e94a0bf842359ecf7e328db96b0dad5091f27a4a81e8cf970fffa24d5a35104"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 98,
+        "boundsMetres": {
+          "min": [
+            -0.281029,
+            -0.375,
+            -0.295785
+          ],
+          "max": [
+            0.281029,
+            0.375,
+            0.295785
+          ],
+          "size": [
+            0.562058,
+            0.75,
+            0.59157
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            1.64791107204465e-7,
+            2.9802322387695312e-8,
+            4.866981506146395e-7
+          ],
+          "max": [
+            1.64791107204465e-7,
+            0,
+            4.866981506146395e-7
+          ]
+        },
+        "maxHullVertexDistance": 7.488099475527883e-7,
+        "maxSampledSupportDeltaMetres": 0.01088079801956543,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 2.5e-323,
+        "volumeAtUnitDensityM3": 0.12206754833459854
+      }
+    },
+    {
+      "stem": "11-brick",
+      "slug": "brick",
+      "model": {
+        "path": "/props/base/brick.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 3364868,
+          "after": 456808,
+          "saved": 2908060,
+          "reductionPercent": 86.4241925686238
+        },
+        "sha256": {
+          "before": "61eade4a7a5714575cbb77e0d60370bce2924c87424135ccc1f666f54eaf7f2d",
+          "after": "6354ecfceb3f46b404c3a29fdf6e75fb72e6aaece591ff8faf537ded8e4dc1e6"
+        },
+        "triangles": {
+          "before": 167848,
+          "after": 8601,
+          "saved": 159247,
+          "reductionPercent": 94.87572089032935
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "brick",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.15153440833091736,
+            -0.35582178831100464
+          ],
+          "max": [
+            0.375,
+            0.15153440833091736,
+            0.35582178831100464
+          ],
+          "size": [
+            0.75,
+            0.3030688166618347,
+            0.7116435766220093
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -1.0026330947875977,
+            -0.39549893140792847,
+            -0.9521002173423767
+          ],
+          "max": [
+            1.0000391006469727,
+            0.40963441133499146,
+            0.9415836930274963
+          ],
+          "size": [
+            2.0026721954345703,
+            0.8051333427429199,
+            1.893683910369873
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/brick.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 892286,
+          "after": 155732,
+          "saved": 736554,
+          "reductionPercent": 82.54685157001231
+        },
+        "sha256": {
+          "before": "f7e16e786542bad2df34589acd4f80b811cc50bf998f04dd2ac7a64369a58626",
+          "after": "9806b2074a603c641957631be2c2f61280eafbba2ef3b51ea49af5d78196e7f6"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 37,
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.151534,
+            -0.355822
+          ],
+          "max": [
+            0.375,
+            0.151534,
+            0.355822
+          ],
+          "size": [
+            0.75,
+            0.303068,
+            0.711644
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            0,
+            4.0833091735636984e-7,
+            2.1168899538848152e-7
+          ],
+          "max": [
+            0,
+            4.0833091735636984e-7,
+            2.1168899538848152e-7
+          ]
+        },
+        "maxHullVertexDistance": 6.826006247224115e-7,
+        "maxSampledSupportDeltaMetres": 0.003900397294260699,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 3e-323,
+        "volumeAtUnitDensityM3": 0.07612597942352295
+      }
+    },
+    {
+      "stem": "12-milk-carton",
+      "slug": "milk-carton",
+      "model": {
+        "path": "/props/base/milk-carton.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 1409500,
+          "after": 208272,
+          "saved": 1201228,
+          "reductionPercent": 85.22369634622207
+        },
+        "sha256": {
+          "before": "48a81ba6748ef8afb7376c0e0451893c604b3778aec288016b2c2b32b2800afa",
+          "after": "7c25fb52849956a63b9053ccc6e929c96a63bdbba33e964f3c58f69d387ebfb4"
+        },
+        "triangles": {
+          "before": 70416,
+          "after": 8999,
+          "saved": 61417,
+          "reductionPercent": 87.2202340377187
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "milk-carton",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.19264346361160278,
+            -0.3750000298023224,
+            -0.19942408800125122
+          ],
+          "max": [
+            0.19264346361160278,
+            0.375,
+            0.19942407310009003
+          ],
+          "size": [
+            0.38528692722320557,
+            0.7500000298023224,
+            0.39884816110134125
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.5248432755470276,
+            -1.0044667720794678,
+            -0.5052627325057983
+          ],
+          "max": [
+            0.5076282620429993,
+            1.0044021606445312,
+            0.5639055371284485
+          ],
+          "size": [
+            1.0324715375900269,
+            2.008868932723999,
+            1.0691682696342468
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/milk-carton.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 522563,
+          "after": 106624,
+          "saved": 415939,
+          "reductionPercent": 79.59595302384592
+        },
+        "sha256": {
+          "before": "1de78f0ac2c6e0c7a3c922785c1006fac8826e4d07b3037f8a935ebc9c591661",
+          "after": "d03d0b5c577ff092768e8f10ef55d02fd4f68893fe8839db452ae8898619e844"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 60,
+        "boundsMetres": {
+          "min": [
+            -0.192643,
+            -0.375,
+            -0.199424
+          ],
+          "max": [
+            0.192643,
+            0.375,
+            0.199424
+          ],
+          "size": [
+            0.385286,
+            0.75,
+            0.398848
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            4.636116027745274e-7,
+            2.9802322387695312e-8,
+            8.800125123054059e-8
+          ],
+          "max": [
+            4.636116027745274e-7,
+            0,
+            7.310009003669293e-8
+          ]
+        },
+        "maxHullVertexDistance": 8.024000484758038e-7,
+        "maxSampledSupportDeltaMetres": 0.001987684204841106,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 3.5e-323,
+        "volumeAtUnitDensityM3": 0.053371697664260864
+      }
+    },
+    {
+      "stem": "13-smartphone",
+      "slug": "smartphone",
+      "model": {
+        "path": "/props/base/smartphone.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 789772,
+          "after": 200656,
+          "saved": 589116,
+          "reductionPercent": 74.59317372608804
+        },
+        "sha256": {
+          "before": "f5517a07094f553fcb4ce7db3e93846bdc0ff81f96b18ceb0a8cceb473b011a0",
+          "after": "c87aa63712a2ed55a2a5dcf407be00b120e508be8d0036a27064fe146878de78"
+        },
+        "triangles": {
+          "before": 39436,
+          "after": 9000,
+          "saved": 30436,
+          "reductionPercent": 77.17821280048686
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "smartphone",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.02763800509274006,
+            -0.3686743676662445
+          ],
+          "max": [
+            0.3750000298023224,
+            0.02763800323009491,
+            0.3686743676662445
+          ],
+          "size": [
+            0.7500000298023224,
+            0.05527600832283497,
+            0.737348735332489
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9917647242546082,
+            -0.08060891181230545,
+            -0.96262526512146
+          ],
+          "max": [
+            0.9937855005264282,
+            0.06541625410318375,
+            0.988709568977356
+          ],
+          "size": [
+            1.9855502247810364,
+            0.1460251659154892,
+            1.951334834098816
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/smartphone.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 346181,
+          "after": 67303,
+          "saved": 278878,
+          "reductionPercent": 80.55843619378302
+        },
+        "sha256": {
+          "before": "68fe9a4dd9d1fb445b7c22e664d53959d7f7443579f5cc4eab6f6a1313179682",
+          "after": "b0887870e6b3b8b4825393de5d6d5ec7e68558f8a9e6eb42bcd61f667eec9781"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 65,
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.027638,
+            -0.368674
+          ],
+          "max": [
+            0.375,
+            0.027638,
+            0.368674
+          ],
+          "size": [
+            0.75,
+            0.055276,
+            0.737348
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            0,
+            5.092740059525758e-9,
+            3.676662445051271e-7
+          ],
+          "max": [
+            2.9802322387695312e-8,
+            3.2300949102948007e-9,
+            3.676662445051271e-7
+          ]
+        },
+        "maxHullVertexDistance": 7.090558461944998e-7,
+        "maxSampledSupportDeltaMetres": 0.0015248582575428937,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 4e-323,
+        "volumeAtUnitDensityM3": 0.012437856756150723
+      }
+    },
+    {
+      "stem": "15-banana",
+      "slug": "banana",
+      "model": {
+        "path": "/props/base/banana.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 904572,
+          "after": 199896,
+          "saved": 704676,
+          "reductionPercent": 77.90159323967578
+        },
+        "sha256": {
+          "before": "58ab0958fb148b55fbe83f8cee398627636d1349bf52cacf3add92996584d5aa",
+          "after": "7e13abc2760963aff03eeafca1f931516da0c9b64021bc065efec94536efe9fe"
+        },
+        "triangles": {
+          "before": 45176,
+          "after": 9000,
+          "saved": 36176,
+          "reductionPercent": 80.07791747830706
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "banana",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.35617882013320923,
+            -0.139437735080719
+          ],
+          "max": [
+            0.375,
+            0.35617882013320923,
+            0.139437735080719
+          ],
+          "size": [
+            0.75,
+            0.7123576402664185,
+            0.278875470161438
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9832313656806946,
+            -0.9382687211036682,
+            -0.36399397253990173
+          ],
+          "max": [
+            0.9884155988693237,
+            0.934634268283844,
+            0.3692670464515686
+          ],
+          "size": [
+            1.9716469645500183,
+            1.8729029893875122,
+            0.7332610189914703
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/banana.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 439483,
+          "after": 91824,
+          "saved": 347659,
+          "reductionPercent": 79.1063590628079
+        },
+        "sha256": {
+          "before": "38d2a2ccfcd08451c449c677318e751038e197e3d9ff8137c60b89e020571271",
+          "after": "0e503b3737714f310b8db6a6c08da384c0522317867ca8a2419a0f145167fdfd"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 84,
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.356179,
+            -0.139438
+          ],
+          "max": [
+            0.375,
+            0.356179,
+            0.139438
+          ],
+          "size": [
+            0.75,
+            0.712358,
+            0.278876
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            0,
+            1.7986679079484702e-7,
+            2.649192810122436e-7
+          ],
+          "max": [
+            0,
+            1.7986679079484702e-7,
+            2.649192810122436e-7
+          ]
+        },
+        "maxHullVertexDistance": 7.364208190711998e-7,
+        "maxSampledSupportDeltaMetres": 0.011518615713273062,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 4.4e-323,
+        "volumeAtUnitDensityM3": 0.040125370025634766
+      },
+      "orientation": [
+        {
+          "axes": [
+            "+x",
+            "+y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.00008400212562218055
+        },
+        {
+          "axes": [
+            "+y",
+            "+x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.01878186933915612
+        },
+        {
+          "axes": [
+            "+x",
+            "+y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.05128514787912734
+        },
+        {
+          "axes": [
+            "+y",
+            "+x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.05139501502291179
+        },
+        {
+          "axes": [
+            "-y",
+            "-x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0575685439034949
+        },
+        {
+          "axes": [
+            "-x",
+            "-y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.060503880207574516
+        },
+        {
+          "axes": [
+            "+x",
+            "-y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07053682997584551
+        },
+        {
+          "axes": [
+            "+x",
+            "+z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07345800146463426
+        },
+        {
+          "axes": [
+            "+y",
+            "-x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07447226283281126
+        },
+        {
+          "axes": [
+            "-y",
+            "+x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07450210136728573
+        },
+        {
+          "axes": [
+            "-x",
+            "+y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07493841619221964
+        },
+        {
+          "axes": [
+            "+x",
+            "-y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07599186380633272
+        },
+        {
+          "axes": [
+            "+y",
+            "-x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07659833801511698
+        },
+        {
+          "axes": [
+            "-y",
+            "+x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07661617807541343
+        },
+        {
+          "axes": [
+            "-x",
+            "+y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.07808579853936395
+        },
+        {
+          "axes": [
+            "+y",
+            "-z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0814822460342966
+        },
+        {
+          "axes": [
+            "+z",
+            "+x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08148991464794902
+        },
+        {
+          "axes": [
+            "-y",
+            "-x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08388125465329128
+        },
+        {
+          "axes": [
+            "-x",
+            "-y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08388339563437233
+        },
+        {
+          "axes": [
+            "-z",
+            "+y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08446967501744551
+        },
+        {
+          "axes": [
+            "-z",
+            "-x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0941395515194125
+        },
+        {
+          "axes": [
+            "-y",
+            "+z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09417010485585392
+        },
+        {
+          "axes": [
+            "-x",
+            "-z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09419004543159329
+        },
+        {
+          "axes": [
+            "+z",
+            "-y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09434885651217907
+        },
+        {
+          "axes": [
+            "+y",
+            "+z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0952799434703566
+        },
+        {
+          "axes": [
+            "+z",
+            "+x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09528488490055231
+        },
+        {
+          "axes": [
+            "+x",
+            "-z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09566954360291477
+        },
+        {
+          "axes": [
+            "+x",
+            "+z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09567640185135283
+        },
+        {
+          "axes": [
+            "+z",
+            "+y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09879823365732143
+        },
+        {
+          "axes": [
+            "-z",
+            "+y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09972698939762924
+        },
+        {
+          "axes": [
+            "+z",
+            "+y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09972949916507275
+        },
+        {
+          "axes": [
+            "+x",
+            "-z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10011332597568864
+        },
+        {
+          "axes": [
+            "+y",
+            "+z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10082614651894678
+        },
+        {
+          "axes": [
+            "-z",
+            "+x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10082915352693421
+        },
+        {
+          "axes": [
+            "+y",
+            "-z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10086559272244654
+        },
+        {
+          "axes": [
+            "-z",
+            "+x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10087258337947883
+        },
+        {
+          "axes": [
+            "+z",
+            "-x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10765051416102146
+        },
+        {
+          "axes": [
+            "-y",
+            "+z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.1076615873422131
+        },
+        {
+          "axes": [
+            "-x",
+            "-z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10807529154690437
+        },
+        {
+          "axes": [
+            "-x",
+            "+z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.10808010325804246
+        },
+        {
+          "axes": [
+            "-x",
+            "+z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.1098650857926854
+        },
+        {
+          "axes": [
+            "-z",
+            "-y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.11125892731058461
+        },
+        {
+          "axes": [
+            "+z",
+            "-y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.1112614634409312
+        },
+        {
+          "axes": [
+            "-z",
+            "-x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.11201499643041755
+        },
+        {
+          "axes": [
+            "-y",
+            "-z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.11202659589813922
+        },
+        {
+          "axes": [
+            "+z",
+            "-x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.11229597909135965
+        },
+        {
+          "axes": [
+            "-y",
+            "-z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.1123058759330738
+        },
+        {
+          "axes": [
+            "-z",
+            "-y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.11491381883658217
+        }
+      ]
+    },
+    {
+      "stem": "16-rubber-duck",
+      "slug": "rubber-duck",
+      "model": {
+        "path": "/props/base/rubber-duck.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 2305264,
+          "after": 201312,
+          "saved": 2103952,
+          "reductionPercent": 91.26729086126362
+        },
+        "sha256": {
+          "before": "71d4692262ffac2ca3d93e35d4462c4ed1f7157ce5f9d2600021092242d1a95d",
+          "after": "c1345d40cd6aa8256bec07577f551b4a013fa66826ddf5596979bdd0baec2f5b"
+        },
+        "triangles": {
+          "before": 115204,
+          "after": 8999,
+          "saved": 106205,
+          "reductionPercent": 92.18863928335821
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "rubber-duck",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.32599398493766785,
+            -0.375,
+            -0.32024121284484863
+          ],
+          "max": [
+            0.32599401473999023,
+            0.375,
+            0.320241242647171
+          ],
+          "size": [
+            0.6519879996776581,
+            0.75,
+            0.6404824554920197
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.900626540184021,
+            -1.040687918663025,
+            -0.8734139800071716
+          ],
+          "max": [
+            0.9109250903129578,
+            1.0429682731628418,
+            0.9057253003120422
+          ],
+          "size": [
+            1.8115516304969788,
+            2.0836561918258667,
+            1.7791392803192139
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/rubber-duck.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 586897,
+          "after": 123943,
+          "saved": 462954,
+          "reductionPercent": 78.88164362741674
+        },
+        "sha256": {
+          "before": "4b5adfad2cb6f3982e1693a721a190fc3e5550ca0cbcdc8734b420be17f42c69",
+          "after": "6cf617def21b4da8a437fe78d43c6e8ab3e3a9f8d3fa380c5bde417a717c4a01"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 87,
+        "boundsMetres": {
+          "min": [
+            -0.325994,
+            -0.375,
+            -0.320241
+          ],
+          "max": [
+            0.325994,
+            0.375,
+            0.320241
+          ],
+          "size": [
+            0.651988,
+            0.75,
+            0.640482
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            1.5062332159310188e-8,
+            0,
+            2.1284484863492992e-7
+          ],
+          "max": [
+            1.4739990228385125e-8,
+            0,
+            2.4264717102262523e-7
+          ]
+        },
+        "maxHullVertexDistance": 8.158681830824405e-7,
+        "maxSampledSupportDeltaMetres": 0.018543475936704634,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 5e-323,
+        "volumeAtUnitDensityM3": 0.13244295120239258
+      }
+    },
+    {
+      "stem": "17-toy-car",
+      "slug": "toy-car",
+      "model": {
+        "path": "/props/base/toy-car.glb",
+        "status": 200,
+        "contentType": "model/gltf-binary",
+        "bytes": {
+          "before": 1168524,
+          "after": 206408,
+          "saved": 962116,
+          "reductionPercent": 82.33600679147368
+        },
+        "sha256": {
+          "before": "4041e55d67e3881ce57d255202068d7e83da8ee71c5520b3b09116ddf5afea9b",
+          "after": "a14280e0c98f6faf713baf1d670e3ca298c17b5463d057880ef9b87ce42bcd26"
+        },
+        "triangles": {
+          "before": 58332,
+          "after": 8983,
+          "saved": 49349,
+          "reductionPercent": 84.60021943358706
+        },
+        "meshNodes": {
+          "before": [
+            {
+              "name": "geometry_0",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ],
+          "after": [
+            {
+              "name": "toy-car",
+              "worldMatrix": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.14649364352226257,
+            -0.36495694518089294
+          ],
+          "max": [
+            0.3749999701976776,
+            0.14649364352226257,
+            0.36495691537857056
+          ],
+          "size": [
+            0.7499999701976776,
+            0.29298728704452515,
+            0.7299138605594635
+          ]
+        },
+        "originalBounds": {
+          "min": [
+            -0.9372795820236206,
+            -0.3658744990825653,
+            -0.9095672369003296
+          ],
+          "max": [
+            0.9843782782554626,
+            0.3834863603115082,
+            0.959431529045105
+          ],
+          "size": [
+            1.9216578602790833,
+            0.7493608593940735,
+            1.8689987659454346
+          ]
+        },
+        "exporter": "Khronos glTF Blender I/O v5.4.11"
+      },
+      "thumbnail": {
+        "path": "/props/base/toy-car.png",
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": {
+          "before": 956799,
+          "after": 166897,
+          "saved": 789902,
+          "reductionPercent": 82.556733441402
+        },
+        "sha256": {
+          "before": "790ccde573732ce69384684b080452d90d656595238b74fbeeb9a88fa62e9ac0",
+          "after": "875d2d3bc0f9bc77758b14086fcc7a844c4fb3e436eb1e882e277ed851a387b8"
+        },
+        "size": {
+          "before": [
+            1024,
+            1024
+          ],
+          "after": [
+            384,
+            384
+          ]
+        }
+      },
+      "collider": {
+        "version": 1,
+        "vertices": 80,
+        "boundsMetres": {
+          "min": [
+            -0.375,
+            -0.146494,
+            -0.364957
+          ],
+          "max": [
+            0.375,
+            0.146494,
+            0.364957
+          ],
+          "size": [
+            0.75,
+            0.292988,
+            0.729914
+          ]
+        },
+        "boundsDeltaMetres": {
+          "min": [
+            0,
+            3.564777374398531e-7,
+            5.481910703153403e-8
+          ],
+          "max": [
+            2.9802322387695312e-8,
+            3.564777374398531e-7,
+            8.462142941922934e-8
+          ]
+        },
+        "maxHullVertexDistance": 7.582964046542812e-7,
+        "maxSampledSupportDeltaMetres": 0.004473237984428974,
+        "validatedSupportDirections": 218,
+        "rapierHandle": 5.4e-323,
+        "volumeAtUnitDensityM3": 0.05203801393508911
+      },
+      "orientation": [
+        {
+          "axes": [
+            "+x",
+            "+y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.00019009012611083322
+        },
+        {
+          "axes": [
+            "+z",
+            "+y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.006091260760274751
+        },
+        {
+          "axes": [
+            "-x",
+            "+y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.011203932735159091
+        },
+        {
+          "axes": [
+            "-z",
+            "+y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0136929824224737
+        },
+        {
+          "axes": [
+            "-x",
+            "-y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.018303253420720374
+        },
+        {
+          "axes": [
+            "-z",
+            "-y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.01951966561717075
+        },
+        {
+          "axes": [
+            "+x",
+            "-y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.021159865807716997
+        },
+        {
+          "axes": [
+            "+z",
+            "-y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.022643475151995166
+        },
+        {
+          "axes": [
+            "+x",
+            "+z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08231471425405049
+        },
+        {
+          "axes": [
+            "+z",
+            "+x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08412133210793026
+        },
+        {
+          "axes": [
+            "+y",
+            "+z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08412848292631511
+        },
+        {
+          "axes": [
+            "+y",
+            "+x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08475583190158865
+        },
+        {
+          "axes": [
+            "-x",
+            "-z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08480328705323202
+        },
+        {
+          "axes": [
+            "-z",
+            "-x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08618368035985537
+        },
+        {
+          "axes": [
+            "-y",
+            "-z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0861980899324181
+        },
+        {
+          "axes": [
+            "-y",
+            "-x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08730087066090811
+        },
+        {
+          "axes": [
+            "-x",
+            "-z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08783956716906001
+        },
+        {
+          "axes": [
+            "-x",
+            "+z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08784070915183011
+        },
+        {
+          "axes": [
+            "-x",
+            "+y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08865472246448368
+        },
+        {
+          "axes": [
+            "+x",
+            "+y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08869024134557663
+        },
+        {
+          "axes": [
+            "-z",
+            "+x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08928613744226074
+        },
+        {
+          "axes": [
+            "+y",
+            "-z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08929173619723217
+        },
+        {
+          "axes": [
+            "-z",
+            "+y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08929627560345874
+        },
+        {
+          "axes": [
+            "+z",
+            "+y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08931401283432304
+        },
+        {
+          "axes": [
+            "-y",
+            "+z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08935942813000268
+        },
+        {
+          "axes": [
+            "-z",
+            "-x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08938040448967577
+        },
+        {
+          "axes": [
+            "+x",
+            "+z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08983369465208879
+        },
+        {
+          "axes": [
+            "+x",
+            "-z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.08984420949155435
+        },
+        {
+          "axes": [
+            "-y",
+            "+x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09028347059106993
+        },
+        {
+          "axes": [
+            "+y",
+            "-x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09030646599417935
+        },
+        {
+          "axes": [
+            "+x",
+            "-z",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09062075875178431
+        },
+        {
+          "axes": [
+            "-y",
+            "+z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09098044335775805
+        },
+        {
+          "axes": [
+            "+z",
+            "-x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0909855740721238
+        },
+        {
+          "axes": [
+            "+y",
+            "-z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09133154854240094
+        },
+        {
+          "axes": [
+            "+z",
+            "+x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09134091861793757
+        },
+        {
+          "axes": [
+            "+x",
+            "-y",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09137746615725444
+        },
+        {
+          "axes": [
+            "-x",
+            "-y",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09139248415231441
+        },
+        {
+          "axes": [
+            "+z",
+            "-y",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09168855994695917
+        },
+        {
+          "axes": [
+            "-z",
+            "-y",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09169306035859638
+        },
+        {
+          "axes": [
+            "+y",
+            "-x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09221093317977469
+        },
+        {
+          "axes": [
+            "-y",
+            "+x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09221900212194993
+        },
+        {
+          "axes": [
+            "-y",
+            "-z",
+            "+x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09253589986175557
+        },
+        {
+          "axes": [
+            "+z",
+            "-x",
+            "-y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0925395353113652
+        },
+        {
+          "axes": [
+            "-y",
+            "-x",
+            "+z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09316715925479646
+        },
+        {
+          "axes": [
+            "-x",
+            "+z",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.0933540696894001
+        },
+        {
+          "axes": [
+            "+y",
+            "+z",
+            "-x"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09486658512850356
+        },
+        {
+          "axes": [
+            "-z",
+            "+x",
+            "+y"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09487510977830488
+        },
+        {
+          "axes": [
+            "+y",
+            "+x",
+            "-z"
+          ],
+          "meanAbsoluteSupportErrorMetres": 0.09595392354285896
+        }
+      ]
+    }
+  ]
+}

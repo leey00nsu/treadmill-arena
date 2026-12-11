@@ -1,135 +1,127 @@
 # Implementation Plan: prop-catalog
 
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
 ## 개요
 
 - **기능 ID**: 261211113243F6DUMR
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-11
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261211113243F6DUMR-prop-catalog/decisions.md
+- **Plan 검수 Decision**: 결정: changes_requested — 부분 등록 롤백과 보존, 좌표 정렬, 에셋 디코딩, 전적 검증 구체화
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 1faa1d0b013ee56330bbc07aefb6269af18e11a18c44f1e62681401d3ffafb98
+- **Plan 검수 Plan Hash**: 396320ab7c1c0d266c225d3875b90fd021cd23b6c53427138a03f4f883c7c5d7
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 에셋 제작 | 로컬 Blender CLI, Python, `sips` | 제공된 GLB는 `COLOR_0` 정점 색상을 사용한다. 메시를 단순화하면서 그 색상과 실루엣을 보존하고, 1024px PNG를 384px PNG로 줄인다. |
+| 에셋 전달 | 자체 포함 glTF 2.0 GLB와 PNG, Next.js `public/props/base/` | 일반 GLB와 PNG 로더로 제공한다. 별도 압축 디코더나 저장소 설정 없이 개발과 배포에서 같은 URL 계약을 사용한다. |
+| 카탈로그 | PostgreSQL 17, Drizzle, 기존 DB 연결과 환경 로더 | 마이그레이션에서 제약을 관리하고 명시적인 시드 명령에서 12종을 트랜잭션으로 등록한다. |
+| 검증 | Node.js 테스트와 기존 `tsx`, Rapier3D 호환 패키지, 격리 PostgreSQL | 형태 유효성과 전적 기본값을 외부 서비스 없이 검사하고, 실제 DB에서 등록·재시도·롤백을 관찰한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. 에셋 제작 스크립트가 원본 폴더 인자를 받아 승인된 12쌍만 읽는다. 원본 이름과 모델의 현재 색상 특성을 확인하고, 정점 색상을 보존하며 적당한 삼각형 수로 단순화한다. 원본 메시는 프로젝트에 복사하지 않는다. 내보내기 전에 로컬 좌표를 맞추고 최대 길이를 0.75m로 정규화한다. GLB의 Y-up 좌표에서 모델과 콜라이더가 같은 중심과 스케일을 사용하도록 Blender 좌표 변환을 검증한다.
+2. 정규화된 메시에서 축약된 convex hull 점 좌표를 생성한다. 데이터는 버전과 세 좌표씩 묶은 유한한 점 목록으로 표현한다. 비평면 3D 볼륨을 확인하고 Rapier에서 모든 hull로 콜라이더를 실제 생성한다. GLB와 hull의 축별 최소·최대 좌표를 같은 좌표계에서 비교하며, 허용 오차는 최대 길이의 5%다.
+3. 엔티티의 단일 초기 명단이 안정된 영문 ID, 승인된 한국어 이름, 아키타입, 에셋 URL, 콜라이더 참조, 초기 스탯과 태그를 연결한다. 정규화된 이름은 공백 정리, Unicode 정규화와 소문자 변환 규칙을 공용 함수로 정의한다. 질량은 0보다 큰 유한한 kg, 마찰은 0 이상의 유한한 계수, 탄성은 0~1, 구름성·안정성은 0~100의 초기 등급화 점수다. 최대·최소 질량비 3~5를 명단에서 검증한다.
+4. `props` 테이블은 PRD의 ID·이름·제작자·상태·에셋·콜라이더·물리 스탯·태그·전적·우선 출전 기본값에 아키타입을 더한다. ID PK, 정규화된 이름 unique, 제작자 FK, 상태와 숫자 범위 제약을 둔다. `READY` 기본 프롭은 빈 에셋 URL이나 콜라이더 없이 등록할 수 없다. AI 생성 상태를 위한 선택 필드는 준비 중에는 비워 둘 수 있다. 마이그레이션과 시드 명령은 별도로 실행한다.
+5. `pnpm db:seed:props`는 카탈로그 입력과 필요한 배포 파일을 검사한 뒤 단일 DB 트랜잭션에서 등록한다. 같은 ID의 기존 기본 프롭은 건드리지 않아 운영 중 조정이나 전적이 유지된다. 충돌한 기존 행이 기대한 기본 프롭이 아니거나 다른 ID가 같은 정규화 이름을 가진 경우 실패하고 이번 등록분 전체를 롤백한다. 동일 데이터의 동시 실행은 고유 키와 충돌 처리로 중복을 방지한다.
+6. 엔티티의 서버 조회 함수가 DB에서 `READY` 기본 프롭을 안정된 순서로 가져온다. 호출자는 같은 데이터로 경주 구성과 갤러리 표시에 사용할 수 있다. 전적 계약은 카운터, 승률 비율(`0..1` 또는 null), 최대 5개의 완료 경기로 구성한다. 종료 시각 내림차순, 같은 시각은 경기 ID 기준으로 결정적으로 정렬한다. 기록을 아직 쓰지 않는 앱에서는 최근 결과가 빈 목록이다. 완료 결과만 취하는 매핑을 결과 fixture로 검증하고 실제 경기 테이블의 생성·쓰기는 후속 Feature에서 시작한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
+```text
+public/props/base/           배포 GLB·PNG
+scripts/                     원본 폴더를 받는 에셋 제작 스크립트, 등록 CLI
+src/entities/prop/            초기 명단, 콜라이더 계약, 카탈로그 조회와 전적 변환
+src/shared/db/schema.ts      props 테이블과 제약
+drizzle/                     스키마 마이그레이션과 메타데이터
+tests/                       에셋·콜라이더·전적의 회귀 검사
+docs/prd/prop-catalog-overview.md
 ```
 
----
+DB 스키마는 엔티티 모듈을 가져오지 않는다. 엔티티의 서버 조회에서 스키마를 참조하고, 순수 데이터와 전적 변환을 클라이언트에서도 독립적으로 사용할 수 있게 둔다. 앱 빌드와 카탈로그 회귀 검사는 원본 모델 경로나 DB 연결을 요구하지 않는다.
+
+## 구현 순서
+
+| 작업 | 범위 | 완료 근거 |
+| --- | --- | --- |
+| 01 · 모델과 콜라이더 | 12종 배포 GLB·PNG, 정규화한 hull, 원본과 배포본의 크기 비교 | 일반 GLB 로더와 이미지 로드, 대표 시점 비교, 경계 좌표 및 Rapier 콜라이더 생성 |
+| 02 · 스키마와 등록 | 데이터 제약, 기존 연결을 쓰는 명시적 시드, 카탈로그 운영 안내 | 격리 DB 최초 적용·재실행, 기존 전적·조정 값 보존, 실패 롤백·재시도 |
+| 03 · 조회와 회귀 검사 | 공용 읽기 계약, 최근 전적과 빈 상태, `pnpm test:props` 등록 | 앱 데이터 진입점 조회, 완료 경기의 정렬·상한, lint·typecheck·build·회귀 검사 |
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 배포 에셋 처리·좌표 규약, 시드가 운영 데이터를 보존하는 규칙, 카탈로그와 경기 이력 사이의 경계를 기록한다. [결정 기록](./decisions.md)
 
 ## Curated Documentation Impact
 
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: NONE
+- **System architecture**: ADD
+- **Onboarding entrypoint**: ADD
+- **Operational/runtime contract**: ADD
+- **Reason**: PRD §3.2와 §6 요구를 구현한다. 공용 개요에 파일·콜라이더·카탈로그·시드의 연결과 새 체크아웃에서 초기 데이터를 등록하는 절차를 설명한다. 기존 루트 README의 실행 안내에 시드·카탈로그 링크가 없는 점은 보호 정책에 따라 결정 기록에 남긴다.
+- **Targets**: docs:prd/prop-catalog-overview.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-
----
+| --- | --- | --- | --- |
+| api-data-contract | ADD | docs:prd/prop-catalog-overview.md | 에셋 URL, 로컬 물리 좌표, 프롭 읽기와 전적의 계약을 설명한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 승인한 12종의 모델·썸네일·콜라이더 접근, 시드 적용·재실행과 기존 데이터 보존, 미출전 프롭의 모델·스탯·전적 조회.
+- **전제조건**: 브라우저나 호환 GLB 로더, 설치한 Node.js 의존성, DB 검사에만 격리 PostgreSQL 17. 원본과 시각 비교하거나 에셋을 재생성할 때는 제공된 로컬 모델 폴더와 제작 도구가 필요하다.
+- **성공 후 보장**: 모델과 콜라이더가 일치하는 좌표계를 사용한다. 무작위 ID 생성 없이 정해진 12종을 등록한다. 시드 전에 저장된 전적·조정값은 그대로 조회된다.
+- **중요한 실패 후 보장**: 필요한 로컬 데이터가 없으면 설명 가능한 실패를 반환한다. 이름 충돌과 트랜잭션 오류는 신규 행을 남기지 않는다. 격리 DB에 실제 오류를 발생시킨 뒤 정상 데이터로 재시도한다.
+- **작업 경계**: 시뮬레이션 실행, 갤러리 UI, 경기 저장이나 집계 갱신, AI 생성과 CDN 게시의 검증은 해당 Feature에 있다.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 | 결정 · 수준 | 방지할 회귀와 판정 근거 |
+| --- | --- | --- |
+| AC-1 / FR-1 | ADD · 에셋 검사, HTTP·시각 스모크 | 태스크 01의 정적 배포 경로, 태스크 03의 서버 카탈로그가 돌려준 URL에서 승인 명단의 12쌍을 가져온다. HTTP 200 응답으로 받은 GLB와 PNG 모두 디코딩되는지 확인한다. 같은 시점으로 그린 원본과 결과를 12종 모두 대조해 외형과 주요 색상을 검토한다. |
+| AC-2 / FR-2 | ADD · Rapier 검사와 경계 비교 | 내보낸 GLB에 노드 변환을 적용한 뒤 최대 길이 0.75m와 같은 좌표계의 hull 경계를 3개 축에서 확인한다. 미니카의 앞부분·바나나의 굽은 방향 같은 비대칭 기준점으로 회전·반전을 검사한다. Rapier의 `ColliderDesc.convexHull`로 12개를 구성하고 스탯과 질량비를 확인한다. |
+| AC-3 / FR-3 | NONE · PostgreSQL 실제 CLI 스모크 | 빈 격리 DB에 마이그레이션·시드를 적용하고 스탯·전적을 구체적인 값으로 바꿔 시드 전후의 ID·이름과 조정값을 SQL로 비교한다. 별도 DB에서 이름 충돌과 다른 프롭에 할당된 동일 ID를 거부하는지 본다. 삽입 중 실패 시험은 최초 INSERT와 두 번째 INSERT에 도달했음을 기록하는 임시 AFTER INSERT 트리거와 PostgreSQL sequence로 두 번째에서 오류를 낸다. 새 행 0개, 기존 행 동일, 오류 제거 후 정상 CLI 적용을 확인한다. 기존 인증 테이블과 마이그레이션 이력도 확인한다. |
+| AC-4 / FR-3 | ADD · 순수 전적 변환 회귀와 실제 DB 조회 | 서버 함수의 ID·모델·썸네일·콜라이더·스탯·태그와 미출전 값(출전 0, 우승 0, 승률 null, 최근 경기 [])을 확인한다. 통산 출전 10·우승 3의 fixture에서 종료 경기 6개 이상, 미종료 결과, 동일 종료 시각을 섞어 예상한 5개 결과·순서와 통산 10/3·승률 0.3을 함께 검증한다. |
+
+### 파일 크기 측정
+
+- 승인 원본 12쌍과 그 배포본 12쌍을 같은 파일 단위로 비교한다. 파일 바이트 기준으로 유형별 총합, 최솟값·최댓값, 개별 변화량과 감소율을 기록한다. 고정 파일의 바이트 수라 표본은 유형별 12개이고 반복 워밍업이나 캐시가 필요 없다.
+- 원본의 이름·실측 바이트·SHA-256·삼각형 수·썸네일 해상도는 [기준선](./artifacts/performance/before.json)에 보존했다. 내보내기에 사용한 원본 24개를 다시 해시해 기준선과 일치하는지 확인하고 산출물도 동일 기준으로 기록한다. 파일별 전후 바이트와 대표 시점의 외형·주요 색상 비교 근거를 보존한다. [D001](./decisions.md#d001-기본-프롭-배포본과-좌표-규약)에 기록을 연결한다.
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 다음 Feature가 작성하는 사용자 화면과 실제 경주를 대신하는 테스트용 제품 라우트를 추가하지 않는다. 에셋 가동은 일반 정적 URL과 격리된 미리보기에서 검증한다.
+- DB 스모크는 프로젝트의 로컬 컨테이너와 별개의 격리 DB에서 실행한다. 기본 자동 검사는 외부 DB를 요구하지 않는다.
 
 ### 검증 실행
 
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: 원본 읽기 전용, 스키마 마이그레이션 검토, payload와 디렉터리의 12개 일대일 매핑을 확인한다.
+- **태스크 완료 전**: 01은 바이트·로더·시각·hull 및 경계 근거를 남긴다. 02는 `pnpm db:generate`, 격리 `pnpm db:migrate`, `pnpm db:seed:props`와 SQL 스모크를 마친다. 03은 실제 서버 읽기 결과와 순수 전적 검사를 남긴다.
+- **Feature 완료 전**: 기존 `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test:auth`와 신규 `pnpm test:props`를 `workflow.featureChecks`에서 실행한다. 별도의 시각·DB 스모크 결과를 문서에 보존한다.
+- **수동/UI 검증**: 모델을 동일한 좌표계와 카메라에서 원본과 대조하고 썸네일을 열어 프롭 식별 여부를 확인한다.
+- **전체 테스트 필요 여부**: Yes. 스키마 변경과 에셋·조회 계약이 후속 Feature에 영향을 준다.
 
 ## 관련 문서
 
 - Spec: [spec.md](./spec.md)
+- Tasks: [tasks.md](./tasks.md)
 - Decisions: [decisions.md](./decisions.md)
