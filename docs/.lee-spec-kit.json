@@ -1,0 +1,78 @@
+{
+  "projectName": "treadmill-arena",
+  "projectType": "single",
+  "lang": "ko",
+  "createdAt": "2026-12-11",
+  "docsRepo": "embedded",
+  "experimental": {
+    "openwiki": false
+  },
+  "workflow": {
+    "mode": "local",
+    "requireWorktree": false,
+    "codeDirtyScope": "auto",
+    "taskCommitGate": "warn",
+    "baseBranch": "main",
+    "completionStrategy": "local-squash",
+    "deleteFeatureBranchAfterMerge": true,
+    "featureChecks": [],
+    "postMergeChecks": [],
+    "agentAutomationConfigured": true,
+    "agentExecution": {
+      "task": {
+        "enabled": true,
+        "type": "subagent",
+        "model": "inherit",
+        "reasoningEffort": "high",
+        "onUnavailable": "inherit"
+      }
+    },
+    "agentReview": {
+      "maxRounds": 1,
+      "plan": {
+        "enabled": true,
+        "evidenceMode": "path_required",
+        "reviewer": {
+          "type": "subagent",
+          "model": "inherit",
+          "reasoningEffort": "high",
+          "onUnavailable": "inherit"
+        }
+      },
+      "task": {
+        "enabled": false,
+        "evidenceMode": "path_required",
+        "reviewer": {
+          "type": "subagent",
+          "model": "inherit",
+          "reasoningEffort": "high",
+          "onUnavailable": "inherit"
+        }
+      },
+      "feature": {
+        "enabled": true,
+        "evidenceMode": "path_required",
+        "reviewer": {
+          "type": "subagent",
+          "model": "inherit",
+          "reasoningEffort": "high",
+          "onUnavailable": "inherit"
+        }
+      }
+    }
+  },
+  "pr": {
+    "screenshots": {
+      "upload": false
+    }
+  },
+  "approval": {
+    "mode": "category",
+    "default": "skip",
+    "requireCheckCategories": [
+      "spec_approve",
+      "implementation_approve",
+      "local_merge"
+    ]
+  }
+}
