@@ -1,5 +1,7 @@
 # PRD (Product Requirements Document)
 
+- [Treadmill Arena PRD v1.0](./treadmill-arena-prd.md)
+
 이 폴더에는 제품 요구사항 문서를 작성합니다.
 
 이 공간은 `lee-spec-kit init`이 만들어 주는 상위 요구사항 영역입니다.

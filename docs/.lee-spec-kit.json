@@ -59,7 +59,11 @@
           "onUnavailable": "inherit"
         }
       }
-    }
+    },
+    "specClarification": {
+      "maxQuestionsPerRound": 3
+    },
+    "docsCompletionStrategy": "inherit"
   },
   "pr": {
     "screenshots": {

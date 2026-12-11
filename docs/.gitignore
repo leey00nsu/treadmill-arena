@@ -1,0 +1,4 @@
+# lee-spec-kit managed paths
+
+.lee-spec-kit.lock
+.lee-spec-kit.*.lock
