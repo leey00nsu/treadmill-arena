@@ -85,7 +85,7 @@ src/
 | DB 연결과 마이그레이션 | 로컬 Compose·환경 설정·Drizzle·연결 확인 명령 | Compose 준비 완료, `SELECT 1`, 격리 DB에서 마이그레이션 적용·재실행, 실패 경로 확인 |
 | 온보딩과 완료 검사 | README, 프로젝트 개발 규칙, lee-spec-kit 완료 검사 | 새 체크아웃에서 README 실행, 세 검사 통과와 검사 설정 확인 |
 
-세 번째 작업의 `tasks.md` `Docs`에 `project:README.md`와 `docs:agents/constitution.md`를 연결한다.
+세 번째 작업의 `tasks.md` `Docs`에 온보딩 문서와 개발 원칙을 연결한다. 작업 공간을 준비할 때 등록한 PRD 원문과 색인도 이 목록에 연결해 기준선 커밋의 문서 출처를 남긴다.
 
 ## Technical Decisions
 
@@ -96,12 +96,12 @@ src/
 
 - **Schema**: 2
 - **Assessment**: Complete
-- **Product requirements**: NONE
+- **Product requirements**: ADD
 - **System architecture**: ADD
 - **Onboarding entrypoint**: ADD
 - **Operational/runtime contract**: ADD
-- **Reason**: 승인된 제품 요구사항은 유지한다. README에 초기 앱·DB 디렉터리 책임, 새 체크아웃 절차, 개발 DB와 완료 검사 계약을 기록한다.
-- **Targets**: project:README.md
+- **Reason**: 작업 공간 준비의 기준선 커밋 `a5c4058`에 사용자가 제공한 PRD 원문을 등록하고 PRD 색인을 갱신했다. README에 초기 앱·DB 디렉터리 책임, 새 체크아웃 절차, 개발 DB와 완료 검사 계약을 기록했다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:prd/README.md, project:README.md
 
 ## Additional Curated Impacts
 

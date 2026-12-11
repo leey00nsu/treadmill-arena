@@ -123,6 +123,8 @@
   - Docs:
     - project:README.md
     - docs:agents/constitution.md
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/README.md
   - Review Evidence: -
   - Review Decision: -
   - Review Round: -

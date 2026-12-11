@@ -56,3 +56,9 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 [독립 검수와 조치 근거](./artifacts/review-trace.json)에 검수 대상 커밋·트리와 세 지적을 기록했다. lint의 관리 worktree 제외, Node.js 22의 최소 버전, PostgreSQL 유휴 오류 처리를 반영했고 각각 재현 검사로 확인했다. 설정된 검수 한도 1회로 보완 후 코드는 별도의 독립 검수를 거치지 않았다.
 
 `README.md` 7행에는 Node.js 22.x와 실제 기준 버전 22.23.2가 적혀 있다. 기준 버전은 `package.json`에 선언한 22.13.0 이상 범위를 충족한다. README의 범위 표기에 최소 마이너를 더하는 작업은 README 보호 정책에 따라 별도 편집 요청 시점으로 보류했다.
+
+## PRD 기준선 등록 이력 정비 (2026-12-11)
+
+Feature 작업 공간 준비에 사용한 커밋 `a5c4058`은 같은 Feature ID로 [PRD 원문](../../prd/treadmill-arena-prd.md)을 등록하고 [PRD 색인](../../prd/README.md)을 갱신했다. 통합 후 감사가 이 기준선까지 추적하므로 두 경로를 Plan의 문서 영향과 온보딩 작업의 `Docs`에 연결했다. `ADD`는 기준선에서 원문을 등록한 사실을 가리킨다.
+
+앱·DB 구현의 squash 커밋은 `572b55c`이며 검증된 원본 Feature 커밋 `9904fea`와 같은 트리를 갖는다. 이 사후 기록은 기준선 문서의 추적성을 보완한 내역이다. 계획 검수와 구현 승인의 원본 기록은 통합 시점 커밋에 있다.
