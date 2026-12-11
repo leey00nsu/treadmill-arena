@@ -1,0 +1,64 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "dd34ed4706fd6a55ebb1954a593f50caf2c33237",
+  "targetSha": "90f5d191c0c10261327c46ef7aaa114269d2cec8",
+  "targetTree": "6428f1dae9ea854bfca918d2f5c5a5e9db2f5720",
+  "reviewer": {
+    "runtimeReported": "gpt-6.2-sol",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a26557-aa01-7b31-b218-6af36a3dd3f9",
+    "nickname": "Planck"
+  },
+  "findings": [
+    {
+      "severity": "high",
+      "blocking": true,
+      "path": "src/features/sign-in/auth-client.ts",
+      "line": 28,
+      "detail": "Better Auth의 로그아웃은 세션 삭제 실패 뒤 성공을 반환할 수 있다. 삭제 성공과 쿠키 만료를 함께 보장한다."
+    },
+    {
+      "severity": "high",
+      "blocking": true,
+      "path": "src/shared/auth/google-role-sync.ts",
+      "line": 17,
+      "detail": "직접 Google ID 토큰으로 재로그인하면 기존 계정 프로필과 역할을 갱신하지 않을 수 있다. 이 로그인 방식을 비활성화한다."
+    },
+    {
+      "severity": "low",
+      "blocking": false,
+      "path": "docs/features/261211113243AVYGEG-google-auth/tasks.md",
+      "line": 117,
+      "detail": "데스크톱 브라우저 검증과 ADR의 태스크 근거 링크를 추가한다."
+    },
+    {
+      "severity": "low",
+      "blocking": false,
+      "path": "README.md",
+      "line": 50,
+      "detail": "루트 README의 인증 개요 링크 차이를 보호 정책에 따라 결정 기록에 남긴다."
+    }
+  ],
+  "findingCount": 4,
+  "blockingFindings": 2,
+  "report": "## Google Auth 독립 검수 1/1\n\n**결정 `changes_requested`**. 로그아웃이 성공으로 표시된 뒤에도 DB 세션이 남을 수 있습니다. Google ID 토큰으로 재로그인할 때는 변경된 Google 프로필이 저장된 관리자 권한에 반영되지 않을 수 있습니다.\n\n- **검수자** Codex 서브에이전트 `Planck`. 세션 `01a26557-aa01-7b31-b218-6af36a3dd3f9`. 런타임에서 `gpt-6.2-sol`, reasoning `high`를 확인했습니다. 위임 설정은 `model: inherit`, `reasoningEffort: high`, `onUnavailable: inherit`입니다.\n- **Base SHA** `dd34ed4706fd6a55ebb1954a593f50caf2c33237`\n- **검수 Head SHA** `90f5d191c0c10261327c46ef7aaa114269d2cec8`\n- **검수 Tree** `6428f1dae9ea854bfca918d2f5c5a5e9db2f5720`\n- 작업 트리의 HEAD `82685a4f2aa391093a65fbe8709bda1db1b93644`에는 `tasks.md`의 리뷰 상태 변경 한 줄만 추가되어 있었습니다.\n\n### 지적 사항\n\n| 심각도 | 차단 | 경로 | 내용 |\n|---|---|---|---|\n| 높음 | 예 | `src/features/sign-in/auth-client.ts:28`, `src/app/api/auth/[...all]/route.ts:7` | **AC-1.** Better Auth 1.7.30의 `api/routes/sign-out.mjs:49–54,93`은 DB 세션 삭제가 실패해도 쿠키를 지우고 `success: true`를 반환합니다. 앱은 이 응답을 로그아웃 성공으로 처리합니다. 삭제에 실패한 세션은 DB가 복구된 뒤 기존 쿠키로 다시 인증될 수 있습니다. DB 세션 폐기가 확인된 경우에만 성공을 반환하고, 실패 시 재시도할 수 있게 하세요. 인증 개요 `docs/prd/authentication-overview.md:5`의 보장도 이 동작과 일치해야 합니다. |\n| 높음 | 예 | `src/shared/auth/google-role-sync.ts:17,50`, `src/shared/auth/access.ts:13` | **AC-2.** 공개 인증 핸들러가 허용하는 Google ID 토큰 재로그인은 Better Auth 1.7.30의 `api/routes/sign-in.mjs:183–207`에서 `overrideUserInfoOnSignIn`을 전달하지 않습니다. `oauth2/link-account.mjs:277–295`의 프로필 갱신이 생략되어, 같은 `sub`의 현재 Google 이메일이나 검증 상태가 바뀌어도 이전에 저장된 검증 이메일과 `admin` 역할이 유지될 수 있습니다. 이번 범위에서 직접 ID 토큰 로그인을 비활성화하거나, 지원한다면 해당 경로에도 같은 역할 동기화를 적용하세요. 인증 개요 25행에도 지원 범위를 반영하세요. |\n| 낮음 | 아니요 | `docs/features/261211113243AVYGEG-google-auth/tasks.md:117,162`, `decisions.md:53,61` | Plan은 데스크톱과 모바일 UI 검증을 요구합니다. 기록에 명시된 화면 폭은 390px입니다. 데스크톱 결과를 남기고, D001·D002의 Evidence에서 해당 태스크의 실행 기록으로 직접 연결하세요. |\n\n### 검증 근거와 잔여 위험\n\n- **직접 확인.** `git rev-parse`, `git merge-base`, `git diff`, `git diff --check`, `git show`, `git grep`으로 지정 객체의 승인 문서, 구현, 마이그레이션과 인증 개요를 대조했습니다. 테스트와 가져오는 앱 모듈의 파일 해시를 대상 커밋과 대조한 뒤 `TSX_DISABLE_CACHE=1 node --import tsx --test tests/auth.test.ts`를 실행해 **2/2 통과**했습니다. 두 차단 사항은 잠금 파일과 일치하는 Better Auth 1.7.30 소스에서 확인한 동작입니다. 작업 트리 변경은 없습니다.\n- **기존 실행 기록.** `tasks.md:153–164`에는 lint·타입 검사·빌드, PostgreSQL 마이그레이션 롤백과 재적용, 동일 세션의 허용 목록 제거 후 첫 `/admin` 404 및 일반 인증 유지, 모바일 모달, 정상 로그아웃 뒤 기존 쿠키 거부가 기록되어 있습니다. 해당 검사는 다시 실행하지 않았습니다.\n- **문서 영향.** PRD 요구사항 `NONE` 판정과 인증 개요 추가, Task 03의 `Docs` 연결을 확인했습니다. 루트 `README.md:50`의 개발 시작 안내에서 새 인증 개요를 찾기 어렵고 `decisions.md`에 해당 유예 기록이 없습니다. README 보호 규칙에 따라 경로, 근거, 유예 사유를 결정 기록에 남기면 됩니다. 이 항목은 검수를 차단하지 않습니다.\n- **실제 Google 검증.** 등록된 Google 콜백에서 실계정 가입·재로그인과 실제 토큰 교환은 미검증입니다. 통과한 테스트는 Google 응답을 대체하며, DB 장애 중 로그아웃과 직접 ID 토큰 재로그인도 검증 범위에 포함하지 않습니다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../tasks.md#테스트-실행-기록",
+    "changes": [
+      "DB 세션 삭제가 성공한 뒤 쿠키를 만료시키며, 실패 시 503을 반환하고 쿠키를 보존한다.",
+      "직접 Google ID 토큰 로그인을 비활성화했다. 승인 코드 기반 OAuth 시작과 역할 회귀 검사를 통과했다.",
+      "Desktop 1280px과 모바일 390px의 브라우저 검증, ADR의 실행 기록 링크, README 안내 링크 유예 근거를 추가했다."
+    ],
+    "residualRisks": [
+      "최대 1회 검수 설정에 따라 반영된 코드 트리는 별도 독립 리뷰 없이 격리 DB·HTTP·브라우저 검증과 전체 자동 검사로 확인했다.",
+      "실계정 Google OAuth의 토큰 교환, 가입과 재로그인은 유효한 자격증명이 없어 미검증이다.",
+      "루트 README의 인증 개요 링크는 README 편집 요청 시 갱신하기로 결정 기록에 남겼다."
+    ]
+  }
+}

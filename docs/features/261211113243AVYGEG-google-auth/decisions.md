@@ -23,19 +23,55 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ---
 
-## D001: google-auth 결정 (2026-12-11)
+## Spec 결정 확인
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+## SC-01: ADMIN_EMAILS에서 제거된 관리자의 기존 세션 처리
+
+- **Status**: RESOLVED
+- **Question**: 변경된 `ADMIN_EMAILS`가 적용된 뒤, 목록에서 제거된 관리자의 기존 Google 로그인 세션을 어떻게 처리할까요?
+- **Options**: ① 첫 관리자 요청부터 권한을 회수하고 사용자는 일반 유저로 로그인 상태를 유지한다. ② 첫 관리자 요청부터 권한을 회수하고 해당 사용자의 기존 로그인 세션도 종료한다.
+- **Recommendation**: ① 권한을 신속하게 회수하면서 관전·일반 참여에는 로그인 중단이 없다. ②는 해당 사용자의 기존 기기 로그인도 다시 확인해야 할 운영 정책에 적합하다.
+- **Answer**: 2026-12-11 사용자가 1번을 선택했다. 관리자 권한만 회수하고 일반 로그인은 유지한다.
+- **Decision**: 변경된 허용 목록이 적용되면 첫 관리자 요청부터 서버가 일반 유저 권한을 적용한다. 기존 세션은 계속 사용할 수 있고, 해당 사용자의 `/admin` 요청은 404다.
+- **Spec Refs**: US-3, FR-2, AC-2
+
+[As-Is / To-Be 화면 스케치](./artifacts/change-report.html)
+
+---
+
+## 공식 문서에서 확인한 사항
+
+- Google 계정의 고유 식별자는 `sub`이고 `email_verified`는 이메일 검증 여부를 나타낸다. 이 Feature는 계정 연결과 관리자 허용 목록 판정에 이 두 정보를 각각 사용한다. [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
+- Better Auth는 Google provider와 서버 세션 조회를 제공한다. [Google 인증](https://www.better-auth.com/docs/authentication/google) · [세션 관리](https://www.better-auth.com/docs/concepts/session-management)
+
+## D001: Google 계정과 DB 세션 연결 (2026-12-11)
+
+- **Context**: Google 전용 인증을 기존 Next.js와 PostgreSQL에 연결해야 한다. Google 이메일은 이후 변경될 수 있다.
+- **Decision**: Better Auth Google provider와 Drizzle Adapter로 Google 고유 식별자(`sub`)에 연결된 계정과 DB 세션을 유지한다. 이메일로 다른 provider 계정을 자동 연결하는 동작은 비활성화한다.
+- **Rationale**: 계정 연결에 안정적인 식별자를 사용하고, 서버에서 조회 가능한 세션을 권한 검사에 사용한다.
+- **Trace**: 공식 Google·Better Auth 자료에서 provider 계정 식별과 세션 조회를 확인했다. Better Auth 1.7.30 기준 인증 테이블과 격리 DB에서의 롤백·재실행, Google 승인 시작 요청의 콜백·state·PKCE를 확인했다. 환경에 실계정 OAuth 자격증명이 없어 토큰 교환·실계정 로그인 완료는 미검증이다.
+- **Evidence**: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) · [Better Auth 세션](https://www.better-auth.com/docs/concepts/session-management) · [마이그레이션·로그아웃 실행 기록](./tasks.md#테스트-실행-기록)
+
+## D002: 현재 허용 목록으로 관리자 권한 확인 (2026-12-11)
+
+- **Context**: SC-01에서 구성을 바꾼 뒤 기존 관리자의 권한을 회수하고 일반 로그인은 유지하기로 했다.
+- **Decision**: 가입·로그인 시 역할을 서버에서 동기화하고, 관리자 요청마다 DB 세션과 검증된 이메일의 현재 허용 목록을 함께 확인한다.
+- **Rationale**: 기존 세션과 역할 기록을 유지한 상황에서도 관리 권한만 바로 제한할 수 있다.
+- **Trace**: Better Auth 1.7.30의 Google 사용자 정보 검증과 사용자 INSERT·UPDATE 훅을 연결해 가입과 재로그인에서 현재 이메일·검증 상태·역할을 함께 저장한다. 같은 DB 세션·쿠키·서명 설정으로 관리자 200에서 허용 목록만 변경했을 때 첫 요청의 404, 후속 관리자 쓰기 거부·일반 세션 유지를 확인했다.
+- **Evidence**: [SC-01](#sc-01-admin_emails에서-제거된-관리자의-기존-세션-처리) · [Verification Contract](./plan.md#verification-contract) · [역할·권한 실행 기록](./tasks.md#테스트-실행-기록)
+
+## Plan 독립 검수 1차
+
+- **검수자** · 읽기 전용 Codex `gpt-6.2-sol`, model inherit · reasoning high · onUnavailable inherit, 세션 `b689f485-227f-4150-a550-ccabb7b1cc87`, dispatch `ctx_df91ad546be5`.
+- **결정** · `changes_requested`.
+- **검수 대상** · Spec `ab8701b86a27b9b972f7a70e578d27a6c579e1a46b14316ef663419140c09c97`, Plan `0dc33e4edb0b390f95f35d786fad5dc80391f8e64b1766f31eb35640ba761864`.
+- **확인한 항목** · PRD 변경 없음과 인증 개요 추가가 승인 범위에 맞는다. 공개·보호·관리자 경계와 기존 lint·typecheck·build 및 추가 인증 검사를 검토했다.
+- **수정할 항목** · 동일 세션의 첫 관리자 HTTP 요청, 역할 동기화·`sub`의 DB/API 근거, 로그아웃 후 쿠키 재사용 거부, 비밀번호 경로 세션 미발급, 취소·설정 누락·역할 위조, 실패 마이그레이션 복구, 인증 개요의 태스크 `Docs` 연결.
+- **검수 명령과 근거** · `nl -ba`, `git show HEAD:<path>`, `git ls-files`, `git diff --check`, 설치된 lee-spec-kit 0.9.25 `buildPlanReviewTarget`의 `node -e` 해시 계산. 스펙·계획 해시가 일치했다. 검수는 문서·코드 관찰이었다.
+- **반영 이력** · 동일 세션의 HTTP 접근과 부작용, 실패·회복·보고 기준을 구체화했다. 인증 개요는 UI·운영 안내 태스크의 `Docs`에서 연결한다. 변경 후 Plan 해시는 `a901f4d65074a484e44f31a14e158acbbea50ef4b16330ae3c301f6727b0a912`다. 설정된 한도에 따라 1차 지적 반영 후 추가 독립 검수 없이 진행한다.
+
+## Feature 독립 검수 반영
+
+- DB 세션 삭제가 성공하면 쿠키를 만료시키고 성공을 반환한다. 실패하면 고정 503과 함께 쿠키를 유지해 재시도할 수 있다. 승인 코드 콜백에서 Google 정보를 갱신하도록 직접 ID 토큰 로그인을 비활성화했다.
+- 격리 PostgreSQL 실패 주입과 실제 앱 HTTP 요청으로 세션 삭제 실패·재시도, 이전 쿠키 거부, 외부 origin 로그아웃 거부 및 중복 로그아웃을 확인했다. 직접 ID 토큰 요청은 세션을 만들지 않았으며 Google 승인 시작은 정상 동작했다. [리뷰와 반영 근거](./artifacts/review-trace.json) · [테스트 실행 기록](./tasks.md#테스트-실행-기록)
+- 루트 `README.md` 50~56행의 웹 실행 안내는 기존 공개 화면을 설명하며 새 인증 개발 안내 링크가 없다. 인증 구성과 검증은 별도 [인증 개요](../../prd/authentication-overview.md)에 남겼다. 기존 README는 사용자의 편집 요청이 있을 때 갱신한다.

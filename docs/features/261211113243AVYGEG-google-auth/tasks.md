@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113243AVYGEG-google-auth`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113243AVYGEG-google-auth/artifacts/review-trace.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — DB 세션 폐기, 직접 ID 토큰 경로, 검증·문서 근거
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 90f5d191c0c10261327c46ef7aaa114269d2cec8
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 6428f1dae9ea854bfca918d2f5c5a5e9db2f5720
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,61 @@
 
 ---
 
+- [DONE][PRD-DATA-SCHEMA] T-261211113243AVYGEG-google-auth-01 Google 인증 서버와 PostgreSQL 스키마 연결
+  - Date: 2026-12-11
+  - Acceptance:
+    - 빈 PostgreSQL에서 기존 기준 SQL과 인증 마이그레이션을 적용하고 재실행할 수 있으며 직접 조회한 인증 테이블과 마이그레이션 이력이 일치한다. 실패한 임시 SQL의 부분 적용과 이력 잔류가 없고 정상 SQL로 복구할 수 있다.
+    - OAuth 설정이 없을 때 공개 /는 200이고 인증 요청에는 고정 오류가 반환된다. 설정을 채운 로컬 테스트 환경에서 Google 승인 시작 경로와 콜백을 확인하고 알려진 테스트 계정의 이메일·비밀번호 요청은 성공하거나 세션을 발급하지 않는다.
+    - 확인 결과 · 격리 PostgreSQL에서 정상 설치·재실행, 실패 주입 시 인증 스키마와 이력 전체 롤백, 정상 SQL 재적용을 확인했다.
+    - 확인 결과 · 설정 없이 공개 /는 200, 인증 GET·POST는 고정 503이었다. 합성 설정으로 Google 승인 URL·콜백·state·PKCE를 확인했다. 이메일·비밀번호 로그인과 가입은 비활성 400을 반환하고 세션을 발급하지 않았다.
+  - Checklist:
+    - [x] Better Auth 1.7.30과 Drizzle Adapter를 고정하고 공식 auth CLI의 PostgreSQL Drizzle 스키마를 기존 schema와 마이그레이션 흐름에 연결한다.
+    - [x] Google만 제공하는 lazy 서버 인증 설정과 /api/auth/[...all] 경로, 주석이 있는 환경 변수 예시를 추가한다. Google 계정은 sub로 연결하며 role은 서버가 관리한다.
+    - [x] 격리 DB에서 실패·복구·마이그레이션 재실행, 환경 누락·Google 시작·비밀번호 비활성 경로를 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-AUTH-ACCESS] T-261211113243AVYGEG-google-auth-02 세션 권한 검사와 관리자 회수 정책 구현
+  - Date: 2026-12-11
+  - Acceptance:
+    - 검증된 Google 허용 이메일만 가입·재로그인에서 admin 역할을 얻는다. 게스트와 일반 유저의 /admin 요청은 404이고 위조한 역할 입력은 관리자 접근으로 이어지지 않는다.
+    - 같은 서명 설정·세션·쿠키·저장 admin 역할을 유지한 채 목록만 변경한 뒤 첫 /admin 요청이 404다. 공용 관리자 검사 뒤의 쓰기는 실행되지 않으며 유효한 기존 세션은 일반 보호 동작에 계속 쓸 수 있다.
+    - 확인 결과 · 격리 Google 응답을 사용해 실제 콜백·state·PKCE와 PostgreSQL 어댑터 트랜잭션을 거쳤다. 같은 sub로 재로그인했을 때 이메일·검증 상태에 따라 역할이 동기화되었고 역할 위조는 400이었다.
+    - 확인 결과 · 공개 / 200, 일반·게스트 /admin 404, 허용 관리자 /admin 200이었다. DB·서명 설정·admin 역할과 쿠키를 유지하고 ADMIN_EMAILS만 바꾼 뒤 첫 /admin은 404, 보호 관리자 쓰기는 부작용 없이 거부됐으며 일반 세션은 계속 동작했다.
+  - Checklist:
+    - [x] 검증된 Google 이메일만 쓰는 서버 역할 동기화와 현재 세션·목록을 검사하는 공용 권한 검사, /admin 진입점을 연결한다.
+    - [x] Node.js 테스트와 tsx를 사용해 외부 OAuth·DB가 필요 없는 pnpm test:auth 정책 회귀 검사와 역할 위조 사례를 추가한다.
+    - [x] 격리된 DB에서 발급한 동일 테스트 세션으로 실제 /admin HTTP 응답과 일반 세션 경계를 확인한다. 테스트 헬퍼는 로컬 시험 범위에서만 사용한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-AUTH-ACCESS] T-261211113243AVYGEG-google-auth-03 공용 로그인 모달과 OAuth 설정 안내
+  - Date: 2026-12-11
+  - Acceptance:
+    - /에서 Google 로그인 모달을 열고 닫을 수 있고 취소·실패 뒤에 비밀 노출이나 보호 동작 실행 없이 다시 시도한다. 세션으로 로그인 상태가 표시되고 로그아웃 후 종전 쿠키로 보호 요청을 재호출하면 거부된다.
+    - 인증 설정 안내에서 Google 콜백·개발 환경변수·마이그레이션·관리자 목록 동작을 확인할 수 있다. 실계정 Google 완료와 로컬 테스트 세션 결과를 구분해 기록한다.
+    - 확인 결과 · 390px 브라우저에서 Enter로 모달을 열고 설정 누락 503의 안내를 확인했다. Escape로 닫았을 때 로그인 버튼으로 포커스가 돌아왔다. 동의 취소와 state 누락은 고정 안내를 표시했고, 세션을 발급하지 않았다. 재시도는 새로운 state를 사용했으며 보호 요청은 실행되지 않았다.
+    - 확인 결과 · 격리 PostgreSQL의 일반·관리자 세션으로 로그인 표시와 로그아웃을 확인했다. 브라우저 로그아웃에 사용한 쿠키를 다시 전송하자 /api/auth/get-session은 200과 null, /admin은 404를 반환했다.
+    - 확인 결과 · 인증 개요에 Google 승인 콜백, 환경변수, 마이그레이션, 허용 목록 판정과 검증 절차를 기록했다. 실제 Google 계정 가입·재로그인과 운영 OAuth 토큰 교환은 실계정 자격증명이 없어 미검증이다.
+    - 리뷰 반영 결과 · Desktop 1280px에서 Enter·Escape, 실패 안내와 포커스 복귀를 확인했다. DB 삭제 실패 시 503으로 쿠키를 유지했고, 재시도에 성공하면 DB 세션을 삭제한 뒤 쿠키를 만료시켰다. 직접 ID 토큰 로그인은 거부됐다.
+  - Checklist:
+    - [x] 공용 모달·Google 시작·로그인/로그아웃 UI를 /에 연결하고 접근성·모바일 및 오류 흐름을 검증한다.
+    - [x] 격리 테스트 세션으로 로그인 상태와 로그아웃 전후를 확인한다. 실제 Google 자격증명 환경에서 가입·재로그인과 sub/역할을 검증하거나 미검증 항목을 명확히 기록한다.
+    - [x] 인증 개요를 작성하고 최종 검사와 결과를 기록한다.
+  - Docs:
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +142,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 2026-12-11 · 사용자가 구현 승인 단계에서 `A`로 응답했다. 승인 범위는 Google 인증 구현과 공유된 로컬 검증 결과다.
 
 ### 테스트 실행 기록
 
@@ -98,6 +155,18 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-11 | PASS · 로그인 모달과 OAuth 복귀 경로 포함 |
+| `pnpm typecheck` | 2026-12-11 | PASS · 로그인 모달과 OAuth 복귀 경로 포함 |
+| `pnpm build` | 2026-12-11 | PASS · Google OAuth 설정 없이 빌드 |
+| `pnpm db:generate + pnpm db:migrate` | 2026-12-11 | PASS · PostgreSQL 17 격리 DB, 테이블 4개·이력 2개, 실패 롤백·재시도·재실행 |
+| `인증 HTTP 스모크` | 2026-12-11 | PASS · 공개 200, 인증 설정 누락 503, Google 시작 URL·state·PKCE, 비밀번호 비활성 및 세션 미발급 |
+| `pnpm test:auth` | 2026-12-11 | PASS · 2개. 현재 허용 목록, Google 콜백 역할과 계정 식별, 역할 입력 거부 |
+| `격리 PostgreSQL 권한 HTTP 스모크` | 2026-12-11 | PASS · 게스트/일반/위조 요청 404, 관리자 200, 동일 세션 첫 요청 404와 일반 접근 유지 |
+| `로그인 모달 브라우저·HTTP 스모크` | 2026-12-11 | PASS · 390px·1280px, Enter/Escape와 포커스 복귀, 설정 누락 503, 동의 취소·state 누락과 재시도, 외부 복귀 거부 403 |
+| `격리 PostgreSQL 로그아웃 스모크` | 2026-12-11 | PASS · 브라우저 로그아웃 후 같은 쿠키의 세션 조회 200/null·관리자 404, DB 마이그레이션 2회 |
+| `격리 PostgreSQL 리뷰 반영 HTTP 스모크` | 2026-12-11 | PASS · DB 삭제 실패 503·쿠키 유지, 성공 재시도는 쿠키 만료·세션 삭제, 이전 쿠키의 관리자 404·세션 null, 빈 세션 재로그아웃 200, 외부 origin 403, 직접 ID 토큰 404·세션 미발급, Google 승인 시작 200 |
+| `Google 실계정 가입·재로그인` | 2026-12-11 | 미검증 · 등록된 Google OAuth 자격증명 필요 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:bb06eef85efaacacd2a45bbf13558e0027d3faebbc6c92c668873ad50bc8115c -->

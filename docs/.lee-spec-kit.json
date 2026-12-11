@@ -33,6 +33,12 @@
         "args": [
           "build"
         ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "test:auth"
+        ]
       }
     ],
     "postMergeChecks": [],
