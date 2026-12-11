@@ -15,7 +15,26 @@
     "baseBranch": "main",
     "completionStrategy": "local-squash",
     "deleteFeatureBranchAfterMerge": true,
-    "featureChecks": [],
+    "featureChecks": [
+      {
+        "command": "pnpm",
+        "args": [
+          "lint"
+        ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "typecheck"
+        ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "build"
+        ]
+      }
+    ],
     "postMergeChecks": [],
     "agentAutomationConfigured": true,
     "agentExecution": {

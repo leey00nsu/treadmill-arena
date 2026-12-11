@@ -23,19 +23,36 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ---
 
-## D001: app-foundation 결정 (2026-12-11)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+## D001: Next.js App Router와 FSD 공유 모듈 경계 (2026-12-11)
+
+- **Context**: 후속 Feature에서 화면과 서버 코드를 확장할 초기 앱 구조가 필요하다.
+- **Decision**: `src/app`은 라우팅과 앱 레이아웃을 소유한다. shadcn/ui는 `src/shared/ui`에 두고 공통 DB 코드는 서버 진입점에서만 사용한다. Node.js 22와 pnpm 10을 기준으로 설치를 고정한다.
+- **Rationale**: Next.js의 라우트 진입점을 유지하면서 공유 UI와 데이터 연결을 다른 화면·서버 코드가 재사용할 수 있다.
+- **Trace**: HTTP 200과 공용 Badge의 접근성 이름·계산 스타일을 확인했다. Node.js 22.23.2와 pnpm 10.34.5로 새 체크아웃에 설치해 DB 없이 lint·typecheck·build를 실행했다. 현재 eslint-config-next의 하위 플러그인 호환 범위에 맞춰 ESLint 9를 사용하며 npm 레지스트리는 이 버전을 지원 종료로 표시한다.
+- **Evidence**: [검증 기록](./tasks.md#테스트-실행-기록)
+
+## D002: 로컬 PostgreSQL과 파일 기반 마이그레이션 (2026-12-11)
+
+- **Context**: 앱과 다음 도메인 개발자가 외부 DB 계정 없이 로컬 DB를 실행하고 동일한 변경을 적용해야 한다.
+- **Decision**: PostgreSQL 17을 Compose의 루프백 전용 서비스로 제공한다. 앱과 확인 스크립트는 `pg`와 `DATABASE_URL`을 공유한다. Drizzle Kit로 SQL·메타데이터를 생성하고 적용 내역을 DB에 기록한다.
+- **Rationale**: 시스템에 설치된 DB나 스키마를 바로 푸시하는 방식에 의존하지 않고, 동일한 SQL을 독립 DB에서 확인한 뒤 다음 Feature로 이어갈 수 있다.
+- **Trace**: 격리 PostgreSQL 17에서 baseline과 중복 실행 시 실패하는 임시 fixture를 적용했다. 같은 마이그레이션 명령을 다시 실행해도 샘플 행·마이그레이션 이력은 동일했다. 접속 오류의 비정상 종료와 자격증명 미출력, 정상 URL 복구를 확인했다.
+- **Evidence**: [검증 기록](./tasks.md#테스트-실행-기록)
+
+## Plan 독립 검수 1차 (2026-12-11)
+
+- **검수자** · Bohr, Codex (GPT-6), 읽기 전용 `plan_reviewer`. 요청 설정은 `inherit / high / inherit`였다.
+- **결정** · `changes_requested`.
+- **검수 대상** · Spec `135a505222332dc3d69abdea941b5429b2bcacaabb7844fdaff37fb59e9ef18f`, Plan `a9b69f828ce3937c37495619e536dcde9cde1b6d2c23c5045355ef99dcf8e1aa`.
+- **확인 사항** · 네 인수 조건에 검증이 연결되어 있다. ADR과 상위 문서 영향 판정, 스모크 검사 범위는 스펙과 일치한다.
+- **반영할 지적** · AC-1에서 접근성 이름과 계산 스타일 값을 명시한다. AC-2에서 중복 실행이 실패하는 임시 DDL과 적용 이력을 비교한다. AC-3에서 로드할 환경 파일이 없는 실행, 합성 자격증명 미출력, 정상 URL 복구를 검증한다.
+- **실행한 확인** · 문서 `nl -ba`와 `shasum -a 256`, CLI 경로 확인, `rg`·`sed`로 설치된 해시 구현 확인, Node.js로 정규화 해시 재계산. 두 해시는 CLI가 지정한 값과 일치했다.
+- **잔여 위험** · 마이그레이션 도중 중단 후 복구는 이번 인수 기준의 검증 범위 밖이다.
+- **반영 결과** · 세 지적을 계획에 반영했다. 반영 후 Plan 해시는 `15e7e1387e02116641e64c444d4559dcad07d2453fea867fbffda5d7ae51c103`다. 검수는 설정된 1회로 종료했으므로 변경 후 문서는 별도 독립 검수를 거치지 않았다.
+
+## Feature 검수 및 보완 (2026-12-11)
+
+[독립 검수와 조치 근거](./artifacts/review-trace.json)에 검수 대상 커밋·트리와 세 지적을 기록했다. lint의 관리 worktree 제외, Node.js 22의 최소 버전, PostgreSQL 유휴 오류 처리를 반영했고 각각 재현 검사로 확인했다. 설정된 검수 한도 1회로 보완 후 코드는 별도의 독립 검수를 거치지 않았다.
+
+`README.md` 7행에는 Node.js 22.x와 실제 기준 버전 22.23.2가 적혀 있다. 기준 버전은 `package.json`에 선언한 22.13.0 이상 범위를 충족한다. README의 범위 표기에 최소 마이너를 더하는 작업은 README 보호 정책에 따라 별도 편집 요청 시점으로 보류했다.

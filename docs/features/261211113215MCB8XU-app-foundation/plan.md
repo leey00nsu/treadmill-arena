@@ -5,13 +5,13 @@
 - **기능 ID**: 261211113215MCB8XU
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-11
-- **상태**: Review
-- **Plan 검수**: Pending
-- **Plan 검수 Evidence**: -
-- **Plan 검수 Decision**: -
-- **Plan 검수 Round**: -
-- **Plan 검수 Spec Hash**: -
-- **Plan 검수 Plan Hash**: -
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261211113215MCB8XU-app-foundation/decisions.md
+- **Plan 검수 Decision**: 결정: changes_requested — AC-1~AC-3 관찰 기준 보강
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 135a505222332dc3d69abdea941b5429b2bcacaabb7844fdaff37fb59e9ef18f
+- **Plan 검수 Plan Hash**: a9b69f828ce3937c37495619e536dcde9cde1b6d2c23c5045355ef99dcf8e1aa
 
 ## 기술 스택
 
@@ -29,7 +29,7 @@ PostgreSQL 연결과 마이그레이션 생성·적용은 Drizzle 문서를 따�
 
 ### 앱 진입점
 
-- `src/app`이 Next.js 라우팅·레이아웃과 전역 스타일을 소유한다. shadcn/ui 별칭은 `src/shared/ui`와 `src/shared/lib`를 가리킨다. 첫 페이지에는 프로젝트 이름과 공용 UI의 초기 구성을 확인할 최소 화면을 둔다.
+- `src/app`이 Next.js 라우팅·레이아웃과 전역 스타일을 소유한다. shadcn/ui 별칭은 `src/shared/ui`와 `src/shared/lib`를 가리킨다. 첫 페이지에 `Treadmill Arena` 제목과 이름이 `개발 환경`인 `status` 역할의 shadcn/ui `Badge`를 둔다. `Badge`는 `@/shared/ui/badge`에서 가져오며 Tailwind의 `inline-flex`를 적용한다.
 - `@/*`는 `src/*`를 가리킨다. 페이지와 상위 FSD 레이어는 공유 모듈을 쓸 수 있고, 공유 모듈은 앱 라우트와 도메인 레이어를 참조하지 않는다. 실제 파일이 생기는 레이어만 만든다.
 - 기본 페이지는 DB 연결이나 외부 폰트 요청 없이 렌더링한다. Scaffold를 사용한다면 임시 경로에서 생성하고, 기존 루트 `AGENTS.md`와 `docs/`를 보존한다.
 
@@ -38,7 +38,7 @@ PostgreSQL 연결과 마이그레이션 생성·적용은 Drizzle 문서를 따�
 - 로컬 Compose의 `db` 서비스에 named volume과 readiness health check를 둔다. 포트는 루프백에 게시하고 충돌 시 로컬 포트 설정과 `DATABASE_URL`을 함께 바꿀 수 있게 한다. [Compose services ports](https://docs.docker.com/reference/compose-file/services/#ports)
 - `.env.example`에서 로컬 전용 접속 예시를 제공하고, README에서 `.env`로 복사하는 절차를 설명한다. Next.js·Drizzle Kit·DB 확인 명령의 공통 변수는 `DATABASE_URL`이다. 명시적으로 주입한 환경변수가 파일 값보다 우선한다. Git에는 예시 파일만 추적한다.
 - `src/shared/db/connection.ts`는 실행 시점에 `pg` 연결을 만들고 Drizzle 클라이언트를 제공한다. 앱을 번들링할 때 연결을 시도하지 않는다. 서버 진입점에서만 연결 모듈을 사용하고 공유 UI export를 통해 노출하지 않는다.
-- `pnpm db:generate`는 타입 스키마에서 마이그레이션을 생성하고, `pnpm db:migrate`는 SQL·메타데이터를 현재 DB에 적용한다. 첫 체크아웃에서도 적용 명령이 정상 종료하도록 Kit로 생성한 기준 마이그레이션을 추적하고, 최초 SQL에는 확인용 `SELECT 1`만 둔다. 실제 테이블 생성은 후속 Feature의 마이그레이션이 맡는다.
+- `pnpm db:generate`는 타입 스키마에서 마이그레이션을 생성하고, `pnpm db:migrate`는 SQL·메타데이터를 현재 DB에 적용한다. 첫 체크아웃에서도 적용 명령이 정상 종료하도록 `pnpm db:generate --custom --name=baseline`으로 기준 마이그레이션을 생성해 추적하고, 최초 SQL에는 확인용 `SELECT 1`을 둔다. 실제 테이블 생성은 후속 Feature의 마이그레이션이 맡는다.
 - `pnpm db:check`는 같은 연결 코드에서 `SELECT 1`을 실행하고 종료 전에 연결을 닫는다. 설정 누락·접속 실패에는 짧은 연결 제한 시간과 비정상 종료 코드를 적용한다. 오류 원문 대신 정해진 안내 문구를 출력한다.
 
 ### 완료 검사
@@ -87,6 +87,11 @@ src/
 
 세 번째 작업의 `tasks.md` `Docs`에 `project:README.md`와 `docs:agents/constitution.md`를 연결한다.
 
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: App Router와 FSD 경계, 로컬 PostgreSQL 실행 방식과 Drizzle 마이그레이션 관리 방식이 후속 Feature의 개발 계약을 결정한다. [결정 기록](./decisions.md)을 참고한다.
+
 ## Curated Documentation Impact
 
 - **Schema**: 2
@@ -126,22 +131,22 @@ src/
 
 | 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
 | --- | --- | --- | --- | --- |
-| AC-1 / FR-1 | NONE | HTTP·브라우저 스모크 | 잘못된 라우트, Tailwind·공용 UI 별칭 누락 | 개발 서버의 실제 HTTP 상태와 브라우저의 텍스트·계산된 스타일 |
-| AC-2 / FR-2 | NONE | PostgreSQL 통합 스모크 | 문서와 다른 연결 대상, SQL 미적용, 재실행 시 중복 실행 | 컨테이너의 `psql`로 fixture 테이블·샘플 행과 마이그레이션 기록을 첫 적용 전후와 재실행 후 직접 조회 |
-| AC-3 / FR-2 | NONE | CLI 실패·Git 추적 검사 | 실패가 성공 종료로 기록되거나 오류 출력에 자격증명이 노출됨 | 연결이 안 되는 테스트 URL과 설정 누락 케이스의 종료 코드 및 stdout·stderr, `git check-ignore` 및 `git ls-files` |
+| AC-1 / FR-1 | NONE | HTTP·브라우저 스모크 | 잘못된 라우트, Tailwind·공용 UI 별칭 누락 | HTTP 200, 공유 `Badge` import, 역할 `status`·이름 `개발 환경`인 요소의 계산된 `display: inline-flex` |
+| AC-2 / FR-2 | NONE | PostgreSQL 통합 스모크 | 문서와 다른 연결 대상, SQL 미적용, 재실행 시 중복 실행 | 독립 DB에서 같은 `pnpm db:migrate --config <검증 설정>` 명령을 두 번 실행해 모두 종료 코드 0인지 확인한다. `psql`로 첫 적용에서 생긴 fixture 행과 마이그레이션 이력이 두 번째 실행 후에도 동일한지 확인한다. |
+| AC-3 / FR-2 | NONE | CLI 실패·Git 추적 검사 | 실패가 성공 종료로 기록되거나 오류 출력에 자격증명이 노출됨 | 로드할 환경 파일 없이 `DATABASE_URL`을 제거한 경우와, 닫힌 루프백 포트·구별되는 합성 비밀번호를 사용한 경우의 종료 코드와 stdout·stderr를 확인한다. 실패 출력에 합성 URL과 비밀번호가 없어야 하며 정상 URL 복구 후 다시 종료 코드 0을 확인한다. `git check-ignore`와 `git ls-files`로 추적 경계를 확인한다. |
 | AC-4 / FR-3 | NONE | 정적 검사·빌드·완료 설정 확인 | 생성된 타입이나 DB가 없으면 빌드 불가, 검증 명령 누락 | 새 체크아웃의 세 명령 종료 코드, CLI가 읽은 검사 목록, 이후 `local verify` 결과 |
 
 ### 의도적으로 제외하는 테스트
 
 - 프레임워크 자체 동작을 검증하는 영구 브라우저 테스트와 마이그레이션 전용 테스트 프레임워크는 추가하지 않는다. 실제 PostgreSQL과 앱의 정상 진입점으로 검증한다.
-- 예제 마이그레이션은 임시 스키마 파일·설정·출력 경로에서 생성한다. 기준 마이그레이션을 복사한 임시 경로에 fixture DDL을 이어서 적용하고, 구현 브랜치에는 제품 코드에 필요한 기준 마이그레이션만 추적한다.
+- 예제 마이그레이션은 기준 마이그레이션을 복사한 임시 스키마·설정·출력 경로에서 `db:generate`로 만든다. `IF NOT EXISTS` 없는 `CREATE TABLE`과 기본 키를 가진 샘플 행의 `INSERT`를 사용해 같은 SQL을 두 번 실행하면 실패하게 한다. 임시 fixture를 커밋하지 않는다.
 
 ### 검증 실행
 
 - **구현 중** · `pnpm lint`, `pnpm typecheck`, `docker compose config --quiet`로 해당 변경부터 점검한다.
 - **태스크 완료 전** · 앱은 `pnpm dev`와 HTTP·브라우저 확인을 수행한다. DB는 건강 상태를 기다린 뒤 `pnpm db:check`, 기준 마이그레이션 적용, 격리 DB의 fixture 적용·재적용, 실패·미출력 검증을 수행한다.
 - **Feature 완료 전** · 별도 체크아웃에서 `pnpm install --frozen-lockfile`로 설치하고 README 경로를 따라 앱·DB를 재현한다. 앱과 테스트 DB를 종료한 상태에서 `pnpm lint`, `pnpm typecheck`, `pnpm build`를 순서대로 실행하고 같은 세 명령을 `local verify`로 확인한다.
-- **수동/UI 검증** · 첫 화면 HTTP 200, 공용 UI 렌더링과 Tailwind 유틸리티가 적용된 계산 스타일을 확인한다. DB 스모크는 명령별 종료 코드와 DB 조회 결과를 `tasks.md`에 기록하되 환경파일 값은 남기지 않는다.
+- **수동/UI 검증** · 첫 화면 HTTP 200, `Treadmill Arena` 제목과 공용 `Badge`의 접근성 역할·이름 및 계산된 `display: inline-flex`를 확인한다. DB 스모크는 명령별 종료 코드와 DB 조회 결과를 `tasks.md`에 기록하되 환경파일 값은 남기지 않는다.
 - **전체 테스트 필요 여부** · Yes. 초기 기반 전체를 대상으로 세 완료 검사와 앱·DB 스모크를 실행한다. 별도 제품 테스트 스위트는 이 Feature에서 추가하지 않는다.
 
 ## 관련 문서

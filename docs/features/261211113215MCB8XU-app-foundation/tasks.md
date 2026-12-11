@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113215MCB8XU-app-foundation`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113215MCB8XU-app-foundation/artifacts/review-trace.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — lint 범위, Node.js 최소 버전, PostgreSQL 유휴 연결 처리
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 34bd818d94571671e50323e55e9e735c6840c12e
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: b7b176c2858fd7d4f83775f95a28120ab680e878
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,60 @@
 
 ---
 
+- [DONE][PRD-ARCH-STACK] T-261211113215MCB8XU-app-foundation-01 Next.js 앱과 FSD 공용 UI 초기화
+  - Date: 2026-12-11
+  - Acceptance:
+    - AC-1 · PostgreSQL 없이 개발 서버의 /가 HTTP 200으로 Treadmill Arena 제목과 이름이 개발 환경인 공용 Badge를 렌더링한다. Badge의 계산된 display는 inline-flex다.
+    - AC-4 기반 · 새 설치에서 pnpm lint, pnpm typecheck, pnpm build가 DB 접속이나 개발 서버에 의존하지 않는다.
+    - 확인 결과 · Orca 접근성 스냅샷에서 제목과 상태 이름을 확인했다. 같은 요소에 data-slot=badge 및 계산 스타일 display=inline-flex가 적용되었고 GET /는 HTTP 200이었다.
+    - 확인 결과 · Node.js 22.23.2와 pnpm 10.34.5에서 frozen lockfile 설치 후 DB와 개발 서버 없이 lint·typecheck·build가 모두 통과했다.
+  - Checklist:
+    - [x] Node.js 22와 pnpm 10 설정, 패키지 매니저 고정 및 lockfile을 추가한다.
+    - [x] App Router·TypeScript strict·Tailwind·shadcn/ui 구성과 src/app, src/shared/ui, src/shared/lib 경계를 만든다.
+    - [x] HTTP·브라우저 관찰과 lint·typecheck·build를 확인한다. 루트 README는 온보딩 태스크에서 추가한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-DATA-SCHEMA] T-261211113215MCB8XU-app-foundation-02 로컬 PostgreSQL과 Drizzle 마이그레이션 연결
+  - Date: 2026-12-11
+  - Acceptance:
+    - AC-2 · Compose DB와 db:check가 동작한다. 기준 migration 위에 임시 fixture를 적용·재실행하면 두 번 모두 종료 코드 0이며 샘플 행과 migration 이력이 두 번째 적용 후에도 동일하다.
+    - AC-3 · 환경 누락과 닫힌 포트에서 실패하고 합성 URL·비밀번호를 출력하지 않는다. 정상 URL 복구 후 연결을 확인한다. 실제 .env 파일은 Git에서 제외한다.
+    - 확인 결과 · 격리 Compose의 PostgreSQL 17이 준비 상태에 도달했다. baseline 적용 후 psql에서 이력 1건을 확인했다. 중복 실행이 실패하도록 작성한 임시 fixture는 두 번의 migrate가 모두 성공했고, 두 실행 후 샘플 행과 마이그레이션 이력 2건이 같았다.
+    - 확인 결과 · 환경 파일이 없거나 닫힌 포트로 지정했을 때 종료 코드 1이었고 stdout·stderr에 테스트 URL과 비밀번호가 없었다. 올바른 환경을 복원하니 종료 코드 0이었다. Git은 .env와 .env.local을 무시하고 .env.example은 추적할 수 있다.
+  - Checklist:
+    - [x] 루프백 Compose db와 health check, 볼륨, 포트 재설정, .env.example을 추가한다.
+    - [x] 서버 DB 연결, Drizzle config·스키마, db:check·db:generate·db:migrate와 추적할 기준 migration을 마련한다.
+    - [x] 이 작업의 분리된 Compose 프로젝트·빈 DB에서 정상·실패·복구·재실행을 확인하고 임시 fixture와 생성한 실행 자원만 정리한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113215MCB8XU-app-foundation-03 개발 온보딩 문서와 lee-spec-kit 완료 검사 등록
+  - Date: 2026-12-11
+  - Acceptance:
+    - AC-1~AC-4 · 설치, DB 구동과 확인, 앱 실행, 검사 절차를 README에서 찾을 수 있다.
+    - AC-4 · pnpm lint, pnpm typecheck, pnpm build가 workflow.featureChecks에 등록돼 있고 앱·DB 없이 통과한다.
+    - 확인 결과 · README의 설치·환경변수·Compose·Drizzle·실행 순서를 독립 체크아웃에서 재현했다. 루트 README와 constitution의 경로·명령이 구현 및 환경 예시와 일치한다.
+    - 확인 결과 · CLI를 통해 workflow.featureChecks에 pnpm lint, pnpm typecheck, pnpm build를 등록했다. 세 명령은 테스트용 DB와 개발 서버를 종료한 상태에서 새 체크아웃에 대해 모두 성공했다.
+  - Checklist:
+    - [x] 루트 README와 constitution에 실제 실행 명령, 앱·DB 파일 경계, 로컬 설정 방식을 적는다.
+    - [x] lee-spec-kit config --checks-file로 lint·typecheck·build를 등록한다.
+    - [x] 정해진 세 명령과 온보딩 절차를 확인한다.
+  - Docs:
+    - project:README.md
+    - docs:agents/constitution.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +141,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-11 사용자 응답 `A`로 구현을 승인하고 로컬 검증 진행을 요청함.
 
 ### 테스트 실행 기록
 
@@ -98,6 +153,21 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm install --frozen-lockfile` | 2026-12-11 | PASS · Node.js 22.23.2, pnpm 10.34.5 |
+| `pnpm lint` | 2026-12-11 | PASS · 새 체크아웃에서 앱·DB 종료 후 |
+| `pnpm typecheck` | 2026-12-11 | PASS · 새 체크아웃에서 앱·DB 종료 후 |
+| `pnpm build` | 2026-12-11 | PASS · 새 체크아웃에서 앱·DB 종료 후 / 정적 렌더링 |
+| `pnpm dev + curl + Orca browser` | 2026-12-11 | PASS · HTTP 200, 제목과 status 이름, display inline-flex |
+| `docker compose config --quiet + docker compose up --wait db` | 2026-12-11 | PASS · 테스트 프로젝트에서 PostgreSQL 17 준비·루프백 포트 확인 |
+| `pnpm db:check` | 2026-12-11 | PASS · 정상 0, 누락 및 연결 불가 1, 자격증명 미출력, 복구 후 0 |
+| `pnpm db:generate + pnpm db:migrate` | 2026-12-11 | PASS · 기준 SQL 기록 확인, 동일 fixture 두 번 적용 후 psql 샘플 행·적용 이력 동일 |
+| `git check-ignore + git ls-files` | 2026-12-11 | PASS · 로컬 환경 파일 제외 및 예시 추적 가능 |
+| `새 체크아웃 온보딩 smoke` | 2026-12-11 | PASS · frozen 설치, Compose 준비·연결, migrate 2회 후 이력 1건, GET / 200 |
+| `lee-spec-kit config --checks-file` | 2026-12-11 | PASS · featureChecks에 pnpm lint·typecheck·build 등록 확인 |
+| 중첩 worktree fixture의 `pnpm lint` | 2026-12-11 | PASS · 수정 전 동일 fixture에서 실패를 재현했고, 수정 후 lint 통과 |
+| Node.js 22.13.0의 frozen 설치·lint·typecheck·build | 2026-12-11 | PASS · 선언한 최소 Node.js 런타임에서 검증 |
+| 격리 PostgreSQL 재시작과 공유 풀 재사용 | 2026-12-11 | PASS · 유휴 오류 처리, 자격증명 미출력, 재시작 후 같은 풀에서 쿼리 성공 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:6f507c7c2d226a8eec0d0bb157934f952de2e8a7c537304def238b5c303fe18a -->

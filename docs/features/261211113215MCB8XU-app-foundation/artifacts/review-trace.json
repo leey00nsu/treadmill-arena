@@ -1,0 +1,54 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "622fe27d636f183da60b399b2ead625d10afa679",
+  "targetSha": "34bd818d94571671e50323e55e9e735c6840c12e",
+  "targetTree": "b7b176c2858fd7d4f83775f95a28120ab680e878",
+  "reviewer": {
+    "runtimeReported": "gpt-6.2-sol",
+    "reasoningEffort": "high",
+    "role": "feature_reviewer",
+    "session": "01a264f5-7713-72c2-ae20-28ee5e092573",
+    "method": "상속 모델의 기본 호출 실패 후 설정된 로컬 Codex 릴레이를 사용했다고 검수자가 보고했다."
+  },
+  "findings": [
+    {
+      "severity": "P1",
+      "blocking": true,
+      "path": "eslint.config.mjs",
+      "line": 5,
+      "detail": "`eslint .`가 .worktrees 아래의 다른 Feature 소스를 검사할 수 있다."
+    },
+    {
+      "severity": "P2",
+      "blocking": false,
+      "path": "package.json",
+      "line": 7,
+      "detail": "engines.node 22.x가 락파일 의존성의 Node.js 22.13.0 최소 버전보다 넓다."
+    },
+    {
+      "severity": "P2",
+      "blocking": false,
+      "path": "src/shared/db/connection.ts",
+      "line": 10,
+      "detail": "pg.Pool의 유휴 연결 error 이벤트가 처리되지 않으면 장기 실행 프로세스가 종료될 수 있다."
+    }
+  ],
+  "blockingFindings": 1,
+  "findingCount": 3,
+  "report": "## Summary\n\n**Review Round 1 · `changes_requested`**  \n**Finding Count** 3 · **Blocking Findings** 1\n\n새 읽기 전용 Codex 서브에이전트가 지정된 diff와 위임 문서를 검토했습니다. 리뷰 증거는 이 답변에 기록했으며 작업 트리는 깨끗합니다.\n\n| 리뷰 증거 | 값 |\n| --- | --- |\n| Reviewer | Codex `feature_reviewer`, `gpt-6.2-sol`, reasoning effort `high` |\n| Reviewer session | `01a264f5-7713-72c2-ae20-28ee5e092573` |\n| Base | `622fe27d636f183da60b399b2ead625d10afa679` |\n| Pre-PR Reviewed Head | `34bd818d94571671e50323e55e9e735c6840c12e` |\n| Pre-PR Reviewed Tree | `b7b176c2858fd7d4f83775f95a28120ab680e878` |\n\n기본 Codex 실행에서 모델 요청이 거절되어, 설정된 로컬 릴레이를 명시적으로 선택해 상속 모델 `gpt-6.2-sol`로 리뷰를 완료했습니다.\n\n## Findings\n\n1. **P1 · Blocking · `pnpm lint`가 다른 Feature 작업 트리까지 검사할 수 있습니다.** `eslint .`은 Git의 `.worktrees/` 제외 규칙을 상속하지 않습니다. 기본 체크아웃에서는 다른 Feature의 미완성 파일 때문에 현재 브랜치의 완료 검사가 실패할 수 있습니다. ESLint에 `globalIgnores([\".worktrees/\"])`를 추가하고, 관리 작업 트리가 있는 기본 체크아웃에서 lint 범위를 확인하세요. [eslint.config.mjs](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/eslint.config.mjs:5) · [package.json](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/package.json:14)\n2. **P2 · 선언된 Node.js 지원 범위가 락파일과 다릅니다.** `engines.node`는 `22.x` 전체를 허용하지만 lint 의존성 `eslint-visitor-keys@5.0.1`은 Node.js 22에서 `22.13.0` 이상을 요구합니다. 기록된 검증 버전 `22.23.2`는 이 조건을 충족합니다. 의존성을 선언 범위에 맞추거나 최소 버전을 `>=22.13.0 <23`으로 좁히고 개발 원칙에 반영하세요. 최소 버전을 좁히면 README의 버전 표기 차이와 보류 근거를 `decisions.md`에 기록할 수 있습니다. [package.json](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/package.json:7) · [pnpm-lock.yaml](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/pnpm-lock.yaml:1794)\n3. **P2 · 유휴 DB 연결 오류가 장기 실행 서버를 종료할 수 있습니다.** 공유 팩터리의 `pg.Pool`에 `error` 리스너가 없어, 서버가 풀을 재사용하는 동안 PostgreSQL이 재시작되면 유휴 연결 오류가 처리되지 않을 수 있습니다. 풀을 만드는 즉시 연결 URL이나 오류 원문을 노출하지 않는 `error` 리스너를 등록하세요. [connection.ts](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/src/shared/db/connection.ts:10)\n\n## Feature Intent Summary\n\n개발자가 새 체크아웃에서 외부 계정 없이 Next.js 앱과 PostgreSQL을 시작하고, Drizzle 마이그레이션과 공통 완료 검사를 반복 실행할 수 있게 합니다.\n\n## Implementation Fit · Spec Alignment Checked\n\n| 기준 | 이번 리뷰에서 직접 확인한 근거 | 기존 태스크에 기록된 실행 결과 |\n| --- | --- | --- |\n| AC-1 · 앱 실행 | `/`의 공용 Badge, 접근성 역할과 이름, Tailwind 설정, DB 연결 없는 렌더링 경로 | HTTP 200, 접근성 스냅샷, 계산된 `display: inline-flex` |\n| AC-2 · 로컬 DB | Compose 루프백 포트와 예시 URL 일치, 기준 SQL과 Drizzle 메타데이터 일치 | 격리 DB에서 마이그레이션을 두 번 실행한 뒤 샘플 행과 적용 이력이 동일 |\n| AC-3 · 실패와 설정 | DB 확인 명령의 고정 오류 메시지와 실패 종료 처리, 대상 트리에 `.env.example`만 추적 | 설정 누락과 닫힌 포트에서 종료 코드 1 및 자격증명 미출력, 정상 설정 복구 후 종료 코드 0 |\n| AC-4 · 반복 검증 | 완료 검사 세 항목과 패키지 스크립트 일치, 직접 의존성 21개와 락파일 일치 | 새 체크아웃에서 frozen 설치, 앱과 DB를 종료한 상태에서 lint·typecheck·build 통과 |\n\nREADME 추가와 constitution 갱신은 완료 태스크에 연결되어 있고, 제품 요구사항 영향 `NONE`은 승인 범위와 일치합니다. 성능 개선 주장은 없었습니다. [plan.md](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/docs/features/261211113215MCB8XU-app-foundation/plan.md:95) · [tasks.md](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/docs/features/261211113215MCB8XU-app-foundation/tasks.md:123)\n\n## Missing Cases · Residual Risks\n\n관리 작업 트리가 있는 기본 체크아웃의 lint, 초기 Node.js 22 버전, 유휴 연결 중 PostgreSQL 재시작은 실행 검증이 남아 있습니다. `local verify` 결과는 리뷰 대상에 아직 없으며, 마이그레이션 도중 중단 후 복구는 기존 결정 기록에서 검증 범위 밖으로 명시했습니다. 설치·빌드·브라우저·Compose·DB 스모크는 기존 기록으로 확인했고 이번 리뷰에서 재실행하지 않았습니다. [tasks.md](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/docs/features/261211113215MCB8XU-app-foundation/tasks.md:153) · [decisions.md](/Volumes/sn850x/programming-2/treadmill-arena/.worktrees/feat-261211113215MCB8XU-app-foundation/docs/features/261211113215MCB8XU-app-foundation/decisions.md:51)\n\n## Actual Commands\n\n- **독립 리뷰어** · `git rev-parse`, `git merge-base --is-ancestor`, `git diff --name-status`, `git diff --stat`, `git diff --check`, 지정 범위의 경로별 `git diff`, `git show <target>:<path>`, `git ls-tree -r --name-only`, `wc -l`, `nl -ba`, `sed`, `rg`, Ruby JSON/YAML 교차 검사. 커밋과 트리가 일치했고 `git diff --check`를 통과했습니다.\n- **위임 및 최종 확인** · `npx lee-spec-kit detect --json`, `docs get … --json`, `workflow-stage 261211113215MCB8XU-app-foundation --json`, `codex exec --ephemeral --sandbox read-only`, `git --no-optional-locks status --short --branch`.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../tasks.md#테스트-실행-기록",
+    "changes": [
+      "ESLint의 전역 제외 경로에 .worktrees/를 추가했다. 같은 중첩 작업 트리의 잘못된 JS 파일을 둔 상태에서 수정 전 lint는 실패했고 수정 후 통과했다.",
+      "Node.js를 22.13.0 이상 23 미만으로 선언하고 constitution에 반영했다. 실제 Node.js 22.13.0에서 frozen 설치와 lint, typecheck, build를 통과했다.",
+      "pg.Pool의 유휴 error 이벤트에서 고정 오류 문구를 출력한다. 격리 PostgreSQL 재시작 후 같은 풀에서 쿼리가 성공했으며 로그에 접속 URL이나 비밀번호가 없었다."
+    ],
+    "residualRisks": [
+      "워크플로우의 1회 검수 한도에 따라 수정한 코드 트리는 새로운 독립 검수 없이 위 재현 검사로 검증했다.",
+      "README.md의 Node.js 22.x 표기에는 최소 마이너가 기록되지 않았다. README에 기재된 기준 22.23.2는 package.json의 범위를 충족하며, README 보호 정책에 따라 문구 변경은 별도 편집 요청 시 반영한다."
+    ]
+  }
+}

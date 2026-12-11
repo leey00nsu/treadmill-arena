@@ -1,3 +1,15 @@
 # lee-spec-kit managed paths
 
 .worktrees/
+
+# App dependencies and generated files
+/node_modules/
+/.next/
+/out/
+/next-env.d.ts
+*.tsbuildinfo
+
+# Local environment files
+.env
+.env.*
+!/.env.example
