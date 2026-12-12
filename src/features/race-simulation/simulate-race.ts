@@ -1,0 +1,131 @@
+import RAPIER, { type World } from "@dimforge/rapier3d-compat";
+import { reboundAtLip, driveBelt, GRAVITY_METERS_PER_SECOND_SQUARED, TRACK_THICKNESS_METERS } from "./belt.js";
+import { createEntrants, validateRaceInput } from "./entrants.js";
+import { readMotion, simulateFall, type ExitState } from "./fall.js";
+import { dot, readPose, isFinitePosition, trackAxes } from "./geometry.js";
+import { RaceStandings } from "./standings.js";
+import {
+  DROP_BELOW_TRACK_METERS,
+  FRAME_INTERVAL_TICKS,
+  getTrackSettings,
+  LIP_DEPTH_METERS,
+  LIP_HEIGHT_METERS,
+  RAIL_HEIGHT_METERS,
+  RAIL_WIDTH_METERS,
+  PHYSICS_TICKS_PER_SECOND,
+  raceTiming,
+  RACE_TICK_CAP,
+  trackHudAtTick,
+  type TrackSettings,
+} from "./track.js";
+import type { Position, RaceFrame, RaceInput, RaceSimulationResult } from "./types.js";
+
+export type { RaceEntrant, RaceInput, RaceSimulationResult } from "./types.js";
+
+const TIMESTEP = 1 / PHYSICS_TICKS_PER_SECOND;
+let initPromise: Promise<void> | undefined;
+
+export async function initializeRacePhysics(): Promise<void> {
+  // 초기화 작업을 호출자끼리 공유하고 실패하면 재시도를 허용한다.
+  initPromise ??= RAPIER.init().catch((error: unknown) => {
+    initPromise = undefined;
+    throw error;
+  });
+  await initPromise;
+}
+
+export async function simulateRace(input: RaceInput): Promise<RaceSimulationResult> {
+  validateRaceInput(input);
+  const track = getTrackSettings(input.track);
+  await initializeRacePhysics();
+
+  const world = new RAPIER.World({ x: 0, y: -GRAVITY_METERS_PER_SECOND_SQUARED, z: 0 });
+  try {
+    return runRace(world, input, track);
+  } finally {
+    world.free();
+  }
+}
+
+function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimulationResult {
+  world.timestep = TIMESTEP;
+
+  let hud = trackHudAtTick(track, 0);
+  const axes = trackAxes(hud.inclineDegrees);
+  const platform = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+    .setRotation(axes.rotation));
+  const surface = world.createCollider(
+    RAPIER.ColliderDesc.cuboid(track.widthMeters / 2, TRACK_THICKNESS_METERS / 2, track.lengthMeters / 2)
+      .setTranslation(0, -TRACK_THICKNESS_METERS / 2, 0)
+      // 정지면 마찰을 끄고 움직이는 벨트의 접촉력을 따로 적용한다.
+      .setFriction(0)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
+    platform,
+  );
+  for (const side of [-1, 1]) {
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(RAIL_WIDTH_METERS / 2, RAIL_HEIGHT_METERS / 2, track.lengthMeters / 2)
+        .setTranslation(side * (track.widthMeters + RAIL_WIDTH_METERS) / 2, RAIL_HEIGHT_METERS / 2, 0)
+        .setFriction(0.12).setRestitution(0.8),
+      platform,
+    );
+  }
+  const lip = world.createCollider(
+    RAPIER.ColliderDesc.cuboid(track.widthMeters / 2, LIP_HEIGHT_METERS / 2, LIP_DEPTH_METERS / 2)
+      .setTranslation(0, LIP_HEIGHT_METERS / 2, -(track.lengthMeters + LIP_DEPTH_METERS) / 2)
+      .setSensor(true),
+    platform,
+  );
+  const propIds = input.entrants.map(({ id }) => id);
+  const entrants = createEntrants(world, input, track, axes);
+  const initialProgress = entrants.map(({ body }) => dot(body.translation(), axes.forward));
+  const standings = new RaceStandings(propIds, initialProgress, input.seed);
+
+  const exits: ExitState[] = [];
+  const frames: RaceFrame[] = [];
+  const saveFrame = (tick: number) => {
+    frames.push({ tick, ...hud, poses: entrants.map(({ body, exitPose }) => exitPose ?? readPose(body)) });
+  };
+  saveFrame(0);
+
+  let endTick = 0;
+  for (let tick = 1; tick <= RACE_TICK_CAP; tick += 1) {
+    hud = trackHudAtTick(track, tick);
+    for (const entrant of entrants) {
+      if (!entrant.exitPose) {
+        reboundAtLip(entrant, lip, axes);
+        driveBelt(entrant, surface, axes, hud.beltSpeedMetersPerSecond, track.beltFriction, TIMESTEP);
+      }
+    }
+    world.step();
+
+    const progress = entrants.map((entrant, index) => {
+      if (entrant.exitPose) return null;
+
+      const position: Position = entrant.body.translation();
+      if (!isFinitePosition(position)) throw new Error("Rapier produced a non-finite position.");
+
+      const distance = dot(position, axes.forward);
+      if (Math.abs(position.x) <= track.widthMeters / 2
+        && Math.abs(distance) <= track.lengthMeters / 2
+        && dot(position, axes.up) >= -DROP_BELOW_TRACK_METERS) {
+        return distance;
+      }
+
+      const motion = readMotion(entrant.body, position);
+      entrant.exitPose = motion.pose;
+      exits.push({ entrant: input.entrants[index], startTick: tick, ...motion });
+      world.removeRigidBody(entrant.body);
+      return null;
+    });
+
+    const finished = standings.recordTick(tick, progress);
+    if (tick % FRAME_INTERVAL_TICKS === 0 || finished) saveFrame(tick);
+    endTick = tick;
+    if (finished) break;
+  }
+
+  const result = standings.result();
+  const falls = exits.map((exit) => simulateFall(exit, track));
+  return { track, propIds, frames, ...raceTiming(endTick), ...result, falls };
+}

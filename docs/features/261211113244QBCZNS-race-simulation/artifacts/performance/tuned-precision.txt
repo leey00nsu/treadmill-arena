@@ -1,0 +1,52 @@
+pnpm exec tsx -e '
+import {simulateRace} from "./src/features/race-simulation/simulate-race";
+import {getBasePropSeedRows} from "./src/entities/prop/base-props";
+import {encodeReplayGzip} from "./src/features/race-simulation/encode-replay";
+import {decodeReplayGzip} from "./src/shared/replay/decode-replay";
+import assert from "node:assert/strict";
+(async()=>{for (const track of ["STANDARD","STEEP_INCLINE","HIGH_SPEED","BRAWL","SLIPPERY"]) {
+const a=await simulateRace({entrants:getBasePropSeedRows().slice(0,track==="BRAWL"?10:8),track,seed:42});
+const encoded=encodeReplayGzip(a),b=await decodeReplayGzip(encoded);assert.deepEqual(a.propIds,b.propIds);
+let dist=0,angle=0,count=0;
+a.frames.forEach((f,i)=>f.poses.forEach((p,j)=>{
+const q=b.frames[i].poses[j];assert.equal(f.tick,b.frames[i].tick);
+dist=Math.max(dist,Math.hypot(...["x","y","z"].map(k=>p.position[k]-q.position[k])));
+const v=Object.values(p.rotation),w=Object.values(q.rotation);
+angle=Math.max(angle,360/Math.PI*Math.acos(Math.min(1,Math.abs(v.reduce((s,x,k)=>s+x*w[k],0))/(Math.hypot(...v)*Math.hypot(...w))))); count++
+}));assert.ok(dist<=.01 && angle<=.1);console.log({track,dist,angle,count,bytes:encoded.length})}})()'
+
+{
+  track: 'STANDARD',
+  dist: 0.008324176282679173,
+  angle: 0.003247094128853265,
+  count: 8408,
+  bytes: 37570
+}
+{
+  track: 'STEEP_INCLINE',
+  dist: 0.008405346307329567,
+  angle: 0.003211541946927022,
+  count: 5648,
+  bytes: 28769
+}
+{
+  track: 'HIGH_SPEED',
+  dist: 0.008410561756160829,
+  angle: 0.0031618132703781043,
+  count: 5200,
+  bytes: 24395
+}
+{
+  track: 'BRAWL',
+  dist: 0.0083084900501438,
+  angle: 0.003142729542807455,
+  count: 8690,
+  bytes: 40175
+}
+{
+  track: 'SLIPPERY',
+  dist: 0.00828542820976158,
+  angle: 0.0032232903075681547,
+  count: 9712,
+  bytes: 28627
+}

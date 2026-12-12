@@ -1,0 +1,34 @@
+// pnpm build:race 후 프로젝트 루트에서 node compare67.cjs <연장 시드>
+const {createHash}=require("node:crypto");
+const {execFileSync}=require("node:child_process");
+const assert=require("node:assert/strict");
+const race=process.cwd()+"/out/race/features/race-simulation/";
+const {simulateRace}=require(race+"simulate-race.js");
+const {encodeReplayGzip}=require(race+"encode-replay.js");
+const catalog=JSON.parse(execFileSync(process.execPath,["--import","tsx","-e",'console.log(JSON.stringify(require("./src/entities/prop/base-props.ts").getBasePropSeedRows()))'],{encoding:"utf8"}));
+const sha=value=>createHash("sha256").update(value instanceof Uint8Array?value:JSON.stringify(value)).digest("hex");
+(async()=>{
+ const cases=["STANDARD","STEEP_INCLINE","HIGH_SPEED","BRAWL","SLIPPERY"].map(t=>[t,42]);
+ cases.push(["STANDARD",Number(process.argv[2])]);
+ for(const [track,seed] of cases){
+  const entrants=catalog.slice(0,track==="BRAWL"?10:8).map(({id,colliderData,mass,friction,restitution})=>({id,colliderData,mass,friction,restitution}));
+  const input={entrants,track,seed};
+  const r=await simulateRace(input);
+  const {falls,frames,rankings,eliminations,endTick,propIds}=r;
+  const encoded=encodeReplayGzip(r);
+  const first=track==="HIGH_SPEED"?1.75:1, peak=track==="HIGH_SPEED"?9:7;
+  for(const f of frames){
+   const s=f.tick/60;
+   assert.ok(Math.abs(f.beltSpeedMetersPerSecond-(s<=20?first+(peak-first)*s/20:peak+0.1*(s-20)))<1e-6);
+   assert.equal(f.inclineDegrees,track==="STEEP_INCLINE"?5:1);
+  }
+  if(falls)assert.equal(falls.length,eliminations.length);
+  const exits=eliminations.map(({propId,tick})=>{
+    const f=frames.find(x=>x.tick>=tick),p=f.poses[propIds.indexOf(propId)].position,a=f.inclineDegrees*Math.PI/180;
+    const z=p.z*Math.cos(a)+p.y*Math.sin(a);
+    return [propId,tick,Math.abs(p.x)>r.track.widthMeters/2?"side":z< -4.5?"near":z>4.5?"far":"below"]
+  });
+  const ids=propIds.slice().sort();
+  console.log(JSON.stringify({track,seed,ids,exits,endTick,winner:rankings[0].propId,inputSha:sha(input),eventsSha:sha(eliminations),rankingSha:sha(rankings),verdictSha:sha({ids,eliminations,rankings,endTick}),frameSha:sha(frames),gzipSha:sha(encoded),gzipBytes:encoded.length}));
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

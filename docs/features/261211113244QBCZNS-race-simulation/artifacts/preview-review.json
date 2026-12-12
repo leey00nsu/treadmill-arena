@@ -1,0 +1,36 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "c310694a5a4cec9f6828cd06a171c3157bce5503",
+  "targetSha": "e582c735233e7662bfb4163e942c3d5afabfa1a6",
+  "targetTree": "d604289dd701aa4f9777aade71abf2f6fa10296b",
+  "reviewer": {
+    "runtimeReported": "GPT-6",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a26733-e045-7be3-8dda-b285471f223c",
+    "nickname": "Schrodinger"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "Low",
+      "blocking": false,
+      "path": "docs/features/261211113244QBCZNS-race-simulation/artifacts/performance/motion.cjs.txt",
+      "line": 20,
+      "detail": "측정 중간에 반올림해 중앙값과 탈락 간격이 달라진다. 누적량과 물리 틱으로 계산 후 표시 단계에서만 반올림하고 결정 기록과 HTML에 반영한다."
+    }
+  ],
+  "findingCount": 1,
+  "blockingFindings": 0,
+  "report": "## 독립 Feature 검수 결과\n\n**결정은 `changes_requested`입니다.** 구현과 주요 검증은 통과했습니다. Task05의 움직임 비교 자료에서 중간 반올림으로 발생한 수치 차이 1건을 수정 요청합니다. 차단 수준의 결함은 없습니다.\n\n### 검수 대상\n\n| 항목 | 값 |\n|---|---|\n| Feature | `261211113244QBCZNS-race-simulation` |\n| Review Round | `1 / 1` |\n| Reviewer | Codex GPT-6 · `feature_reviewer` |\n| Session | `01a26733-e045-7be3-8dda-b285471f223c` |\n| Model / Effort / Fallback | `inherit` / `high` / `inherit` |\n| Base SHA | `c310694a5a4cec9f6828cd06a171c3157bce5503` |\n| Pre-PR Reviewed Head | `e582c735233e7662bfb4163e942c3d5afabfa1a6` |\n| Pre-PR Reviewed Tree | `d604289dd701aa4f9777aade71abf2f6fa10296b` |\n\n현재 HEAD `c6668ef`의 추가 변경은 `tasks.md:30`의 검수 상태 한 줄입니다. 지정된 대상 커밋과 트리를 기준으로 검수했습니다.\n\n### F01 · Low · 움직임 비교의 중간 반올림 오차\n\n**Blocking** `false`\n\n- `docs/features/261211113244QBCZNS-race-simulation/artifacts/performance/motion.cjs.txt:20,22`\n- `docs/features/261211113244QBCZNS-race-simulation/decisions.md:184–194`\n- `docs/features/261211113244QBCZNS-race-simulation/artifacts/change-report.html:56`\n\n측정 스크립트가 개별 회전량·이동거리·탈락 시각을 소수점 둘째 자리로 반올림한 뒤 저장합니다. 이 값으로 중앙값과 시간 차이를 계산해 원본 물리 데이터에서 직접 계산한 값과 일부 차이가 생겼습니다.\n\n`953427c`의 소스를 메모리에서 컴파일하고 최신 빌드와 동일한 입력으로 실행해 확인했습니다.\n\n| 기본 트랙 측정 | 문서 | 원본에서 직접 계산 |\n|---|---:|---:|\n| 조정 전 탈락 분포 | 1.71초 | 1.72초 |\n| 조정 후 탈락 분포 | 46.49초 | 46.48초 |\n| 조정 후 회전량 중앙값 | 11.66바퀴 | 11.67바퀴 |\n\n조정 전 탈락 간격은 `(3275−3172)/60`, 조정 후는 `(3148−359)/60`입니다. 다른 트랙의 일부 중앙값에도 같은 반올림 차이가 있습니다. 움직임 개선이라는 결론은 유지됩니다.\n\n**조치** — 기존 측정 기록은 보존하고, 틱과 반올림 전 누적량으로 통계를 계산한 뒤 최종 표시 단계에서 반올림하세요. D005 표와 본문, 비교 HTML의 접근성 설명을 동기화하면 됩니다.\n\n### 검증 근거\n\n| 검증 항목 | 결과 |\n|---|---|\n| `git rev-parse`, `git diff --check`, `git --no-optional-locks status --short` | 지정 트리 일치, 공백 오류 없음, 작업 트리 깨끗함 |\n| `TSX_DISABLE_CACHE=1 node --import tsx --test tests/race-*.test.ts` | 21/21 통과 |\n| TypeScript Compiler API 메모리 컴파일 | 산출물 30개 일치, D005 빌드 SHA-256 일치 |\n| 실제 `simulatePreview` → `runRace` → `decodeRecording` → `sampleRace` | 다섯 트랙과 연장 예시 재현, 탈락 직전·해당 틱 및 종료·되감기 검증 |\n| `raw.json`, `tuned-raw.json` 통계 재계산 | 총 60개 표본의 최소·중앙·최대 및 조건별 해시 일치 |\n| `git show 953427c:<path>` 및 메모리 컴파일 | 조정 전후 5개 트랙의 우승자·종료 시각·압축 크기·프롭별 움직임 기록 재현 |\n\n| 트랙 | 시드 | 종료 틱 | Gzip | 우승 |\n|---|---:|---:|---:|---|\n| STANDARD | 42 | 3,148 | 37,570B | 청테이프 |\n| STEEP_INCLINE | 42 | 2,114 | 28,769B | 콜라 캔 |\n| HIGH_SPEED | 42 | 1,947 | 24,395B | 우유팩 |\n| BRAWL | 42 | 2,604 | 40,175B | 벽돌 |\n| SLIPPERY | 42 | 3,637 | 28,627B | 벽돌 |\n| STANDARD 연장 예시 | 45 | 4,357 | 47,670B | 수박 |\n| SLIPPERY 상한 | 2 | 5,400 | 34,464B | 벽돌 |\n\n### 이전 검수 및 문서 대조\n\n- 이전 검수 대상 `7318f69`의 Gzip 무결성과 원시 데이터 구조 검사 구분 지적은 `c07892a`에서 반영됐습니다. 현재 공용 개요 76~77행에서도 확인했습니다.\n- Task04의 3,715틱 연장 사례와 Task05의 4,357틱 연장 사례는 각각의 구현 시점에 대응합니다.\n- D003의 저속 실험과 D005의 실제 SLIPPERY 상한 측정이 구분돼 있습니다. 최신 성능 자료는 경주 길이와 생존 수 변화에 따른 비교 한계를 명시했습니다.\n- PRD와 공용 개요의 변경, Plan의 Curated Documentation Impact, 태스크별 Docs 연결 및 README 수정 유예 기록을 확인했습니다.\n\n### 잔여 위험\n\n- 최신 대표 경주의 물리 계산은 전 표본 500ms 이내였지만, 전체 워커 왕복 중앙값은 기본 656.5ms와 난투전 631.3ms입니다.\n- 고정 시드의 움직임 개선 결과를 전체 경기 밸런스나 재미로 일반화할 수 없습니다.\n- 읽기 전용 범위를 지키기 위해 파일을 생성하는 빌드·격리 워커 테스트와 실제 브라우저 검증은 재실행하지 않았습니다. 해당 항목은 메인 에이전트의 최신 검증 기록과 코드, 메모리 컴파일 및 실제 워커 호출로 대조했습니다.\n\n**Finding 1건 · Blocking 0건.** 파일 수정, 워크플로 호출, 커밋은 수행하지 않았습니다.",
+  "remediation": {
+    "changedProductCode": false,
+    "remainingFindings": [],
+    "measuredRevision": "e582c735233e7662bfb4163e942c3d5afabfa1a6",
+    "evidence": "../decisions.md#motion",
+    "resolution": "F01 · 이전 측정은 보존하고 두 빌드의 반올림 전 누적량과 물리 틱으로 통계를 계산해 D005와 HTML을 수정했다."
+  }
+}

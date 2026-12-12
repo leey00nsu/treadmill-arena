@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapier 물리와 리플레이 · 변경 비교</title>
+  <style>
+    :root { color-scheme: light; color: #172842; background: #f3f6fa; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 68rem; margin: auto; padding: clamp(1rem, 5vw, 3.25rem); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.75rem, 5vw, 3rem); line-height: 1.16; }
+    h2 { font-size: 1.15rem; }
+    p, li { line-height: 1.58; }
+    a { color: #184d9a; }
+    .intro, footer { color: #435974; margin: .75rem 0 1.25rem; }
+    .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+    .panel { padding: 1rem; min-width: 0; background: #fff; border: 1px solid #ced9e9; border-radius: .7rem; }
+    .proposed { border-color: #87a5d1; }
+    .flow { display: grid; list-style: none; gap: .4rem; padding: 0; margin: .75rem 0; }
+    .flow li { padding: .48rem .65rem; background: #eff3f8; border-radius: .4rem; }
+    .proposed .flow li { background: #eaf2ff; }
+    .flow li + li::before { content: "↓"; color: #294e80; margin-right: .45rem; }
+    .detail { margin-top: .9rem; }
+    .detail p { margin-top: .4rem; }
+    ol, ul { padding-inline-start: 1.4rem; }
+    code { overflow-wrap: anywhere; }
+    .demo {margin: .85rem 0; border-radius: .6rem; overflow:hidden; color:#edf4fc; background:#121e32; font-size:.85rem;}
+    .demo svg { width:100%; display:block; }
+    .demo .row {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; padding:.7rem .9rem;}
+    .demo .row strong {color:#b9fb69;}
+    .demo .strip {background:#20324c;}
+    .demo .switch {padding:.36rem .6rem; background:#b9fb69; color:#132210; border-radius:.28rem; font-weight:700;}
+    .demo .seek {margin:.35rem .9rem; height:4px; background:#44556e; border-radius:3px;}
+    .demo .seek div {width:39%; background:#b9fb69; height:100%; position:relative;}
+    .demo .seek div:after {content:""; position:absolute; right:-4px; top:-4px; border-radius:50%; background:white; width:12px; height:12px;}
+    .demo pre {margin:0; padding:1rem; font: .84rem/1.8 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; color:#d0e1ff;}
+    .demo .blank {margin:0 1rem 1rem; border:1px dashed #7f95b6; text-align:center; padding:1rem .4rem; color:#ced9ec;}
+    .caption {font-size:.88rem; margin-top:.6rem; color:#485c79;}
+    .eyebrow {font-size:.84rem; font-weight:700; color:#1b5888; margin-bottom:.5rem;}
+    .baseline {margin:1.7rem 0 .7rem;}
+    @media (max-width: 42rem) { .compare { grid-template-columns: 1fr; } }
+    .sequence {display:grid;gap:.8rem;grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0}
+    .sequence figure {margin:0;min-width:0}
+    .sequence a {display:block;overflow:hidden;border-radius:.55rem;aspect-ratio:808/486;background:#112944}
+    .sequence img {display:block;width:143.565%;max-width:none;transform:translate(-2.5%,-12.1%)}
+    .sequence figcaption {font-size:.94rem;margin:.5rem 0}
+    @media(max-width:44rem){.sequence{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">구현 검증 · US-1·3 / FR-1~6 / AC-1~3·6·7</p>
+      <h1 id="fall">탈락한 프롭이 굴러떨어지는 순간까지</h1>
+      <p class="intro">두 프롭이 남은 경기에서 캔이 벨트 끝을 넘어가는 예시입니다. 같은 장면을 옆에서 본 스케치로 비교합니다. 아래 실측 장면과 초기 설계 스케치를 구분해 표시했습니다.</p>
+    </header>
+    <section aria-labelledby="observed">
+      <h2 id="observed">브라우저 실측 · 기본 트랙의 콜라 캔</h2>
+      <p class="caption">시드 42 · 1160 × 760px. 장면을 누르면 해당 시각의 순위와 생존 수를 포함한 전체 화면이 열립니다.</p>
+      <div class="sequence">
+        <figure><a href="./can-approach.jpg"><img src="./can-approach.jpg" alt="기본 트랙 9.70초, 콜라 캔 턱에 접근"></a><figcaption><b>9.70초</b> · 턱에 접근</figcaption></figure>
+        <figure><a href="./can-elimination.jpg"><img src="./can-elimination.jpg" alt="기본 트랙 9.75초, 콜라 캔 탈락 판정 · 생존 6종"></a><figcaption><b>9.75초</b> · 탈락 판정 · 생존 6종</figcaption></figure>
+        <figure><a href="./can-fall.jpg"><img src="./can-fall.jpg" alt="기본 트랙 10.08초, 콜라 캔 벨트 아래로 회전하며 낙하"></a><figcaption><b>10.08초</b> · 벨트 아래로 회전하며 낙하</figcaption></figure>
+      </div>
+      <p>탈락 0.33초 뒤에도 캔이 보입니다. 같은 가속 설정으로 비교한 여섯 경기의 판정과 기존 리플레이 바이트가 모두 일치했습니다. <a href="../decisions.md#fall-results">측정 결과 보기</a></p>
+    </section>
+    <h2 class="baseline">설계 스케치 · 마지막 탈락의 처리</h2>
+    <section class="compare" aria-label="마지막 탈락 전후의 장면 비교">
+      <article class="panel">
+        <h2>변경 전 · 탈락한 순간 모델이 사라짐</h2>
+        <svg viewBox="0 0 420 210" role="img" aria-label="캔이 벨트 끝에 걸친 순간 생존 수가 줄고, 다음 장면에는 캔이 보이지 않습니다.">
+          <rect width="420" height="210" rx="10" fill="#0c2138"/>
+          <g transform="translate(0 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">이탈 직전</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <g transform="translate(54 79) rotate(24)">
+              <rect x="-12" y="-18" width="24" height="36" rx="4" fill="#fb644e"/>
+              <path d="M-10 -17H10M-10 17H10" stroke="#d5e7f0" stroke-width="4"/>
+              <path d="M-6 6L6 -6" stroke="white" stroke-width="5"/><circle cx="-5" cy="-9" r="2.4" fill="#fff"/>
+            </g>
+            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#97f6e8">생존 2</text>
+          </g>
+          <g transform="translate(140 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">탈락 판정</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#ffbd83">생존 1 · 결과</text>
+          </g>
+          <g transform="translate(280 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">판정 이후</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#ffbd83">생존 1 · 결과</text>
+          </g>
+          <path d="M140 0V210M280 0V210" stroke="#48617c"/>
+        </svg>
+        <p>캔이 벨트 끝에 걸친 순간 생존 수가 줄고, 다음 장면에는 캔이 보이지 않습니다.</p>
+      </article>
+      <article class="panel proposed">
+        <h2>변경 후 · 회전하며 벨트 아래로 낙하</h2>
+        <svg viewBox="0 0 420 210" role="img" aria-label="탈락 직후에도 캔이 진행 방향으로 움직이며 회전하고 아래로 떨어집니다.">
+          <rect width="420" height="210" rx="10" fill="#0c2138"/>
+          <g transform="translate(0 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">이탈 직전</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <g transform="translate(54 79) rotate(24)">
+              <rect x="-12" y="-18" width="24" height="36" rx="4" fill="#fb644e"/>
+              <path d="M-10 -17H10M-10 17H10" stroke="#d5e7f0" stroke-width="4"/>
+              <path d="M-6 6L6 -6" stroke="white" stroke-width="5"/><circle cx="-5" cy="-9" r="2.4" fill="#fff"/>
+            </g>
+            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#97f6e8">생존 2</text>
+          </g>
+          <g transform="translate(140 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">탈락 판정</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <g transform="translate(74 89) rotate(58)">
+              <rect x="-12" y="-18" width="24" height="36" rx="4" fill="#fb644e"/>
+              <path d="M-10 -17H10M-10 17H10" stroke="#d5e7f0" stroke-width="4"/>
+              <path d="M-6 6L6 -6" stroke="white" stroke-width="5"/><circle cx="-5" cy="-9" r="2.4" fill="#fff"/>
+            </g>
+<path d="M65 61Q90 71 100 112" stroke="#f7d884" stroke-width="1.6" fill="none" stroke-dasharray="4 5"/>            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#ffbd83">생존 1 · 결과</text>
+          </g>
+          <g transform="translate(280 0)">
+            <text x="70" y="25" fill="#f0f5ff" text-anchor="middle" font-size="14">판정 이후</text>
+            <path d="M0 100 H70 V116 H0" fill="#3d5a74"/><path d="M0 100H70" stroke="#50e4db" stroke-width="4"/>
+            <circle cx="63" cy="108" r="7" fill="#668198"/><path d="M0 172H140" stroke="#406080"/>
+            <g transform="translate(96 143) rotate(141)">
+              <rect x="-12" y="-18" width="24" height="36" rx="4" fill="#fb644e"/>
+              <path d="M-10 -17H10M-10 17H10" stroke="#d5e7f0" stroke-width="4"/>
+              <path d="M-6 6L6 -6" stroke="white" stroke-width="5"/><circle cx="-5" cy="-9" r="2.4" fill="#fff"/>
+            </g>
+<path d="M65 61Q90 71 100 112" stroke="#f7d884" stroke-width="1.6" fill="none" stroke-dasharray="4 5"/>            <text x="70" y="196" font-size="14" text-anchor="middle" fill="#ffbd83">생존 1 · 결과</text>
+          </g>
+          <path d="M140 0V210M280 0V210" stroke="#48617c"/>
+        </svg>
+        <p>탈락 직후에도 캔이 진행 방향으로 움직이며 회전하고 아래로 떨어집니다.</p>
+      </article>
+    </section>
+    <section class="panel detail">
+      <h2>순위는 즉시 확정하고 남은 낙하는 결과 화면에서 재생</h2>
+      <p>프롭이 이탈한 틱에 생존 수와 순위를 갱신합니다. 마지막 프롭이 떨어지는 동안에도 결과가 보입니다. 경기 시계는 멈추며 최대 관전 시간 70초는 그대로입니다.</p>
+      <p>탈락한 프롭은 다른 프롭을 밀거나 경주에 복귀할 수 없습니다. 앞쪽과 옆면에서 이탈하는 모습, 동시 탈락, 일시정지와 되감기를 실제 모델로 확인했습니다.</p>
+      <p class="caption"><a href="../spec.md">수정 스펙</a> · <a href="../decisions.md">판정과 낙하를 분리한 이유</a> · <a href="../../../../src/features/race-simulation/simulate-race.ts">탈락 판정 코드</a></p>
+    </section>
+    <h2 class="baseline" id="speed">경사는 그대로, 벨트는 계속 가속</h2>
+    <p class="intro">기본 트랙의 물리 시각별 설정입니다. 한 종만 남으면 경기는 일찍 끝날 수 있습니다. 두 번째 그래프의 설정을 실제 워커와 프리뷰에서 확인했습니다.</p>
+    <section class="compare" aria-label="가속 규칙 변경 전후">
+      <article class="panel">
+        <h2>변경 전 · 20초 이후 경사 증가</h2>
+        <p class="caption">기본 트랙 · 벨트 속도(m/s)와 경사(°)</p>
+        <svg viewBox="0 0 410 192" role="img" aria-label="0·20·40·60초 속도 1, 7, 7, 7m/s, 경사 1, 1, 5.5, 10도">
+          <path d="M28 16V128H382 M146 16V128 M264 16V128 M382 16V128" fill="none" stroke="#d4deeb"/>
+          <polyline points="28,115 146,65 264,65 382,65" fill="none" stroke="#007b82" stroke-width="4"/>
+          <g font-size="15" text-anchor="middle"><text x="28" y="108.0" font-weight="700" fill="#005863">1</text><text x="28" y="150" fill="#4c6380">0초</text><text x="28" y="177" fill="#a04414">1°</text><text x="146" y="57.6" font-weight="700" fill="#005863">7</text><text x="146" y="150" fill="#4c6380">20초</text><text x="146" y="177" fill="#a04414">1°</text><text x="264" y="57.6" font-weight="700" fill="#005863">7</text><text x="264" y="150" fill="#4c6380">40초</text><text x="264" y="177" fill="#a04414">5.5°</text><text x="382" y="57.6" font-weight="700" fill="#005863">7</text><text x="382" y="150" fill="#4c6380">60초</text><text x="382" y="177" fill="#a04414">10°</text></g>
+        </svg>
+        <p>정규 후반은 7m/s를 유지합니다. 연장 30초를 모두 달리면 10m/s에 경사 22°가 됩니다.</p>
+      </article>
+      <article class="panel proposed">
+        <h2>변경 후 · 경사를 고정하고 계속 가속</h2>
+        <p class="caption">기본 트랙 · 벨트 속도(m/s)와 경사(°)</p>
+        <svg viewBox="0 0 410 192" role="img" aria-label="0·20·40·60초 속도 1, 7, 9, 11m/s, 경사 1, 1, 1, 1도">
+          <path d="M28 16V128H382 M146 16V128 M264 16V128 M382 16V128" fill="none" stroke="#d4deeb"/>
+          <polyline points="28,115 146,65 264,48 382,31" fill="none" stroke="#007b82" stroke-width="4"/>
+          <g font-size="15" text-anchor="middle"><text x="28" y="108.0" font-weight="700" fill="#005863">1</text><text x="28" y="150" fill="#4c6380">0초</text><text x="28" y="177" fill="#a04414">1°</text><text x="146" y="57.6" font-weight="700" fill="#005863">7</text><text x="146" y="150" fill="#4c6380">20초</text><text x="146" y="177" fill="#a04414">1°</text><text x="264" y="40.8" font-weight="700" fill="#005863">9</text><text x="264" y="150" fill="#4c6380">40초</text><text x="264" y="177" fill="#a04414">1°</text><text x="382" y="24.0" font-weight="700" fill="#005863">11</text><text x="382" y="150" fill="#4c6380">60초</text><text x="382" y="177" fill="#a04414">1°</text></g>
+        </svg>
+        <p>60초에 11m/s에 도달합니다. 연장 30초를 모두 달리면 14m/s이며 경사는 1°로 유지됩니다.</p>
+      </article>
+    </section>
+    <section class="panel detail">
+      <h2>프리뷰에서 확인할 차이</h2>
+      <p>기본 트랙의 40초 장면에서 이전 7m/s와 5.5°가 구현 후 9m/s와 1°로 바뀌었습니다. 다섯 트랙의 시작 경사를 유지합니다. 급경사 트랙은 5°입니다. 연장 3배속과 순위 규칙은 유지합니다.</p>
+      <p>기존 경주에서 콜라 캔은 9.75초에 몸체 원점이 화면 아래쪽 벨트 끝을 약 4cm 넘어 탈락했습니다. 그 틱부터 모델을 숨겨 낙하 장면은 보이지 않습니다. 변경 후에는 가장자리를 벗어난 이후의 움직임도 이어집니다. 계산·모델 로딩 실패 시 기존 오류 안내와 재시도 방식을 유지합니다. 바뀐 물리 조건에서는 탈락 시각과 우승자가 달라질 수 있습니다.</p>
+      <p class="caption">미결 질문 없음 · <a href="../spec.md">수정 스펙</a> · <a href="../decisions.md">결정 기록</a> · <a href="../../../../src/features/race-simulation/track.ts">가속 설정</a> · <a href="../../../../src/features/race-preview/playback.ts">재생 판정</a></p>
+    </section>
+    <h2 class="baseline" id="preview">이전 검증 기록 · 경사 증가 방식</h2>
+    <section class="panel detail">
+      <h2>기본 경주 8종 · 탈락 시점 비교</h2>
+      <p class="caption">같은 프롭과 시드 42로 측정했습니다. 각 점은 프롭 한 개가 트랙을 벗어난 순간입니다.</p>
+      <svg viewBox="0 0 606 132" role="img" aria-label="조정 전에는 마지막 1.72초에 몰린 7건의 탈락이 조정 후에는 5.98초부터 52.47초까지 46.48초에 걸쳐 분산되었습니다.">
+        <text x="12" y="37" fill="#223957">조정 전</text><path stroke="#c3cfe2" stroke-width="4" d="M94 32h480"/><circle cx="516.93" cy="25" r="4.6" fill="#7b6487"><title>52.87초</title></circle><circle cx="524.27" cy="32" r="4.6" fill="#7b6487"><title>53.78초</title></circle><circle cx="526.80" cy="39" r="4.6" fill="#7b6487"><title>54.1초</title></circle><circle cx="529.87" cy="25" r="4.6" fill="#7b6487"><title>54.48초</title></circle><circle cx="530.53" cy="32" r="4.6" fill="#7b6487"><title>54.57초</title></circle><circle cx="530.53" cy="39" r="4.6" fill="#7b6487"><title>54.57초</title></circle><circle cx="530.67" cy="25" r="4.6" fill="#7b6487"><title>54.58초</title></circle>
+        <text x="12" y="85" fill="#223957">조정 후</text><path stroke="#c3cfe2" stroke-width="4" d="M94 80h480"/><circle cx="141.87" cy="73" r="4.6" fill="#087565"><title>5.98초</title></circle><circle cx="172.00" cy="80" r="4.6" fill="#087565"><title>9.75초</title></circle><circle cx="208.53" cy="87" r="4.6" fill="#087565"><title>14.32초</title></circle><circle cx="268.13" cy="73" r="4.6" fill="#087565"><title>21.77초</title></circle><circle cx="358.40" cy="80" r="4.6" fill="#087565"><title>33.05초</title></circle><circle cx="444.93" cy="87" r="4.6" fill="#087565"><title>43.87초</title></circle><circle cx="513.73" cy="73" r="4.6" fill="#087565"><title>52.47초</title></circle>
+        <text text-anchor="middle" x="94" y="120" fill="#435974">0초</text><text text-anchor="middle" x="174" y="120" fill="#435974">10초</text><text text-anchor="middle" x="254" y="120" fill="#435974">20초</text><text text-anchor="middle" x="334" y="120" fill="#435974">30초</text><text text-anchor="middle" x="414" y="120" fill="#435974">40초</text><text text-anchor="middle" x="494" y="120" fill="#435974">50초</text><text text-anchor="middle" x="574" y="120" fill="#435974">60초</text>
+      </svg>
+      <p>벨트가 20초간 1m/s에서 7m/s까지 가속하고 이후 경사가 커집니다. 짧은 트랙의 끝에서 프롭이 반동으로 돌아오거나 턱을 넘어 탈락합니다. 수박은 경주 중 약 0.70바퀴에서 11.71바퀴로 회전량이 늘었습니다.</p>
+      <p class="caption">20Hz 리플레이 표본으로 계산한 누적 회전량입니다. <a href="../decisions.md#motion">다섯 트랙 측정 결과</a></p>
+    </section>
+    <h2 class="baseline">처음 설계한 프리뷰 · 구현 전후 스케치</h2>
+    <section class="compare" aria-label="개발 프리뷰 추가 전후 스케치">
+      <article class="panel">
+        <h2>프리뷰 도입 전 · 서버 기록</h2>
+        <p class="caption">기본 트랙 · 시드 42 · 카탈로그 앞 8종</p>
+        <div class="demo">
+          <div class="row strip"><b>Node.js</b><strong>경주 계산 완료</strong></div>
+          <pre>runRace · STANDARD
+  propIds      8종
+  endTick      3,275
+  frames       1,093
+  replayGzip   37,884 B</pre>
+          <div class="blank">브라우저에 표시할 3D 장면 없음</div>
+          <div class="row strip">서버 출력　→　JSON + Gzip</div>
+        </div>
+        <p>기본 경주는 관전 54.58초에 끝났습니다. 콜라 캔이 우승한 것은 기록에서 알 수 있지만, 충돌 때 어떤 면이 닿았는지는 화면에서 볼 수 없습니다.</p>
+      </article>
+      <article class="panel proposed">
+        <h2>제안 · 3D로 같은 기록 탐색</h2>
+        <p class="caption">개발용 화면 목업 · 배치와 시각은 예시</p>
+        <div class="demo">
+          <div class="row"><b>기본 트랙 ▾</b><span class="switch">다시 계산</span></div>
+          <svg viewBox="0 0 440 205" role="img" aria-label="벨트 위의 프롭과 연두색 충돌 형상을 겹친 화면 스케치">
+            <defs>
+              <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#152943"/><stop offset="1" stop-color="#485e82"/></linearGradient>
+              <linearGradient id="belt" x2=".8" y2="1"><stop stop-color="#344b69"/><stop offset="1" stop-color="#141e2c"/></linearGradient>
+              <radialGradient id="ball" cx=".3" cy=".2" r=".85"><stop stop-color="#bce577"/><stop offset="1" stop-color="#166346"/></radialGradient>
+              <linearGradient id="can"><stop stop-color="#a52632"/><stop offset=".35" stop-color="#ff7856"/><stop offset="1" stop-color="#a72438"/></linearGradient>
+            </defs>
+            <path fill="url(#bg)" d="M0 0h440v205H0z"/>
+            <path fill="url(#belt)" d="M-70 205 137 0H303L510 205Z"/>
+            <path d="M-70 205 137 0M303 0 510 205" stroke="#73b5fc" stroke-width="9"/>
+            <path d="M-12 166h464M42 112h356M85 65h270M118 32h204" stroke="#607692" stroke-width="1.6"/>
+            <path d="M124 60 90 108M316 60l34 48M178 149l-9 56M262 149l9 56" stroke="#9faebc" stroke-width="3" stroke-dasharray="11 12"/>
+            <g fill="#081424" opacity=".6"><ellipse cx="146" cy="139" rx="39" ry="10"/><ellipse cx="220" cy="143" rx="43" ry="12"/><ellipse cx="296" cy="122" rx="34" ry="8"/></g>
+            <circle cx="143" cy="111" r="29" fill="url(#ball)"/>
+            <path d="M138 83q-32 29 0 56M153 85q24 20-6 54M144 84q-5 32-2 55" fill="none" stroke="#135c3b" stroke-width="4"/>
+            <g transform="translate(218 109) rotate(-26)">
+              <rect x="-20" y="-34" width="40" height="69" rx="6" fill="url(#can)"/>
+              <ellipse cy="-33" rx="19" ry="5" fill="#cbd5e0"/><path d="M-19 9Q-9 12 0 0T19-9" fill="none" stroke="white" stroke-width="5"/>
+              <g stroke="#b9fb69" fill="none" stroke-width="1.4"><path d="M-22-34 22-34 22 36-22 36Z M-22-34 22 36M22-34-22 36M0-37V39"/><ellipse cy="-34" rx="22" ry="6"/><ellipse cy="36" rx="22" ry="6"/></g>
+            </g>
+            <g transform="translate(270 88)"><path fill="#e58961" d="M0 9 17 0H59L45 9Z"/><path fill="#b5563e" d="M0 9H45V34H0Z"/><path fill="#7f3f33" d="M45 9 59 0V24L45 34Z"/></g>
+            <g fill="#f3f7ff" font-size="15" font-weight="600"><text x="13" y="23">일시정지</text><text x="218" y="46" text-anchor="middle">콜라 캔</text><text x="425" y="23" text-anchor="end">1.0 m/s</text></g>
+          </svg>
+          <div class="row strip"><strong>☑ 콜라이더</strong><span>시점 복귀</span><span>탈락 기록 ▾</span></div>
+          <div class="row"><b>▶　0.5×　1×　2×</b><span>21.30 / 54.58초</span></div>
+          <div class="seek"><div></div></div>
+          <div class="row">드래그로 회전 · 휠로 확대</div>
+        </div>
+        <p>타임라인에서 충돌 직전에 멈춘 뒤 모델과 충돌 형상을 겹쳐 봅니다. 끝까지 재생하면 우승자와 전체 순위를 확인합니다.</p>
+      </article>
+    </section>
+    <section class="detail panel">
+      <h2>프리뷰에서 확인할 동작</h2>
+      <ol>
+        <li>처음 열면 기본 경주가 준비됩니다. 다섯 트랙 중 하나를 골라 다시 계산하거나 같은 경주를 처음부터 다시 볼 수 있습니다.</li>
+        <li>연장 기록에서는 기본 배속으로 관전 60초를 지나면 물리 시계가 3배로 진행합니다. 되감으면 이후 탈락과 우승 표시가 사라집니다.</li>
+        <li>계산이나 모델 불러오기에 실패하면 원인과 재시도 버튼을 표시합니다. 3D를 지원하지 않는 환경에서는 안내를 표시합니다.</li>
+      </ol>
+      <p>첫 프리뷰 구현에서 다섯 트랙의 실제 GLB 재생과 조작, 오류 복구를 검증했습니다. 배포 환경에서는 화면과 실행 요청 모두 404가 되어야 합니다. 공개 경기장, 실시간 방송과 베팅은 별도 범위입니다. 미결 제품 질문은 없습니다. <a href="../spec.md">수정 스펙</a></p>
+    </section>
+    <h2 class="baseline">기존 범위 · 물리와 리플레이 검증 기록</h2>
+    <section class="compare" aria-label="경주 생성 전후 비교">
+      <article class="panel">
+        <h2>구현 전 · 프롭 데이터 준비</h2>
+        <ol class="flow" role="list">
+          <li>카탈로그에서 프롭 8종을 선택</li>
+          <li>ID, 모델, 콜라이더와 물리 스탯 확인</li>
+          <li>경주 실행 결과와 리플레이는 아직 없음</li>
+        </ol>
+        <p>기존 카탈로그에서 프롭 조회와 개별 콜라이더 검증이 가능했습니다.</p>
+      </article>
+      <article class="panel proposed">
+        <h2>구현 후 · 경주를 계산해 재생 데이터 생성</h2>
+        <ol class="flow" role="list">
+          <li>같은 프롭 8종, <code>STANDARD</code> 트랙, 고정 시드</li>
+          <li>60Hz 서버 워커에서 움직임과 탈락 판정</li>
+          <li>우승자·순위·탈락 이벤트와 20Hz 리플레이 생성</li>
+        </ol>
+        <p>잘못된 콜라이더나 워커 실패는 호출자에게 오류로 전달합니다.</p>
+      </article>
+    </section>
+    <section class="panel detail" aria-labelledby="ranking">
+      <h2 id="ranking">정규 60초 뒤 빨리감기</h2>
+      <ol class="flow" role="list">
+        <li>정규 구간 · 물리 60초를 관전 60초로 재생</li>
+        <li>두 종 이상 생존 · 속도·경사를 올린 연장전을 3배속으로 재생</li>
+        <li>한 종 이하로 줄면 즉시 종료 · 연장 물리 30초 상한 도달 시 최종 순위 확정</li>
+      </ol>
+      <p>물리 시간 75초의 탈락은 관전 시간 65초에 표시합니다. 연장 상한에 도달해도 관전 시간은 최대 70초입니다.</p>
+    </section>
+    <section class="panel detail" aria-labelledby="tiebreak">
+      <h2 id="tiebreak">연장 상한과 동시 탈락의 순위</h2>
+      <p>연장 상한까지 벽돌과 미니카가 함께 남았고 미니카가 트랙에서 더 앞에 있다면 미니카가 우승합니다. 같은 틱에 함께 탈락했다면 각 프롭의 마지막 유효 위치를 비교합니다. 위치까지 같으면 라운드 시드로 정한 순서를 적용합니다.</p>
+    </section>
+    <section class="panel detail" aria-labelledby="verification">
+      <h2 id="verification">트랙 조정 전 로컬 검증 결과</h2>
+      <ul>
+        <li>시드 42로 다섯 트랙의 결과를 재현했습니다. 선두에 벽돌 두 개를 놓은 경주는 관전 60.3초에 우승자가 정해졌습니다.</li>
+        <li>41,844개 자세의 최대 오차는 8.56mm와 0.00331° 미만입니다. 브라우저에서 물리 75초 장면을 관전 65초에 확인했습니다.</li>
+        <li>프레임별 절댓값을 채널별 차분으로 바꿨습니다. Gzip 크기는 기본 8종에서 96,990 → 37,884B, 난투전 10종에서 121,031 → 47,961B로 줄었습니다. <a href="../decisions.md#performance-evidence">측정 조건과 원본</a></li>
+        <li>새 워커의 물리 계산 중앙값은 기본 403.1ms, 난투전 489.1ms였습니다. 난투전 5회 중 1회는 목표 500ms를 넘었습니다. 초기화와 종료를 포함한 왕복 중앙값은 각각 633.5ms와 612.9ms였습니다.</li>
+        <li>측정용 복사본에서 시작 속도만 0.05m/s로 낮춰 물리 90초와 관전 70초를 확인했습니다. 물리 중앙값은 586.6ms, 파일은 64,281B였습니다. 기존 카탈로그에는 경주 기능이 없어 이전 제품과의 속도 비교는 할 수 없습니다.</li>
+      </ul>
+    </section>
+    <footer>
+      <p>이전 검증 결과는 조정 전 서버 경주와 디코더 기준입니다. 개발용 3D 화면 검증 기록은 <a href="../tasks.md">태스크 문서</a>에서 확인할 수 있습니다. <a href="../../../../src/entities/prop/catalog.server.ts">현재 카탈로그 조회 코드</a> · <a href="../spec.md">스펙</a></p>
+    </footer>
+  </main>
+</body>
+</html>

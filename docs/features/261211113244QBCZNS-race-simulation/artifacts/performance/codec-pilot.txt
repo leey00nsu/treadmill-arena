@@ -1,0 +1,59 @@
+2026-12-12T05:07:45+09:00
+616adfeccab117571006dc53db4cd0b7aa35afa5
+33edc66b2718811a6dabf1a1d98439bfd3b952e986a613b9ac7b52baa71ac1b0  src/features/race-simulation/encode-replay.ts
+5a01d2785e2f51a5693d5c62efb94f7a6467276ff645775eeba2a16981f57d9d  src/shared/replay/decode-replay.ts
+f8fd3fb7c7575f9ce37095bc44c7ba36fb88fa98f18177bd65bdb06c7c0fcc75  src/shared/replay/format.ts
+40c355dff8d2a4e42dd03abb6d54a8684a22c35430b55ef8ba45275b427eb3c5  src/shared/replay/playback.ts
+a9f926d02e659d4fd4b7c782fa3f5326a3f22c5c4ca414348ce204e42132c23e  src/shared/replay/timing.ts
+v22.23.2
+pnpm exec tsx -e '
+import {simulateRace} from "./src/features/race-simulation/simulate-race";
+import {getBasePropSeedRows} from "./src/entities/prop/base-props";
+import {encodeReplayGzip} from "./src/features/race-simulation/encode-replay";
+import {decodeReplayGzip} from "./src/shared/replay/decode-replay";
+import assert from "node:assert/strict";
+(async()=>{for (const track of ["STANDARD","STEEP_INCLINE","HIGH_SPEED","BRAWL","SLIPPERY"]) {
+const a=await simulateRace({entrants:getBasePropSeedRows().slice(0,track==="BRAWL"?10:8),track,seed:42});
+const encoded=encodeReplayGzip(a),b=await decodeReplayGzip(encoded);assert.deepEqual(a.propIds,b.propIds);
+let dist=0,angle=0,count=0;
+a.frames.forEach((f,i)=>f.poses.forEach((p,j)=>{
+const q=b.frames[i].poses[j];assert.equal(f.tick,b.frames[i].tick);
+dist=Math.max(dist,Math.hypot(...["x","y","z"].map(k=>p.position[k]-q.position[k])));
+const v=Object.values(p.rotation),w=Object.values(q.rotation);
+angle=Math.max(angle,360/Math.PI*Math.acos(Math.min(1,Math.abs(v.reduce((s,x,k)=>s+x*w[k],0))/(Math.hypot(...v)*Math.hypot(...w))))); count++
+}));assert.ok(dist<=.01 && angle<=.1);console.log({track,dist,angle,count,bytes:encoded.length})}})()'
+{
+  track: 'STANDARD',
+  dist: 0.008532197965606636,
+  angle: 0.003227009595982549,
+  count: 8744,
+  bytes: 96990
+}
+{
+  track: 'STEEP_INCLINE',
+  dist: 0.008364877436505819,
+  angle: 0.003301642372864237,
+  count: 8248,
+  bytes: 92616
+}
+{
+  track: 'HIGH_SPEED',
+  dist: 0.008357254828715454,
+  angle: 0.0032008788136641112,
+  count: 5152,
+  bytes: 58709
+}
+{
+  track: 'BRAWL',
+  dist: 0.008556147803414613,
+  angle: 0.0032335644136554896,
+  count: 10940,
+  bytes: 121031
+}
+{
+  track: 'SLIPPERY',
+  dist: 0.00854224570060326,
+  angle: 0.0032177019549918828,
+  count: 8760,
+  bytes: 97470
+}

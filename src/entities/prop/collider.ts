@@ -1,4 +1,4 @@
-type ColliderData = { version: 1; points: number[] };
+export type ColliderData = { version: 1; points: number[] };
 
 function hasVolume(points: number[]) {
   const offsets = [];

@@ -1,0 +1,24 @@
+const root=process.cwd()
+const {simulateRace}=require(root+'/out/race/features/race-simulation/simulate-race.js');
+const {encodeReplayGzip}=require(root+'/out/race/features/race-simulation/encode-replay.js')
+const catalog=JSON.parse(require('node:child_process').execFileSync(process.execPath,['--import','tsx','-e','console.log(JSON.stringify(require("./src/entities/prop/base-props.ts").getBasePropSeedRows()))'],{encoding:'utf8'}));
+(async()=>{
+for(const track of ["STANDARD","STEEP_INCLINE","HIGH_SPEED","BRAWL","SLIPPERY"]){
+const entrants=catalog.slice(0,track==='BRAWL'?10:8),seed=42;
+const result=await simulateRace({track,seed,entrants}),f=result.frames
+const moves=entrants.map(({id},i)=>{
+let rotations=0, travel=0, peak=0,rev=0,last=0
+for(let k=1;k<f.length;k++){
+const a=f[k-1].poses[i], b=f[k].poses[i]
+const q=Object.values(a.rotation),w=Object.values(b.rotation)
+rotations+=Math.acos(Math.min(1,Math.abs(q.reduce((s,v,j)=>s+v*w[j],0))/(Math.hypot(...q)*Math.hypot(...w))))/Math.PI
+travel+=Math.abs(b.position.x-a.position.x)
+const dz=b.position.z-a.position.z
+if(Math.abs(dz)>.012){if(last*dz<0)rev++;last=dz}
+peak=Math.max(peak,Math.abs(b.position.x-f[0].poses[i].position.x))
+}
+return {id,turns:rotations,travelX:travel,maxX:peak,rev}
+})
+console.log(JSON.stringify({track,seconds:result.simulationDurationSeconds,winner:result.rankings[0].propId,gzip:encodeReplayGzip(result).length,exitTicks:result.eliminations.map(e=>e.tick),speeds:[0,5,10,20,30,45,60].map(t=>f[t*20]?.beltSpeedMetersPerSecond??null),moves}))
+}
+})()

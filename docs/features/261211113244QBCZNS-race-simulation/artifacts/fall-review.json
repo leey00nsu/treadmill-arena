@@ -1,0 +1,43 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "c310694a5a4cec9f6828cd06a171c3157bce5503",
+  "targetSha": "837675825fc6f0f81a6796571fe198cac73cc6ae",
+  "targetTree": "c8bc7c12faab8ca92e580316950a0b9e463bfae2",
+  "reviewer": {
+    "runtimeReported": "GPT-6",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a2684a-4fac-7c31-9a2a-dbdeeaddbb8d",
+    "nickname": "Meitner"
+  },
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "Medium",
+      "blocking": false,
+      "path": "src/features/race-preview/playback.ts",
+      "line": 37,
+      "detail": "STANDARD 42에서 캔의 순위·이벤트·낙하를 제거하면 생존 수가 틀린다. 우승자 누락 시 다른 프롭이 우승하고 빈 순위는 종료 시 오류가 난다. 순위 길이, 출전자별 유일성, 순위 순서와 탈락 이벤트 대응을 확인하고 오류 재시도를 검증한다."
+    },
+    {
+      "id": "F-02",
+      "severity": "Low",
+      "blocking": false,
+      "path": "src/features/race-preview/race-preview.tsx",
+      "line": 65,
+      "detail": "전원 동시 탈락 시 우승자에게도 탈락 시각과 틱이 표시되도록 하고 기존 동시 탈락 사례로 확인한다."
+    }
+  ],
+  "findingCount": 2,
+  "blockingFindings": 0,
+  "report": "독립 검수 1/1. 필수 문서 6개, 전체 변경, PRD, 비교 HTML·화면 및 테스트를 확인했다. git diff --check와 cmp fixed-races.jsonl fall-races.jsonl 통과. TSX_DISABLE_CACHE=1 node --import tsx - 로 다섯 트랙과 연장 경주를 다시 실행해 D006 해시 일치 및 27,930개 자세 최대 오차 8.41056mm, 0.0032233°를 확인했다. D003·D005·D006·D007 원시 표본의 중앙값과 범위를 재산출했다. 전체 테스트·운영 빌드·브라우저 검증은 주 에이전트의 기록을 참조했다. 단일 장비에서 조건당 5회 측정했으며 동시 부하·메모리는 미측정이다. 기본·난투 워커 왕복 중앙값은 619.1·633.2ms다. e84d96d는 검수 시작 표시만 추가했다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#fall-review-fix",
+    "resolution": "F-01 순위·명단·탈락 이벤트 대조와 오류 복구 검증. F-02 우승·탈락 기록 동시 표시와 데스크톱·모바일 확인. 검수 후 변경분은 별도 독립 검수 없이 주 에이전트가 확인했다."
+  }
+}

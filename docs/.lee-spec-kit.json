@@ -45,6 +45,12 @@
         "args": [
           "test:props"
         ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "test:race"
+        ]
       }
     ],
     "postMergeChecks": [],

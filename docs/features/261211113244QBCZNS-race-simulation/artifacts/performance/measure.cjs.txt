@@ -1,0 +1,149 @@
+// 프로젝트 루트에서 pnpm build:race 후 node /경로/measure.cjs > /경로/raw.json
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { performance } = require("node:perf_hooks");
+const reps = 5;
+const race = "features/race-simulation";
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const jsonHash = (value) => digest(JSON.stringify(value));
+const child = (args, input) => JSON.parse(execFileSync(process.execPath, args, {
+  input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" },
+}));
+
+function summarize(rows, fields) {
+  return Object.fromEntries(fields.map((field) => {
+    const sorted = rows.map((row) => row[field]).sort((a, b) => a - b);
+    return [field, { min: sorted[0], median: sorted[Math.floor(rows.length / 2)], max: sorted.at(-1) }];
+  }));
+}
+
+async function warm() {
+  const { dir, input } = JSON.parse(fs.readFileSync(0, "utf8"));
+  const { initializeRacePhysics, simulateRace } = require(path.join(dir, race, "simulate-race.js"));
+  const { encodeReplayGzip } = require(path.join(dir, race, "encode-replay.js"));
+  const start = performance.now();
+  await initializeRacePhysics();
+  const initializationMs = performance.now() - start;
+  const samples = [];
+  for (let i = 1; i <= reps; i++) {
+    const from = performance.now();
+    const { frames, ...result } = await simulateRace(input);
+    const physicsMs = performance.now() - from;
+    // 검증용 인코딩과 해시는 물리 구간 밖에서 실행한다.
+    const replay = encodeReplayGzip({ ...result, frames });
+    samples.push({ run: i, physicsMs, endTick: result.endTick, resultSha256: jsonHash(result),
+      replaySha256: digest(replay), gzipBytes: replay.byteLength });
+  }
+  return { initializationMs, samples, summary: summarize(samples, ["physicsMs", "gzipBytes"]) };
+}
+
+function makeStressBuild(root, build) {
+  const dir = path.join(root, "stress");
+  fs.cpSync(build, dir, { recursive: true });
+  const dep = "node_modules/@dimforge/rapier3d-compat";
+  fs.cpSync(fs.realpathSync(dep), path.join(root, dep), { recursive: true });
+  const file = path.join(dir, race, "track.js");
+  const source = fs.readFileSync(file, "utf8");
+  const before = "beltSpeedMetersPerSecond: 1,";
+  assert.equal(source.split(before).length, 2);
+  fs.writeFileSync(file, source.replace(before, "beltSpeedMetersPerSecond: 0.05,"));
+  return dir;
+}
+
+async function measure(dir, input, stress) {
+  const { runRace } = require(path.join(dir, race, "server.js"));
+  const { decodeReplayGzip } = require(path.join(dir, "shared/replay/decode-replay.js"));
+  const samples = [];
+  let metadata;
+  for (let i = 1; i <= reps; i++) {
+    const from = performance.now();
+    const { result, replayGzip, timings } = await runRace(input);
+    const roundTripMs = performance.now() - from;
+    const { frames, ...header } = await decodeReplayGzip(replayGzip);
+    const { track, rankings, eliminations, ...timingAndIds } = JSON.parse(JSON.stringify(result));
+    assert.deepEqual(header, timingAndIds);
+    assert.deepEqual(header.propIds, input.entrants.map(({ id }) => id));
+    assert.equal(frames.at(-1).tick, result.endTick);
+    assert.equal(track.beltSpeedMetersPerSecond, stress ? 0.05 : 1);
+    if (stress) {
+      assert.equal(result.endTick, 5400);
+      assert.equal(result.viewingDurationSeconds, 70);
+      assert.equal(frames.at(-1).beltSpeedMetersPerSecond, 3.05);
+      assert.equal(frames.at(-1).inclineDegrees, 18);
+    }
+    assert.equal(rankings.length, input.entrants.length);
+    for (const { propId, eliminatedAtTick } of rankings) {
+      assert.equal(eliminations.find((event) => event.propId === propId)?.tick ?? null, eliminatedAtTick);
+    }
+    metadata = { ...header, track, frameCount: frames.length, eliminationCount: eliminations.length };
+    samples.push({ run: i, ...timings, roundTripMs, gzipBytes: replayGzip.byteLength, endTick: result.endTick,
+      resultSha256: jsonHash(result), replaySha256: digest(replayGzip) });
+  }
+  const separateProcess = child([__filename, "warm"], { dir, input });
+  for (const run of [...samples, ...separateProcess.samples]) {
+    assert.equal(run.replaySha256, samples[0].replaySha256);
+    assert.equal(run.resultSha256, samples[0].resultSha256);
+  }
+  const summary = summarize(samples, ["initializationMs", "physicsMs", "encodingMs", "roundTripMs", "gzipBytes"]);
+  return {
+    scenario: stress ? "상한 스트레스 전용 (운영 프리셋 제외)" : "운영 프리셋",
+    selection: { first: input.entrants.length, track: input.track, seed: input.seed, inputSha256: jsonHash(input) },
+    compiledTrackSha256: digest(fs.readFileSync(path.join(dir, race, "track.js"))),
+    metadata, freshWorker: { samples, summary }, warmProcess: separateProcess,
+    representativeComparison: stress ? null : {
+      physicsAtMost500ms: samples.filter((r) => r.physicsMs <= 500).length,
+      warmPhysicsAtMost500ms: separateProcess.samples.filter((r) => r.physicsMs <= 500).length,
+      gzipAtMost70000B: samples.filter((r) => r.gzipBytes <= 70000).length,
+    },
+  };
+}
+
+async function main() {
+  const build = path.resolve("out/race");
+  const catalog = child(["--import", "tsx", "-e",
+    'process.stdout.write(JSON.stringify(require("./src/entities/prop/base-props.ts").getBasePropSeedRows()))']);
+  const rows = [];
+  const startedAt = new Date().toISOString();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "arena-cap-"));
+  try {
+    const stressBuild = makeStressBuild(root, build);
+    for (const [count, track, stress] of [[8, "STANDARD", false], [10, "BRAWL", false], [8, "STANDARD", true]]) {
+      const input = { entrants: catalog.slice(0, count), seed: 42, track };
+      rows.push(await measure(stress ? stressBuild : build, input, stress));
+    }
+    assert.equal(rows[0].compiledTrackSha256, digest(fs.readFileSync(path.join(build, race, "track.js"))));
+  } finally {
+    fs.rmSync(root, { force: true, recursive: true });
+  }
+  return {
+    startedAt, finishedAt: new Date().toISOString(),
+    environment: {
+      os: os.platform(), release: os.release(), cpu: os.cpus()[0].model, logicalCpus: os.cpus().length,
+      arch: process.arch, totalMemoryBytes: os.totalmem(), node: process.version, v8: process.versions.v8,
+      zlib: process.versions.zlib, rapier: JSON.parse(fs.readFileSync("node_modules/@dimforge/rapier3d-compat/package.json")).version,
+      typescript: JSON.parse(fs.readFileSync("node_modules/typescript/package.json")).version,
+    },
+    repetitionsPerMode: reps,
+    protocol: {
+      order: "입력별 새 워커 5회 후 별도 Node 프로세스에서 WASM 초기화 1회 및 물리 5회. 순차 실행, 추가 예열이나 표본 제외 없음.",
+      inputs: "getBasePropSeedRows()의 앞 8개 또는 10개를 원래 순서와 기본 위치로 사용. seed 42.",
+      initializationMs: "워커 모듈 로드 이후 initializeRacePhysics() 호출부터 완료까지. 별도 프로세스도 같은 기준.",
+      physicsMs: "초기화 후 simulateRace 호출 직전부터 결과에서 frames 분리까지. 검증, 물리 세계 생성·해제, 틱·순위·프레임 포함.",
+      encodingMs: "물리 직후부터 encodeReplayGzip 반환까지. 프레임 결합, 바이너리 인코딩, 압축과 전송용 바이트 복사 포함.",
+      roundTripMs: "부모의 runRace 직전부터 반환까지. 스레드 생성·모듈 로드·입출력 복제 및 전송·워커 종료 포함. 디코딩 및 검증 제외.",
+      gzipBytes: "전송한 Uint8Array.byteLength. 메타데이터와 이벤트 JSON 제외.",
+      checks: "시간 측정 후 헤더와 JSON, 마지막 틱, 순위·이벤트 일치 검사. 입력별 10회 모두 JSON과 Gzip의 SHA-256 일치 확인.",
+      stress: "임시 복사한 빌드의 track.js에서 STANDARD 초기 벨트 속도만 1에서 0.05m/s로 변경. 새 워커와 별도 프로세스에 동일한 복사본 사용. 대표 기준 적용 제외.",
+      comparison: "대표 경주의 물리 500ms 이하 및 Gzip 70000B 이하인 표본 수. 왕복 시간에는 이 기준을 적용하지 않음. 기존 엔진 비교 없음.",
+    },
+    scenarios: rows,
+  };
+}
+
+(process.argv[2] === "warm" ? warm() : main()).then((result) => {
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+}).catch((error) => { console.error(error); process.exitCode = 1; });

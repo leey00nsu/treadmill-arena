@@ -1,0 +1,600 @@
+{
+  "startedAt": "2026-12-11T22:22:07.587Z",
+  "finishedAt": "2026-12-11T22:22:21.015Z",
+  "environment": {
+    "os": "darwin",
+    "release": "25.5.0",
+    "cpu": "Apple M4",
+    "logicalCpus": 10,
+    "arch": "arm64",
+    "totalMemoryBytes": 25769803776,
+    "node": "v22.23.2",
+    "v8": "12.4.254.21-node.56",
+    "zlib": "1.3.1-e00f703",
+    "rapier": "0.21.0",
+    "typescript": "5.9.3"
+  },
+  "repetitionsPerMode": 5,
+  "protocol": {
+    "order": "입력별 새 워커 5회 후 별도 Node 프로세스에서 WASM 초기화 1회 및 물리 5회. 순차 실행, 추가 예열이나 표본 제외 없음.",
+    "inputs": "getBasePropSeedRows()의 앞 8개 또는 10개를 원래 순서와 기본 위치로 사용. 대표 경주 seed 42.",
+    "initializationMs": "워커 모듈 로드 이후 initializeRacePhysics() 호출부터 완료까지. 별도 프로세스도 같은 기준.",
+    "physicsMs": "초기화 후 simulateRace 호출 직전부터 결과에서 frames 분리까지. 검증, 물리 세계 생성·해제, 틱·순위·프레임 포함.",
+    "encodingMs": "물리 직후부터 encodeReplayGzip 반환까지. 프레임 결합, 바이너리 인코딩, 압축과 전송용 바이트 복사 포함.",
+    "roundTripMs": "부모의 runRace 직전부터 반환까지. 스레드 생성·모듈 로드·입출력 복제 및 전송·워커 종료 포함. 디코딩 및 검증 제외.",
+    "gzipBytes": "전송한 Uint8Array.byteLength. 메타데이터와 이벤트 JSON 제외.",
+    "checks": "시간 측정 후 헤더와 JSON, 마지막 틱, 순위·이벤트 일치 검사. 입력별 10회 모두 JSON과 Gzip의 SHA-256 일치 확인.",
+    "stress": "SLIPPERY seed 2 기본 배치로 실측. 트랙 설정 변경 없음. 대표 기준 적용 제외.",
+    "comparison": "대표 경주의 물리 500ms 이하 및 Gzip 70000B 이하인 표본 수. 왕복 시간에는 이 기준을 적용하지 않음. 기존 엔진 비교 없음."
+  },
+  "scenarios": [
+    {
+      "scenario": "운영 프리셋",
+      "selection": {
+        "first": 8,
+        "track": "STANDARD",
+        "seed": 42,
+        "inputSha256": "c1fe88d4791bcd2a23ef6c6fde703ea2d4da973a185e551e42417a2b01b5c6b0"
+      },
+      "compiledTrackSha256": "bfb2e6fe5b79638bd3b910d7762c8d2047172ada4b810f3164e0faa08b4e386b",
+      "metadata": {
+        "ticksPerSecond": 60,
+        "frameIntervalTicks": 3,
+        "endTick": 3148,
+        "overtimeStartTick": null,
+        "overtimePlaybackRate": 3,
+        "simulationDurationSeconds": 52.46666666666667,
+        "viewingDurationSeconds": 52.46666666666667,
+        "propIds": [
+          "cola-can",
+          "blue-duct-tape",
+          "instant-noodle-cup",
+          "watermelon",
+          "tennis-ball",
+          "egg",
+          "brick",
+          "milk-carton"
+        ],
+        "track": {
+          "preset": "STANDARD",
+          "lengthMeters": 9,
+          "widthMeters": 5,
+          "beltSpeedMetersPerSecond": 1,
+          "regulationMaxSpeedMetersPerSecond": 7,
+          "accelerationSeconds": 20,
+          "startInclineDegrees": 1,
+          "regulationEndInclineDegrees": 10,
+          "beltFriction": 0.75
+        },
+        "frameCount": 1051,
+        "eliminationCount": 7
+      },
+      "freshWorker": {
+        "samples": [
+          {
+            "run": 1,
+            "initializationMs": 38.064458,
+            "physicsMs": 275.614,
+            "encodingMs": 10.802333000000033,
+            "roundTripMs": 656.496,
+            "gzipBytes": 37570,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379"
+          },
+          {
+            "run": 2,
+            "initializationMs": 36.51970799999992,
+            "physicsMs": 275.549,
+            "encodingMs": 10.39345900000012,
+            "roundTripMs": 661.226208,
+            "gzipBytes": 37570,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379"
+          },
+          {
+            "run": 3,
+            "initializationMs": 39.12979100000007,
+            "physicsMs": 284.998834,
+            "encodingMs": 10.312832999999955,
+            "roundTripMs": 657.9272910000002,
+            "gzipBytes": 37570,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379"
+          },
+          {
+            "run": 4,
+            "initializationMs": 37.23158400000011,
+            "physicsMs": 271.82962499999985,
+            "encodingMs": 10.237708000000111,
+            "roundTripMs": 628.9447909999999,
+            "gzipBytes": 37570,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379"
+          },
+          {
+            "run": 5,
+            "initializationMs": 36.789042000000336,
+            "physicsMs": 272.63320799999974,
+            "encodingMs": 10.236875000000055,
+            "roundTripMs": 630.5153329999998,
+            "gzipBytes": 37570,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379"
+          }
+        ],
+        "summary": {
+          "initializationMs": {
+            "min": 36.51970799999992,
+            "median": 37.23158400000011,
+            "max": 39.12979100000007
+          },
+          "physicsMs": {
+            "min": 271.82962499999985,
+            "median": 275.549,
+            "max": 284.998834
+          },
+          "encodingMs": {
+            "min": 10.236875000000055,
+            "median": 10.312832999999955,
+            "max": 10.802333000000033
+          },
+          "roundTripMs": {
+            "min": 628.9447909999999,
+            "median": 656.496,
+            "max": 661.226208
+          },
+          "gzipBytes": {
+            "min": 37570,
+            "median": 37570,
+            "max": 37570
+          }
+        }
+      },
+      "warmProcess": {
+        "initializationMs": 34.791290999999994,
+        "samples": [
+          {
+            "run": 1,
+            "physicsMs": 287.84225000000004,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379",
+            "gzipBytes": 37570
+          },
+          {
+            "run": 2,
+            "physicsMs": 211.42445800000002,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379",
+            "gzipBytes": 37570
+          },
+          {
+            "run": 3,
+            "physicsMs": 195.40499999999997,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379",
+            "gzipBytes": 37570
+          },
+          {
+            "run": 4,
+            "physicsMs": 187.56487499999992,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379",
+            "gzipBytes": 37570
+          },
+          {
+            "run": 5,
+            "physicsMs": 187.53504199999998,
+            "endTick": 3148,
+            "resultSha256": "0b1a0a1983f1ec74249e6d960e883d9ad09ac7630fbb0df58dbe6fb18a70fbd0",
+            "replaySha256": "3d681ae7c054556b3bad6111fb994e169f5119cdeca3c09b4a28a207ea243379",
+            "gzipBytes": 37570
+          }
+        ],
+        "summary": {
+          "physicsMs": {
+            "min": 187.53504199999998,
+            "median": 195.40499999999997,
+            "max": 287.84225000000004
+          },
+          "gzipBytes": {
+            "min": 37570,
+            "median": 37570,
+            "max": 37570
+          }
+        }
+      },
+      "representativeComparison": {
+        "physicsAtMost500ms": 5,
+        "warmPhysicsAtMost500ms": 5,
+        "gzipAtMost70000B": 5
+      }
+    },
+    {
+      "scenario": "운영 프리셋",
+      "selection": {
+        "first": 10,
+        "track": "BRAWL",
+        "seed": 42,
+        "inputSha256": "707887e0c9d6f6816887336215d9271babad6fb5b8f9075b76c3aa0bd3c33bb4"
+      },
+      "compiledTrackSha256": "bfb2e6fe5b79638bd3b910d7762c8d2047172ada4b810f3164e0faa08b4e386b",
+      "metadata": {
+        "ticksPerSecond": 60,
+        "frameIntervalTicks": 3,
+        "endTick": 2604,
+        "overtimeStartTick": null,
+        "overtimePlaybackRate": 3,
+        "simulationDurationSeconds": 43.4,
+        "viewingDurationSeconds": 43.4,
+        "propIds": [
+          "cola-can",
+          "blue-duct-tape",
+          "instant-noodle-cup",
+          "watermelon",
+          "tennis-ball",
+          "egg",
+          "brick",
+          "milk-carton",
+          "smartphone",
+          "banana"
+        ],
+        "track": {
+          "preset": "BRAWL",
+          "lengthMeters": 9,
+          "widthMeters": 2.75,
+          "beltSpeedMetersPerSecond": 1,
+          "regulationMaxSpeedMetersPerSecond": 7,
+          "accelerationSeconds": 20,
+          "startInclineDegrees": 1,
+          "regulationEndInclineDegrees": 10,
+          "beltFriction": 0.75
+        },
+        "frameCount": 869,
+        "eliminationCount": 9
+      },
+      "freshWorker": {
+        "samples": [
+          {
+            "run": 1,
+            "initializationMs": 23.36237500000061,
+            "physicsMs": 308.19474999999966,
+            "encodingMs": 10.562958000000435,
+            "roundTripMs": 613.2142080000003,
+            "gzipBytes": 40175,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13"
+          },
+          {
+            "run": 2,
+            "initializationMs": 37.4189580000002,
+            "physicsMs": 311.93316700000014,
+            "encodingMs": 10.815875000000233,
+            "roundTripMs": 648.65175,
+            "gzipBytes": 40175,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13"
+          },
+          {
+            "run": 3,
+            "initializationMs": 22.836041999999907,
+            "physicsMs": 308.4836660000001,
+            "encodingMs": 10.671417000000474,
+            "roundTripMs": 631.279458,
+            "gzipBytes": 40175,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13"
+          },
+          {
+            "run": 4,
+            "initializationMs": 23.036541999999827,
+            "physicsMs": 306.64687500000036,
+            "encodingMs": 10.582374999999956,
+            "roundTripMs": 613.7925829999995,
+            "gzipBytes": 40175,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13"
+          },
+          {
+            "run": 5,
+            "initializationMs": 37.57866699999977,
+            "physicsMs": 305.5595000000003,
+            "encodingMs": 10.53533299999981,
+            "roundTripMs": 634.5057919999999,
+            "gzipBytes": 40175,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13"
+          }
+        ],
+        "summary": {
+          "initializationMs": {
+            "min": 22.836041999999907,
+            "median": 23.36237500000061,
+            "max": 37.57866699999977
+          },
+          "physicsMs": {
+            "min": 305.5595000000003,
+            "median": 308.19474999999966,
+            "max": 311.93316700000014
+          },
+          "encodingMs": {
+            "min": 10.53533299999981,
+            "median": 10.582374999999956,
+            "max": 10.815875000000233
+          },
+          "roundTripMs": {
+            "min": 613.2142080000003,
+            "median": 631.279458,
+            "max": 648.65175
+          },
+          "gzipBytes": {
+            "min": 40175,
+            "median": 40175,
+            "max": 40175
+          }
+        }
+      },
+      "warmProcess": {
+        "initializationMs": 31.077415999999992,
+        "samples": [
+          {
+            "run": 1,
+            "physicsMs": 314.482125,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13",
+            "gzipBytes": 40175
+          },
+          {
+            "run": 2,
+            "physicsMs": 242.47295799999995,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13",
+            "gzipBytes": 40175
+          },
+          {
+            "run": 3,
+            "physicsMs": 219.91258399999992,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13",
+            "gzipBytes": 40175
+          },
+          {
+            "run": 4,
+            "physicsMs": 227.14304100000004,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13",
+            "gzipBytes": 40175
+          },
+          {
+            "run": 5,
+            "physicsMs": 223.0595420000002,
+            "endTick": 2604,
+            "resultSha256": "1ffe60681211e5af8a0c4e4039279a52283c7dfc6475a019653451f8a99820e1",
+            "replaySha256": "4a9fe97cba01bc524b3c38a7e817539f5ec060b2796ace0d8a55a659738bbd13",
+            "gzipBytes": 40175
+          }
+        ],
+        "summary": {
+          "physicsMs": {
+            "min": 219.91258399999992,
+            "median": 227.14304100000004,
+            "max": 314.482125
+          },
+          "gzipBytes": {
+            "min": 40175,
+            "median": 40175,
+            "max": 40175
+          }
+        }
+      },
+      "representativeComparison": {
+        "physicsAtMost500ms": 5,
+        "warmPhysicsAtMost500ms": 5,
+        "gzipAtMost70000B": 5
+      }
+    },
+    {
+      "scenario": "연장 상한 (운영 프리셋)",
+      "selection": {
+        "first": 8,
+        "track": "SLIPPERY",
+        "seed": 2,
+        "inputSha256": "c9358f107a60a91a7d3813dd3f919762bbf65fa0d1b009043b271914b0eee5d6"
+      },
+      "compiledTrackSha256": "bfb2e6fe5b79638bd3b910d7762c8d2047172ada4b810f3164e0faa08b4e386b",
+      "metadata": {
+        "ticksPerSecond": 60,
+        "frameIntervalTicks": 3,
+        "endTick": 5400,
+        "overtimeStartTick": 3600,
+        "overtimePlaybackRate": 3,
+        "simulationDurationSeconds": 90,
+        "viewingDurationSeconds": 70,
+        "propIds": [
+          "cola-can",
+          "blue-duct-tape",
+          "instant-noodle-cup",
+          "watermelon",
+          "tennis-ball",
+          "egg",
+          "brick",
+          "milk-carton"
+        ],
+        "track": {
+          "preset": "SLIPPERY",
+          "lengthMeters": 9,
+          "widthMeters": 5,
+          "beltSpeedMetersPerSecond": 1,
+          "regulationMaxSpeedMetersPerSecond": 7,
+          "accelerationSeconds": 20,
+          "startInclineDegrees": 1,
+          "regulationEndInclineDegrees": 10,
+          "beltFriction": 0.12
+        },
+        "frameCount": 1801,
+        "eliminationCount": 6
+      },
+      "freshWorker": {
+        "samples": [
+          {
+            "run": 1,
+            "initializationMs": 37.10100000000057,
+            "physicsMs": 318.0098340000004,
+            "encodingMs": 14.312040999999226,
+            "roundTripMs": 668.1454160000012,
+            "gzipBytes": 34464,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2"
+          },
+          {
+            "run": 2,
+            "initializationMs": 22.917875000001004,
+            "physicsMs": 297.09137499999997,
+            "encodingMs": 13.435291999998299,
+            "roundTripMs": 610.4803749999992,
+            "gzipBytes": 34464,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2"
+          },
+          {
+            "run": 3,
+            "initializationMs": 23.26654199999939,
+            "physicsMs": 296.0076250000002,
+            "encodingMs": 13.460332999999082,
+            "roundTripMs": 622.8687499999996,
+            "gzipBytes": 34464,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2"
+          },
+          {
+            "run": 4,
+            "initializationMs": 37.093417000000045,
+            "physicsMs": 296.31395800000064,
+            "encodingMs": 13.346916999998939,
+            "roundTripMs": 618.7520839999997,
+            "gzipBytes": 34464,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2"
+          },
+          {
+            "run": 5,
+            "initializationMs": 22.997167000001355,
+            "physicsMs": 295.00845800000025,
+            "encodingMs": 13.586082999998325,
+            "roundTripMs": 632.2015420000007,
+            "gzipBytes": 34464,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2"
+          }
+        ],
+        "summary": {
+          "initializationMs": {
+            "min": 22.917875000001004,
+            "median": 23.26654199999939,
+            "max": 37.10100000000057
+          },
+          "physicsMs": {
+            "min": 295.00845800000025,
+            "median": 296.31395800000064,
+            "max": 318.0098340000004
+          },
+          "encodingMs": {
+            "min": 13.346916999998939,
+            "median": 13.460332999999082,
+            "max": 14.312040999999226
+          },
+          "roundTripMs": {
+            "min": 610.4803749999992,
+            "median": 622.8687499999996,
+            "max": 668.1454160000012
+          },
+          "gzipBytes": {
+            "min": 34464,
+            "median": 34464,
+            "max": 34464
+          }
+        }
+      },
+      "warmProcess": {
+        "initializationMs": 34.69225,
+        "samples": [
+          {
+            "run": 1,
+            "physicsMs": 298.527833,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2",
+            "gzipBytes": 34464
+          },
+          {
+            "run": 2,
+            "physicsMs": 230.30370799999997,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2",
+            "gzipBytes": 34464
+          },
+          {
+            "run": 3,
+            "physicsMs": 209.61775,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2",
+            "gzipBytes": 34464
+          },
+          {
+            "run": 4,
+            "physicsMs": 205.96129199999996,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2",
+            "gzipBytes": 34464
+          },
+          {
+            "run": 5,
+            "physicsMs": 228.23116600000003,
+            "endTick": 5400,
+            "resultSha256": "f98289bfe3ec32240e965e8f7867e343d4bba3e8a658b0d8faf23c136d771cce",
+            "replaySha256": "8e2542141ac93ae5d7468b4777f02e3b044b9dfcf7d623485041654f1bd9b6b2",
+            "gzipBytes": 34464
+          }
+        ],
+        "summary": {
+          "physicsMs": {
+            "min": 205.96129199999996,
+            "median": 228.23116600000003,
+            "max": 298.527833
+          },
+          "gzipBytes": {
+            "min": 34464,
+            "median": 34464,
+            "max": 34464
+          }
+        }
+      },
+      "representativeComparison": null
+    }
+  ]
+}
