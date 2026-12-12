@@ -27,7 +27,7 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
       // 파편은 탈락 지점에, 이름은 서로 겹치지 않는 안전 영역에 둔다.
       return (
         <>
-          {!reduced && frame.players.map(({ x, y }, index) => (
+          {!reduced && frame.players.map(({ x, y, offscreen }, index) => !offscreen && (
             <Burst key={index} x={Math.max(0, Math.min(100, x))} y={Math.max(0, Math.min(100, y))} />
           ))}
           <div className={styles.ko} data-many={frame.players.length > 2}>
@@ -58,12 +58,13 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
 
 // Pass only the scenery as children. Controls and HUD belong outside the shake layer.
 export function PixelEffects({
-  frame, reduced, children, playbackKey,
+  frame, reduced, children, playbackKey, broadcast = false,
 }: {
   frame: EffectFrame | null;
   reduced: boolean;
   children: ReactNode;
   playbackKey: string | number;
+  broadcast?: boolean;
 }) {
   const scene = useRef<HTMLDivElement>(null);
   // 현재 연출에서 줄인 동작은 새 재생 키를 받을 때까지 유지한다.
@@ -84,7 +85,7 @@ export function PixelEffects({
   }, [shake, playbackKey]);
 
   return (
-    <div className={styles.stage} data-reduced={quiet}>
+    <div className={styles.stage} data-reduced={quiet} data-broadcast={broadcast}>
       <div className={styles.scene} ref={scene}>
         {children}
       </div>

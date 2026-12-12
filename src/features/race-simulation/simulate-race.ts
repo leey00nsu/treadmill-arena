@@ -1,5 +1,7 @@
 import RAPIER, { type World } from "@dimforge/rapier3d-compat";
 import { reboundAtLip, driveBelt, GRAVITY_METERS_PER_SECOND_SQUARED, TRACK_THICKNESS_METERS } from "./belt.js";
+import { BUMPER, LEFT_RAIL, RIGHT_RAIL } from "../../shared/replay/collisions.js";
+import { CollisionRecorder, recordContacts } from "./collisions.js";
 import { createEntrants, validateRaceInput } from "./entrants.js";
 import { readMotion, simulateFall, type ExitState } from "./fall.js";
 import { dot, readPose, isFinitePosition, trackAxes } from "./geometry.js";
@@ -62,13 +64,15 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
     platform,
   );
+  const indices = new Map<number, number>();
   for (const side of [-1, 1]) {
-    world.createCollider(
+    const rail = world.createCollider(
       RAPIER.ColliderDesc.cuboid(RAIL_WIDTH_METERS / 2, RAIL_HEIGHT_METERS / 2, track.lengthMeters / 2)
         .setTranslation(side * (track.widthMeters + RAIL_WIDTH_METERS) / 2, RAIL_HEIGHT_METERS / 2, 0)
         .setFriction(0.12).setRestitution(0.8),
       platform,
     );
+    indices.set(rail.handle, side < 0 ? LEFT_RAIL : RIGHT_RAIL);
   }
   const lip = world.createCollider(
     RAPIER.ColliderDesc.cuboid(track.widthMeters / 2, LIP_HEIGHT_METERS / 2, LIP_DEPTH_METERS / 2)
@@ -78,6 +82,8 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
   );
   const racerIds = input.entrants.map(({ id }) => id);
   const entrants = createEntrants(world, input, track, axes);
+  entrants.forEach(({ collider }, i) => indices.set(collider.handle, i));
+  const recorder = new CollisionRecorder(entrants.map(({ mass }) => mass));
   const initialProgress = entrants.map(({ body }) => dot(body.translation(), axes.forward));
   const standings = new RaceStandings(racerIds, initialProgress, input.seed);
 
@@ -91,13 +97,15 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
   let endTick = 0;
   for (let tick = 1; tick <= RACE_TICK_CAP; tick += 1) {
     hud = trackHudAtTick(track, tick);
-    for (const entrant of entrants) {
+    for (const [index, entrant] of entrants.entries()) {
       if (!entrant.exitPose) {
-        reboundAtLip(entrant, lip, axes);
+        const rebound = reboundAtLip(entrant, lip, axes);
+        if (rebound) recorder.record(tick, index, BUMPER, rebound);
         driveBelt(entrant, surface, axes, hud.beltSpeedMetersPerSecond, track.beltFriction, TIMESTEP);
       }
     }
     world.step();
+    recordContacts(world, tick, entrants, indices, recorder);
 
     const progress = entrants.map((entrant, index) => {
       if (entrant.exitPose) return null;
@@ -119,6 +127,7 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
       return null;
     });
 
+    recorder.endTick(tick, progress);
     const finished = standings.recordTick(tick, progress);
     if (tick % FRAME_INTERVAL_TICKS === 0 || finished) saveFrame(tick);
     endTick = tick;
@@ -127,5 +136,5 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
 
   const result = standings.result();
   const falls = exits.map((exit) => simulateFall(exit, track));
-  return { track, racerIds, frames, ...raceTiming(endTick), ...result, falls };
+  return { track, racerIds, frames, ...raceTiming(endTick), ...result, falls, collisions: recorder.finish() };
 }

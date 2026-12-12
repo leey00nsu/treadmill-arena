@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { decodeReplayGzip } from "../../shared/replay/decode-replay";
-import { publicFalls } from "../../shared/replay/falls";
+import { MAX_COLLISION_BYTES, validCollisions } from "../../shared/replay/collisions";
+import { MAX_FALL_BYTES, publicFalls } from "../../shared/replay/falls";
 import { raceTiming } from "../../shared/replay/timing";
 import { getTrackSettings } from "../../shared/replay/track";
 import { runRace, type RaceOutput } from "../race-simulation/server";
@@ -20,9 +21,10 @@ function baseUrl(value: string) {
 
 async function verifyOutput({ input, trackConfig }: Preparation, { result, replayGzip }: RaceOutput) {
   const replay = await decodeReplayGzip(replayGzip);
-  const { racerIds, rankings, eliminations, falls } = result;
+  const { collisions, ...prepared } = result;
+  const { racerIds, rankings, eliminations, falls } = prepared;
   const expected = { track: trackConfig, racerIds: replay.racerIds, ...raceTiming(replay.endTick), rankings, eliminations, falls };
-  if (!isDeepStrictEqual(result, expected) || !isDeepStrictEqual(racerIds, input.entrants.map(({ id }) => id))) {
+  if (!isDeepStrictEqual(prepared, expected) || !isDeepStrictEqual(racerIds, input.entrants.map(({ id }) => id))) {
     throw new Error("Inconsistent replay.");
   }
   await validateResults({ models: input.entrants, replay, result });
@@ -30,7 +32,17 @@ async function verifyOutput({ input, trackConfig }: Preparation, { result, repla
   if (rankings[1].eliminatedAtTick !== null && rankings[1].eliminatedAtTick !== replay.endTick) {
     throw new Error("Inconsistent finish.");
   }
-  return Buffer.from(JSON.stringify(publicFalls(result)));
+  if ("collisions" in result && !validCollisions(collisions, prepared)) {
+    throw new Error("Invalid worker collisions.");
+  }
+  const inline = Buffer.from(JSON.stringify(publicFalls(result)));
+  if (inline.length <= MAX_FALL_BYTES) return { prepared, falls: inline };
+
+  const marked = Buffer.from(JSON.stringify({ ...publicFalls(prepared), collisionsExternal: true }));
+  if (!collisions || marked.length > MAX_FALL_BYTES) throw new Error("Oversized falls file.");
+  const external = Buffer.from(JSON.stringify({ racerIds, endTick: replay.endTick, collisions }));
+  if (external.length > MAX_COLLISION_BYTES) throw new Error("Oversized collision file.");
+  return { prepared, falls: marked, external };
 }
 
 async function verifyPublicFile(url: string, expected: Uint8Array, signal: AbortSignal) {
@@ -88,20 +100,21 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     }
     const output = await execute(job.input, timeoutMs, signal);
     signal.throwIfAborted();
-    const falls = await verifyOutput(job, output);
+    const { prepared, falls, external } = await verifyOutput(job, output);
     signal.throwIfAborted();
     const prefix = `races/${randomUUID()}/`;
     const files = [
       { Key: prefix + "replay.gz", ContentType: "application/gzip", Body: output.replayGzip },
       { Key: prefix + "falls.json", ContentType: "application/json", Body: falls },
     ];
+    if (external) files.push({ Key: prefix + "collisions.json", ContentType: "application/json", Body: external });
     await Promise.all(files.map((file) => client.send(
       new PutObjectCommand({ Bucket: bucket, ...file }), { abortSignal: signal },
     )));
     signal.throwIfAborted();
     const urls = files.map(({ Key }) => new URL(Key, publicBase).href);
     await Promise.all(files.map(({ Body }, i) => verifyPublicFile(urls[i], Body, signal)));
-    return { replayUrl: urls[0], fallsUrl: urls[1], result: output.result };
+    return { replayUrl: urls[0], fallsUrl: urls[1], result: prepared };
   }
 
   return { prepare, close: () => client.destroy() };

@@ -5,7 +5,7 @@ import type { EffectEvent } from "@/shared/ui/pixel/effect-timeline";
 import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
 import { usePixelEffects } from "@/shared/ui/pixel/use-pixel-effects";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
-import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import { PixelBadge, PixelButton, PixelPanel, PixelVolume } from "@/shared/ui/pixel/pixel-ui";
 import { Cards, RacerArt, Rank, roster, Stats, type Selection } from "./racers";
 import { PreviewTrack } from "./preview-track";
 import styles from "./effects-showcase.module.css";
@@ -70,9 +70,8 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
     // The delay sample advances the corrected clock past "2" on the first wake.
     return time + (time >= jumpAt.current ? 1200 : 0);
   }, []);
-  const {
-    frame, play, stop, audioStatus, toggleAudio, mute, reduced, systemReduced, setManualReduced,
-  } = usePixelEffects(clock);
+  const feedback = usePixelEffects(clock);
+  const { frame, play, stop, audioStatus, sound, reduced, systemReduced, setManualReduced } = feedback;
 
   function run(sample: Sample) {
     // Scenario buttons can sit below the fold, especially on a phone.
@@ -97,13 +96,12 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
 
   function reset() {
     stop();
-    mute();
+    feedback.setVolume(0);
     setManualReduced(false);
     setSelected("countdown");
     setLast(null);
   }
 
-  const audioOn = audioStatus === "on";
   const timeLeft = frame?.kind === "countdown" ? frame.remaining : null;
   return (
     <section className={styles.arena} aria-label="경기 효과">
@@ -140,11 +138,8 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
             <PixelButton variant="default" onClick={() => run(selected)}><PixelIcon name="play" />재시작</PixelButton>
             <PixelButton onClick={stop} disabled={!frame}>정지</PixelButton>
             <PixelButton onClick={reset}>초기화</PixelButton>
-            <PixelButton aria-pressed={audioOn} onClick={toggleAudio}>
-              <PixelIcon name={audioOn ? "volume-3" : "volume-x"} />
-              {audioOn ? "소리 끄기" : audioStatus === "starting" ? "소리 취소" : "소리 켜기"}
-            </PixelButton>
-            <PixelButton aria-pressed={reduced} disabled={systemReduced} onClick={() => setManualReduced(!reduced)}>
+            <PixelVolume {...feedback} />
+            <PixelButton aria-pressed={reduced} disabled={systemReduced} onClick={() => { sound("click"); setManualReduced(!reduced); }}>
               {reduced && <PixelIcon name="check" />}동작 줄이기{systemReduced && " (시스템)"}
             </PixelButton>
           </div>
@@ -172,7 +167,7 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
       </div>
       <PixelPanel className={styles.entries}>
         <h2><PixelIcon name="flag" />출전 레이서 (8종)<span>배당 예시</span></h2>
-        <Cards selected={racer} onSelect={onSelect} />
+        <Cards selected={racer} onSelect={target => { sound("select"); onSelect(target); }} />
       </PixelPanel>
       <div className={styles.options} role="group" aria-label="상황별 재생">
         <h3>상황별 재생</h3>

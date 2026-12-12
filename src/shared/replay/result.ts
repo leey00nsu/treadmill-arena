@@ -1,3 +1,4 @@
+import type { CollisionRow } from "./collisions";
 import type { RacerPose, ReplayData } from "./format";
 import type { TrackSettings } from "./track";
 
@@ -26,4 +27,5 @@ export type RaceSimulationResult = ReplayData & {
   rankings: RaceRanking[];
   eliminations: Elimination[];
   falls: RacerFall[];
+  collisions?: CollisionRow[];
 };

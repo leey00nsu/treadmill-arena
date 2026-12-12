@@ -68,9 +68,11 @@ export function reboundAtLip(entrant: RacingBody, lip: Collider, axes: TrackAxes
   if (impact <= 0 || alignment < 0.5) return;
   const impulse = mass * Math.min(impact + 4.5, 7) * alignment;
   const lift = 0.34;
-  body.applyImpulse({
+  const applied = {
     x: 0,
     y: impulse * (axes.forward.y + axes.up.y * lift),
     z: impulse * (axes.forward.z + axes.up.z * lift),
-  }, true);
+  };
+  body.applyImpulse(applied, true);
+  return { impulse: Math.hypot(applied.x, applied.y, applied.z), point: contact.point2 };
 }

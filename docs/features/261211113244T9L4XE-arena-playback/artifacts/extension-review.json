@@ -1,0 +1,36 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "98036a55389ce79e8448921157b7c77c012796e5",
+  "targetSha": "ef96d51281d9e34a6e58a0d95759cbc308272160",
+  "targetTree": "998f835f16105c0f67b0bb3e50b0b314f96a8607",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a269b3-68e0-7ae0-8b37-67d0cdf9f270",
+    "nickname": "Hegel"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "blocking": true,
+      "summary": "모바일 정면에서 좌우 낙하 잘림",
+      "path": "src/features/arena-playback/camera.ts",
+      "line": 65
+    },
+    {
+      "id": "F02",
+      "severity": "P3",
+      "blocking": false,
+      "summary": "실물 스피커 주관적 청취 미검증",
+      "path": "docs/features/261211113244T9L4XE-arena-playback/plan.md",
+      "line": 175
+    }
+  ],
+  "findingCount": 2,
+  "blockingFindings": 1,
+  "report": "**결정 `changes_requested` · Review Round 1/1**\n\n- **F01 · P1 · blocking=true** — [camera.ts:65–76](src/features/arena-playback/camera.ts#L65)에서 정면 카메라가 낙하 시 세로 시야만 확장해 모바일에서 측면 착지가 완전히 잘립니다. 기본 8종, 328×336 캔버스에서 실제 GLB 정점을 투영한 결과, STANDARD 시드 1의 테니스공은 330틱에 NDC X `−1.379~−1.162`, STEEP_INCLINE 시드 4는 1296틱에 `1.127~1.324`였습니다. 모두 화면 범위 `−1~1` 밖이며 후방 보조 화면에도 표시되지 않습니다. FR-3·5에 따라 가로 방향까지 구도를 보정하고 회귀 검증이 필요합니다.\n- **F02 · P3 · blocking=false** — [plan.md:175](docs/features/261211113244T9L4XE-arena-playback/plan.md#L175)의 음원 12종 개별 청취는 [decisions.md:178](docs/features/261211113244T9L4XE-arena-playback/decisions.md#L178)에서 실제 스피커 검증 미실시로 기록됐습니다. 재생 검증과 음향 품질 검증을 구분해 잔여 위험으로 유지해야 합니다.\n\n**검증 근거** — 관전·충돌·오디오 테스트 46건 통과. 성능 원시 표본 40회의 FPS와 지연 분포를 재계산해 ADR 수치와 일치함을 확인했습니다. 공용 문서 3건과 README 보류 근거도 검토했습니다.\n\n| 항목 | 값 |\n|---|---|\n| Reviewer | Codex · feature_reviewer · model inherit · reasoning high · onUnavailable inherit |\n| Review Scope | feature |\n| Base SHA | `98036a55389ce79e8448921157b7c77c012796e5` |\n| Pre-PR Reviewed Head | `ef96d51281d9e34a6e58a0d95759cbc308272160` |\n| Pre-PR Reviewed Tree | `998f835f16105c0f67b0bb3e50b0b314f96a8607` |\n\n현재 HEAD의 추가 변경은 `tasks.md`에 한정되며 검수 대상의 구현·테스트·에셋과 일치합니다. 파일 수정 및 워크플로우 조작은 하지 않았습니다."
+}

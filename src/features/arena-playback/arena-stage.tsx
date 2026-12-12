@@ -1,0 +1,154 @@
+"use client";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
+import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
+import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
+import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
+import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import type { ArenaView } from "./camera";
+import type { ArenaEvents, BroadcastEffect } from "./events";
+import { nameplates } from "./labels";
+import type { ArenaPlayback } from "./playback";
+import type { ArenaRace, RenderedFrame } from "./scene";
+import { serverTimeAt, type ArenaSync } from "./sync";
+import styles from "./arena.module.css";
+
+type StageProps = {
+  race: ArenaRace;
+  playback: ArenaPlayback;
+  sync: ArenaSync;
+  events: ArenaEvents;
+  reduced: boolean;
+  view: ArenaView;
+  choose: (view: ArenaView) => void;
+  onFrame: (frame: RenderedFrame) => void;
+  onStatus: (status: "loading" | "ready" | "error") => void;
+  ready: boolean;
+  hidden: number;
+  sound: (cue: PixelSound) => void;
+  setMotor: (running: boolean) => void;
+  stopAudio: () => void;
+};
+
+export function ArenaStage({
+  race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
+}: StageProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const front = useRef<HTMLButtonElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [podium, setPodium] = useState(false);
+  const [effect, setEffect] = useState<BroadcastEffect | null>(null);
+
+  const read = useEffectEvent(() => ({ race, playback, view, reduced, sound }));
+  const drawn = useEffectEvent((frame: RenderedFrame, first: boolean) => {
+    if (first) onStatus("ready");
+    if (frame.view !== view) choose(frame.view);
+    onFrame(frame);
+    const now = serverTimeAt(sync, frame.at);
+    const startsAt = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) : null;
+    setMotor(startsAt !== null && now >= startsAt && !!frame.sample && !frame.sample.ended && race.status !== "RESULT");
+    const change = events.read({
+      ...frame, round: race.roundNumber, now, first, startsAt,
+      entries: race.entries, winner: race.status === "RESULT" ? race.winnerRacerId : null,
+    });
+    if (change !== undefined) {
+      setEffect(change);
+      if (change?.frame.kind === "winner") setPodium(true);
+      if (change?.sound) sound(change.sound);
+    }
+    return change === undefined ? effect : change;
+  });
+
+  useEffect(() => {
+    let disposed = false;
+    let first = true;
+    let stop: (() => void) | undefined;
+    const plates = nameplates(overlay.current!);
+    function fail() {
+      if (disposed) return;
+      setFailed(true);
+      onStatus("error");
+      setEffect(null);
+      stopAudio();
+    }
+    void import("./scene").then(({ mountScene }) => {
+      if (disposed || !host.current) return;
+      stop = mountScene(host.current, () => read(), frame => {
+        const current = drawn(frame, first);
+        plates.draw(frame, current?.frame);
+        first = false;
+      }, fail);
+    }).catch(fail);
+    return () => {
+      disposed = true;
+      plates.dispose();
+      stop?.();
+      stopAudio();
+    };
+  }, [retry, onStatus, stopAudio]);
+
+  const unavailable = !ready || playback.status === "loading";
+  const finished = race.status === "RESULT" && view.mode === "winner";
+  function switchView(next: ArenaView) {
+    sound(next.mode === "follow" ? "select" : "click");
+    choose(next);
+  }
+
+  return (
+    <PixelPanel className={styles.stage}>
+      <div className={styles.viewport}>
+        <PixelEffects broadcast frame={unavailable ? null : effect?.frame ?? null}
+          reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
+          <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
+            style={{ visibility: unavailable ? "hidden" : "visible" }} />
+        </PixelEffects>
+        <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
+          {race.entries.map(({ racerId, name }) => (
+            <div key={racerId}><i /><span>{name}</span></div>
+          ))}
+        </div>
+        {failed ? (
+          <div className={styles.notice} role="alert">
+            <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
+            <PixelButton onClick={() => {
+              setFailed(false);
+              onStatus("loading");
+              choose({ mode: "front" });
+              setRetry(n => n + 1);
+            }}>경기장 다시 시도</PixelButton>
+          </div>
+        ) : unavailable && <p className={styles.notice} role="status">
+          {playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중"}
+        </p>}
+      </div>
+      <div role="group" aria-label="카메라 시점" className={styles.cameras}>
+        <span><PixelIcon name="eye" />시점</span>
+        <PixelButton ref={front} size="sm" disabled={unavailable} aria-pressed={view.mode === "front"}
+          onClick={() => switchView({ mode: "front" })}>정면</PixelButton>
+        <PixelButton size="sm" disabled={unavailable} aria-pressed={view.mode === "top"}
+          onClick={() => switchView({ mode: "top" })}>탑뷰</PixelButton>
+        <PixelSelect action="추적" label="추적 레이서" placeholder="대상 선택"
+          className={styles.target} disabled={unavailable} fallbackFocus={front}
+          options={race.entries.map(({ racerId, name }, lane) => ({
+            value: racerId, label: name, disabled: !!(hidden & (1 << lane)),
+          }))}
+          value={view.mode === "follow" ? race.entries[view.lane].racerId : null}
+          onChange={id => {
+            const lane = race.entries.findIndex(entry => entry.racerId === id);
+            if (lane < 0 || (hidden & (1 << lane))) return;
+            if (playback.status === "ready" && !playback.sample(performance.now()).poses[lane].visible) return;
+            switchView({ mode: "follow", lane });
+          }} />
+        {race.status === "RESULT" && podium && (
+          <PixelButton size="sm" aria-pressed={finished} disabled={!ready}
+            onClick={() => switchView({ mode: "winner", lane: race.entries.findIndex(e => e.racerId === race.winnerRacerId) })}>
+            우승
+          </PixelButton>
+        )}
+      </div>
+    </PixelPanel>
+  );
+}

@@ -9,7 +9,7 @@ export const motion = {
 
 export type EffectEvent = { round: string; id: string } & (
   | { kind: "countdown"; startsAt: number | null }
-  | { kind: "knockout"; players: { name: string; x: number; y: number }[] }
+  | { kind: "knockout"; players: { name: string; x: number; y: number; offscreen?: boolean }[] }
   | { kind: "winner"; name: string; reward?: number }
   | { kind: "cheer"; name: string; message: string; combo: number }
 );

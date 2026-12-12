@@ -4,10 +4,11 @@
 // Copyright (c) 2025 8bitcn. MIT, see public/pixel/8bitcn-LICENSE.txt.
 import * as Tabs from "@radix-ui/react-tabs";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 import { Badge as ShadcnBadge } from "@/shared/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import type { AudioStatus } from "./effect-audio";
 import { PixelArt, PixelIcon } from "./pixel-assets";
 import theme from "./pixel-theme.module.css";
 import styles from "./pixel-ui.module.css";
@@ -32,6 +33,41 @@ export function PixelButton({
       aria-busy={busy}
       disabled={disabled || busy}
     />
+  );
+}
+
+type VolumeProps = {
+  volume: number;
+  setVolume: (volume: number) => void;
+};
+
+export function PixelVolumeRange({ volume, setVolume }: VolumeProps) {
+  return (
+    <label className={styles.volume}>
+      <span className={styles.range} style={{ "--volume": `${volume}%` } as CSSProperties}>
+        <span aria-hidden="true" className={styles.track} />
+        <input type="range" min={0} max={100} step={1} value={volume}
+          aria-label="효과음 음량" aria-valuetext={`${volume}%`}
+          onChange={event => setVolume(event.currentTarget.valueAsNumber)} />
+      </span>
+      <span aria-hidden="true" className={styles.percent}>{volume}%</span>
+    </label>
+  );
+}
+
+export function PixelVolume({ volume, audioStatus, toggleAudio, setVolume }: VolumeProps & {
+  audioStatus: AudioStatus;
+  toggleAudio: () => void;
+}) {
+  const on = audioStatus === "on";
+  const label = on ? "소리 끄기" : audioStatus === "starting" ? "소리 취소" : "소리 켜기";
+  return (
+    <>
+      <PixelButton size="sm" aria-pressed={on} onClick={toggleAudio} aria-label={label}>
+        <PixelIcon name={on ? "volume-3" : "volume-x"} /><span>{label}</span>
+      </PixelButton>
+      <PixelVolumeRange volume={volume} setVolume={setVolume} />
+    </>
   );
 }
 

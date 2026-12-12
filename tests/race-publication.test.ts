@@ -8,6 +8,7 @@ import { runRaceLoop } from "../src/features/race-lifecycle/loop";
 import { createPublisher } from "../src/features/race-lifecycle/publication";
 import type { Preparation, Publication } from "../src/features/race-lifecycle/store";
 import type { RaceInput, RaceOutput } from "../src/features/race-simulation/server";
+import { decodeExternalCollisions, type CollisionRow } from "../src/shared/replay/collisions";
 import { decodeReplayGzip } from "../src/shared/replay/decode-replay";
 import { decodeFalls } from "../src/shared/replay/falls";
 import { getTrackSettings } from "../src/shared/replay/track";
@@ -90,13 +91,24 @@ test("게시된 두 파일이 같은 출전자와 종료 틱의 워커 원본이
     assert.equal(replay.endTick, endTick);
     assert.equal(Math.ceil(replay.viewingDurationSeconds * 1000), ms);
     const published = JSON.parse(bytes(fallsUrl).toString());
+    const { collisions, ...prepared } = output.result;
+    assert.ok(collisions?.length);
     assert.deepEqual(published, {
+      collisions,
       racerIds: replay.racerIds, propIds: replay.racerIds, endTick,
       falls: output.result.falls.map((fall) => ({ ...fall, propId: fall.racerId })),
     });
-    assert.deepEqual(decodeFalls(published, replay), { racerIds: replay.racerIds, endTick, falls: output.result.falls });
+    const decoded = decodeFalls(published, replay);
+    assert.deepEqual(decoded.falls, output.result.falls);
+    assert.equal(decoded.collisions?.length, collisions.length);
+    assert.deepEqual(decoded.collisions?.[0], {
+      tick: collisions[0][0], racerId: replay.racerIds[collisions[0][1]],
+      target: { kind: "racer", racerId: replay.racerIds[collisions[0][2]] },
+      point: { x: collisions[0][3] / 100, y: collisions[0][4] / 100, z: collisions[0][5] / 100 },
+      strength100: collisions[0][6],
+    });
     assert.ok(!("propIds" in result) && result.falls.every((fall) => !("propId" in fall)));
-    assert.deepEqual(result, output.result);
+    assert.deepEqual(result, prepared);
     for (const url of [replayUrl, fallsUrl]) assert.ok(requests.includes("GET " + new URL(url).pathname));
   }
   assert.equal(files.size, 6);
@@ -116,6 +128,11 @@ test("설정·출전 순서·시각·순위·탈락·낙하 또는 Gzip이 어�
     (data) => data.result.rankings[0].rank++,
     (data) => data.result.eliminations[0].tick++,
     (data) => data.result.falls.pop(),
+    (data) => { Object.assign(data.result.falls[0].samples[0], { padding: " ".repeat(512 * 1024) }); },
+    (data) => data.result.collisions!.reverse(),
+    (data) => { data.result.collisions = [[1, 0, 8, 1, 2, 3, 150]]; },
+    (data) => { data.result.collisions = [[1, 0, 1, 1, 2, 3, 29]]; },
+    (data) => { data.result.collisions = [[2409, 0, 1, 1, 2, 3, 150]]; },
     (data) => data.replayGzip[0]++,
   ];
   for (const defect of defects) {
@@ -283,4 +300,83 @@ test("종료 신호가 계산 중인 실제 워커를 중단하고 재시도 권
   assert.equal(thread.threadId, -1);
   assert.deepEqual(loop.failed, []);
   assert.deepEqual(loop.published, []);
+});
+
+test("충돌 기록이 없는 이전 워커도 두 파일과 기존 레이서 별칭을 그대로 게시한다", async t => {
+  const { publisher, files } = await storage(t);
+  const legacy = structuredClone(original);
+  delete legacy.result.collisions;
+  const prepare = publisher(async () => legacy);
+  const { result } = await prepare(first, 4000, AbortSignal.timeout(4000));
+  assert.deepEqual(result, legacy.result);
+  assert.equal(files.size, 2);
+  const json = JSON.parse([...files].find(([key]) => key.endsWith("/falls.json"))![1].toString());
+  assert.ok(!("collisions" in json) && !("collisionsExternal" in json));
+  assert.deepEqual(json.propIds, result.racerIds);
+  assert.deepEqual(decodeFalls(json, result).falls, result.falls);
+});
+
+// 첫 탈락은 359틱이다. 그 전에 각 틱의 가능한 52쌍을 순서대로 채운다.
+function withRows(count: number) {
+  const collisions: CollisionRow[] = [];
+  for (let tick = 1; tick <= 358; tick++) {
+    for (let a = 0; a < 8; a++) {
+      for (let b = -3; b < 8; b++) {
+        if (b >= 0 && b <= a) continue;
+        collisions.push([tick, a, b, -32768, 32767, -12345, 65535]);
+        if (collisions.length === count) return { ...original, result: { ...original.result, collisions } };
+      }
+    }
+  }
+  throw new Error("Fixture too large.");
+}
+
+for (const count of [4097, 18000]) {
+  test(`${count}건을 크기에 맞게 게시하고 전수 복원하며 DB 결과에는 포함하지 않는다`, async t => {
+    const { publisher, files } = await storage(t);
+    const output = withRows(count);
+    const { result, fallsUrl } = await publisher(async () => output)(first, 4000, AbortSignal.timeout(4000));
+    assert.ok(!("collisions" in result));
+    const path = new URL(fallsUrl).pathname.slice("/public/".length);
+    const body = files.get(path)!;
+    assert.ok(body.byteLength <= 512 * 1024);
+    const json = JSON.parse(body.toString());
+    assert.deepEqual(json.propIds, result.racerIds);
+    const decoded = decodeFalls(json, result);
+    let events = decoded.collisions;
+    if (count === 4097) {
+      assert.equal(files.size, 2);
+      assert.deepEqual(json.collisions, output.result.collisions);
+    } else {
+      assert.equal(files.size, 3);
+      assert.ok(!("collisions" in json) && decoded.collisionsExternal);
+      const external = files.get(path.replace("falls.json", "collisions.json"))!;
+      assert.ok(external.length > 512 * 1024);
+      const payload = JSON.parse(external.toString());
+      assert.deepEqual(payload, {
+        racerIds: result.racerIds, endTick: result.endTick, collisions: output.result.collisions,
+      });
+      events = decodeExternalCollisions(payload, decoded);
+    }
+    assert.equal(events?.length, count);
+    for (const [i, [tick, a, b]] of output.result.collisions.entries()) {
+      assert.deepEqual(events![i], {
+        tick, racerId: result.racerIds[a], point: { x: -327.68, y: 327.67, z: -123.45 }, strength100: 65535,
+        target: b < 0 ? { kind: ["leftRail", "rightRail", "bumper"][-b - 1] }
+          : { kind: "racer", racerId: result.racerIds[b] },
+      });
+    }
+  });
+}
+
+test("별도 충돌 파일의 공개 바이트 하나가 다르면 게시를 거부한다", async t => {
+  const { publisher, files } = await storage(t, (request, res) => {
+    if (!request.startsWith("GET ") || !request.endsWith("/collisions.json")) return false;
+    const bytes = Buffer.from(files.get(request.slice("GET /public/".length))!);
+    bytes[bytes.length - 2] ^= 1;
+    res.end(bytes);
+    return true;
+  });
+  const prepare = publisher(async () => withRows(18000));
+  await assert.rejects(prepare(first, 4000, AbortSignal.timeout(4000)), /Invalid public replay file/);
 });

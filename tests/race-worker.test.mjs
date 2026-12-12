@@ -99,7 +99,7 @@ test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주
     assert.equal(replayGzip.byteOffset, 0);
     assert.equal(replayGzip.buffer.byteLength, replayGzip.byteLength);
     const replay = await decodeReplayGzip(replayGzip);
-    const { track, rankings, eliminations, falls, ...metadata } = JSON.parse(JSON.stringify(result));
+    const { track, rankings, eliminations, falls, collisions, ...metadata } = JSON.parse(JSON.stringify(result));
     assert.deepEqual(track, {
       preset, lengthMeters: 9, widthMeters: width, beltFriction: friction,
       beltSpeedMetersPerSecond: start, rampEndSpeedMetersPerSecond: rampEnd, accelerationSeconds: 20,
@@ -115,6 +115,7 @@ test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주
         .map(({ racerId, eliminatedAtTick }) => [racerId, eliminatedAtTick]).sort());
     const { frames, ...header } = replay;
     assert.deepEqual(header, metadata);
+    assert.ok(Array.isArray(collisions));
     assert.deepEqual(falls.map(({ racerId, startTick }) => [racerId, startTick]),
       eliminations.map(({ racerId, tick }) => [racerId, tick]));
     for (const { racerId, startTick, samples } of falls) {

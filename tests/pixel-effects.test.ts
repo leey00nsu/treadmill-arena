@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { EffectAudio } from "../src/shared/ui/pixel/effect-audio";
 import { EffectTimeline, type EffectEvent } from "../src/shared/ui/pixel/effect-timeline";
 
 const start = { round: "a", id: "start", kind: "countdown", startsAt: 5000 } as const;
@@ -88,4 +89,137 @@ test("cheer uses the supplied combo and expires 2.5s from the latest unique upda
   assert.equal(fx.receive(first, 2000), false);
   assert.deepEqual(fx.sample(3999).frame, last);
   assert.equal(fx.sample(4000).frame, null);
+});
+
+function audioFixture(t: TestContext, decode = async (clip: string) => clip) {
+  const starts: string[] = [];
+  const stops: string[] = [];
+  const requests: string[] = [];
+  const gains: { value: number }[] = [];
+  const states: [number, string][] = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+  class Context {
+    state = "running";
+    async resume() {}
+    async close() {}
+    createGain() {
+      const gain = { value: 1 };
+      gains.push(gain);
+      return { gain, connect() {}, disconnect() {} };
+    }
+    decodeAudioData(bytes: ArrayBuffer) {
+      return decode(new TextDecoder().decode(bytes));
+    }
+    createBufferSource() {
+      return {
+        buffer: "", loop: false, connect() {}, disconnect() {},
+        start() { starts.push(this.buffer + (this.loop ? ":loop" : "")); },
+        stop() { stops.push(this.buffer); },
+      };
+    }
+  }
+  Object.defineProperty(globalThis, "AudioContext", { configurable: true, value: Context });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "AudioContext", original);
+    else Reflect.deleteProperty(globalThis, "AudioContext");
+  });
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    requests.push(path);
+    return new Response(path.replace("/pixel/audio/", "").replace(".wav", ""));
+  });
+  const audio = new EffectAudio((volume, status) => states.push([volume, status]));
+  t.after(() => audio.dispose());
+  return { audio, starts, stops, gains, states, requests };
+}
+
+const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test("무음 → 50 → 23 → 음소거 → 23, 모터를 한 번만 시작하고 종료한다", async t => {
+  const { audio, gains, starts, stops, states, requests } = audioFixture(t);
+  audio.play("GO!");
+  audio.setMotor(true);
+  assert.deepEqual([gains.length, requests.length, starts.length], [0, 0, 0]);
+  audio.toggle();
+  await settle();
+  assert.deepEqual(states.at(-1), [50, "on"]);
+  assert.equal(gains[0].value, 0.5);
+  assert.equal(requests.length, 11);
+  assert.ok(!requests.includes("/pixel/audio/cheer.wav"));
+  audio.setMotor(true);
+  audio.setMotor(true);
+  audio.setVolume(23);
+  assert.equal(gains[0].value, 0.23);
+  audio.play(1);
+  audio.play("GO!");
+  audio.toggle();
+  audio.setMotor(true);
+  audio.play("winner");
+  assert.deepEqual(states.at(-1), [0, "off"]);
+  assert.deepEqual(starts, ["motor:loop", "countdown", "go"]);
+  assert.deepEqual(stops, ["motor", "countdown", "go"]);
+  audio.toggle();
+  await settle();
+  assert.deepEqual(states.at(-1), [23, "on"]);
+  assert.equal(gains[1].value, 0.23);
+  audio.setMotor(true);
+  audio.setMotor(false);
+  audio.setMotor(false);
+  audio.stop();
+  audio.stop();
+  assert.deepEqual(starts.slice(3), ["motor:loop"]);
+  assert.deepEqual(stops.slice(3), ["motor"]);
+  audio.setVolume(0);
+  audio.toggle();
+  await settle();
+  assert.deepEqual(states.at(-1), [23, "on"]);
+});
+
+test("늦은 신호를 재생하지 않고 손상된 음원만 생략한다", async t => {
+  const late = Promise.withResolvers<string>();
+  const motor = Promise.withResolvers<string>();
+  const { audio, starts } = audioFixture(t, async clip => {
+    if (clip === "motor") return motor.promise;
+    if (clip === "eliminated") return late.promise;
+    if (clip === "click") throw new Error("invalid audio");
+    return clip;
+  });
+  audio.toggle();
+  await settle();
+  audio.setMotor(true);
+  audio.play("eliminated");
+  audio.stop();
+  late.resolve("eliminated");
+  motor.resolve("motor");
+  await settle();
+  audio.play("click");
+  assert.deepEqual(starts, []);
+  audio.play("select");
+  audio.play("eliminated");
+  audio.play("impact-light");
+  audio.play("impact-medium");
+  audio.play("impact-heavy");
+  audio.play("impact-max");
+  audio.play("winner");
+  assert.deepEqual(starts, [
+    "select", "eliminated", "impact-light", "impact-medium", "impact-heavy", "impact-max", "winner",
+  ]);
+});
+
+test("음소거 전에 요청한 디코딩이 새 오디오의 버퍼를 덮어쓰지 않는다", async t => {
+  const late = Promise.withResolvers<string>();
+  let first = true;
+  const { audio, starts } = audioFixture(t, async clip => {
+    if (clip !== "motor" || !first) return clip;
+    first = false;
+    return late.promise;
+  });
+  audio.toggle();
+  await settle();
+  audio.toggle();
+  audio.toggle();
+  await settle();
+  late.resolve("stale");
+  await settle();
+  audio.setMotor(true);
+  assert.deepEqual(starts, ["motor:loop"]);
 });

@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113244T9L4XE-arena-playback`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113244T9L4XE-arena-playback/artifacts/extension-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 모바일 좌우 낙하 가시성 보완과 실물 청취 한계 기록
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: ef96d51281d9e34a6e58a0d95759cbc308272160
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 998f835f16105c0f67b0bb3e50b0b314f96a8607
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,153 @@
 
 ---
 
+- [DONE][PRD-RACE-CYCLE] T-261211113244T9L4XE-arena-playback-01 공개 경기장 입장과 SSE 시계 동기화
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1·2 비로그인 입장, 두 시계, 단절·복귀, 역순·중복과 취소를 검증한다.
+    - 동기화 7건·typecheck·변경 파일 ESLint 통과. 모의 GET과 SSE로 Chrome 두 컨텍스트의 ±5분 시계에서 60·65초 표시 일치, 공개 200, 역순·취소·복귀, 연결 최대 한 개와 이탈 후 0개를 확인했다.
+  - Checklist:
+    - [x] 공개 /arena와 텍스트 상태, 중계 구독·재시도·해제, 보정 시계 및 순서 검사를 구현한다.
+    - [x] 격리된 브라우저 두 개와 race-arena-sync 단위 검사로 상태와 재연결을 대조한다.
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-REPLAY] T-261211113244T9L4XE-arena-playback-02 공개 리플레이 검증과 보간 및 착지 재생
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1~3 현재 시각 기준 틱·포즈·탈락과 종료 후 착지를 검증하고 이전 자료와 손상을 차단한다.
+    - 재생 검사 6건과 전체 경주 74건, typecheck·변경 범위 ESLint 통과. Chrome에서 고정 4자료, 파일 손상 후 복구·취소·연결 재사용과 /dev/race의 탐색·재계산을 확인했다.
+  - Checklist:
+    - [x] 중계 파일 수신과 취소, 디코딩·검증, 공용 보간과 상대 낙하 시계를 연결한다.
+    - [x] race-arena-playback 검사와 프리뷰 회귀로 연장·짧은 마지막 표본·손상·복구를 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-03 픽셀 3D 러닝머신과 레이서 모델 및 세 카메라
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-2~5 레이서와 무대의 픽셀 윤곽, 정면·탑뷰·추적 전환, 착지 후 복귀 및 그래픽 대체 경로를 확인한다.
+    - 카메라 5건과 전체 경주 79건, typecheck·변경 범위 ESLint 통과. 8·10종 Chrome 화면과 회전·전후좌우 낙하·착지·WebGL/GLB 복구·이탈 정리를 확인했다. D001에 틱 대조와 복귀 순서를 기록했다.
+  - Checklist:
+    - [x] 공개 화면에 실제 GLB, 벨트·조명·배경, RenderPixelatedPass와 시점 선택을 연결한다.
+    - [x] 카메라 검사와 실제 화면에서 픽셀 강도 비교, 8~10종·양쪽 폭·착지, 오류 재시도와 자원 해제를 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-04 반응형 관전 HUD와 중계 효과 및 결과 전환
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1~5 화면별 실제 중계, 입장·복귀, 탈락과 확정 우승, 접근성, 두 경기 연속 재생을 검증한다. 42라운드 고정 시각의 실제 렌더 틱과 착지 전 RESULT 처리 순서를 대조한다.
+    - 이벤트 검사 4건, 전체 자동 검사 108건·배포 빌드 통과. Chrome 360·1280·1440px, 실중계 두 경기와 다음 편성, 시각·착지·우승 순서 확인. [캡처](./artifacts/change-report.html#verified)와 [측정](./decisions.md#performance-evidence)을 보존했다.
+  - Checklist:
+    - [x] 공용 픽셀 UI와 효과를 연결하고 카메라·소리·동작·탭 조작, 모바일 고정 구성을 완성한다.
+    - [x] 이벤트 검사, 브라우저 실중계 및 화면·성능 검증 후 PRD와 디자인 가이드를 동기화한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-05 픽셀 대상 선택과 스크롤바 및 후방 착지 이름표
+  - Date: 2026-12-12
+  - Acceptance:
+    - 네이티브 선택 목록을 키보드·터치 지원 픽셀 목록으로 바꾸고 명단·피드·선택 영역의 스크롤바와 후방 착지 이름표를 검증한다.
+    - AC-6 · Chrome 360·1280px/DPR 1·2 및 800×360 회전, 터치 모사·키보드·소진·교체 통과. [목록](./artifacts/screens/picker-360.png)과 [후방](./artifacts/screens/rear-label.png) 최대 오차 0.062 CSS px. 카메라 7건, 경기 78+8건, lint·typecheck 통과.
+  - Checklist:
+    - [x] 픽셀 목록·스크롤 요소를 공용화하고 비활성·포커스·추적 상태 및 좁은 화면을 확인한다.
+    - [x] 후방으로 떨어지는 대상의 이름을 보조 화면에 맞춰 표시하고 착지 후 정리한다.
+    - [x] AC-6 · 360·1280px와 DPR 1·2에서 초점·선택 경합, 터치, 후방 좌표를 확인한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-REPLAY] T-261211113244T9L4XE-arena-playback-06 서버 충돌 기록 및 리플레이 배포
+  - Date: 2026-12-12
+  - Acceptance:
+    - 서버가 레이서·레일·범퍼 충격의 틱, 대상, 지점, 강도를 기록하고 기존 경기와 같은 결과를 유지한다.
+    - AC-8 · 시드 42 다섯 트랙의 물리·리플레이 동일, 충돌 928건 재현, 92라운드 실제 게시·관전 확인. typecheck·lint 및 경기 89+8건 통과. [근거](./decisions.md#서버-충격-확인)
+  - Checklist:
+    - [x] 벨트·미세 접촉·지속 접촉을 걸러내고 동일 입력에서 기록과 기존 물리 결과를 대조한다.
+    - [x] 게시부터 디코딩까지 확인하고 이전 파일과 비정상 충돌 데이터에서도 정상 경기를 보존한다.
+    - [x] AC-8 · 5트랙 기준 출력과 비교하고 512KiB 초과 시 별도 파일 전체 왕복, 누락·오류 격리와 세계 좌표를 검증한다.
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-07 ElevenLabs 아케이드 음원과 경기 효과 및 볼륨 제어
+  - Date: 2026-12-12
+  - Acceptance:
+    - 비공개 생성 음원을 로컬에서 재생하고 사용자 입력과 경기 단계에 동기화하며 기본 무음·볼륨·복귀 정리를 검증한다.
+    - AC-7 · [음원 제작과 검증](./decisions.md#음원-제작과-검증). 12종 Chrome 재생, pixel-effects 9건·경기 97건·lint·typecheck 통과.
+  - Checklist:
+    - [x] 충돌 강도별 4종을 포함한 효과음 12종과 생성 근거를 관리하고 음량·음소거 및 오류 대체를 연결한다.
+    - [x] 출발, 벨트, 충돌, 탈락, 우승, UI 조작을 확인하고 응원은 공용 예시에만 연동한다.
+    - [x] AC-7 · 비공개 생성 한도와 로컬 음원 12개의 디코딩·모터 이음새, 탭 복귀와 로드 실패를 확인한다.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-08 충돌 강도별 픽셀 효과와 동기 재생
+  - Date: 2026-12-12
+  - Acceptance:
+    - 서버 틱을 기준으로 강도별 소리와 충돌 지점의 픽셀 효과를 동기화한다.
+    - AC-9 · 3배속 세 경로에서 지점 4개와 소리·흔들림 3회, 늦은 합류 0회, Chrome 복귀·오프라인·우승 우선 확인. [근거](./decisions.md#충격-표현과-설정-배치). 이벤트·오디오 19건, 경기 102건, lint·typecheck 통과.
+  - Checklist:
+    - [x] 정상·3배속·중간 합류·탭 복귀·카메라 전환에서 중복과 누락을 확인한다.
+    - [x] 동시 충격, 동작 감소, 음소거, 탈락·우승 우선순위와 다음 라운드 정리를 검증한다.
+    - [x] AC-9 · 서로 다른 프레임 간격에서 물리 틱별 효과 횟수와 세 시점의 투영 오차를 대조한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261211113244T9L4XE-arena-playback-09 경기장 설정 모달과 픽셀 음량 슬라이더
+  - Date: 2026-12-12
+  - Acceptance:
+    - FR-4·5·7과 AC-4·5·7의 기존 관전 설정을 톱니바퀴 버튼 하나로 열고, 일반 탭의 동작 줄이기와 사운드 탭의 무음·음량을 즉시 조절한다.
+    - AC-4·5·7 · [모달·음량 바 검증](./decisions.md#경기장-설정-검증). Chrome 360·1280·1440px·회전, 모션 설정, 터치, 키보드, 초점과 재생 연속성 통과. lint·typecheck·효과 9건·경기 102건 통과.
+  - Checklist:
+    - [x] 제공된 (8) 설정 시안의 분류·옵션 패널과 노란 강조색을 블랙 픽셀 테마로 구현한다. 좁은 화면, 포커스 복원, Esc와 바깥 클릭, 경기 연속성을 확인한다.
+    - [x] 공용 음량 바를 눈금과 각진 손잡이로 꾸미고 0·1·50·99·100, 키보드·터치, 무음 복원, OS 동작 감소 우선 및 디자인 예시를 검증한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +234,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 2026-12-12 사용자가 경기장 구현 `ee4e05c`과 검증 결과를 확인한 뒤 A로 구현을 승인했다. main 스쿼시 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -98,6 +247,16 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-12 | PASS · ESLint |
+| `pnpm typecheck` | 2026-12-12 | PASS · Next 타입 생성과 tsc |
+| `pnpm build` | 2026-12-12 | PASS · 배포 빌드와 경주 워커 |
+| `pnpm test:auth` | 2026-12-12 | PASS · 2건 |
+| `pnpm test:props` | 2026-12-12 | PASS · 17건 |
+| `pnpm test:race` | 2026-12-12 | PASS · 95건 + 워커 8건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-12 | PASS · 9건 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-12 | PASS · 공용 문서 분류 |
+| `next start (로컬 격리 환경)` | 2026-12-12 | PASS · /arena 및 현재 상태 200, 개발 전용 두 경로 404 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:ce7052106c4706e50663e38ae38d96ffcaa841633bec49f5c682cf48e2a9b0f9 -->

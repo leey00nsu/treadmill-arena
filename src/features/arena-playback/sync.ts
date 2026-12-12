@@ -1,0 +1,115 @@
+import { trackPresets } from "../../shared/replay/track";
+import type { RaceSnapshot } from "../race-lifecycle/snapshot";
+
+export type ArenaSync = {
+  snapshot: RaceSnapshot;
+  receivedAt: number;
+  offsetMs: number;
+  floorMs: number;
+};
+
+export function serverTimeAt(sync: ArenaSync, monotonicMs: number) {
+  return Math.max(sync.floorMs, monotonicMs + sync.offsetMs);
+}
+
+// A stage may arrive by either transport. Only replace the race data on a
+// forward transition so clock corrections don't restart downloads or effects.
+export function createArenaSync() {
+  let current: ArenaSync | null = null;
+  let latestSample = -Infinity;
+  let pausedAt: number | null = null;
+
+  function receive(value: unknown, receivedAt: number, sentAt?: number): ArenaSync | null {
+    const next = readEnvelope(value);
+    const previous = current?.snapshot;
+    const sameRound = previous?.roundNumber === next.roundNumber;
+    const sameStage = sameRound && previous.sequence === next.sequence;
+    const sample = Date.parse(next.serverTime);
+    if (previous && (next.roundNumber < previous.roundNumber ||
+      (sameRound && next.sequence < previous.sequence) ||
+      (sameStage && (next.status !== previous.status || sample < latestSample)))) return null;
+
+    if (sameStage && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
+
+    if (!sameStage) validateDetails(next);
+
+    const floorMs = current && sameRound
+      ? pausedAt ?? serverTimeAt(current, receivedAt)
+      : -Infinity;
+    // SSE has no measured outbound leg. Treat its timestamp as a lower bound
+    // until a GET midpoint is available, and never add SSE transit time twice.
+    const offsetMs = sentAt === undefined
+      ? Math.max(sample - receivedAt, pausedAt === null && current ? current.offsetMs : -Infinity)
+      : sample - (sentAt + receivedAt) / 2;
+    current = {
+      snapshot: sameStage ? previous : next,
+      receivedAt, offsetMs, floorMs: Math.max(floorMs, sample),
+    };
+    latestSample = sample;
+    pausedAt = null;
+    return current;
+  }
+
+  return {
+    receive,
+    pause(at: number) {
+      if (current) pausedAt ??= serverTimeAt(current, at);
+    },
+  };
+}
+
+const sequences = { WAITING: [6], BETTING: [1], LOCKED: [2, 3], RACING: [4], RESULT: [5], CANCELLED: [5] };
+
+// Guard the envelope and fields consumed by the text view before advancing
+// the cursor. Replay files have their own validation at the playback boundary.
+function readEnvelope(value: unknown) {
+  const race = value as RaceSnapshot;
+  if (!race || typeof race.status !== "string" || !Number.isSafeInteger(race.roundNumber) || race.roundNumber < 0 ||
+    !Number.isFinite(Date.parse(race.serverTime)) || !Object.hasOwn(sequences, race.status) ||
+    !sequences[race.status].includes(race.sequence)) throw new Error("잘못된 중계 상태");
+  return race;
+}
+
+function validateDetails(race: RaceSnapshot) {
+  if (race.status === "WAITING") return;
+  if (typeof race.raceId !== "string" || !Number.isFinite(Date.parse(race.bettingEndsAt)) ||
+    typeof race.bettingOpen !== "boolean" || !trackPresets.includes(race.track?.preset) ||
+    !Number.isFinite(race.track.startInclineDegrees) ||
+    !Array.isArray(race.entries) ||
+    !race.entries.every(entry => typeof entry?.racerId === "string" &&
+      typeof entry.name === "string" && Number.isInteger(entry.laneIndex))) throw new Error("잘못된 편성");
+  if ((race.sequence === 3 || race.sequence === 4 || race.status === "RESULT") &&
+    (!Number.isFinite(Date.parse(race.raceStartsAt)) || !Number.isFinite(Date.parse(race.raceEndsAt)))) {
+    throw new Error("잘못된 경기 시각");
+  }
+  if (race.status === "RESULT") {
+    const entrants = new Set(race.entries.map(entry => entry.racerId));
+    if (!entrants.has(race.winnerRacerId) || !Array.isArray(race.rankings) ||
+      race.rankings.length !== entrants.size || race.rankings[0]?.racerId !== race.winnerRacerId ||
+      !race.rankings.every((row, index) => entrants.delete(row?.racerId) && row.rank === index + 1)) {
+      throw new Error("잘못된 순위");
+    }
+  }
+}
+
+export function raceStatus(race: RaceSnapshot, now: number) {
+  switch (race.status) {
+    case "WAITING": return "다음 경기 편성 대기";
+    case "BETTING": {
+      const seconds = Math.ceil((Date.parse(race.bettingEndsAt) - now) / 1000);
+      return race.bettingOpen && seconds > 0 ? `베팅 마감까지 ${seconds}초` : "베팅 마감 · 경기 준비 중";
+    }
+    case "LOCKED": {
+      if (race.sequence === 2) return "베팅 마감 · 경기 준비 중";
+      const seconds = Math.ceil((Date.parse(race.raceStartsAt) - now) / 1000);
+      return seconds > 0 ? `출발까지 ${seconds}초` : "출발 확인 중";
+    }
+    case "RACING":
+      return now >= Date.parse(race.raceEndsAt) ? "결과 확정 대기"
+        : `경기 진행 중 · ${Math.max(0, Math.floor((now - Date.parse(race.raceStartsAt)) / 1000))}초`;
+    case "RESULT": return "공식 결과";
+    case "CANCELLED":
+      return race.cancelReason === "PREPARATION_TIMEOUT"
+        ? "경기 취소 · 준비 시간 초과" : "경기 취소 · 경기 준비 실패";
+  }
+}

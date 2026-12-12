@@ -116,3 +116,20 @@
   .stage * { animation: none; }
   .burst { display: none; }
 }
+
+/* Keep the model and its landing in view during the live broadcast. */
+.stage[data-broadcast="true"] .victory,
+.stage[data-broadcast="true"] .ko {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: none;
+  padding: 10px 0;
+  gap: 8px;
+}
+.stage[data-broadcast="true"] .victory svg { width: clamp(32px, 7cqw, 54px); height: auto; flex: none; }
+.stage[data-broadcast="true"] .victory strong { font-size: clamp(20px, 5cqw, 34px); }
+.stage[data-broadcast="true"] .ko strong { font-size: clamp(20px, 5cqw, 30px); }
+.stage[data-broadcast="true"] .names { gap: 3px; }
+.stage[data-broadcast="true"] .names span { padding: 1px 5px; font-size: clamp(12px, 2cqw, 16px); }

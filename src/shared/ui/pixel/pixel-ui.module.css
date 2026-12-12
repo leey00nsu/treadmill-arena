@@ -208,3 +208,133 @@
 @media (prefers-reduced-motion: reduce) {
   .button:active:enabled, .card:active:enabled, .tab:active:enabled { transform: none; }
 }
+
+.scroll {
+  overflow: auto;
+  scrollbar-color: var(--pixel-frame) var(--pixel-black);
+}
+.scroll:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
+@supports selector(::-webkit-scrollbar) {
+  .scroll { scrollbar-color: auto; }
+  .scroll::-webkit-scrollbar { width: 12px; height: 12px; }
+  .scroll::-webkit-scrollbar-track { background: var(--pixel-black); }
+  .scroll::-webkit-scrollbar-thumb {
+    background: var(--pixel-frame);
+    border: 2px solid var(--pixel-black);
+    box-shadow: inset 2px 2px var(--pixel-muted), inset -2px -2px var(--pixel-bevel);
+  }
+  .scroll::-webkit-scrollbar-thumb:hover { background: var(--pixel-focus); }
+}
+
+.value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.arrow {
+  flex: none;
+  width: 10px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 0,100% 33%,80% 33%,80% 66%,60% 66%,60% 100%,40% 100%,40% 66%,20% 66%,20% 33%,0 33%);
+}
+[aria-expanded="true"] > .arrow { transform: rotate(180deg); }
+.popup {
+  position: fixed;
+  z-index: 5;
+  width: min(220px, 100vw - 16px);
+  padding: 4px;
+  background: var(--pixel-black);
+  border: 3px solid var(--pixel-frame);
+  box-shadow: 0 4px var(--pixel-shadow);
+  overscroll-behavior: contain;
+}
+.popup [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--pixel-panel);
+  cursor: pointer;
+}
+.popup [role="option"] + [role="option"] { margin-top: 3px; }
+.popup [aria-selected="true"] { color: var(--pixel-selected); box-shadow: inset 4px 0 var(--pixel-selected); }
+.popup [aria-disabled="true"] { color: var(--pixel-muted); background: var(--pixel-black); cursor: not-allowed; }
+.popup [aria-disabled="false"]:hover { background: var(--pixel-raised); }
+.popup [data-cursor="true"] { outline: 3px solid var(--pixel-focus); outline-offset: -3px; }
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 230px;
+  font-weight: 700;
+  color: var(--pixel-action);
+}
+.percent { width: 3em; text-align: right; white-space: nowrap; }
+.range {
+  --thumb: 24px;
+  position: relative;
+  flex: 1;
+  height: 44px;
+}
+.range input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.range input:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
+/* Leave hit testing and key steps to the input. Its invisible thumb and
+   the painted thumb travel the same distance between the end ticks. */
+.range input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: 44px;
+  background: transparent;
+}
+.range input::-moz-range-thumb {
+  width: var(--thumb);
+  height: 44px;
+  background: transparent;
+  border: none;
+}
+.range input::-moz-range-track, .range input::-moz-range-progress { background: transparent; }
+.track {
+  position: absolute;
+  inset: 16px calc(var(--thumb) / 2);
+  background:
+    linear-gradient(to right, transparent calc(100% - 2px), var(--pixel-shadow) 0) 0 0 / 5% 100%,
+    linear-gradient(#fff5 25%, transparent 25% 75%, #0004 75%),
+    linear-gradient(to right, var(--pixel-action) var(--volume), var(--pixel-raised) 0);
+  box-shadow: 0 0 0 4px var(--pixel-shadow), 0 0 0 6px var(--pixel-bevel), 0 3px 0 6px var(--pixel-black);
+}
+.track::before {
+  content: "";
+  position: absolute;
+  inset: -13px -2px auto 0;
+  height: 5px;
+  background: repeating-linear-gradient(to right, var(--pixel-frame) 0 2px, transparent 2px calc(10% - .2px));
+}
+.track::after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: var(--volume);
+  width: var(--thumb);
+  height: 36px;
+  transform: translateX(-50%);
+  background:
+    linear-gradient(to right, #53370b 3px, transparent 3px 7px, #53370b 7px) center / 10px 14px no-repeat,
+    linear-gradient(#fff 6px, var(--pixel-ink) 6px 50%, #ffd66b 50% 80%, #dd8a21 80%);
+  border: 2px solid var(--pixel-shadow);
+  clip-path: polygon(8px 0, 16px 0, 16px 4px, 20px 4px, 20px 8px, 100% 8px,
+    100% 28px, 20px 28px, 20px 32px, 16px 32px, 16px 100%, 8px 100%,
+    8px 32px, 4px 32px, 4px 28px, 0 28px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
+}
+@media (forced-colors: active) {
+  .track { forced-color-adjust: none; }
+}
