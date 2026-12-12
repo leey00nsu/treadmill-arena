@@ -183,21 +183,26 @@ test("a session reads only its own newest entries, including empty and exclusive
     assert.equal(page.nextCursor, null);
   }
   assertEmptyPage(await readWallet(first.db, session), 0);
-  const ids: string[] = [];
-  for (let i = 0; i < 21; i++) {
-    const { entry } = await apply({ ...credit(id), referenceId: String(i) });
-    ids.unshift(entry.id);
+  for (let count = 1; count <= 21; count++) {
+    await apply({ ...credit(id), referenceId: String(count) });
+    if (![10, 11, 21].includes(count)) continue;
+    await apply({ ...credit(await account()), referenceId: "0" });
+    const { rows } = await oracle.query(
+      "select id, balance_after from point_ledger where user_id = $1 order by id desc", [id],
+    );
+    assert.equal(rows.length, count);
+    const ids = rows.map(row => row.id);
+    const cursors = new Map<number, string>();
+    for (const offset of count === 21 ? [0, 10, 20, 10, 0] : count === 11 ? [0, 10, 0] : [0]) {
+      const page = await readWallet(first.db, session, cursors.get(offset));
+      assert.equal(page.points, rows[0].balance_after);
+      assert.deepEqual(page.entries.map(entry => entry.id), ids.slice(offset, offset + 10));
+      assert.ok(page.entries.every(entry => !("userId" in entry)));
+      assert.equal(page.nextCursor, count > offset + 10 ? ids[offset + 9] : null);
+      if (page.nextCursor) cursors.set(offset + 10, page.nextCursor);
+    }
+    assertEmptyPage(await readWallet(first.db, session, ids.at(-1)), count * 10);
   }
-  await apply({ ...credit(await account()), referenceId: "0" });
-  const page = await readWallet(first.db, session);
-  assert.equal(page.points, 210);
-  assert.deepEqual(page.entries.map((entry) => entry.id), ids.slice(0, 20));
-  assert.ok(page.entries.every((entry) => !("userId" in entry)));
-  assert.equal(page.nextCursor, ids[19]);
-  const last = await readWallet(first.db, session, page.nextCursor);
-  assert.deepEqual(last.entries.map((entry) => entry.id), ids.slice(20));
-  assert.equal(last.nextCursor, null);
-  assertEmptyPage(await readWallet(first.db, session, ids[20]), 210);
   await assertLedger(id, Array(21).fill(10));
 });
 

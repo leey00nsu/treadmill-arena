@@ -1,0 +1,139 @@
+import "server-only";
+
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { betReceipts, bets, raceEntries, races, user } from "@/shared/db/schema";
+import { DISPLAY_MS } from "@/shared/replay/timing";
+import {
+  changePoints, HISTORY_PAGE_SIZE, lockWallet, parseWalletCursor, WalletError,
+  type WalletDatabase, type WalletSession, type WalletTransaction,
+} from "../wallet/store";
+import { canReserveBet, hitRate, maximumPayout } from "./rules";
+
+export type BetRequest = Pick<typeof betReceipts.$inferSelect, "raceId" | "racerId" | "requestId"> & { expectedBet?: number } & (
+  { allIn: false; amount: 1 | 5 | 10 } | { allIn: true; amount: number }
+);
+
+export class BetConflict extends Error {
+  constructor(readonly code: "KEY_CONFLICT" | "BETTING_CLOSED" | "NOT_ENTERED" | "TARGET_LOCKED" |
+    "BET_CHANGED" | "BALANCE_CHANGED" | "INSUFFICIENT_POINTS" | "BET_LIMIT") {
+    super(code);
+  }
+}
+
+const receiptFields = {
+  requestId: betReceipts.requestId, raceId: betReceipts.raceId, racerId: betReceipts.racerId,
+  allIn: betReceipts.allIn, amount: betReceipts.amount, acceptedAt: betReceipts.acceptedAt,
+};
+
+// The caller commits the receipt and all its effects in the same transaction.
+export async function placeBet(tx: WalletTransaction, session: WalletSession, request: BetRequest) {
+  const userId = session.user.id;
+  const { raceId, racerId, requestId, allIn, amount } = request;
+  const account = await lockWallet(tx, userId);
+  const [prior] = await tx.select(receiptFields).from(betReceipts).where(and(
+    eq(betReceipts.userId, userId), eq(betReceipts.requestId, requestId),
+  ));
+  if (prior) {
+    if (prior.raceId !== raceId || prior.racerId !== racerId || prior.allIn !== allIn || prior.amount !== amount) {
+      throw new BetConflict("KEY_CONFLICT");
+    }
+    return prior;
+  }
+
+  const [race] = await tx.select({
+    status: races.status, bettingEndsAt: races.bettingEndsAt, totalBetPool: races.totalBetPool,
+  }).from(races).where(eq(races.id, raceId)).for("update");
+  if (race?.status !== "BETTING") throw new BetConflict("BETTING_CLOSED");
+  const [entry] = await tx.select({ id: raceEntries.id, userBetPool: raceEntries.userBetPool })
+    .from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.racerId, racerId))).for("update");
+  if (!entry) throw new BetConflict("NOT_ENTERED");
+  const [bet] = await tx.select({ id: bets.id, entryId: bets.entryId, amount: bets.amount })
+    .from(bets).where(and(eq(bets.userId, userId), eq(bets.raceId, raceId))).for("update");
+  if (bet && bet.entryId !== entry.id) throw new BetConflict("TARGET_LOCKED");
+  if (request.expectedBet !== undefined && request.expectedBet !== (bet?.amount ?? 0)) {
+    throw new BetConflict("BET_CHANGED");
+  }
+  if (allIn && account.points !== amount) throw new BetConflict("BALANCE_CHANGED");
+  if (amount > account.points) throw new BetConflict("INSUFFICIENT_POINTS");
+  const pools = { totalBetPool: race.totalBetPool, userBetPool: entry.userBetPool };
+  if (!canReserveBet(account, pools, amount)) throw new BetConflict("BET_LIMIT");
+
+  // Sample after all row locks. Both stored timestamps have millisecond precision.
+  const [{ acceptedAt }] = await tx.select({
+    acceptedAt: sql`date_trunc('milliseconds', clock_timestamp())`.mapWith(betReceipts.acceptedAt),
+  }).from(races).where(eq(races.id, raceId));
+  if (acceptedAt >= race.bettingEndsAt) throw new BetConflict("BETTING_CLOSED");
+
+  if (bet) {
+    await tx.update(bets).set({ amount: bet.amount + amount }).where(eq(bets.id, bet.id));
+  } else {
+    await tx.insert(bets).values({ userId, raceId, entryId: entry.id, amount });
+  }
+  await tx.update(races).set({ totalBetPool: race.totalBetPool + amount }).where(eq(races.id, raceId));
+  await tx.update(raceEntries).set({ userBetPool: entry.userBetPool + amount }).where(eq(raceEntries.id, entry.id));
+  const debit = await changePoints(tx, {
+    userId, type: "BET", referenceId: requestId, description: "경기 베팅",
+    direction: "debit", amount, createdAt: acceptedAt,
+  });
+  if (!debit.applied) throw new Error("BET ledger entry without receipt");
+  await tx.update(user).set({ reservedPayout: account.reservedPayout + maximumPayout(amount) })
+    .where(eq(user.id, userId));
+  const [receipt] = await tx.insert(betReceipts).values({ raceId, racerId, requestId, allIn, amount, userId, acceptedAt }).returning(receiptFields);
+  if (!receipt) throw new Error("Missing bet receipt");
+  return receipt;
+}
+
+function historyQuery(tx: WalletTransaction, userId: string, filter?: SQL) {
+  return tx.select({
+    raceId: bets.raceId, roundNumber: races.roundNumber, racerId: raceEntries.racerId,
+    name: sql<string>`${raceEntries.snapshot}->>'name'`,
+    amount: bets.amount, status: bets.status, payout: bets.payout, settledAt: bets.settledAt,
+    finalRank: sql<number | null>`case when ${races.status} = 'FINISHED' and ${races.finishedAt} <= now()
+      then ${raceEntries.finalRank} end`,
+  }).from(bets).innerJoin(races, eq(races.id, bets.raceId))
+    .innerJoin(raceEntries, eq(raceEntries.id, bets.entryId))
+    .where(and(eq(bets.userId, userId), filter)).orderBy(desc(races.roundNumber));
+}
+
+function historyItem({ finalRank, ...bet }: Awaited<ReturnType<typeof historyQuery>>[number]) {
+  return {
+    ...bet, net: bet.payout === null ? null : bet.payout - bet.amount,
+    ...(finalRank === null ? {} : { finalRank }),
+  };
+}
+
+export async function readBets(db: WalletDatabase, session: WalletSession, cursor?: string) {
+  const userId = session.user.id;
+  const before = cursor === undefined ? undefined : parseWalletCursor(cursor);
+  return db.transaction(async tx => {
+    const [account] = await tx.select({
+      name: user.name, image: user.image, points: user.points, betWins: user.betWins, betLosses: user.betLosses,
+      // Outstanding settlements can be outside both currentBet and the visible page.
+      pending: sql<boolean>`exists (select 1 from ${bets} where ${bets.userId} = ${userId} and ${bets.status} = 'PENDING')`,
+      currentStreak: user.currentStreak, maxWinStreak: user.maxWinStreak,
+    }).from(user).where(eq(user.id, userId));
+    if (!account) throw new WalletError("ACCOUNT_MISSING");
+    const { name, image, points, pending, ...record } = account;
+    const [latest] = await tx.select({
+      id: races.id,
+      visible: sql<boolean>`coalesce(${races.cancelledAt}, ${races.raceEndsAt}, 'infinity'::timestamptz)
+        + ${DISPLAY_MS} * interval '1 millisecond' > now()`,
+      participantCount: tx.$count(bets, eq(bets.raceId, races.id)),
+    }).from(races).orderBy(desc(races.roundNumber)).limit(1);
+    const currentRaceId = latest?.visible ? latest.id : null;
+    const rows = await historyQuery(tx, userId, before === undefined ? undefined : sql`${races.roundNumber} < ${before}`)
+      .limit(HISTORY_PAGE_SIZE + 1);
+    const history = rows.slice(0, HISTORY_PAGE_SIZE).map(historyItem);
+    // On the first page a current bet, if present, is always the first item.
+    let currentBet = history[0]?.raceId === currentRaceId ? history[0] : null;
+    if (currentRaceId && before !== undefined) {
+      const [current] = await historyQuery(tx, userId, eq(bets.raceId, currentRaceId));
+      currentBet = current ? historyItem(current) : null;
+    }
+    return {
+      profile: { name, image }, points, pending, record: { ...record, hitRate: hitRate(record) },
+      currentRaceId, currentBet, participantCount: currentRaceId ? latest.participantCount : 0,
+      history, nextCursor: rows.length > HISTORY_PAGE_SIZE ? String(history[HISTORY_PAGE_SIZE - 1].roundNumber) : null,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}

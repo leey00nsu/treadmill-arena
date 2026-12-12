@@ -1,0 +1,28 @@
+.anchor { position: relative; }
+button.avatar { width: 44px; padding: 0; }
+.avatar img { object-fit: cover; }
+.avatar[aria-expanded="true"] { --edge: var(--pixel-selected); }
+.outside { position: fixed; inset: 0; z-index: 40; }
+.anchor .menu {
+  position: absolute;
+  z-index: 41;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(240px, 100vw - 40px);
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  --edge: var(--pixel-muted);
+}
+.menu h2 { font-size: 18px; max-height: 30dvh; overflow: auto; }
+.menu p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--pixel-action);
+  background: var(--pixel-black);
+  padding: 6px;
+}
+.menu p[role="alert"] { color: var(--pixel-warning); font-size: 14px; }

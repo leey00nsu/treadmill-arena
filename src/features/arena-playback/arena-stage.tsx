@@ -15,6 +15,7 @@ import { serverTimeAt, type ArenaSync } from "./sync";
 import styles from "./arena.module.css";
 
 type StageProps = {
+  betRacerId?: string;
   race: ArenaRace;
   playback: ArenaPlayback;
   sync: ArenaSync;
@@ -32,7 +33,7 @@ type StageProps = {
 };
 
 export function ArenaStage({
-  race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
+  betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
 }: StageProps) {
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -107,7 +108,9 @@ export function ArenaStage({
         </PixelEffects>
         <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
           {race.entries.map(({ racerId, name }) => (
-            <div key={racerId}><i /><span>{name}</span></div>
+            <div key={racerId} data-bet={betRacerId === racerId}>
+              <i /><span>{betRacerId === racerId && <b>내 베팅 </b>}{name}</span>
+            </div>
           ))}
         </div>
         {failed ? (

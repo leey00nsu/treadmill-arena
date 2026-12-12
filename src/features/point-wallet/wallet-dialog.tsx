@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import pixel from "@/shared/ui/pixel/pixel-ui.module.css";
+import { HistoryPages } from "./history-pages";
 import { useWallet } from "./use-wallet";
 import styles from "./wallet.module.css";
 
@@ -26,7 +27,7 @@ export function WalletTrigger() {
 }
 
 function Wallet({ login }: { login: ReactNode }) {
-  const { phase, wallet, notice, claim, retry, more } = useWallet();
+  const { phase, wallet, notice, claim, retry, move, moveError } = useWallet();
   return (
     <div className={`${styles.body} ${pixel.scroll}`} tabIndex={wallet?.entries.length ? 0 : undefined}>
       <DialogDescription className={styles.description}>매일 자정에 새로 받아요 (한국 시간)</DialogDescription>
@@ -65,6 +66,8 @@ function Wallet({ login }: { login: ReactNode }) {
       {wallet && phase !== "refresh" && phase !== "error" && (
         <section className={styles.history}>
           <h3><PixelIcon name="clock" size={20} />포인트 내역 <span>한국 시간</span></h3>
+          <HistoryPages label="포인트 내역" page={wallet} busy={phase !== "ready"}
+            failed={!!moveError} onMove={move} />
           {!wallet.entries.length && <p>아직 포인트 내역이 없습니다.</p>}
           <ol>
             {wallet.entries.map(entry => (
@@ -80,11 +83,6 @@ function Wallet({ login }: { login: ReactNode }) {
               </li>
             ))}
           </ol>
-          {wallet.nextCursor && (
-            <PixelButton onClick={more} busy={phase === "more"} disabled={phase !== "ready"}>
-              {phase === "more" ? "불러오는 중…" : "내역 더 보기"}
-            </PixelButton>
-          )}
         </section>
       )}
     </div>
@@ -92,8 +90,14 @@ function Wallet({ login }: { login: ReactNode }) {
 }
 
 export function WalletDialog({ children, login }: { children: ReactNode; login: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    function close() { setOpen(false); }
+    window.addEventListener("arena-session-changed", close);
+    return () => window.removeEventListener("arena-session-changed", close);
+  }, []);
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       {children}
       <DialogContent className={`${theme.theme} ${pixel.frame} ${pixel.dialog} ${styles.dialog} overflow-visible rounded-none border-0 p-0`}>
         <DialogTitle>보상 센터</DialogTitle>

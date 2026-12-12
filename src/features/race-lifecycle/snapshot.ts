@@ -5,11 +5,11 @@ import type { TrackSettings } from "../../shared/replay/track";
 import { DISPLAY_MS } from "./transition";
 
 type Entry = Pick<typeof raceEntries.$inferSelect,
-  "racerId" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
+  "racerId" | "userBetPool" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
 >;
 
 export type CurrentRace = Pick<typeof races.$inferSelect,
-  "id" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
+  "id" | "totalBetPool" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
   "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
 > & { entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
@@ -44,15 +44,21 @@ export function raceSnapshot({ serverTime, race }: RaceRead) {
   }
 
   const open = race.status === "BETTING" && now < race.bettingEndsAt.getTime();
-  const base = {
+  const details = {
     ...clock, raceId: race.id, bettingOpen: open, bettingEndsAt: race.bettingEndsAt.toISOString(),
-    track: publicTrack(race.trackConfig), entries: race.entries.map(publicEntry),
+    track: publicTrack(race.trackConfig),
   };
-  if (open) return { ...base, status: "BETTING", sequence: 1 } as const;
   if (race.status === "CANCELLED" && race.cancelledAt && now >= race.cancelledAt.getTime()) {
-    return { ...base, status: "CANCELLED", sequence: 5, cancelledAt: race.cancelledAt.toISOString(),
+    return { ...details, entries: race.entries.map(publicEntry), status: "CANCELLED", sequence: 5,
+      cancelledAt: race.cancelledAt.toISOString(),
       cancelReason: race.cancelReason, refund: "FULL" } as const;
   }
+
+  const base = {
+    ...details, totalBetPool: race.totalBetPool,
+    entries: race.entries.map(entry => ({ ...publicEntry(entry), userBetPool: entry.userBetPool })),
+  };
+  if (open) return { ...base, status: "BETTING", sequence: 1 } as const;
 
   const { publishedAt, raceStartsAt, raceEndsAt, endTick, replayUrl, fallsUrl, eliminations } = race;
   if (now < race.bettingEndsAt.getTime() || !publishedAt || now < publishedAt.getTime() ||

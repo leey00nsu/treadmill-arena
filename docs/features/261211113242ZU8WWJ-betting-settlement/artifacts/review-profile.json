@@ -1,0 +1,42 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "reviewer": {
+    "agent_id": "01a26b01-f867-7432-a18b-dbcf698cdd37",
+    "nickname": "Helmholtz",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "blocking": true,
+      "summary": "지연된 로그아웃 응답"
+    },
+    {
+      "id": "F02",
+      "severity": "P1",
+      "blocking": true,
+      "summary": "응답 유실 시 다른 탭 통지"
+    },
+    {
+      "id": "F03",
+      "severity": "P2",
+      "blocking": true,
+      "summary": "과거 내역 조회 중 미정산 추적"
+    },
+    {
+      "id": "F04",
+      "severity": "P2",
+      "blocking": true,
+      "summary": "접수 조건 문서 누락"
+    }
+  ],
+  "report": "**decision `changes_requested` · reviewRound 1/1**\n\n### Findings\n\n| 등급 | 대상 | 재현 조건 및 결과 |\n|---|---|---|\n| P1 | 09 · `use-bets.ts:195–211` | A 로그아웃 응답을 지연하고 B 세션으로 전환한 뒤 A 응답을 완료하면 B의 정상 로그인 상태가 `guest`로 덮인다. AC-17 위반. |\n| P1 | 09 · `use-bets.ts:199–211` | 서버 로그아웃 성공 후 응답 유실을 모의하면 재조회 401로 현재 창만 로그아웃된다. `arena-session` 통지가 0건이라 다른 창에 개인정보가 남을 수 있다. AC-17 위반. |\n| P2 | 08 · `use-bets.ts:104–111,187–193` | 2페이지에서 탭을 숨기고 다른 기기로 베팅한 후 정산 전 WAITING에 복귀하면 최신 페이지의 미정산 건을 놓친다. 정산 후 서버 10P, 화면 5P가 유지되고 2초 재조회가 없다. AC-15 위반. |\n| P2 | PRD `treadmill-arena-prd.md:174–177` | 실제 API의 선택 필드 `expectedBet`과 409 `BET_CHANGED`가 누락됐다. `decisions.md:231` 및 `store.ts:53–54`와 불일치하며 후속 조치 기록도 없다. |\n\n### Evidence\n\n- 필수 문서 7개와 변경 코드 대조, `git diff --check` 통과.\n- 실제 `useBets` 훅에 메모리 기반 세션·응답·타이머 모의를 적용해 위 동작 3건 재현. 실브라우저·DB 재실행은 하지 않았다.\n- 07의 제목·연패 절댓값 표기에서 중요 결함은 발견하지 못했다.\n- 파일 수정·빌드·커밋 없음. 기존 `tasks.md`의 검수 상태 변경만 확인했다.\n\n**Reviewer** Codex · `feature_reviewer` · model inherit · reasoning high\n\n| 검수 대상 | SHA |\n|---|---|\n| Base | `6b58afa6deaf405772906b93df1186ae6a516d14` |\n| Reviewed Head | `69a16e889ebdd4e8e959e72dbdd19fae8641c384` |\n| Reviewed Tree | `0a42a122d106d763ac1dc8cb5696b6208a5ded0d` |",
+  "baseSha": "6b58afa6deaf405772906b93df1186ae6a516d14",
+  "targetSha": "69a16e889ebdd4e8e959e72dbdd19fae8641c384",
+  "targetTree": "0a42a122d106d763ac1dc8cb5696b6208a5ded0d"
+}

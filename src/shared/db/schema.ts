@@ -5,10 +5,12 @@ import {
   boolean,
   check,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -32,11 +34,23 @@ export const user = pgTable(
       .notNull(),
     role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
     points: integer("points").default(0).notNull(),
+    reservedPayout: integer("reserved_payout").default(0).notNull(),
+    betWins: integer("bet_wins").default(0).notNull(),
+    betLosses: integer("bet_losses").default(0).notNull(),
+    currentStreak: integer("current_streak").default(0).notNull(),
+    maxWinStreak: integer("max_win_streak").default(0).notNull(),
     lastDailyClaimAt: timestamp("last_daily_claim_at", { withTimezone: true }),
   },
   (table) => [
     check("user_role_check", sql`${table.role} in ('user', 'admin')`),
     check("user_points_check", sql`${table.points} >= 0`),
+    check("user_reserved_payout_check", sql`
+      ${table.reservedPayout} between 0 and 2147483647::bigint - ${table.points}
+    `),
+    check("user_bet_record_check", sql`
+      ${table.betLosses} >= 0 and ${table.maxWinStreak} between 0 and ${table.betWins}
+      and ${table.currentStreak} between -${table.betLosses}::bigint and ${table.maxWinStreak}
+    `),
   ],
 );
 
@@ -281,13 +295,14 @@ export const raceEntries = pgTable(
     laneIndex: integer("lane_index").notNull(),
     snapshot: jsonb("snapshot").$type<EntrySnapshot>().notNull(),
     colliderData: jsonb("collider_data").$type<NonNullable<RacerRow["colliderData"]>>().notNull(),
-    seedPool: integer("seed_pool").default(5).notNull(),
+    seedPool: integer("seed_pool").default(0).notNull(),
     userBetPool: integer("user_bet_pool").default(0).notNull(),
     finalRank: integer("final_rank"),
     eliminatedAtTick: integer("eliminated_at_tick"),
     eliminatedAtMs: integer("eliminated_at_ms"),
   },
   (t) => [
+    uniqueIndex("race_entries_race_id_unique").on(t.raceId, t.id),
     uniqueIndex("race_entries_racer_unique").on(t.raceId, t.racerId),
     uniqueIndex("race_entries_lane_unique").on(t.raceId, t.laneIndex),
     uniqueIndex("race_entries_rank_unique").on(t.raceId, t.finalRank),
@@ -298,6 +313,64 @@ export const raceEntries = pgTable(
       and (${t.eliminatedAtTick} is null or (
         ${t.finalRank} is not null and ${t.eliminatedAtTick} between 1 and 5400 and ${t.eliminatedAtMs} between 1 and 70000
       ))
+    `),
+  ],
+);
+
+export const bets = pgTable(
+  "bets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => user.id),
+    raceId: uuid("race_id").notNull(),
+    entryId: uuid("entry_id").notNull(),
+    amount: integer("amount").notNull(),
+    status: text("status", { enum: ["PENDING", "WON", "DRAW", "LOST", "REFUNDED"] }).default("PENDING").notNull(),
+    payout: integer("payout"),
+    settledAt: raceTime("settled_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "bets_race_entry_fk",
+      columns: [t.raceId, t.entryId],
+      foreignColumns: [raceEntries.raceId, raceEntries.id],
+    }),
+    uniqueIndex("bets_user_race_unique").on(t.userId, t.raceId),
+    index("bets_race_idx").on(t.raceId),
+    index("bets_pending_idx").on(t.userId, t.raceId).where(sql`${t.status} = 'PENDING'`),
+    check("bets_amount_check", sql`${t.amount} between 1 and 2147483647 / 3`),
+    check("bets_settlement_check", sql`
+      case when ${t.status} = 'PENDING' then ${t.payout} is null and ${t.settledAt} is null
+      else ${t.payout} is not null and ${t.settledAt} is not null and (
+        (${t.status} = 'WON' and ${t.payout} > ${t.amount} and ${t.payout} <= ${t.amount}::bigint * 3)
+        or (${t.status} in ('DRAW', 'REFUNDED') and ${t.payout} = ${t.amount})
+        or (${t.status} = 'LOST' and ${t.payout} = 0)
+      ) end
+    `),
+  ],
+);
+
+export const betReceipts = pgTable(
+  "bet_receipts",
+  {
+    userId: text("user_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    raceId: uuid("race_id").notNull(),
+    racerId: text("racer_id").notNull(),
+    allIn: boolean("all_in").notNull(),
+    // A successful ALL-IN always equals the balance displayed in the request.
+    amount: integer("amount").notNull(),
+    acceptedAt: raceTime("accepted_at").default(sql`clock_timestamp()`).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.requestId] }),
+    foreignKey({
+      name: "bet_receipts_bet_fk",
+      columns: [t.userId, t.raceId],
+      foreignColumns: [bets.userId, bets.raceId],
+    }),
+    check("bet_receipts_amount_check", sql`
+      ${t.amount} between 1 and 2147483647 / 3 and (${t.allIn} or ${t.amount} in (1, 5, 10))
     `),
   ],
 );

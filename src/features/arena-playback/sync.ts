@@ -1,5 +1,6 @@
 import { trackPresets } from "../../shared/replay/track";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
+import { createPoolStore } from "./pool";
 
 export type ArenaSync = {
   snapshot: RaceSnapshot;
@@ -15,6 +16,7 @@ export function serverTimeAt(sync: ArenaSync, monotonicMs: number) {
 // A stage may arrive by either transport. Only replace the race data on a
 // forward transition so clock corrections don't restart downloads or effects.
 export function createArenaSync() {
+  const pool = createPoolStore();
   let current: ArenaSync | null = null;
   let latestSample = -Infinity;
   let pausedAt: number | null = null;
@@ -27,11 +29,13 @@ export function createArenaSync() {
     const sample = Date.parse(next.serverTime);
     if (previous && (next.roundNumber < previous.roundNumber ||
       (sameRound && next.sequence < previous.sequence) ||
+      (sameRound && next.raceId !== null && next.raceId !== previous.raceId) ||
       (sameStage && (next.status !== previous.status || sample < latestSample)))) return null;
 
-    if (sameStage && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
-
     if (!sameStage) validateDetails(next);
+    const snapshot = sameStage ? previous : next;
+    pool.receive(snapshot, next);
+    if (sameStage && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
 
     const floorMs = current && sameRound
       ? pausedAt ?? serverTimeAt(current, receivedAt)
@@ -42,7 +46,7 @@ export function createArenaSync() {
       ? Math.max(sample - receivedAt, pausedAt === null && current ? current.offsetMs : -Infinity)
       : sample - (sentAt + receivedAt) / 2;
     current = {
-      snapshot: sameStage ? previous : next,
+      snapshot,
       receivedAt, offsetMs, floorMs: Math.max(floorMs, sample),
     };
     latestSample = sample;
@@ -51,7 +55,12 @@ export function createArenaSync() {
   }
 
   return {
-    receive,
+    receive, pool,
+    receivePool(value: unknown) {
+      if (!current || pausedAt !== null) return;
+      const locked = typeof value === "object" && value !== null && "status" in value && value.status === "LOCKED";
+      if (current.snapshot.status === (locked ? "LOCKED" : "BETTING")) pool.receive(current.snapshot, value);
+    },
     pause(at: number) {
       if (current) pausedAt ??= serverTimeAt(current, at);
     },

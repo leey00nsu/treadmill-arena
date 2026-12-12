@@ -43,6 +43,13 @@
       "when": 1797072657118,
       "tag": "0005_point_wallet",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797074974721,
+      "tag": "0006_betting_settlement",
+      "breakpoints": true
     }
   ]
 }

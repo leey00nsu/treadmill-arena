@@ -13,12 +13,12 @@ const snapshot = {
   friction: 0.3, restitution: 0.1, rollingScore: 80, stabilityScore: 20, tags: ["공"], colliderData: secret,
 } as const;
 const entries = Array.from({ length: 8 }, (_, laneIndex) => ({
-  racerId: `p${laneIndex}`, laneIndex, snapshot: { ...snapshot, tags: [...snapshot.tags] }, seedPool: secret,
+  racerId: `p${laneIndex}`, laneIndex, snapshot: { ...snapshot, tags: [...snapshot.tags] }, seedPool: secret, userBetPool: 0,
   finalRank: 8 - laneIndex, eliminatedAtTick: laneIndex === 7 ? null : 5400,
   eliminatedAtMs: laneIndex === 7 ? null : 70_000,
 }));
 const betting: CurrentRace = {
-  id: "r1", roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
+  id: "r1", totalBetPool: 0, roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
   publishedAt: null, raceStartsAt: null, raceEndsAt: null, replayUrl: null, fallsUrl: null,
   endTick: null, eliminations: null, finishedAt: null, winnerRacerId: null, cancelledAt: null, cancelReason: null,
 };
@@ -39,7 +39,8 @@ function at(ms: number, race: CurrentRace | null = betting): RaceRead {
 
 test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모두 기다린다", () => {
   const waiting = ["serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen"];
-  const base = [...waiting, "bettingEndsAt", "track", "entries"];
+  const details = [...waiting, "bettingEndsAt", "track", "entries"];
+  const base = [...details, "totalBetPool"];
   const playback = [...base, "raceStartsAt", "raceEndsAt", "replayUrl", "fallsUrl", "timing", "eliminations"];
   const result = [...playback, "winnerRacerId", "winnerPropId", "rankings"];
   function check(input: RaceRead, status: string, keys: string[]) {
@@ -55,7 +56,7 @@ test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모�
         assert.equal(entry.propId, entry.racerId);
         assert.deepEqual(Object.keys(entry).sort(), [
           "racerId", "propId", "laneIndex", "name", "archetype", "glbUrl", "thumbnailUrl", "mass",
-          "friction", "restitution", "rollingScore", "stabilityScore", "tags",
+          "friction", "restitution", "rollingScore", "stabilityScore", "tags", ...(status === "CANCELLED" ? [] : ["userBetPool"]),
         ].sort());
       }
     }
@@ -82,7 +83,7 @@ test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모�
   })));
   check(at(87_999, finished), "RESULT", result);
   check(at(88_000, finished), "WAITING", waiting);
-  check(at(14_000, cancelled), "CANCELLED", [...base, "cancelledAt", "cancelReason", "refund"]);
+  check(at(14_000, cancelled), "CANCELLED", [...details, "cancelledAt", "cancelReason", "refund"]);
   check(at(29_000, cancelled), "WAITING", waiting);
 });
 
@@ -272,4 +273,63 @@ test("마감 직전 조회 도중 마지막 구독을 취소하면 지연된 응
   await reader.cancel();
   await setImmediate();
   assert.equal(reads, 2);
+});
+
+test("같은 접수 단계는 실제 금액 증가만 중계하고 구제는 입장과 새 경기에서만 확인한다", async t => {
+  const feed = fixture(t);
+  const calls: string[] = [];
+  let active!: () => boolean;
+  const reader = (await feed.events(request(), async ({ raceId, reason }, check) => {
+    calls.push(raceId + " " + reason);
+    active = check;
+  })).body!.getReader();
+  t.after(() => reader.cancel());
+  const initial = await event(reader, "1.1");
+  assert.equal(initial.totalBetPool, 0);
+  assert.deepEqual(initial.entries.map((e: { userBetPool: number }) => e.userBetPool), Array(8).fill(0));
+  assert.deepEqual(calls, ["r1 ENTER"]);
+  const entered = active;
+  const pools = (a: number, b: number) => ({
+    totalBetPool: a + b,
+    entries: entries.map((entry, i) => ({ ...entry, userBetPool: [a, b][i] ?? 0 })),
+  });
+  for (const [a, b] of [[5, 0], [5, 5], [10, 5]]) {
+    const amounts = pools(a, b);
+    await feed.poll(at(-90 + a + b, { ...betting, ...amounts }));
+    const raw = await bytes(reader);
+    assert.match(raw, /^event: pool\ndata: /);
+    assert.deepEqual(JSON.parse(raw.split("data: ")[1]), {
+      raceId: "r1", totalBetPool: a + b,
+      entries: entries.map((_, i) => ({ racerId: "p" + i, userBetPool: [a, b][i] ?? 0 })),
+    });
+    assert.deepEqual(calls, ["r1 ENTER"]);
+    assert.equal(entered(), true);
+    const current = await (await feed.current()).json();
+    assert.equal(current.totalBetPool, a + b);
+    assert.deepEqual(current.entries.map((e: { userBetPool: number }) => e.userBetPool), [a, b, 0, 0, 0, 0, 0, 0]);
+    const reconnect = (await feed.events(request())).body!.getReader();
+    assert.deepEqual(await event(reconnect, "1.1"), current);
+    await reconnect.cancel();
+    await feed.poll(at(-50, { ...betting, ...amounts }));
+    await feed.poll(at(-100));
+  }
+  // 마지막 접수 직후 폴링에서 마감까지 지났다면 전환 프레임 자체가 최종값을 담는다.
+  await feed.poll(at(0, { ...betting, ...pools(10, 6) }));
+  assert.equal((await event(reader, "1.2")).totalBetPool, 16);
+  assert.equal(entered(), false);
+  // A bet approved before the deadline can commit just after the LOCKED frame.
+  await feed.poll(at(100, { ...betting, ...pools(11, 6) }));
+  const update = JSON.parse((await bytes(reader)).split("data: ")[1]);
+  assert.equal(update.status, "LOCKED");
+  assert.equal(update.totalBetPool, 17);
+  assert.equal(update.entries[0].userBetPool, 11);
+  await feed.poll(at(14_000, { ...cancelled, ...pools(11, 6) }));
+  const refund = await event(reader, "1.5");
+  assert.equal(refund.refund, "FULL");
+  assert.ok(!("totalBetPool" in refund) && !("userBetPool" in refund.entries[0]));
+  await feed.poll(at(90_000, next));
+  assert.equal((await event(reader, "2.1")).totalBetPool, 0);
+  assert.deepEqual(calls, ["r1 ENTER", "r2 NEW_ROUND"]);
+  assert.equal(entered(), false);
+  assert.equal(active(), true);
 });

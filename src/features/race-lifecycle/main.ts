@@ -1,10 +1,33 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Client } from "pg";
+import { Client, Pool } from "pg";
+import { settlePending } from "../../entities/betting/settlement";
 import * as schema from "../../shared/db/schema";
 import { runRaceLoop } from "./loop";
 import { createPublisher } from "./publication";
 import { createRaceStore } from "./store";
+
+async function runSettlements(connectionString: string, signal: AbortSignal) {
+  const pool = new Pool({
+    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
+    query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
+  });
+  pool.on("error", () => console.error("정산 DB 연결이 끊어졌습니다."));
+  const db = drizzle(pool, { schema });
+  try {
+    while (!signal.aborted) {
+      try {
+        const failed = await settlePending(db, signal);
+        if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
+      } catch {
+        if (!signal.aborted) console.error("정산 DB 조회를 다시 시도합니다.");
+      }
+      await sleep(1000, undefined, { signal }).catch(() => {});
+    }
+  } finally {
+    await pool.end();
+  }
+}
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -14,6 +37,7 @@ async function main() {
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  const settlements = runSettlements(connectionString, shutdown.signal);
   try {
     while (!shutdown.signal.aborted) {
       // 순차 실행 전용 연결이다. 트랜잭션 응답이 불확실하면 연결을 버리고 DB에서 다시 읽는다.
@@ -34,7 +58,9 @@ async function main() {
       if (!shutdown.signal.aborted) await sleep(1000, undefined, { signal: shutdown.signal }).catch(() => {});
     }
   } finally {
+    stop();
     publisher.close();
+    await settlements;
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

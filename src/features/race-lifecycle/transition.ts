@@ -1,7 +1,8 @@
 import type { races } from "../../shared/db/schema";
+import { DISPLAY_MS } from "../../shared/replay/timing";
 
 export const BETTING_MS = 60_000;
-export const DISPLAY_MS = 15_000;
+export { DISPLAY_MS };
 
 export type RaceState = Pick<typeof races.$inferSelect,
   "id" | "status" | "bettingEndsAt" | "attempt" | "attemptExpiresAt" |

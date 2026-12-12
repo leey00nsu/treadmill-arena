@@ -8,10 +8,14 @@ import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import type { Elimination } from "@/shared/replay/result";
 import type { ArenaView } from "./camera";
 import { ArenaEvents } from "./events";
+import { BetHistory } from "./betting";
+import { useBets, type BetBook } from "./use-bets";
 import { Cheers, Feed, Roster } from "./roster";
 import type { ArenaRace, RenderedFrame } from "./scene";
+import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
 import { trackNames } from "../race-preview/contract";
+import { ArenaAccount } from "./arena-account";
 import { ArenaSettings } from "./arena-settings";
 import { ArenaStage } from "./arena-stage";
 import { watchArena, type ArenaState } from "./controller";
@@ -48,21 +52,28 @@ function RaceStatus({ sync }: { sync: ArenaSync }) {
 
 type Feedback = ReturnType<typeof usePixelFeedback>;
 
-function Header({ feedback }: { feedback: Feedback }) {
+function Header({ feedback, book }: { feedback: Feedback; book: BetBook }) {
   return (
     <PixelPanel className={styles.header}>
       <h1><PixelArt name="header" label="트레드밀 아레나 경기장" size={216} /></h1>
       <strong><PixelIcon name="flag" />경기장</strong>
-      <ArenaSettings feedback={feedback} />
+      <div className={styles.actions}>
+        <ArenaSettings feedback={feedback} />
+        <ArenaAccount book={book} />
+      </div>
     </PixelPanel>
   );
 }
 
-function Broadcast({ race, sync, playback, events, feedback, reward }: {
+function Broadcast({ race, sync, pool, playback, events, feedback, reward, book, tab, setTab }: {
+  book: BetBook;
+  tab: string;
+  setTab: (tab: string) => void;
   reward: ReactNode;
   race: ArenaRace;
   sync: ArenaSync;
   playback: ArenaPlayback;
+  pool: PoolStore;
   events: ArenaEvents;
   feedback: Feedback;
 }) {
@@ -73,6 +84,9 @@ function Broadcast({ race, sync, playback, events, feedback, reward }: {
   const [overtime, setOvertime] = useState(false);
   const speed = useRef<HTMLElement>(null);
   const ready = status === "ready" && playback.status !== "loading" && playback.status !== "error";
+
+  const current = book.account?.currentRaceId === race.raceId ? book.account.currentBet : null;
+  const bet = current?.raceId === race.raceId ? current : null;
 
   function update({ at, sample }: RenderedFrame) {
     if (!sample) return;
@@ -107,7 +121,7 @@ function Broadcast({ race, sync, playback, events, feedback, reward }: {
               <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
             </PixelPanel>
           ) : (
-            <ArenaStage race={race} playback={playback} sync={sync} events={events}
+            <ArenaStage betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
               reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopAudio={feedback.stopAudio}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
@@ -117,7 +131,8 @@ function Broadcast({ race, sync, playback, events, feedback, reward }: {
           </div>
         </div>
       </div>
-      <Roster reward={reward} race={race} view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
+      <Roster pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
+        view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
       <PixelPanel className={styles.bottom}><Cheers /></PixelPanel>
     </div>
   );
@@ -152,16 +167,25 @@ export function Arena({ reward }: { reward: ReactNode }) {
   const [state, setState] = useState<ArenaState>({ status: "connecting" });
   const [events] = useState(() => new ArenaEvents());
   const feedback = usePixelFeedback();
+  const [tab, setTab] = useState("entries");
+  const book = useBets(state.status === "live" ? state.sync : null);
   useEffect(() => watchArena(setState), []);
   const race = state.status === "live" ? state.sync.snapshot : null;
   return (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
-        <Header feedback={feedback} />
+        <Header feedback={feedback} book={book} />
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
-          <Broadcast key={race.roundNumber} race={race} sync={state.sync} playback={state.playback}
-            events={events} feedback={feedback} reward={reward} />
-        ) : <Notice state={state} reward={reward} />}
+          <Broadcast key={race.roundNumber} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
+            events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
+        ) : (
+          <>
+            <Notice state={state} reward={reward} />
+            {state.status === "live" && (
+              <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
+            )}
+          </>
+        )}
       </div>
     </main>
   );

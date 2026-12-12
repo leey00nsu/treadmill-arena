@@ -1,17 +1,18 @@
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
+import type { PoolStore } from "./pool";
 import { createArenaSync, type ArenaSync } from "./sync";
 
 export type ArenaState =
   | { status: "connecting" | "paused" | "offline" }
   | { status: "retrying"; delaySeconds: number; retry: () => void }
-  | { status: "live"; sync: ArenaSync; playback: ArenaPlayback };
+  | { status: "live"; sync: ArenaSync; playback: ArenaPlayback; pool: PoolStore };
 
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
 
 export function watchArena(publish: (state: ArenaState) => void) {
   const clock = createArenaSync();
-  const playback = createArenaPlayback((sync, playback) => publish({ status: "live", sync, playback }));
+  const playback = createArenaPlayback((sync, playback) => publish({ status: "live", sync, playback, pool: clock.pool }));
   let generation = 0;
   let source: EventSource | undefined;
   let request: AbortController | undefined;
@@ -98,6 +99,14 @@ export function watchArena(publish: (state: ArenaState) => void) {
           retry();
         }
       });
+      source.addEventListener("pool", event => {
+        if (session !== generation) return;
+        try {
+          clock.receivePool(JSON.parse(event.data));
+        } catch {
+          // 잘못된 금액 프레임은 버리고 기존 중계를 계속 사용한다.
+        }
+      });
       source.addEventListener("unavailable", retry);
       source.onerror = retry;
       void measure();
@@ -121,6 +130,7 @@ export function watchArena(publish: (state: ArenaState) => void) {
   window.addEventListener("pageshow", show);
   window.addEventListener("offline", connect);
   window.addEventListener("online", connect);
+  window.addEventListener("arena-session-started", connect);
   document.addEventListener("visibilitychange", connect);
   connect();
   return () => {
@@ -130,6 +140,7 @@ export function watchArena(publish: (state: ArenaState) => void) {
     window.removeEventListener("pageshow", show);
     window.removeEventListener("offline", connect);
     window.removeEventListener("online", connect);
+    window.removeEventListener("arena-session-started", connect);
     document.removeEventListener("visibilitychange", connect);
   };
 }

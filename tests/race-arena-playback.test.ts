@@ -10,7 +10,7 @@ import { getTrackSettings } from "../src/shared/replay/track";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const entries = getBaseRacerSeedRows().slice(0, 8).map(({ id, ...entry }, laneIndex) =>
-  ({ ...entry, laneIndex, racerId: id, propId: id }));
+  ({ ...entry, userBetPool: 0, laneIndex, racerId: id, propId: id }));
 const racerIds: string[] = entries.map(entry => entry.racerId);
 
 // 이 자료의 회전축은 Y이므로 바닥 접촉 높이는 원래 최저 Y로 결정된다.
@@ -22,7 +22,7 @@ function fixture(endTick = 5400) {
   const eliminations = ticks.map((tick, i) =>
     ({ tick, racerId: racerIds[i], propId: racerIds[i], lastValidProgressMeters: 1 }));
   const race = {
-    roundNumber: 42, raceId: "r42", status: "RACING", sequence: 4, serverTime: iso(0),
+    roundNumber: 42, totalBetPool: 0, raceId: "r42", status: "RACING", sequence: 4, serverTime: iso(0),
     raceStartsAt: iso(0), raceEndsAt: iso(Math.ceil(timing.viewingDurationSeconds * 1000)),
     replayUrl: "/replay.gz", fallsUrl: "/falls.json", bettingEndsAt: iso(-3000), bettingOpen: false,
     track: getTrackSettings("STANDARD"), entries: [...entries], eliminations, timing,

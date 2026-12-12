@@ -1,3 +1,4 @@
+export const DISPLAY_MS = 15_000;
 export const PHYSICS_TICKS_PER_SECOND = 60;
 export const FALL_TICK_CAP = 300;
 export const FRAME_INTERVAL_TICKS = 3;

@@ -21,6 +21,11 @@ function frame(snapshot: RaceSnapshot) {
   return encoder.encode(`id: ${id}\nevent: race\ndata: ${JSON.stringify(snapshot)}\n\n`);
 }
 
+export type BettingObserver = (
+  event: { raceId: string; reason: "ENTER" | "NEW_ROUND" },
+  active: () => boolean,
+) => Promise<void>;
+
 type Listener = (snapshot: RaceSnapshot | null) => void;
 
 export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => performance.now()) {
@@ -69,7 +74,7 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
     }
   }
 
-  async function events(request: Request) {
+  async function events(request: Request, onBetting?: BettingObserver) {
     const { signal } = request;
     if (signal.aborted) return new Response(null, { status: 204 });
     let previous: RaceSnapshot;
@@ -87,6 +92,17 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         let lastSent = monotonic();
+        function send(snapshot: RaceSnapshot, reason: "ENTER" | "NEW_ROUND") {
+          controller.enqueue(frame(snapshot));
+          if (onBetting && snapshot.status === "BETTING") {
+            const active = () => !signal.aborted && listeners.has(receive) &&
+              previous.raceId === snapshot.raceId && previous.status === "BETTING";
+            void onBetting({ raceId: snapshot.raceId, reason }, active).catch(() => {
+              console.error("관전 구제 처리를 완료하지 못했습니다.");
+            });
+          }
+        }
+
         function close() {
           unsubscribe();
           controller.close();
@@ -94,7 +110,9 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
 
         function receive(next: RaceSnapshot | null) {
           const changed = next && changedAfter(previous, next);
-          if (next && !changed && monotonic() - lastSent < KEEPALIVE_MS) return;
+          const increased = (next?.status === "BETTING" || next?.status === "LOCKED") && previous.status === next.status &&
+            next.raceId === previous.raceId && next.totalBetPool > previous.totalBetPool;
+          if (next && !changed && !increased && monotonic() - lastSent < KEEPALIVE_MS) return;
           // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
           if (!controller.desiredSize) return close();
           try {
@@ -102,8 +120,20 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
               controller.enqueue(encoder.encode(`event: unavailable\ndata: ${JSON.stringify(unavailable)}\n\n`));
               return close();
             }
-            if (changed) previous = next;
-            controller.enqueue(changed ? frame(next) : encoder.encode(": keep-alive\n\n"));
+            if (changed) {
+              previous = next;
+              send(next, "NEW_ROUND");
+            } else if (increased) {
+              previous = next;
+              const pool = {
+                ...(next.status === "LOCKED" ? { status: "LOCKED" } : {}),
+                raceId: next.raceId, totalBetPool: next.totalBetPool,
+                entries: next.entries.map(({ racerId, userBetPool }) => ({ racerId, userBetPool })),
+              };
+              controller.enqueue(encoder.encode(`event: pool\ndata: ${JSON.stringify(pool)}\n\n`));
+            } else {
+              controller.enqueue(encoder.encode(": keep-alive\n\n"));
+            }
             lastSent = monotonic();
           } catch {
             unsubscribe();
@@ -121,9 +151,9 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
           }
         };
         if (signal.aborted) return close();
-        controller.enqueue(frame(previous));
         signal.addEventListener("abort", close, { once: true });
         listeners.add(receive);
+        send(previous, "ENTER");
         timer ??= setInterval(poll, POLL_MS);
       },
       cancel() { unsubscribe(); },

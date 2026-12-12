@@ -1,0 +1,789 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { sql } from "drizzle-orm";
+import { Client } from "pg";
+import { betsRequest } from "../src/app/api/bets/handler";
+import { arenaObserver } from "../src/app/api/races/events/observer";
+import { settlePending } from "../src/entities/betting/settlement";
+import { placeBet, readBets, type BetRequest } from "../src/entities/betting/store";
+import { claimDaily } from "../src/entities/wallet/rewards";
+import { readCurrentRace } from "../src/features/race-lifecycle/current.server";
+import { createRaceFeed } from "../src/features/race-lifecycle/stream";
+import { createDatabaseConnection } from "../src/shared/db/connection";
+
+const url = URL.parse(process.env.BETTING_TEST_DATABASE_URL ?? "");
+if (!url || !["postgres:", "postgresql:"].includes(url.protocol) ||
+    url.hostname !== "127.0.0.1" || !url.port || url.search || url.hash ||
+    !/^\/betting_test_[a-f0-9]+$/.test(url.pathname)) {
+  throw new Error("BETTING_TEST_DATABASE_URL must target an isolated loopback betting_test_<hex> database.");
+}
+const oracle = new Client({ connectionString: url.href });
+const connection = createDatabaseConnection(url.href);
+const { db } = connection;
+
+before(async () => {
+  await oracle.connect();
+  const { rows: [target] } = await oracle.query(
+    "select current_database() as name, current_setting('server_version_num')::int as version",
+  );
+  assert.equal(target.name, url.pathname.slice(1));
+  assert.ok(target.version >= 170000 && target.version < 180000, "PostgreSQL 17 required");
+});
+
+after(async () => {
+  await Promise.all([connection.close(), oracle.end()]);
+});
+
+async function account(points = 10) {
+  const id = randomUUID();
+  await oracle.query('insert into "user" (id, name, email, points) values ($1, $2, $3, $4)',
+    [id, "Bet test", id + "@example.invalid", points]);
+  return { user: { id } };
+}
+
+async function race(t: TestContext, size = 2) {
+  const raceId = randomUUID();
+  const racers = Array.from({ length: size }, () => randomUUID());
+  await oracle.query(`
+    insert into races(id, status, track_condition, track_config, seed, created_at, betting_ends_at)
+    values ($1, 'BETTING', 'STANDARD', '{}', 1, now(), now() + interval '60 seconds')
+  `, [raceId]);
+  async function close() {
+    await oracle.query(`update races set status='CANCELLED', cancelled_at=now(), cancel_reason='PREPARATION_FAILED'
+      where id=$1 and status='BETTING'`, [raceId]);
+  }
+  t.after(close);
+  await oracle.query(`
+    insert into racers(id, name, normalized_name, status)
+    select id, id, id, 'GENERATING' from unnest($1::text[]) as t(id)
+  `, [racers]);
+  await oracle.query(`
+    insert into race_entries(race_id, racer_id, lane_index, snapshot, collider_data)
+    select $1, id, lane-1, jsonb_build_object('name', id), '{}' from unnest($2::text[]) with ordinality as t(id, lane)
+  `, [raceId, racers]);
+  function request(amount: 1 | 5 | 10 = 5, lane = 0): BetRequest {
+    return { raceId, racerId: racers[lane], requestId: randomUUID(), allIn: false, amount };
+  }
+  return { raceId, racers, request, close };
+}
+
+type Owner = Awaited<ReturnType<typeof account>>;
+
+function place(owner: Owner, bet: BetRequest) {
+  return db.transaction(tx => placeBet(tx, owner, bet));
+}
+
+// The observer never uses application code to derive balances, pool totals or counts.
+async function state(owner: Owner, raceId: string) {
+  const { rows: [row] } = await oracle.query(`
+    select u.points, u.reserved_payout, u.last_daily_claim_at, r.total_bet_pool,
+      u.bet_wins, u.bet_losses, u.current_streak, u.max_win_streak,
+      array(select user_bet_pool from race_entries where race_id=r.id order by lane_index) as pools,
+      (select count(*)::int from bets where race_id=r.id) as participants,
+      (select json_agg(b order by b.race_id) from bets b where b.user_id=u.id) as bets,
+      (select json_agg(l order by l.id) from point_ledger l where l.user_id=u.id) as ledger,
+      (select json_agg(x order by x.request_id) from bet_receipts x where x.user_id=u.id) as receipts
+    from "user" u cross join races r where u.id=$1 and r.id=$2
+  `, [owner.user.id, raceId]);
+  return row;
+}
+
+async function assertSingle(owner: Owner, bet: BetRequest, initial = 10) {
+  const row = await state(owner, bet.raceId);
+  assert.equal(row.points, initial - bet.amount);
+  assert.equal(row.reserved_payout, bet.amount * 3);
+  assert.equal(row.total_bet_pool, bet.amount);
+  assert.equal(row.participants, 1);
+  assert.equal(row.bets.length, 1);
+  assert.equal(row.bets[0].amount, bet.amount);
+  assert.equal(row.bets[0].status, "PENDING");
+  assert.equal(row.ledger.length, 1);
+  assert.equal(row.ledger[0].type, "BET");
+  assert.equal(row.ledger[0].amount, -bet.amount);
+  assert.equal(row.ledger[0].reference_id, bet.requestId);
+  assert.equal(row.ledger[0].balance_after, row.points);
+  assert.equal(row.receipts.length, 1);
+  assert.equal(row.receipts[0].request_id, bet.requestId);
+  assert.equal(row.receipts[0].racer_id, bet.racerId);
+  const { rows } = await oracle.query(`
+    select racer_id, user_bet_pool from race_entries where race_id=$1 and user_bet_pool>0
+  `, [bet.raceId]);
+  assert.deepEqual(rows, [{ racer_id: bet.racerId, user_bet_pool: bet.amount }]);
+}
+
+// Wait for distinct PostgreSQL backends to reach the lock before releasing it.
+async function blocked(owner: Owner, attempts: BetRequest[], lockRace = false) {
+  const pids: number[] = [];
+  const raceId = attempts[0].raceId;
+  await oracle.query("begin");
+  await oracle.query(lockRace ? 'select id from races where id=$1 for update' :
+    'select id from "user" where id=$1 for update', [lockRace ? raceId : owner.user.id]);
+  const pending = Promise.allSettled(attempts.map(bet => db.transaction(async tx => {
+    const { rows } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+    pids.push(rows[0].pid);
+    return placeBet(tx, owner, bet);
+  })));
+  try {
+    const deadline = Date.now() + 5000;
+    while (true) {
+      const { rows } = await oracle.query(`
+        select distinct pid from unnest($1::int[]) t(pid) where cardinality(pg_blocking_pids(pid))>0
+      `, [pids]);
+      if (rows.length === attempts.length) break;
+      assert.ok(Date.now() < deadline, "expected concurrent PostgreSQL lock waits");
+      await delay(10);
+    }
+    if (lockRace) {
+      const { rows: [race] } = await oracle.query(`
+        select extract(epoch from betting_ends_at-clock_timestamp())::float8 as remaining from races where id=$1
+      `, [raceId]);
+      assert.ok(race.remaining > 0, "request must block before betting closes");
+      await oracle.query("select pg_sleep($1)", [race.remaining + 0.01]);
+    }
+  } finally {
+    await oracle.query("rollback");
+    await pending;
+  }
+  return pending;
+}
+
+test("concurrent retries debit once, reject altered keys, and replay the receipt after closing", async t => {
+  const owner = await account();
+  const round = await race(t);
+  const bet = round.request();
+  const [a, b] = await blocked(owner, [bet, bet]);
+  assert.equal(a.status, "fulfilled");
+  assert.deepEqual(a, b);
+  await assertSingle(owner, bet);
+  const before = await state(owner, bet.raceId);
+  for (const changed of [
+    { ...round.request(1), requestId: bet.requestId }, { ...bet, raceId: randomUUID() },
+    { ...bet, racerId: round.request(5, 1).racerId }, { ...bet, allIn: true as const },
+  ]) {
+    await assert.rejects(place(owner, changed), { code: "KEY_CONFLICT" });
+  }
+  await round.close();
+  assert.deepEqual(await place(owner, bet), a.value);
+  await assert.rejects(place(owner, round.request()), { code: "BETTING_CLOSED" });
+  assert.deepEqual(await state(owner, bet.raceId), before);
+});
+
+test("only one target wins contention, additions share a participant and keys are per account", async t => {
+  const owner = await account();
+  const other = await account();
+  const round = await race(t);
+  const bets = [round.request(), round.request(5, 1)];
+  const results = await blocked(owner, bets);
+  const winner = results.findIndex(result => result.status === "fulfilled");
+  assert.ok(winner >= 0);
+  const loser = results[1 - winner];
+  assert.equal(loser.status, "rejected");
+  assert.equal(loser.reason.code, "TARGET_LOCKED");
+  await assertSingle(owner, bets[winner]);
+  await place(owner, round.request(1, winner));
+  const first = await readBets(db, owner);
+  assert.equal(first.currentBet?.amount, 6);
+  assert.equal(first.participantCount, 1);
+  assert.deepEqual(first.history, [first.currentBet]);
+  assert.equal(first.currentBet?.net, null);
+  assert.equal(first.currentBet?.payout, null);
+  assert.ok(!("finalRank" in first.history[0]));
+  assert.equal(first.record.hitRate, null);
+  const empty = await readBets(db, other);
+  assert.deepEqual(empty.history, []);
+  assert.equal(empty.currentBet, null);
+  assert.equal(empty.points, 10);
+  assert.equal(empty.pending, false);
+  await place(other, bets[winner]);
+  const row = await state(owner, round.raceId);
+  assert.equal(row.points, 4);
+  assert.equal(row.reserved_payout, 18);
+  assert.equal(row.participants, 2);
+  assert.equal(row.total_bet_pool, 11);
+  assert.deepEqual(row.pools, winner ? [0, 11] : [11, 0]);
+  assert.equal((await readBets(db, owner)).participantCount, 2);
+  assert.equal((await readBets(db, other)).history[0].amount, 5);
+});
+
+test("wrong race or racer, insufficient points and stale ALL-IN leave no changes", async t => {
+  const owner = await account();
+  const old = await race(t);
+  await old.close();
+  const round = await race(t);
+  const before = await state(owner, round.raceId);
+  await assert.rejects(place(owner, old.request()), { code: "BETTING_CLOSED" });
+  await assert.rejects(place(owner, { ...round.request(), racerId: old.request().racerId }), { code: "NOT_ENTERED" });
+  assert.deepEqual(await state(owner, round.raceId), before);
+  const stale = { ...round.request(10), allIn: true as const };
+  await place(owner, round.request(1));
+  const after = await state(owner, round.raceId);
+  await assert.rejects(place(owner, round.request(10)), { code: "INSUFFICIENT_POINTS" });
+  await assert.rejects(place(owner, stale), { code: "BALANCE_CHANGED" });
+  assert.deepEqual(await state(owner, round.raceId), after);
+  const all = { ...round.request(), allIn: true as const, amount: 9 };
+  const receipt = await place(owner, all);
+  assert.deepEqual(await place(owner, all), receipt);
+  const row = await state(owner, round.raceId);
+  assert.equal(row.points, 0);
+  assert.equal(row.reserved_payout, 30);
+  assert.equal(row.total_bet_pool, 10);
+  assert.deepEqual(row.pools, [10, 0]);
+  assert.equal(row.bets[0].amount, 10);
+});
+
+test("payout headroom protects later deposits and refuses both pool overflows", async t => {
+  const round = await race(t);
+  const owner = await account(2_147_483_637);
+  const bet = round.request();
+  await place(owner, bet);
+  await assertSingle(owner, bet, 2_147_483_637);
+  const before = await state(owner, round.raceId);
+  await assert.rejects(place(owner, round.request(1)), { code: "BET_LIMIT" });
+  await assert.rejects(db.transaction(tx =>
+    claimDaily(tx, owner, "2026-12-12", async () => new Date("2026-12-12T00:00Z"))), { code: "BALANCE_LIMIT" });
+  assert.deepEqual(await state(owner, round.raceId), before);
+
+  // Roll back the synthetic pool limits too, so the fixture remains consistent for later settlement.
+  const other = await account(2_147_483_627);
+  for (const [racePool, entryPool] of [[2147483647, 5], [5, 2147483647]]) {
+    await assert.rejects(db.transaction(async tx => {
+      await tx.execute(sql`update races set total_bet_pool=${racePool} where id=${round.raceId}`);
+      await tx.execute(sql`update race_entries set user_bet_pool=${entryPool}
+        where race_id=${round.raceId} and lane_index=0`);
+      await placeBet(tx, other, round.request(1));
+      assert.fail("expected pool overflow rejection");
+    }), { code: "BET_LIMIT" });
+    assert.deepEqual(await state(owner, round.raceId), before);
+  }
+  await place(other, round.request());
+  const claim = await db.transaction(tx =>
+    claimDaily(tx, other, "2026-12-12", async () => new Date("2026-12-12T00:00Z")));
+  assert.equal(claim.status, "claimed");
+  const credited = await state(other, round.raceId);
+  assert.equal(credited.points, 2_147_483_632);
+  assert.equal(credited.reserved_payout, 15);
+  assert.equal(credited.ledger[1].amount, 10);
+});
+
+test("the database deadline passes while the race lock is held", async t => {
+  const owner = await account();
+  const round = await race(t);
+  await oracle.query(`update races set created_at=now()-interval '59 seconds',
+    betting_ends_at=now()+interval '1 second' where id=$1`, [round.raceId]);
+  const before = await state(owner, round.raceId);
+  const [attempt] = await blocked(owner, [round.request()], true);
+  assert.equal(attempt.status, "rejected");
+  assert.equal(attempt.reason.code, "BETTING_CLOSED");
+  assert.deepEqual(await state(owner, round.raceId), before);
+});
+
+for (const table of ["point_ledger", "bet_receipts"]) {
+  test(`forced ${table} INSERT failure rolls back all effects, same key succeeds once`, async t => {
+    const owner = await account();
+    const round = await race(t);
+    const bet = round.request();
+    const before = await state(owner, round.raceId);
+    await assert.rejects(db.transaction(async tx => {
+      // DDL and trigger disappear with this transaction, including on a failed assertion.
+      await tx.execute(sql`
+        create function pg_temp.fail_bet() returns trigger language plpgsql as $$
+        begin
+          if (select points from "user" where id=new.user_id)=5 then
+            raise exception 'forced bet failure';
+          end if;
+          return new;
+        end; $$
+      `);
+      await tx.execute(sql`create trigger fail_bet before insert on ${sql.identifier(table)}
+        for each row execute function pg_temp.fail_bet()`);
+      await placeBet(tx, owner, bet);
+      assert.fail("expected injected failure");
+    }), (error: unknown) => error instanceof Error && error.cause instanceof Error &&
+      error.cause.message === "forced bet failure");
+    assert.deepEqual(await state(owner, round.raceId), before);
+    const receipt = await place(owner, bet);
+    assert.deepEqual(await place(owner, bet), receipt);
+    await assertSingle(owner, bet);
+  });
+}
+
+test("private request scope, strict JSON, conflict responses and owner-only history", async t => {
+  const origin = "http://127.0.0.1:3432";
+  const previous = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = origin;
+  t.after(() => {
+    if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previous;
+  });
+  const owner = await account();
+  const other = await account();
+  const round = await race(t);
+  const { raceId, racerId, requestId, amount } = round.request();
+  const body = { raceId, racerId, requestId, amount };
+  const api = {
+    session: async (headers: Headers) => {
+      const token = headers.get("cookie");
+      if (!token) return null;
+      return { ...(token === "session-a" ? owner : other), session: { token, expiresAt: new Date(Date.now() + 60000) } };
+    },
+    database: () => db,
+  };
+  const profiles = [
+    { name: "테스트 하늘", image: "https://lh3.googleusercontent.com/sky" },
+    { name: "테스트 바다", image: "https://lh3.googleusercontent.com/sea" },
+  ];
+  for (const [index, session] of [owner, other].entries()) {
+    const { name, image } = profiles[index];
+    await oracle.query('update "user" set name=$1, image=$2 where id=$3', [name, image, session.user.id]);
+  }
+  async function request(status: number, data?: unknown, headers: Record<string, string> = {}, query = "") {
+    const response = await betsRequest(new Request(origin + "/api/bets" + query, {
+      method: data === undefined ? "GET" : "POST", body: JSON.stringify(data),
+      headers: { origin, cookie: "session-a", "content-type": "application/json", ...headers },
+    }), api);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const text = await response.text();
+    for (const secret of [owner.user.id, other.user.id, "session-a", "session-b", "userId", "entryId"]) {
+      assert.ok(!text.includes(secret));
+    }
+    const payload = JSON.parse(text);
+    if (status === 200 && !payload.receipt) {
+      const self = headers.cookie === "session-b" ? 1 : 0;
+      assert.deepEqual(payload.profile, profiles[self]);
+      assert.ok(!text.includes(profiles[1 - self].name) && !text.includes(profiles[1 - self].image));
+      assert.doesNotMatch(text, /"email"|"token"|@example\.invalid/);
+    } else {
+      assert.ok(!("profile" in payload));
+    }
+    return payload;
+  }
+
+  const { scope } = await request(200);
+  const scoped = { "x-wallet-scope": scope };
+  const changed = { ...scoped, cookie: "session-b" };
+  await request(401, undefined, { cookie: "" });
+  await request(401, body, { cookie: "" });
+  await request(403, body, { ...scoped, origin: "https://other.invalid" });
+  await request(409, body, changed);
+  await request(409, undefined, changed, "?cursor=1");
+  await request(400, body);
+  await request(400, body, { ...scoped, "content-type": "text/plain" });
+  await request(400, body, scoped, "?cursor=1");
+  for (const query of ["?userId=other", "?cursor=1&cursor=2", "?cursor=0", "?cursor=9223372036854775808"]) {
+    await request(400, undefined, scoped, query);
+  }
+  for (const invalid of [
+    { expectedBet: -1 }, { expectedBet: "1" }, { userId: other.user.id }, { raceId: "1" }, { requestId: null }, { racerId: "" }, { racerId: "\0" },
+    { amount: 0 }, { amount: 2 }, { amount: "5" }, { amount: "ALL-IN" }, { displayedPoints: 10 },
+    { amount: "ALL-IN", displayedPoints: 1.5 },
+  ]) await request(400, { ...body, ...invalid }, scoped);
+  assert.equal((await state(owner, raceId)).ledger, null);
+  const { receipt } = await request(200, { ...body, expectedBet: 0 }, scoped);
+  assert.equal(receipt.amount, 5);
+  assert.equal(receipt.requestId, requestId);
+  assert.deepEqual((await request(200, { ...body, expectedBet: 0 }, scoped)).receipt, receipt);
+  const stale = { ...body, requestId: randomUUID(), expectedBet: 0 };
+  assert.equal((await request(409, stale, scoped)).code, "BET_CHANGED");
+  assert.equal((await request(200, undefined, scoped)).points, 5);
+  assert.equal((await request(409, { ...body, amount: 1 }, scoped)).code, "KEY_CONFLICT");
+  const all = { ...body, amount: "ALL-IN", requestId: randomUUID() };
+  assert.equal((await request(409, { ...all, displayedPoints: 10 }, scoped)).code, "BALANCE_CHANGED");
+  await request(200, { ...all, expectedBet: 5, displayedPoints: 5 }, scoped);
+  const page = await request(200, undefined, scoped);
+  assert.equal(page.points, 0);
+  assert.equal(page.currentBet.amount, 10);
+  assert.equal(page.pending, true);
+  assert.deepEqual(page.history, [page.currentBet]);
+  assert.equal(page.participantCount, 1);
+  const empty = await request(200, undefined, { cookie: "session-b" });
+  assert.equal(empty.currentBet, null);
+  assert.equal(empty.points, 10);
+  assert.equal(empty.pending, false);
+  assert.deepEqual(empty.history, []);
+});
+
+test("history pages use exclusive round cursors while retaining the current bet", async t => {
+  const owner = await account(21);
+  const empty = await readBets(db, owner);
+  assert.deepEqual(empty.history, []);
+  assert.equal(empty.nextCursor, null);
+  for (let count = 1; count <= 21; count++) {
+    const round = await race(t);
+    await place(owner, round.request(1));
+    if ([10, 11, 21].includes(count)) {
+      const { rows } = await oracle.query(`
+        select r.round_number, b.race_id, b.amount, u.points
+        from bets b join races r on r.id=b.race_id join "user" u on u.id=b.user_id
+        where b.user_id=$1 order by r.round_number desc
+      `, [owner.user.id]);
+      assert.equal(rows.length, count);
+      const rounds = rows.map(row => Number(row.round_number));
+      const cursors = new Map<number, string>();
+      for (const offset of count === 21 ? [0, 10, 20, 10, 0] : count === 11 ? [0, 10, 0] : [0]) {
+        const page = await readBets(db, owner, cursors.get(offset));
+        assert.deepEqual(page.history.map(bet => bet.roundNumber), rounds.slice(offset, offset + 10));
+        assert.equal(page.nextCursor, count > offset + 10 ? String(rounds[offset + 9]) : null);
+        if (page.nextCursor) cursors.set(offset + 10, page.nextCursor);
+        assert.equal(page.points, rows[0].points);
+        assert.equal(page.pending, true);
+        assert.equal(page.currentBet?.raceId, rows[0].race_id);
+        assert.equal(page.currentBet?.amount, rows[0].amount);
+      }
+    }
+    if (count < 21) await round.close();
+  }
+});
+
+type Round = Awaited<ReturnType<typeof race>>;
+
+// Give each lane its one-based rank. The prepared order is deliberately private until FINISHED.
+async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
+  const elapsed = { LOCKED: 1, RACING: 5, FINISHED: 14 }[status];
+  const prepared = {
+    endTick: 600, eliminations: [], secret: "hidden-result",
+    rankings: round.racers.map((racerId, i) => ({ racerId, rank: i + 1 })),
+  };
+  if (status === "FINISHED") {
+    await oracle.query("update race_entries set final_rank=lane_index+1 where race_id=$1", [round.raceId]);
+  }
+  await oracle.query(`
+    update races set status=$2, created_at=t-interval '60 seconds', betting_ends_at=t,
+      attempt=1, attempt_expires_at=t+interval '4 seconds', published_at=t,
+      race_starts_at=t+interval '3 seconds', race_ends_at=t+interval '13 seconds',
+      replay_url='/replay.gz', falls_url='/falls.json', prepared_result=$3,
+      finished_at=case when $2='FINISHED' then t+interval '13 seconds' end,
+      winner_racer_id=case when $2='FINISHED' then $4::text end
+    from (select now()-$5*interval '1 second' as t) timing where id=$1
+  `, [round.raceId, status, prepared, round.racers[0], elapsed]);
+}
+
+const arenaOrigin = "http://127.0.0.1:3432";
+
+async function personal(owner: Owner) {
+  const response = await betsRequest(new Request(arenaOrigin + "/api/bets"), {
+    session: async () => ({ ...owner, session: { token: randomUUID(), expiresAt: new Date(Date.now() + 60000) } }),
+    database: () => db,
+  });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test("combined 1P requests pay 3P once for third, single 1P and 4th place draws have no hit rate", async t => {
+  const round = await race(t, 8);
+  const owner = await account();
+  const draw = await account();
+  const fourth = await account();
+  await place(owner, round.request(1, 2));
+  await place(owner, round.request(1, 2));
+  await place(draw, round.request(1, 2));
+  await place(fourth, round.request(5, 3));
+  await publish(round, "FINISHED");
+  const pending = await personal(owner);
+  assert.equal(pending.currentBet.status, "PENDING");
+  assert.equal(pending.currentBet.payout, null);
+  assert.equal(pending.currentBet.finalRank, 3);
+  assert.equal(await settlePending(db), 0);
+  const row = await state(owner, round.raceId);
+  assert.equal(row.points, 11);
+  assert.equal(row.reserved_payout, 0);
+  assert.equal(row.bet_wins, 1);
+  assert.equal(row.bets.length, 1);
+  assert.equal(row.bets[0].payout, 3);
+  assert.equal(row.bets[0].status, "WON");
+  assert.deepEqual(row.ledger.map((e: { amount: number }) => e.amount), [-1, -1, 3]);
+  assert.equal(row.ledger[2].reference_id, row.bets[0].id);
+  assert.equal((await personal(owner)).currentBet.net, 1);
+  for (const player of [draw, fourth]) {
+    const page = await personal(player);
+    assert.equal(page.currentBet.status, "DRAW");
+    assert.equal(page.currentBet.net, 0);
+    assert.equal(page.points, 10);
+    assert.equal(page.record.hitRate, null);
+  }
+});
+
+test("failed credit rolls back the oldest bet, peers recover, competing workers and restart settle once in order", async t => {
+  const owner = await account(50);
+  const other = await account();
+  let raceId = "";
+  for (const rank of [1, 3, 4, null, 5]) {
+    const round = await race(t, 8);
+    raceId = round.raceId;
+    await place(owner, round.request(5, (rank ?? 1) - 1));
+    if (rank === 1) await place(other, round.request(5, 1));
+    if (rank) await publish(round, "FINISHED");
+    else await round.close();
+  }
+  const before = await state(owner, raceId);
+  assert.equal(before.reserved_payout, 75);
+  // The outer transaction holds temporary DDL. Each worker transaction is a savepoint here.
+  await db.transaction(async tx => {
+    await tx.execute(sql`
+      create function pg_temp.fail_credit() returns trigger language plpgsql as $$
+      begin
+        raise exception 'forced settlement failure';
+      end; $$
+    `);
+    await tx.execute(sql`select set_config('test.credit_owner', ${owner.user.id}, true)`);
+    await tx.execute(sql`create trigger fail_credit before insert on point_ledger
+      for each row when (new.user_id = current_setting('test.credit_owner') and new.type='PAYOUT')
+      execute function pg_temp.fail_credit()`);
+    assert.equal(await settlePending(tx), 1);
+    await tx.execute(sql`drop trigger fail_credit on point_ledger`);
+  });
+  assert.deepEqual(await state(owner, raceId), before);
+  assert.equal((await state(other, raceId)).points, 15);
+
+  const second = createDatabaseConnection(url!.href);
+  try {
+    assert.deepEqual(await Promise.all([settlePending(db), settlePending(second.db)]), [0, 0]);
+  } finally {
+    await second.close();
+  }
+  const { rows } = await oracle.query(`
+    select b.status, b.payout, l.type, l.amount, l.balance_after,
+      row_number() over (order by l.id)::int as sequence
+    from bets b join races r on b.race_id=r.id
+    left join point_ledger l on l.user_id=b.user_id and l.reference_id=b.id::text
+    where b.user_id=$1 order by r.round_number
+  `, [owner.user.id]);
+  assert.deepEqual(rows, [
+    { status: "WON", payout: 15, type: "PAYOUT", amount: 15, balance_after: 40, sequence: 1 },
+    { status: "WON", payout: 7, type: "PAYOUT", amount: 7, balance_after: 47, sequence: 2 },
+    { status: "DRAW", payout: 5, type: "PAYOUT", amount: 5, balance_after: 52, sequence: 3 },
+    { status: "REFUNDED", payout: 5, type: "REFUND", amount: 5, balance_after: 57, sequence: 4 },
+    { status: "LOST", payout: 0, type: null, amount: null, balance_after: null, sequence: 5 },
+  ]);
+  const settled = await state(owner, raceId);
+  assert.equal(settled.points, 57);
+  assert.equal(settled.reserved_payout, 0);
+  assert.equal(settled.ledger.length, 9);
+  assert.deepEqual([settled.bet_wins, settled.bet_losses, settled.current_streak, settled.max_win_streak], [2, 1, -1, 2]);
+  const page = await personal(owner);
+  assert.deepEqual(page.record, { betWins: 2, betLosses: 1, currentStreak: -1, maxWinStreak: 2, hitRate: 2 / 3 });
+  assert.deepEqual(page.history.map((b: { net: number }) => b.net), [-5, 0, 0, 2, 10]);
+  const restart = createDatabaseConnection(url!.href);
+  try {
+    assert.equal(await settlePending(restart.db), 0);
+    assert.deepEqual(await state(owner, raceId), settled);
+  } finally {
+    await restart.close();
+  }
+});
+
+const feed = createRaceFeed(() => readCurrentRace(oracle));
+
+async function frame(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  const chunk = await reader.read();
+  assert.equal(chunk.done, false);
+  const text = new TextDecoder().decode(chunk.value);
+  assert.doesNotMatch(text, /hidden-result|preparedResult|prepared_result|userId|token|points|payout|scope|RELIEF/);
+  return JSON.parse(text.split("data: ")[1]);
+}
+
+for (const size of [8, 10]) {
+  test(`${size} entrants: private and public responses wait for confirmation, third pays 15P`, async t => {
+    const owner = await account();
+    const round = await race(t, size);
+    await place(owner, round.request(10, 2));
+    if (size === 10) await place(await account(), round.request(5, 9));
+    const participants = size === 8 ? 1 : 2;
+    const reader = (await feed.events(new Request(arenaOrigin + "/api/races/events"))).body!.getReader();
+    t.after(() => reader.cancel());
+    assert.equal((await frame(reader)).entries.length, size);
+    for (const status of ["LOCKED", "RACING", "FINISHED"] as const) {
+      await publish(round, status);
+      const current = await (await feed.current()).json();
+      const event = await frame(reader);
+      const page = await personal(owner);
+      assert.equal(page.participantCount, participants);
+      for (const state of [current, event]) {
+        assert.equal(state.status, status === "FINISHED" ? "RESULT" : status);
+        if (status === "FINISHED") {
+          assert.equal(state.winnerRacerId, round.racers[0]);
+          assert.equal(state.rankings[2].racerId, round.racers[2]);
+        }
+      }
+      if (status !== "FINISHED") {
+        assert.doesNotMatch(JSON.stringify([current, event, page]),
+          /hidden-result|preparedResult|prepared_result|winnerRacerId|winnerPropId|rankings|finalRank/);
+        assert.equal(await settlePending(db), 0);
+        const row = await state(owner, round.raceId);
+        assert.equal(row.bets[0].status, "PENDING");
+        assert.equal(row.points, 0);
+      }
+    }
+    assert.equal(await settlePending(db), 0);
+    const row = await state(owner, round.raceId);
+    assert.equal(row.points, 15);
+    assert.equal(row.bets[0].payout, 15);
+    assert.equal(row.ledger[1].amount, 15);
+    assert.equal(row.participants, participants);
+    assert.equal((await personal(owner)).currentBet.finalRank, 3);
+  });
+}
+
+async function viewer(t: TestContext, points = 0) {
+  const previous = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = arenaOrigin;
+  t.after(() => {
+    if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previous;
+  });
+  const owner = await account(points);
+  const token = randomUUID();
+  await oracle.query(`
+    insert into session(id, user_id, token, expires_at, updated_at)
+    values ($1, $2, $3, (now() at time zone 'UTC') + interval '1 hour', now())
+  `, [randomUUID(), owner.user.id, token]);
+  const api = {
+    session: async () => ({ ...owner, session: { token, expiresAt: new Date(Date.now() + 3600000) } }),
+    database: () => db,
+  };
+  const headers = {
+    cookie: "test-session", referer: arenaOrigin + "/arena", accept: "text/event-stream",
+    "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
+  };
+  function request(overrides = {}, method = "GET", signal?: AbortSignal) {
+    return new Request(arenaOrigin + "/api/races/events", { method, headers: { ...headers, ...overrides }, signal });
+  }
+  async function watch() {
+    const controller = new AbortController();
+    const req = request({}, "GET", controller.signal);
+    const observe = arenaObserver(req, api);
+    assert.ok(observe);
+    const events: { raceId: string; reason: string; pending: Promise<void> }[] = [];
+    const response = await feed.events(req, (event, active) => {
+      const pending = observe(event, active);
+      events.push({ ...event, pending });
+      return pending;
+    });
+    const reader = response.body!.getReader();
+    t.after(() => reader.cancel());
+    async function betting(raceId: string) {
+      const message = await frame(reader);
+      assert.equal(message.status, "BETTING");
+      assert.equal(message.raceId, raceId);
+      assert.ok(!JSON.stringify(message).includes(owner.user.id));
+      assert.ok(!JSON.stringify(message).includes(token));
+      const observed = events.at(-1)!;
+      assert.equal(observed.raceId, raceId);
+      assert.equal(observed.reason, events.length === 1 ? "ENTER" : "NEW_ROUND");
+      await observed.pending;
+    }
+    return { reader, events, betting, abort: () => controller.abort() };
+  }
+  return { owner, api, token, request, watch };
+}
+
+test("arena EventSource without Origin grants once on entry and once for a new round after a loss", async t => {
+  const { owner, watch } = await viewer(t);
+  const first = await race(t, 8);
+  const live = await watch();
+  await live.betting(first.raceId);
+  const retry = await watch();
+  await retry.betting(first.raceId);
+  await retry.reader.cancel();
+  assert.equal((await state(owner, first.raceId)).points, 1);
+  await place(owner, first.request(1, 4));
+  await publish(first, "FINISHED");
+  assert.equal(await settlePending(db), 0);
+  assert.equal((await state(owner, first.raceId)).points, 0);
+  assert.equal((await frame(live.reader)).status, "RESULT");
+  const next = await race(t);
+  await live.betting(next.raceId);
+  assert.equal(live.events.length, 2);
+  const row = await state(owner, next.raceId);
+  assert.equal(row.points, 1);
+  assert.deepEqual(row.ledger.map((e: { type: string; amount: number; reference_id: string }) =>
+    [e.type, e.amount, e.reference_id]), [
+    ["RELIEF", 1, first.raceId], ["BET", -1, row.receipts[0].request_id], ["RELIEF", 1, next.raceId],
+  ]);
+});
+
+test("zero balance with an unsettled bet remains ineligible across rounds", async t => {
+  const { owner, watch } = await viewer(t, 1);
+  const round = await race(t);
+  await place(owner, round.request(1));
+  const live = await watch();
+  await live.betting(round.raceId);
+  await round.close();
+  assert.equal((await frame(live.reader)).status, "CANCELLED");
+  const next = await race(t);
+  await live.betting(next.raceId);
+  const row = await state(owner, next.raceId);
+  assert.equal(row.points, 0);
+  assert.equal(row.ledger.length, 1);
+  assert.equal(row.bets[0].status, "PENDING");
+});
+
+test("HEAD, current, anonymous and non-arena requests cannot grant relief", async t => {
+  const { owner, request, api } = await viewer(t);
+  const round = await race(t);
+  const head = request({}, "HEAD");
+  const get = request();
+  assert.equal(arenaObserver(head, api), undefined);
+  const observe = arenaObserver(get, api);
+  assert.ok(observe);
+  assert.equal((await feed.events(head, observe)).body, null);
+  assert.equal((await feed.current(get)).status, 200);
+  for (const invalid of [
+    { "sec-fetch-site": "cross-site" }, { referer: arenaOrigin + "/" },
+    { referer: "https://other.invalid/arena" }, { origin: "https://other.invalid" }, { accept: "*/*" },
+  ]) assert.equal(arenaObserver(request(invalid), api), undefined);
+  const anonymous = arenaObserver(get, { ...api, session: async () => null });
+  assert.ok(anonymous);
+  await anonymous({ raceId: round.raceId, reason: "ENTER" }, () => true);
+  get.headers.delete("cookie");
+  assert.equal(arenaObserver(get, api), undefined);
+  assert.equal((await state(owner, round.raceId)).ledger, null);
+});
+
+for (const action of ["abort", "cancel", "expire", "revoke", "close"]) {
+  test(`eligibility is checked after lock waits: ${action}`, async t => {
+    const { owner, watch, token } = await viewer(t);
+    const round = await race(t);
+    await oracle.query("begin");
+    try {
+      await oracle.query("select id from races where id=$1 for update", [round.raceId]);
+      const live = await watch();
+      const deadline = Date.now() + 3000;
+      while (true) {
+        const { rows } = await oracle.query(`
+          select pid from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))
+        `);
+        if (rows.length) break;
+        assert.ok(Date.now() < deadline, "observer must wait for the race lock");
+        await delay(10);
+      }
+      if (action === "abort") live.abort();
+      if (action === "cancel") await live.reader.cancel();
+      if (action === "expire") await oracle.query("update session set expires_at='2001-01-01' where token=$1", [token]);
+      if (action === "revoke") await oracle.query("delete from session where token=$1", [token]);
+      if (action === "close") await round.close();
+      await oracle.query("commit");
+      await live.events[0].pending;
+      assert.equal((await state(owner, round.raceId)).ledger, null);
+    } catch (error) {
+      await oracle.query("rollback");
+      throw error;
+    }
+  });
+}
+
+test("attendance and arena entry serialize credits under the account lock", async t => {
+  const { owner, request, api } = await viewer(t);
+  const round = await race(t);
+  const observe = arenaObserver(request(), api);
+  assert.ok(observe);
+  await Promise.all([
+    observe({ raceId: round.raceId, reason: "ENTER" }, () => true),
+    db.transaction(tx => claimDaily(tx, owner, "2026-12-12", async () => new Date("2026-12-12T00:00Z"))),
+  ]);
+  const row = await state(owner, round.raceId);
+  assert.ok(row.points === 10 || row.points === 11);
+  assert.deepEqual(row.ledger.map((e: { amount: number }) => e.amount), row.points === 10 ? [10] : [1, 10]);
+});

@@ -1,7 +1,13 @@
 import { raceFeed } from "@/features/race-lifecycle/current.server";
+import { arenaObserver } from "./observer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = raceFeed.events;
-export const HEAD = raceFeed.events;
+export function GET(request: Request) {
+  return raceFeed.events(request, arenaObserver(request));
+}
+
+export function HEAD(request: Request) {
+  return raceFeed.events(request);
+}

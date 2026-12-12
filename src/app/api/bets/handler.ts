@@ -1,0 +1,50 @@
+import { BetConflict, placeBet, readBets, type BetRequest } from "@/entities/betting/store";
+import { MAX_POINTS } from "@/entities/wallet/limits";
+import { WalletError } from "@/entities/wallet/store";
+import { checkRacerIds, MAX_ID_BYTES } from "@/shared/replay/format";
+import { database, invalid, json, jsonBody, pointContext, pointSession } from "../points";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseBet(body: unknown): BetRequest | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return;
+  const { raceId, racerId, requestId, amount, displayedPoints, expectedBet } = body as Record<string, unknown>;
+  if (typeof raceId !== "string" || !uuid.test(raceId) || typeof requestId !== "string" || !uuid.test(requestId)
+    || typeof racerId !== "string" || Buffer.byteLength(racerId) > MAX_ID_BYTES) return;
+  try {
+    checkRacerIds([racerId]);
+  } catch {
+    return;
+  }
+  if (expectedBet !== undefined && (typeof expectedBet !== "number" || !Number.isSafeInteger(expectedBet) ||
+      expectedBet < 0 || expectedBet > MAX_POINTS)) return;
+  const ids = { expectedBet, raceId: raceId.toLowerCase(), racerId, requestId: requestId.toLowerCase() };
+  const fields = Object.keys(body).length - (expectedBet === undefined ? 0 : 1);
+  if (fields === 4 && (amount === 1 || amount === 5 || amount === 10)) {
+    return { ...ids, allIn: false, amount };
+  }
+  if (fields === 5 && amount === "ALL-IN" && typeof displayedPoints === "number" &&
+      Number.isInteger(displayedPoints) && displayedPoints > 0 && displayedPoints <= MAX_POINTS) {
+    return { ...ids, allIn: true, amount: displayedPoints };
+  }
+}
+
+export async function betsRequest(request: Request, api = { session: pointSession, database }) {
+  try {
+    const access = pointContext(request, await api.session(request.headers));
+    if (access instanceof Response) return access;
+    const { owner, context, post, cursor } = access;
+    if ((post || cursor !== undefined) && !request.headers.has("x-wallet-scope")) return invalid();
+    if (post) {
+      const bet = parseBet(await jsonBody(request));
+      if (!bet) return invalid();
+      const receipt = await api.database().transaction(tx => placeBet(tx, owner, bet));
+      return json(200, { ...context, receipt });
+    }
+    return json(200, { ...context, ...await readBets(api.database(), owner, cursor) });
+  } catch (error) {
+    if (error instanceof BetConflict) return json(409, { code: error.code });
+    if (error instanceof WalletError && error.code === "INVALID_CURSOR") return invalid();
+    return json(503, { code: "BETTING_UNAVAILABLE" });
+  }
+}

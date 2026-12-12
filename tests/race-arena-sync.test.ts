@@ -10,7 +10,7 @@ const waiting = { roundNumber: 42, sequence: 6, status: "WAITING", raceId: null,
   bettingOpen: false, serverTime: iso(0) } satisfies RaceSnapshot;
 const betting = { roundNumber: 43, sequence: 1, status: "BETTING", raceId: "r43",
   bettingOpen: true, serverTime: iso(1000), bettingEndsAt: iso(60_000),
-  track: getTrackSettings("STANDARD"), entries: [] } satisfies RaceSnapshot;
+  track: getTrackSettings("STANDARD"), totalBetPool: 0, entries: [] } satisfies RaceSnapshot;
 const locked = { ...betting, sequence: 2, status: "LOCKED", bettingOpen: false, serverTime: iso(60_000) } satisfies RaceSnapshot;
 const ready = { ...locked, sequence: 3, serverTime: iso(62_000), raceStartsAt: iso(63_000),
   raceEndsAt: iso(133_000), replayUrl: "/replay.gz", fallsUrl: "/falls.json",
@@ -106,4 +106,79 @@ test("잘못된 응답으로 시계나 순서가 오염되지 않는다", () => 
     { ...ready, sequence: 5 }, { ...betting, entries: [null] }, { ...racing, raceEndsAt: null }]) {
     assert.throws(() => createArenaSync().receive(sample, 0));
   }
+});
+
+function pools(a: number, b: number) {
+  return {
+    raceId: betting.raceId, totalBetPool: a + b,
+    entries: [a, b].map((userBetPool, laneIndex) => ({ racerId: "p" + laneIndex, name: "공", laneIndex, userBetPool })),
+  };
+}
+
+test("집계는 중계 시계와 독립적으로 갱신하고 불완전하거나 역행하는 응답은 무시한다", () => {
+  const clock = createArenaSync();
+  const read = clock.pool.getSnapshot;
+  let calls = 0;
+  const unsubscribe = clock.pool.subscribe(() => calls++);
+  const initial = { ...betting, ...pools(0, 0), totalBetPool: undefined };
+  const first = clock.receive(initial, 0)!;
+  assert.equal(read(), null);
+  clock.receivePool(pools(0, 0));
+  assert.equal(read()?.highest, 0);
+  clock.receivePool(pools(5, 0));
+  const tie = pools(5, 5);
+  clock.receivePool(tie);
+  assert.deepEqual([...read()!.amounts.values()], [5, 5]);
+  assert.equal(read()?.highest, 5);
+  const latest = pools(10, 5);
+  clock.receivePool({ ...latest, entries: latest.entries.toReversed() });
+  assert.equal(read()?.amounts.get("p0"), 10);
+  assert.equal(read()?.highest, 10);
+  assert.equal(read()?.total, 15);
+  assert.equal(first.snapshot, initial);
+  assert.equal(serverTimeAt(first, 300), 1300);
+  const saved = read();
+  for (const invalid of [
+    null, tie, latest, pools(9, 9), pools(16.5, 5), pools(-1, 30), pools(Infinity, 5),
+    { ...latest, totalBetPool: 16 }, { ...pools(11, 5), raceId: "r42" },
+    { ...pools(11, 5), entries: [null, null] },
+    { ...pools(10, 10), entries: [latest.entries[0], latest.entries[0]] },
+    { ...pools(20, 0), entries: pools(20, 0).entries.slice(0, 1) },
+    { ...pools(11, 5), entries: [pools(11, 5).entries[0], { racerId: "other", userBetPool: 5 }] },
+  ]) clock.receivePool(invalid);
+  const delayed = clock.receive({ ...betting, ...tie, serverTime: iso(1500) }, 500, 100)!;
+  assert.equal(delayed.snapshot, initial);
+  assert.equal(read(), saved);
+  assert.equal(calls, 4);
+  unsubscribe();
+  clock.pause(600);
+  clock.receivePool(pools(100, 5));
+  assert.equal(read(), saved);
+  clock.receive({ ...betting, ...pools(11, 5), serverTime: iso(2500) }, 800);
+  assert.equal(read()?.total, 16);
+  assert.equal(calls, 4);
+});
+
+test("마감 전후 늦은 집계와 이전 경기 이벤트를 버리고 취소·편성 시 초기화한다", () => {
+  const clock = createArenaSync();
+  const read = clock.pool.getSnapshot;
+  clock.receive({ ...betting, ...pools(10, 5) }, 0);
+  clock.receive({ ...locked, ...pools(10, 6) }, 1000);
+  clock.receivePool(pools(100, 6));
+  assert.equal(clock.receive({ ...betting, ...pools(200, 6) }, 2000), null);
+  assert.equal(read()?.total, 16);
+  clock.receivePool({ ...pools(11, 6), status: "LOCKED" });
+  assert.equal(read()?.total, 17);
+  clock.receive(cancelled, 3000);
+  assert.equal(read(), null);
+  clock.receivePool(pools(10, 6));
+  assert.equal(read(), null);
+  clock.receive({ ...betting, ...pools(0, 0), roundNumber: 44, raceId: "r44" }, 4000);
+  clock.receivePool(pools(20, 6));
+  assert.equal(read()?.total, 0);
+  assert.equal(read()?.highest, 0);
+  clock.receive({ ...betting, ...pools(3, 0), roundNumber: 45, raceId: "r45" }, 5000);
+  assert.equal(read()?.total, 3);
+  clock.receive({ ...waiting, roundNumber: 45 }, 6000);
+  assert.equal(read(), null);
 });
