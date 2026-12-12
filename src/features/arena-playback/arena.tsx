@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
@@ -58,7 +58,8 @@ function Header({ feedback }: { feedback: Feedback }) {
   );
 }
 
-function Broadcast({ race, sync, playback, events, feedback }: {
+function Broadcast({ race, sync, playback, events, feedback, reward }: {
+  reward: ReactNode;
   race: ArenaRace;
   sync: ArenaSync;
   playback: ArenaPlayback;
@@ -116,13 +117,13 @@ function Broadcast({ race, sync, playback, events, feedback }: {
           </div>
         </div>
       </div>
-      <Roster race={race} view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
+      <Roster reward={reward} race={race} view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
       <PixelPanel className={styles.bottom}><Cheers /></PixelPanel>
     </div>
   );
 }
 
-function Notice({ state }: { state: ArenaState }) {
+function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
   return (
     <PixelPanel className={styles.message} role="status">
       <PixelIcon name={state.status === "live" ? "flag" : "square-alert"} size={40} />
@@ -142,11 +143,12 @@ function Notice({ state }: { state: ArenaState }) {
           {state.sync.snapshot.status === "CANCELLED" && <p>전액 환불 대상입니다. 다음 경기 편성을 기다려 주세요.</p>}
         </>
       )}
+      {reward}
     </PixelPanel>
   );
 }
 
-export function Arena() {
+export function Arena({ reward }: { reward: ReactNode }) {
   const [state, setState] = useState<ArenaState>({ status: "connecting" });
   const [events] = useState(() => new ArenaEvents());
   const feedback = usePixelFeedback();
@@ -158,8 +160,8 @@ export function Arena() {
         <Header feedback={feedback} />
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
           <Broadcast key={race.roundNumber} race={race} sync={state.sync} playback={state.playback}
-            events={events} feedback={feedback} />
-        ) : <Notice state={state} />}
+            events={events} feedback={feedback} reward={reward} />
+        ) : <Notice state={state} reward={reward} />}
       </div>
     </main>
   );

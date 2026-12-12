@@ -1,0 +1,30 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "reviewer": {
+    "agent_id": "01a269ed-f7d5-7e72-938a-f9bcf8df10d4",
+    "nickname": "Linnaeus",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P2",
+      "blocking": true,
+      "summary": "수령 중 탭 복귀 조회 경합"
+    },
+    {
+      "id": "F02",
+      "severity": "P2",
+      "blocking": true,
+      "summary": "더 보기 오류 시 확인 상태 유실"
+    }
+  ],
+  "report": "## Feature 검수 결과\n\n**결정 `changes_requested` · Round 1/1**\n\n| 심각도 | Blocking | 발견 사항 |\n|---|---|---|\n| P2 | true | 수령 처리 중 탭 전환 시 지급 완료 후에도 미수령 상태가 유지됨 |\n| P2 | true | 수령 완료 후 추가 내역 조회 실패 시 확인된 잔액과 완료 상태가 사라짐 |\n\n### 발견 사항과 근거\n\n**1. 수령 요청과 탭 복귀 조회의 경합**\n\n- `src/features/point-wallet/use-wallet.ts:33–45, 96–109`\n- 탭을 숨기면 진행 중인 POST를 취소하고 복귀 즉시 GET을 실행한다. 서버의 지급 커밋보다 GET이 먼저 완료되면 이후 지급 결과를 반영할 경로가 없다.\n- 로컬 모의 응답에서 서버 지급이 10P로 완료된 뒤에도 화면은 `ready / 0P / claimedToday=false`를 유지했다.\n- AC-6과 Plan의 처리 중 잠금·성공 후 갱신 계약에 어긋난다. 수령 결과가 확정된 뒤 동일 세션의 지갑을 재조회하도록 요청 순서를 조정해야 한다.\n\n**2. 내역 더 보기 실패 시 수령 결과 유실**\n\n- `src/features/point-wallet/use-wallet.ts:49, 86–90, 131`, `src/features/point-wallet/wallet-dialog.tsx:65`\n- 200P에서 출석 수령 후 210P와 완료 상태를 확인하고 다음 페이지에 503을 반환하자 `wallet`이 사라졌다. 다시 조회하면 첫 페이지부터 시작한다.\n- `docs/designs/design-system.md:75–76`의 완료·잔액 유지 계약과 불일치한다. 인증 만료나 계정 변경은 기존처럼 개인정보를 지우되, 일시적인 추가 조회 실패에서는 기존 내역과 커서를 유지해야 한다.\n\n### 검수 범위와 증거\n\n- 필수 문서 6개, 변경 파일 31개, SQL·Drizzle 메타데이터, 거래·보상·인증·화면 코드 및 테스트, 비교 HTML과 화면 증거 3개를 대조했다.\n- 지갑 단위 테스트 4건과 `git diff --check` 통과. 위 두 문제는 실제 훅 코드를 사용한 메모리 내 모의 응답으로 재현했다.\n- PG17 통합 검사 12건과 Chrome 검증은 기존 기록을 확인했다. 라이브 서비스에 접근하거나 DB·브라우저 검사를 재실행하지 않았다.\n- PRD·디자인 시스템의 변경 대상과 README 보류 근거를 확인했다. 성능 개선 주장은 없다.\n- 작업 트리 변경 없음. 현재 HEAD의 추가 변경은 `tasks.md` 검증 기록뿐이며 지정된 검수 대상과 구현 코드가 동일하다.\n\n### 검수 메타데이터\n\n| 항목 | 값 |\n|---|---|\n| Feature | `261211113244BNPUA4-point-wallet` |\n| Reviewer | Codex · `feature_reviewer` |\n| Executor / Scope | `subagent` / `feature` |\n| Model / Reasoning / Fallback | `inherit` / `high` / `inherit` |\n| Review Round | `1/1` |\n| Base SHA | `45212e4a0a8f7e9e2b752a4a936b6e3746ebb284` |\n| Pre-PR Reviewed Head | `8a71216b27dea9919559c850c003638b58ecbaf5` |\n| Pre-PR Reviewed Tree | `ac8ae113164a975df41fda43d2040f990ea5ad51` |\n| Decision | `changes_requested` |",
+  "baseSha": "45212e4a0a8f7e9e2b752a4a936b6e3746ebb284",
+  "targetSha": "8a71216b27dea9919559c850c003638b58ecbaf5",
+  "targetTree": "ac8ae113164a975df41fda43d2040f990ea5ad51"
+}

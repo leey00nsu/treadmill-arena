@@ -31,8 +31,33 @@ export const user = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
     role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
+    points: integer("points").default(0).notNull(),
+    lastDailyClaimAt: timestamp("last_daily_claim_at", { withTimezone: true }),
   },
-  (table) => [check("user_role_check", sql`${table.role} in ('user', 'admin')`)],
+  (table) => [
+    check("user_role_check", sql`${table.role} in ('user', 'admin')`),
+    check("user_points_check", sql`${table.points} >= 0`),
+  ],
+);
+
+export const pointLedger = pgTable(
+  "point_ledger",
+  {
+    id: bigserial("id", { mode: "bigint" }).primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+    type: text("type").notNull(),
+    amount: integer("amount").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+    referenceId: text("reference_id").notNull(),
+    description: text("description").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  },
+  (table) => [
+    check("point_ledger_amount_check", sql`${table.amount} <> 0`),
+    check("point_ledger_balance_check", sql`${table.balanceAfter} >= 0`),
+    uniqueIndex("point_ledger_transaction_unique").on(table.userId, table.type, table.referenceId),
+    index("point_ledger_user_id_idx").on(table.userId, table.id),
+  ],
 );
 
 export const session = pgTable(

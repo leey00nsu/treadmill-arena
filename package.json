@@ -19,6 +19,8 @@
     "test:props": "pnpm test:racers",
     "test:racers": "tsx --conditions=react-server --test tests/racer-assets.test.mjs tests/racer-catalog.test.ts tests/racer-career.test.ts",
     "test:race": "pnpm build:race && tsx --test tests/race-*.test.ts && node --test tests/race-worker.test.mjs",
+    "test:wallet": "tsx --conditions=react-server --test tests/wallet.test.ts",
+    "test:wallet:db": "tsx --conditions=react-server --test tests/wallet-db.test.ts",
     "db:check": "tsx scripts/db-check.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

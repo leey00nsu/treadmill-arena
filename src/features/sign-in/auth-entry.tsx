@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { googleAuthorizationURL, signOut } from "./auth-client";
@@ -10,7 +10,7 @@ const buttonClass =
 const secondaryButtonClass = cn(buttonClass, "border border-border hover:bg-accent");
 const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
 
-function LoginDialog({ loginFailed }: { loginFailed: boolean }) {
+export function LoginDialog({ loginFailed = false, trigger }: { loginFailed?: boolean; trigger?: ReactElement }) {
   const [open, setOpen] = useState(loginFailed);
   const [failed, setFailed] = useState(loginFailed);
   const [pending, setPending] = useState(false);
@@ -49,7 +49,7 @@ function LoginDialog({ loginFailed }: { loginFailed: boolean }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <button type="button" className={secondaryButtonClass}>로그인</button>
+        {trigger ?? <button type="button" className={secondaryButtonClass}>로그인</button>}
       </DialogTrigger>
       <DialogContent>
         <header className="grid gap-2 pr-10">
@@ -101,5 +101,12 @@ function SignedIn() {
 }
 
 export function AuthEntry({ signedIn, loginFailed }: { signedIn: boolean; loginFailed: boolean }) {
+  useEffect(() => {
+    // Other tabs may still have the previous account open after an auth redirect.
+    if (!window.BroadcastChannel) return;
+    const channel = new BroadcastChannel("arena-session");
+    channel.postMessage("refresh");
+    channel.close();
+  }, [signedIn]);
   return <div className="mt-6">{signedIn ? <SignedIn /> : <LoginDialog loginFailed={loginFailed} />}</div>;
 }

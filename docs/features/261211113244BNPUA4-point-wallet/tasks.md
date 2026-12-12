@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113244BNPUA4-point-wallet`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113244BNPUA4-point-wallet/artifacts/review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 수령 중 탭 복귀와 더 보기 오류 처리
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 8a71216b27dea9919559c850c003638b58ecbaf5
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: ac8ae113164a975df41fda43d2040f990ea5ad51
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,55 @@
 
 ---
 
+- [DONE][PRD-DATA-POINT-LEDGER] T-261211113244BNPUA4-point-wallet-01 포인트 스키마와 원자적 거래 원장
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-2·3 기준으로 기존 계정 이관, 음수 방지, 동일 거래 재시도와 롤백 후 원장 합계를 확인한다.
+    - AC-2·3 · PG17 신규·기존 계정 이관과 실패 후 재적용 통과. 동시 7P 차감은 10P 중 한 건만 적용해 3P, 원장 삽입 실패 시 롤백, 수정·삭제·전체 삭제 거부 확인. lint·typecheck·단위 2건·DB 5건 통과.
+  - Checklist:
+    - [x] Drizzle 변경과 생성 SQL·메타데이터를 대조하고 격리 PostgreSQL에서 실패·재적용을 검증한다.
+    - [x] 공용 거래와 본인 조회용 읽기 경계를 구현하고 동시 차감·원장 변경 거부·잔액 일치를 검사한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-POINT-REWARDS] T-261211113244BNPUA4-point-wallet-02 한국 날짜별 출석과 라운드별 구제 규칙
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1·4·5·7에 따라 한국 자정, 오래된 요청, 중복 지급과 구제·출석 경합을 서버 계약에서 재현한다.
+    - AC-1·4·5·7 · lint·typecheck·단위 3건·PG17 12건 통과. 동시 10건씩 각각 1회, KST 자정 전후 20P, 구제 경합 10P·11P, 연결 해제·미확인·마감 시 지급 0건.
+  - Checklist:
+    - [x] 서버 날짜로 출석을 검증하고 잠금 내에서 자격을 다시 읽는 경기별 구제 함수를 제공한다.
+    - [x] 서로 다른 DB 연결로 두 처리 순서, 관전 종료·자격 미확인 시 원장 0건, 마감 경계와 재시도를 검증한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-AUTH-ACCESS] T-261211113244BNPUA4-point-wallet-03 인증된 지갑 요청과 경기장 보상 모달
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1·3·5·6에 따라 본인만 조회·수령하고 로그인 안내, 처리 중·완료·재시도, 수령 후 원장과 잔액을 확인한다.
+    - AC-1·3·5·6 · [지급 결과와 화면](./decisions.md#지급-결과와-화면). 두 세션 HTTP와 Chrome 360·1280px, 두 탭 수령·재시도·세션 변경·시계 변경 통과. lint·typecheck·단위 4건·DB 12건·인증 2건 통과.
+  - Checklist:
+    - [x] 세션별 조회·출석 요청과 비로그인 경계를 검증하고 공용 로그인·픽셀 UI를 재사용한다.
+    - [x] 360·1280px에서 키보드·터치, 중복 탭, 재접속·기기 시간대 및 시계 변경·자정 갱신, 관전 연속성을 검증한다.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +136,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 사용자가 구현 커밋 `ac8651f`의 결과 공유 후 A로 구현을 승인했다. 로컬 스쿼시 병합은 별도 승인 대상이다.
 
 ### 테스트 실행 기록
 
@@ -98,6 +149,18 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-12 | PASS  |
+| `pnpm typecheck` | 2026-12-12 | PASS  |
+| `pnpm build` | 2026-12-12 | PASS DB 설정 없이 빌드 |
+| `pnpm test:auth` | 2026-12-12 | PASS 2건 |
+| `pnpm test:props` | 2026-12-12 | PASS 17건 |
+| `pnpm test:race` | 2026-12-12 | PASS 95+8건 |
+| `pnpm test:wallet` | 2026-12-12 | PASS 4건 |
+| `pnpm test:wallet:db` | 2026-12-12 | PASS PG17 12건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-12 | PASS 9건 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-12 | PASS 공용 문서 분류 |
+
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:49034989de59dc3b97b84088d62a19c082bfea76e3774bdbafa8315ff445b5a1 -->

@@ -51,6 +51,12 @@
         "args": [
           "test:race"
         ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "test:wallet"
+        ]
       }
     ],
     "postMergeChecks": [],

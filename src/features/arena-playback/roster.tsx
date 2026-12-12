@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import { viewingSecondsAtTick } from "@/shared/replay/timing";
 import type { Elimination } from "@/shared/replay/result";
@@ -40,7 +41,8 @@ export function Cheers() {
   );
 }
 
-export function Roster({ race, out, view, hidden, ready, choose, sound }: BoardProps & {
+export function Roster({ race, out, view, hidden, ready, choose, sound, reward }: BoardProps & {
+  reward: ReactNode;
   view: ArenaView;
   hidden: number;
   ready: boolean;
@@ -60,6 +62,7 @@ export function Roster({ race, out, view, hidden, ready, choose, sound }: BoardP
       </PixelTabList>
       <PixelTabContent value="entries" className={styles.content}>
         <PixelPanel className={styles.lineup}>
+          {reward}
           <h2>
             {result ? <><PixelArt name="trophy" />최종 순위</> : <><PixelIcon name="flag" />출전 레이서</>}
             {result ? <PixelBadge tone="action">확정</PixelBadge> :
