@@ -1,0 +1,50 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "9da550162c9ca55415a8931fefc8462cb432c3b3",
+  "targetSha": "15398710a5ade09282ffa80d9d246214bc03479b",
+  "targetTree": "1a0348e0c45b076869008fe503dc1ea2de59f800",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a26881-fc76-7cb3-ae2c-881d2958fcbb",
+    "nickname": "Ampere"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "blocking": false,
+      "path": "src/features/race-lifecycle/loop.ts",
+      "line": 29,
+      "detail": "DB 잠금 대기를 작업 예산에서 이중 차감한다."
+    },
+    {
+      "id": "F02",
+      "severity": "P2",
+      "blocking": false,
+      "path": "src/app/api/races/events/route.ts",
+      "line": 1,
+      "detail": "HEAD 요청에 SSE 구독이 남는다."
+    },
+    {
+      "id": "F03",
+      "severity": "P3",
+      "blocking": false,
+      "path": "docs/prd/treadmill-arena-prd.md",
+      "line": 172,
+      "detail": "고정 3분 설명이 실제 경기 주기와 다르다."
+    }
+  ],
+  "findingCount": 3,
+  "blockingFindings": 0,
+  "report": "## 독립 Feature 검수 결과\n\n**Decision — `changes_requested`**\n\n재시도 시간 계산 오류 1건, SSE 구독 자원 회수 문제 1건, PRD 불일치 1건을 확인했습니다.\n\n| 검수 메타데이터 | 값 |\n|---|---|\n| Feature | `261211113245AVRQR6-race-lifecycle` |\n| Reviewer | Codex 독립 서브에이전트 |\n| Role | `feature_reviewer` |\n| Model | `inherit` |\n| Reasoning Effort | `high` |\n| On Unavailable | `inherit` |\n| Review Scope | `feature` |\n| Review Round | `1/1` |\n| Base SHA | `9da550162c9ca55415a8931fefc8462cb432c3b3` |\n| Pre-PR Reviewed Head | `15398710a5ade09282ffa80d9d246214bc03479b` |\n| Pre-PR Reviewed Tree | `1a0348e0c45b076869008fe503dc1ea2de59f800` |\n\n지정된 트리 해시의 일치를 확인했습니다. 워크트리의 후속 커밋 `0ce6f6d`는 `tasks.md` 검증 기록만 변경했으며 구현 검수 대상은 지정된 SHA로 유지했습니다.\n\n## Findings\n\n### F01 · P1 — DB 잠금 대기를 이중 차감해 재시도 기회를 소진함\n\n- **위치** [loop.ts 29~42행](src/features/race-lifecycle/loop.ts#L29), [store.ts 130~140행](src/features/race-lifecycle/store.ts#L130)\n- **관련 계약** FR-2·5, AC-5, SC-01\n\n`claimedAt`은 DB 잠금 획득 이후의 시각입니다. 실행기는 해당 시각으로 계산한 잔여 시간에서 잠금 획득 전부터 측정한 요청 왕복 시간을 다시 차감합니다.\n\n실제 `runRaceLoop`와 `nextTransition`에 가상 시계를 주입해 다음 상황을 재현했습니다.\n\n| 시점 | 관찰 결과 |\n|---|---|\n| T+11,500ms | 재시도 권한 요청 |\n| T+12,800ms | 잠금 획득 후 2차 권한 발급 |\n| T+12,810ms | 실행기에 권한 반환 |\n| 남은 실제 시간 | 1,190ms |\n| 계산된 작업 예산 | −110ms |\n| 워커 호출 횟수 | 0회 |\n\nT+13,600ms에 준비가 완료됐다면 T+14,600ms 출발이 가능합니다. 현재 구현에서는 계산 자체를 건너뛰고 최종 만료 시 취소됩니다.\n\n**조치** — 잠금 획득 전 경과 시간을 중복 차감하지 않도록 DB 기준 잔여 시간과 로컬 타이머의 기준점을 맞추세요. 게시 직전 DB 기한 재검사는 유지하고, 잠금 대기 후 작업 가능한 시간이 남은 경우의 회귀 검사를 추가하세요.\n\n### F02 · P2 — SSE 경로의 HEAD 요청이 종료 후에도 폴링을 유지함\n\n- **위치** [events/route.ts 1~6행](src/app/api/races/events/route.ts#L1), [stream.ts 72~125행](src/features/race-lifecycle/stream.ts#L72)\n- **관련 계약** FR-4, AC-3\n\n현재 Next.js는 명시적인 HEAD 핸들러가 없으면 GET 핸들러를 호출합니다. SSE 구독이 생성되지만 HEAD 응답에는 본문을 전달하지 않습니다. 정상 응답 종료에서는 요청 중단 신호도 발생하지 않습니다.\n\n설치된 Next.js의 `autoImplementMethods`, `sendResponse`, `signalFromNodeResponse`와 실제 `createRaceFeed`를 결합해 메모리에서 재현했습니다.\n\n- HEAD 응답 종료 후 `signal.aborted === false`\n- 상태 변화가 없는 경우 15초간 추가 조회 75회\n- 이후 keep-alive 처리 시점에 구독 해제\n\n반복적인 상태 확인 요청이 들어오면 실제 관전자 없이도 폴링이 지속될 수 있습니다.\n\n**조치** — 명시적인 HEAD 핸들러로 스트림과 구독 생성을 방지하고, 응답 종료 후 추가 조회가 없는지 검증하세요.\n\n### F03 · P3 — PRD 운영 설명에 고정 3분 주기가 남아 있음\n\n- **위치** [treadmill-arena-prd.md 172행](docs/prd/treadmill-arena-prd.md#L172)\n- **관련 계약** PRD-OPS-RUNTIME, Curated Documentation Impact\n\n운영 설명에 `게임 루프(3분 주기)`가 남아 있습니다. 같은 문서 42~56행과 실제 구현은 조기 종료, 연장, 취소에 따라 다음 편성 시각이 달라집니다. D002에서 확인한 정상 경기 두 건도 각각 약 113.517초와 111.117초의 주기입니다.\n\n해당 불일치에 대한 수정이나 구체적인 후속 추적 기록을 확인하지 못했습니다.\n\n**조치** — 고정 3분 표현을 제거하고 실제 관전 길이와 결과 표시 기간에 따라 순환하는 상시 실행 방식으로 맞추세요. 수정을 보류하면 문서 경로와 근거, 미해결 사항, 사유를 포함한 실제 후속 추적 대상을 기록하세요.\n\n## 검증 근거\n\n- 필수 Feature 문서 4개, 지정된 공용 문서 3개, 비교 보고서 및 변경 파일 39개를 검토했습니다.\n- 전이·스트림 검사 12개와 게시 검사 9개를 메모리에서 독립 실행해 **21개 모두 통과**했습니다.\n- 전체 5,400틱의 관전 밀리초 계산을 독립 산술식과 대조해 불일치 0건을 확인했습니다.\n- `git diff --check`를 통과했습니다.\n- D001~D003의 실제 PostgreSQL, S3 호환 서버, 프로세스 중단, 로그, HTTP/SSE 통합 검증은 주 에이전트의 기록을 대조했습니다.\n- README 편집 보류는 `decisions.md` 38~40행에 근거가 있으며 적절합니다.\n- 비교 보고서는 가상 예시와 실측값을 구분합니다. 별도 성능 개선 주장에 대한 증거 누락은 발견하지 못했습니다.\n\n## 잔여 위험\n\n실제 CDN 환경과 장기 부하는 기존 검증 범위에서 제외되어 있습니다. F01과 F02는 각각 가상 시계 및 프레임워크 함수 결합으로 재현했으며 실제 DB 잠금과 프로덕션 HEAD 요청을 이용한 재검증은 수행하지 않았습니다.\n\n이번 검수는 최대 허용 라운드인 1회차입니다. 수정 후 변경된 대상과 미해결 위험은 주 에이전트가 기록해야 합니다. 파일 변경, 워크플로 명령, 추가 위임은 수행하지 않았습니다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#lifecycle-review-fix",
+    "resolution": "F01 잠금 후에 DB와 로컬 시각을 맞추고 재시도 예산을 한 번만 계산했다. F02 HEAD에 구독을 만들지 않는다. F03 상시 순환 주기를 정정했다. 변경된 구현은 주 에이전트가 검증했다."
+  }
+}

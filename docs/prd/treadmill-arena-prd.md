@@ -39,14 +39,22 @@
 
 ### 3.1 자동 경주 사이클 (PRD-RACE-CYCLE)
 
-약 2~3분 주기로 무한 반복한다.
+관전자가 없어도 서버가 한 번에 한 경기씩 진행한다. 제작자가 없는 `READY` 기본 프롭이 8종 미만이면 `WAITING`으로 대기한다. 후보가 충분하면 다섯 트랙 중 하나를 무작위로 뽑고, 일반 트랙은 8종, 난투는 후보 수와 10종 중 작은 수만큼 중복 없이 추첨한다. 편성 시 레인과 모델·스탯, 콜라이더, 트랙 설정과 비공개 시드를 고정한다.
 
 | 단계 | 소요 시간 | 서버 동작 | 클라이언트 동작 |
 | :--- | :--- | :--- | :--- |
-| **1. BETTING** | 60초 | 출전 프롭(8~10종) 및 트랙 조건 공개, 베팅 접수, 배당률 SSE 송출 | 프롭 대기 인트로 뷰, 스탯 확인 및 베팅 UI 활성화 |
-| **2. LOCKED** | 3~5초 | 베팅 마감, Rapier3D 시뮬레이션 실행, 리플레이 바이너리 생성/배포 | 카운트다운 표시, 리플레이 바이너리 사전 다운로드 |
-| **3. RACING** | 정규 최대 60초 + 연장 관전 최대 10초 | `raceStartsAt` 브로드캐스트 | 3D 보간 재생, 킬 피드·계기판 HUD·응원 팝업 활성화 |
-| **4. RESULT** | 15초 | 패리뮤추얼 정산, 로열티 지급, 유저 연승/연패 갱신 | 우승 프롭 클로즈업, 폭죽 연출, 획득 포인트 배너 |
+| **1. BETTING** | 60초 | 출전 명단과 트랙 조건, 마감 시각 공개 | 프롭 대기 인트로 뷰, 스탯 확인 및 베팅 UI 활성화 |
+| **2. LOCKED** | 정상 3~5초, 장애 시 최대 15초 | 접수 종료, 시뮬레이션과 두 파일의 게시 확인 후 출발 예약 | 카운트다운 표시, 본 경주와 낙하 자료 사전 다운로드 |
+| **3. RACING** | 정규 최대 60초 + 연장 관전 최대 10초 | 예약한 출발과 관전 길이에 따라 진행 | 3D 보간 재생, 킬 피드·계기판 HUD·응원 팝업 활성화 |
+| **4. RESULT** | 종료 시각부터 15초 | 완료 결과와 프롭 전적을 함께 확정 | 우승 프롭 클로즈업, 폭죽 연출, 획득 포인트 배너 |
+| **준비 실패 시 CANCELLED** | 취소 시각부터 15초 | 사유와 전액 환불 대상 기록 | 취소 사유 안내 후 다음 라운드 대기 |
+
+#### 마감과 복구
+
+- 마감 시각 T부터 접수할 수 없다. 첫 준비 결과는 T+4초까지 채택한다. 계산·게시 실패나 만료 시 같은 입력으로 한 번만 재시도하고 최종 결과는 T+14초까지 채택한다. 새 시도는 각 기한 전에만 시작한다. 늦은 응답은 무시한다.
+- 출발은 T+3초와 채택 후 1초 중 늦은 시각이다. 본 경주와 낙하 자료를 모두 확인한 뒤 DB 잠금을 얻고 예약 직전에 읽은 DB 시각을 채택 기준으로 삼는다. 두 번째 실패나 기한 초과 시 경기를 취소한다.
+- 재시작해도 마감과 시도 기한, 확정한 출발은 유지한다. 종료를 놓쳤다면 원래 종료 시각으로 경기를 한 번 확정하고, 표시 기간이 지났다면 다음 경기 하나만 새로 연다. 중단 기간의 경기를 소급 생성하지 않는다.
+- 경기 ID별로 완료 시 우승자와 순위, 취소 시 전액 환불 대상을 조회할 수 있다. 취소 경기에는 우승자나 전적이 없다. 베팅 접수·배당률 송출과 포인트 원장의 정산·로열티 지급·환불 실행은 별도 기능에서 처리한다.
 
 #### 종료와 순위
 
@@ -153,15 +161,15 @@ AI 프롭 모더레이션(비활성화/삭제) 및 물리 스탯(`mass`, `fricti
 
 - **`user` (Better Auth 통합):** `id`, `email`, `name`, `image`, `role('user'|'admin')`, `points`, `lastDailyClaimAt`, `currentStreak`, `maxWinStreak` (+ Better Auth 기본 `session`, `account`, `verification`)
 - **`props`:** `id`, `name`, `normalizedName`(unique), `creatorId`, `status('GENERATING'|'READY'|'FAILED')`, `glbUrl`, `thumbnailUrl`, `colliderData`(jsonb), `mass`, `friction`, `restitution`, `rollingScore`, `stabilityScore`, `tags`(text[]), `totalRaces`, `totalWins`, `priorityQueue`
-- **`races`:** `id`, `roundNumber`(bigserial), `status('BETTING'|'LOCKED'|'RACING'|'FINISHED')`, `trackCondition`, `trackConfig`(jsonb), `bettingEndsAt`, `raceStartsAt`, `replayUrl`, `winnerPropId`, `totalBetPool`
-- **`race_entries`:** `id`, `raceId`, `propId`, `laneIndex`, `seedPool`, `userBetPool`, `finalRank`, `eliminatedAtMs`
+- **`races`** · 경기 ID와 증가하는 번호, 상태(`BETTING`, `LOCKED`, `RACING`, `FINISHED`, `CANCELLED`), 변경 순서, 트랙과 설정, 비공개 시드, 총 베팅액, 편성·마감 시각, 시도 번호·만료 시각, 게시 시각과 두 URL, 비공개 워커 결과, 출발·종료 예약, 우승자·완료 시각 또는 취소 시각·사유를 저장한다. `FINISHED`의 공개 단계는 `RESULT`다.
+- **`race_entries`** · 출전 ID, 경기 및 프롭 ID, 레인, 모델·스탯 사본과 콜라이더, 기본 풀과 유저 베팅액, 최종 순위, 탈락 물리 틱과 관전 밀리초를 저장한다. 경기 내 프롭과 레인은 각각 고유하다. 생존자의 탈락 값은 비워 둔다.
 - **`bets`:** `id`, `userId`, `raceId`, `entryId`, `amount`, `payout`, `status('PENDING'|'WON'|'LOST'|'REFUNDED')`
 - **`point_ledger` (불변 원장, PRD-DATA-POINT-LEDGER):** `id`, `userId`, `type`, `amount`, `balanceAfter`, `referenceId`, `description`, `createdAt`
   - *동시성 원칙:* 모든 포인트 증감은 DB 트랜잭션 내에서 조건부 업데이트(`points >= amount`)와 `point_ledger` 기록을 원자적으로 처리.
 
 ## 7. 비기능 요구사항 및 운영 주의사항
 
-- **배포 인프라 (PRD-OPS-RUNTIME):** 상시 실행되는 게임 루프(3분 주기), Rapier3D 워커, SSE 장기 연결을 위해 Vercel 같은 서버리스 환경 대신 **VPS / Docker (Node.js 상시 실행 — Railway, Fly.io, AWS EC2 등)** 배포를 원칙으로 함.
+- **배포 인프라 (PRD-OPS-RUNTIME):** 경기별 관전 길이와 결과 또는 취소 표시 시간에 따라 순환하는 상시 게임 루프, Rapier3D 워커, SSE 장기 연결을 위해 Vercel 같은 서버리스 환경 대신 **VPS / Docker (Node.js 상시 실행 — Railway, Fly.io, AWS EC2 등)** 배포를 원칙으로 함.
 - **법적/정책 준수 (PRD-POINT-FREE-ONLY):** 포인트의 유료 판매 및 현금 환전 기능을 절대 도입하지 않아 사행성(게임물관리위원회 등급 분류 이슈) 리스크를 원천 차단.
 - **로컬 개발 참고 (PRD-OPS-LOCAL-SSE):** `localhost`(HTTP/1.1) 환경에서는 브라우저 도메인당 동시 SSE 연결이 최대 6개로 제한되므로 테스트 시 유의.
 

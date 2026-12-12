@@ -11,6 +11,7 @@
     "dev": "pnpm build:race && next dev",
     "build": "pnpm build:race && next build",
     "build:race": "tsc -p tsconfig.race.json",
+    "race:run": "node --env-file-if-exists=.env --env-file-if-exists=.env.local out/race/features/race-lifecycle/main.js",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
@@ -23,6 +24,7 @@
     "db:seed:props": "tsx scripts/seed-base-props.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@better-auth/drizzle-adapter": "1.7.30",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@radix-ui/react-dialog": "^1.3.4",

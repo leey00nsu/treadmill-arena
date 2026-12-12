@@ -1,17 +1,6 @@
 import { RACE_TICK_CAP } from "./track.js";
-
-export type Elimination = {
-  propId: string;
-  tick: number;
-  lastValidProgressMeters: number;
-};
-
-export type RaceRanking = {
-  propId: string;
-  rank: number;
-  eliminatedAtTick: number | null;
-  progressMeters: number;
-};
+import type { Elimination, RaceRanking } from "../../shared/replay/result";
+export type { Elimination, RaceRanking } from "../../shared/replay/result";
 
 type Standing = Omit<RaceRanking, "rank"> & { seedPriority: number };
 

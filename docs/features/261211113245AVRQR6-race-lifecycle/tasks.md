@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113245AVRQR6-race-lifecycle`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113245AVRQR6-race-lifecycle/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 재시도 잔여 시간 계산, HEAD 요청의 구독 정리, 운영 문서의 경기 주기 설명 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 15398710a5ade09282ffa80d9d246214bc03479b
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 1a0348e0c45b076869008fe503dc1ea2de59f800
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,61 @@
 
 ---
 
+- [DONE][PRD-RACE-CYCLE] T-261211113245AVRQR6-race-lifecycle-01 라운드 편성·시도·종료를 저장하고 프롭 전적에 한 번 반영
+  - Date: 2026-12-12
+  - Acceptance:
+    - FR-1·3·5 / AC-1·4. PostgreSQL에서 출전 정보와 입력이 고정되고 여러 실행자와 재시작에도 한 번만 편성·확정된다. 후보 부족 시 대기한다.
+    - FR-2·5 / AC-5. 마감 시각과 시도 만료를 지키며 늦은 채택과 취소 번복을 막는다. 확정 전적과 취소 환불 대상을 분리한다.
+    - 두 연결의 경합, 7→8→10종·5개 트랙 편성, 입력 고정, 확정 도중 오류·재실행, 6경기 전적·취소 제외를 격리 PostgreSQL 17.12에서 확인했다.
+  - Checklist:
+    - [x] Drizzle 스키마·제약과 생성 마이그레이션, 편성 및 시도 권한·기한, 외부 결과 채택과 복구 전이를 구현한다.
+    - [x] 완료·취소 계약과 통산 및 최근 5경기 조회를 연결하고 PRD·카탈로그 문서를 갱신한다.
+    - [x] 계획의 01 경계 회귀 검사와 격리 DB 검증을 수행한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/prop-catalog-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-REPLAY] T-261211113245AVRQR6-race-lifecycle-02 서버 게임 루프와 시한이 있는 리플레이 게시 연결
+  - Date: 2026-12-12
+  - Acceptance:
+    - FR-1~3·5 / AC-1·2·5. 관전자 없이 연속 진행한다. 동일 출전 순서와 종료 틱의 v1 Gzip·낙하 JSON을 공개 경로에서 읽을 수 있어야 출발한다.
+    - 마감 기준 최대 15초와 재시도 한 번을 지키며 부분 게시·지연·오류에도 취소 또는 완료 한 건만 남는다.
+    - PostgreSQL 17과 로컬 S3rver에서 관전자 없이 두 경기 연속 완료 후 세 번째 편성을 확인했다. 단계별 재기동, 게시 시한·손상 및 오류 로그 검증을 통과했다.
+  - Checklist:
+    - [x] Node 실행 진입점, 워커와 S3 호환 업로드·공개 읽기 검증, 환경 설정 예시를 추가한다.
+    - [x] 시도별 절대 기한과 종료·재시작을 처리하고 계획의 02 회귀 검사와 로컬 게시·재시작·로그 검증을 수행한다.
+    - [x] 실행 방법·설정·복구 절차를 공용 개요에 작성한다.
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261211113245AVRQR6-race-lifecycle-03 공개 현재 경기 조회와 SSE 중계·재연결
+  - Date: 2026-12-12
+  - Acceptance:
+    - FR-1~5 / AC-1~5. 최초 조회와 SSE가 같은 서버 시각 기준으로 최신 경기를 제공하며 접수 마감·게시·종료 공개 경계를 지킨다.
+    - 비로그인 두 연결, 연장과 라운드 변경을 넘긴 재접속, DB 오류와 종료에서 중복·역행·구독 누수와 비공개 정보 노출이 없다.
+    - 독립 현재 조회와 SSE 두 개에서 공개 단계, 마감·게시와 연장·결과, 다음 경기 재연결 및 단절 후 조회 중단을 확인했다.
+  - Checklist:
+    - [x] Next.js 현재 상태와 SSE 경로, 공개 필드 변환·변경 순서·종료 정리를 구현한다.
+    - [x] 계획의 03 회귀 검사 및 HTTP·SSE 사전 수신·장애·로그 통합 검증을 수행한다.
+    - [x] 공용 개요에 스냅샷·중계·오류와 재접속 사용 예시를 추가한다.
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +142,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 2026-12-12 · 사용자가 구현 승인 단계에서 `A`로 자동 경주 사이클 및 검수 후 보완 결과(48807b3)를 승인했다. 로컬 병합은 별도 승인 대상이다.
 
 ### 테스트 실행 기록
 
@@ -98,6 +155,16 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-12 | PASS |
+| `pnpm typecheck` | 2026-12-12 | PASS |
+| `pnpm build` | 2026-12-12 | PASS · Next.js 및 실행기 |
+| `pnpm test:auth` | 2026-12-12 | PASS · 2개 |
+| `pnpm test:props` | 2026-12-12 | PASS · 17개 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-12 | PASS |
+| `pnpm test:race` | 2026-12-12 | PASS · 60개 |
+| `pnpm db:migrate` | 2026-12-12 | PASS · 격리 DB 재적용과 충돌 복구 |
+| `pnpm db:seed:props` | 2026-12-12 | PASS · 기본 12종 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:95ad7610a4e8f6448c5da1116449930315b97610a63b98759c1981ccf265f2e4 -->

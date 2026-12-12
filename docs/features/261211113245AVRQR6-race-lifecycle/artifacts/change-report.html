@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자동 경주 사이클 · 경기 중간에 접속하면</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a26;color:#eef4fa;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1100px;margin:auto;padding:42px 24px 55px}
+header, .cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #385065;padding-bottom:16px;font-size:14px;font-weight:700;letter-spacing:.06em}
+em{color:#c1fa79;font-style:normal}h1{font-size:clamp(28px,4.5vw,44px);letter-spacing:-.05em;line-height:1.28;margin:34px 0 10px}h2{font-size:22px;letter-spacing:-.035em;margin:0}p{margin:8px 0 16px;color:#c5d2df}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:26px 0 18px}article,section{background:#192839;padding:24px;border:1px solid #365069;border-radius:16px}
+article+article{border-color:#8dbf61}small,.cap{color:#afc4da;font-size:13px}.cap{margin-bottom:9px;font-weight:650}ol{list-style:none;margin:20px 0 6px;padding:0}
+li{position:relative;padding:0 0 20px 24px;border-left:2px solid #57738b;margin-left:6px}li:last-child{border-color:transparent;padding-bottom:0}
+li:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;background:#adc2da;border-radius:50%;box-shadow:0 0 0 4px #192839}article+article li:before{background:#c1fa79}
+li span{color:#ceddec;display:block;font-size:15px}section{margin:18px 0}section p:last-child{margin-bottom:0}
+.clock{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}.clock b{font-size:25px;color:#c1fa79;font-variant-numeric:tabular-nums}.clock span{font-size:14px;color:#c4d8e9}
+.tape{display:flex;overflow:hidden;gap:3px;height:16px;border-radius:5px;margin:15px 0 10px}.tape i:nth-child(1){flex:60;background:#73cfff}.tape i:nth-child(2){flex:4;background:#ffc876}.tape i:nth-child(3){flex:70;background:#c1fa79}.tape i:nth-child(4){flex:15;background:#caafff}
+.labels{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:14px}.labels b:nth-child(1){color:#73cfff}.labels b:nth-child(2){color:#ffc876}.labels b:nth-child(3){color:#c1fa79}.labels b:nth-child(4){color:#caafff}
+.note{border-left:4px solid #ffc876}footer{color:#b5c8dc;font-size:14px;margin-top:24px}a{color:#b5e6ff}code{color:#e0eaf3}
+@media(max-width:720px){main{padding:22px 14px}.cols{grid-template-columns:1fr}article,section{padding:18px}.clock{gap:8px}h2{font-size:20px}}
+</style>
+</head>
+<body><main>
+<header><span>TREADMILL ARENA　/　자동 경주</span><em>서버 구현 · 로컬 검증</em></header>
+<h1>경주 도중 들어오면 어디서 시작할까?</h1>
+<p>예시로 오후 2시에 출발한 경주에 2시 1분 5초에 접속한다. 물리 90초까지 두 종 이상 생존한 경우다.</p>
+<div class="cols">
+<article>
+<div class="cap">AS-IS　/　변경 전 <span>개발용 프리뷰</span></div>
+<h2>접속할 때마다 새로 계산</h2>
+<ol>
+<li><b>프리뷰 열기</b><span>브라우저에서 트랙과 예시를 선택한다.</span></li>
+<li><b>한 경기 계산</b><span>각 요청이 워커를 호출한다. 실패하면 직접 다시 시도한다.</span></li>
+<li><b>처음부터 재생</b><span>브라우저가 자체 재생 시계를 가진다. 다른 사람과 공유하는 출발 시각이 없다.</span></li>
+<li><b>종료 후 대기</b><span>다시 보거나 새로 계산할 수 있다. 실제 전적은 남지 않는다.</span></li>
+</ol></article>
+<article>
+<div class="cap"><em>TO-BE　/　승인된 동작</em><span>US-1~3 · FR-1~5</span></div>
+<h2>이미 진행 중인 경주에 합류</h2>
+<ol>
+<li><b>자동 편성</b><span>접속자가 없어도 트랙과 8~10종을 공개하고 서버 기준으로 마감한다.</span></li>
+<li><b>마감 후 준비</b><span>공통 리플레이와 낙하 기록을 게시하고 출발 시각을 알린다.</span></li>
+<li><b>현재 시점으로 연결</b><span>공개 조회와 SSE가 같은 라운드와 시각을 전달한다. 재연결해도 현재 장면을 계산할 수 있다.</span></li>
+<li><b>결과 확정 후 다음 경기</b><span>종료 시 순위와 전적을 한 번 반영하고 15초 뒤 다시 편성한다.</span></li>
+</ol></article>
+</div>
+<section>
+<div class="cap">정상 경주 예시 · AC-1~3 <span>가상 시각 · 실측 아님</span></div>
+<h2>관전 65초에 해당하는 물리 시각은 75초</h2>
+<div class="tape" role="img" aria-label="편성 공개 60초, 준비 예시 4초, 관전 최대 70초, 결과 15초"><i></i><i></i><i></i><i></i></div>
+<div class="labels"><b>BETTING 60초</b><b>LOCKED 4초 예시</b><b>RACING 최대 70초</b><b>RESULT 15초</b></div>
+<div class="clock"><span>14:01:05 접속</span><b>60 + 5 × 3 = 75초</b><span>4,500틱 · 종료까지 관전 5초</span></div>
+<p>14:01:10에 결과로 전환하고 14:01:25에 다음 라운드를 연다. 일찍 승부가 나면 실제 종료 시각부터 15초를 센다. 마지막 낙하가 끝날 때까지 경기 시간을 늘리지 않는다.</p>
+</section>
+<section class="note">
+<div class="cap">장애 처리 · AC-4~5 <span>SC-01 · 정책 선택 완료</span></div>
+<h2>준비가 늦어지면 한 번만 재시도</h2>
+<p>평소 마감 후 3~5초 안에 출발한다. 계산이나 게시가 실패하거나 지연되면 같은 조건으로 한 번 더 시도한다. 마감 후 총 15초 이내에 출발할 수 없거나 재시도가 실패하면 취소를 15초간 알리고 전액 환불 대상으로 기록한다. 우승과 전적은 생기지 않는다.</p>
+<p>출전 후보가 8종 미만이면 새 편성을 기다린다. 재시작 시 이미 공개한 경기의 시각을 복원하고 결과 중복을 막는다.</p>
+</section>
+<section id="verified">
+<div class="cap">실제 확인 결과 · 2026-12-12 <span>PostgreSQL 17 · 로컬 S3 호환 서버</span></div>
+<h2>관전자가 없어도 두 경기가 끝나고 세 번째 경기가 열렸다</h2>
+<p>고속 트랙은 35.517초, 기본 트랙은 33.117초 동안 진행됐다. 각 경기 후 결과를 15초간 표시했고, 합계 16전과 우승 2건을 기록했다.</p>
+<div class="clock"><span>별도 지연 검사</span><b>마감 후 14.625초</b><span>한 번 재시도한 경기의 출발 시각</span></div>
+<p>예약 커밋과 웹 조회에 각각 100ms 지연을 더했다. HTTP 조회와 두 SSE 연결에서 Gzip과 낙하 기록을 받았을 때 출발까지 각각 724ms, 591ms, 590ms가 남았다. 이 수치는 로컬 조건에서 관찰한 사례다.</p>
+<p>검수 후 DB 잠금을 2.9초 유지했다. 잠금 해제 후 실제 워커와 파일 게시에 2.469초가 남아 마감 14.258초 뒤 출발을 예약했다. 게시 기한을 초과한 별도 경기는 취소됐다. SSE 주소에 HEAD를 세 번 보낸 뒤 1.6초 동안 추가 DB 조회는 없었다.</p>
+<p>두 번 중단된 준비는 세 번째 호출 없이 취소됐다. 환불 대상은 기록했으며 포인트를 이동하지 않았다. <a href="../decisions.md">검사 조건 보기</a></p>
+</section>
+<footer>
+<p><b>검증 방법</b>　관전자 없이 두 경기를 진행하고, 두 연결의 중간 접속·재연결을 대조한다. 중복 실행과 업로드 실패를 재현해 전적과 취소 기록을 확인한다.</p>
+<p><b>변경 전 근거</b>　<code>src/features/race-preview/simulate.ts</code>의 요청별 계산, <code>src/shared/replay/timing.ts</code>의 관전 시각 변환, <code>src/shared/db/schema.ts</code>의 경기 테이블 부재를 확인했다.</p>
+<p><b>범위</b>　서버와 중계 데이터를 구현했다. 경기장 화면, 포인트 정산·환불 실행, 응원과 운영 배포는 후속 범위다. <a href="../spec.md">스펙 원문</a> · <a href="../decisions.md">결정 기록</a></p>
+</footer></main></body></html>

@@ -1,28 +1,23 @@
-# Implementation Plan: race-lifecycle
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
+# Implementation Plan: 자동 라운드와 경기 SSE
 
 ## 개요
 
 - **기능 ID**: 261211113245AVRQR6
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-11
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261211113245AVRQR6-race-lifecycle/decisions.md
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested — 단계별 재시작, 출발 전 수신, 오류 로그 검증 보완
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: f2804e1a768eaf94bd6cdd2982f6d358bb59151048f4cab8cd508a40c705868b
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: d668609e19d466db615f2598ffb2b22cfa4dff4f067505c4c090d78f8175d52e
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
@@ -30,106 +25,118 @@
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 저장 | PostgreSQL 17, pg, Drizzle | 기존 props와 같은 DB에서 단계와 전적을 함께 확정한다. |
+| 실행 | Node 22.x 독립 프로세스, TypeScript, 기존 runRace | 웹 서버가 여러 번 로드돼도 경기가 새로 시작되지 않는다. |
+| 게시 | S3 호환 클라이언트 @aws-sdk/client-s3, 공개 HTTP GET | 쓰기 설정과 관전자 URL을 분리해 두 파일의 실제 전달을 검사한다. |
+| 관전 | Next.js App Router Node Route Handlers, SSE | 기존 서버에서 공개 읽기와 단방향 변경 알림을 제공한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
+### 01 · 편성, 시도와 전적 (D001)
 
----
+- DB에 races, race_entries를 추가한다. 경기 ID와 증가하는 고유 번호, 시각, 상태, 변경 순서, 비공개 시드, 프리셋과 해석된 설정, 시도 번호와 만료, 게시 자료와 확정 전 결과, 완료/취소 근거를 보존한다. 출전자 ID·레인은 경기 내 각각 고유하고 props를 참조한다. 공개용 모델·스탯과 물리용 콜라이더·수치를 편성 때 복사한다. 금액 필드는 PRD 기본 계약만 준비하며 베팅 쓰기나 포인트 거래는 하지 않는다.
+- 짧은 PostgreSQL 트랜잭션에서 고정 키의 트랜잭션 advisory lock으로 첫 편성까지 직렬화한다. 잠금 획득 뒤 DB 현재 시각을 사용하고 동시에 진행하는 경기 수를 DB 제약으로도 제한한다. 외부 작업은 트랜잭션 밖에서 수행한다. 시간과 추첨은 격리 검사에서만 주입 가능하게 한다. 후보 부족 시 새 행 없이 WAITING을 제공하고 주기적으로 다시 확인한다.
+- 다섯 트랙에서 무작위 선택, READY 기본 프롭을 비복원 추출한다. 일반 8종, 난투 min(10, 후보 수)로 정한다. 편성 시각부터 60초 뒤 마감 T로 고정한다. 전이 함수에서 T 전에는 준비를 맡기지 않는다. T부터 LOCKED이며 1차 권한을 영속화한 뒤에만 일을 시작한다.
+- 출발 전 최소 1초의 다운로드 시간을 확보하도록 1차 채택은 T+4초까지, 최종 채택은 T+14초까지 허용한다. 정상 출발은 max(T+3초, 채택 시각+1초)다. 일찍 실패하면 즉시 같은 입력으로 2차 권한을 얻을 수 있다. 재시도에도 출발은 T+3초 이상, T+15초 이하다. 채택은 기한과 같은 시각까지, 신규 시도는 기한 전에만 허용한다. 최초 실행이 늦으면 지난 시도 구간을 되살리지 않는다. 시작이 확정된 뒤에는 재시도하지 않는다.
+- 준비 성공·실패는 경기 ID·상태·시도 번호·기한·미게시 여부가 맞을 때만 반영한다. 늦은 작업의 성공과 실패를 모두 무시한다. 재시작 시 미완료 시도는 저장한 만료까지 기다린다. 최종 실패는 CANCELLED와 전액 환불 대상 사유를 남기고 15초간 공개한다. 취소·정상 완료의 라운드 ID와 상태를 후속 소비자가 재조회할 수 있도록 한다.
+- 출발 예약부터 실제 시작 전까지 LOCKED, 시작부터 관전 종료 전까지 RACING을 제공한다. 종료 시각은 기존 viewingSecondsAtTick을 사용해 밀리초 단위 올림으로 저장한다. 완료 처리 시 FINISHED, 원래 종료 시각, 우승자, 최종 순위, 탈락 물리 틱과 관전 밀리초, 통산 카운터를 원자적으로 반영한다. 결과 상태는 종료 시각부터 15초다. 최근 경기 조회는 FINISHED만 프롭별 종료 내림차순·동시 경기 ID 오름차순으로 최대 5건을 기존 projectPropCareer에 연결한다.
+- 재시작이 출발·종료를 모두 지났어도 게시된 경기의 원래 결과만 확정한다. 15초가 지난 결과는 즉시 다음 실제 편성으로 넘어간다. 오래된 라운드를 소급 생성하지 않는다. 종료 전 오류는 롤백 후 같은 저장 상태에서 재개한다.
+
+### 02 · 실행과 게시 (D002)
+
+- 독립 실행 명령 pnpm race:run과 빌드 경로를 둔다. 워커의 일반 Node 진입점과 worker.js 상대 경로를 유지한다. 웹 요청이나 빌드에서 자동 기동하지 않는다. 루프는 짧은 주기로 DB 전이를 호출하고 외부 준비 작업이 멈춰도 기한·복구를 처리한다. 중복 실행 시에도 시도당 한 소유자만 실행한다. 연결·쿼리·외부 호출 시간과 재시도 간격을 제한하고 종료 신호에 타이머·워커·연결을 정리한다.
+- 워커에 남은 예산을 전달하고 저장한 트랙 설정과 워커 설정이 달라지면 채택하지 않는다. v1 디코더로 출전자 순서·종료 틱을 대조하고 결과 순위·탈락 기록·낙하 목록이 서로 맞아야 한다. 원본 결과와 시드는 비공개로 보존한다.
+- 시도별 추측하기 어려운 고유 경로에 본 경주 Gzip과 낙하 JSON을 쓴다. Gzip은 브라우저가 파일 자체를 받도록 HTTP Content-Encoding을 사용하지 않는다. 응답 크기와 시간을 제한한 공개 GET으로 두 파일의 바이트가 같은지 검증한 후 한 트랜잭션에서 URL과 예약을 채택한다. 실패한 객체는 앱에서 참조하지 않는다. 별도 저장소 수명 관리 대상으로 문서화한다.
+- 서버 설정은 DATABASE_URL과 S3 엔드포인트·버킷·리전·쓰기 자격·공개 기준 URL을 구분한다. .env.example에는 예시만 둔다. 외부 SDK 자동 재시도로 SC-01 한도를 우회하지 않는다. 실서비스 계정이나 외부 배포는 사용하지 않는다.
+
+### 03 · 공개 조회와 SSE (D003)
+
+- GET /api/races/current와 GET /api/races/events가 같은 일관된 읽기와 공개 필드 허용 목록을 사용한다. UTC 서버 시각, 라운드 번호·ID, 상태와 변경 순서, 접수 가능 여부·마감, 트랙과 출전 명단을 제공한다. 게시 후에만 출발·종료와 관전 시각 자료, 두 URL과 탈락 이벤트를 제공한다. 공식 순위·우승자는 RESULT에서만, 취소 사유는 CANCELLED에서만 내보낸다.
+- DB 단계가 지연돼도 T부터 접수 불가다. 예약된 출발은 시각으로 반영하고 종료 확정 지연 중에는 완료되지 않은 결과를 내보내지 않는다. 기간이 지난 결과·취소와 미편성은 WAITING으로 표현한다. 읽기로 DB를 변경하지 않는다.
+- SSE 첫 메시지는 최신 전체 상태다. 짧은 주기로 DB를 읽고 라운드 번호와 상태 변경 순서로 중복·역행을 막는다. 시각에서 파생된 변화와 같은 LOCKED 내 게시 완료도 구분한다. 서버 시각만 달라진 동일 상태는 재발송하지 않는다. 단절 후 이전 이벤트 ID와 무관하게 최신 상태부터 시작한다. 유휴 연결은 주석으로 유지한다. 느린 소비자에게 무한 적재하지 않는다.
+- 캐시와 버퍼링을 막는다. 초기 읽기 불가 시 재시도 가능한 503, 전송 중 DB 장애는 오류 통지 후 종료한다. 요청 abort·스트림 cancel·쓰기 실패·오류에서 타이머와 DB 자원을 회수한다. 환경변수·시드·비공개 결과·내부 오류를 직렬화하지 않는다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
+- 01 · src/shared/db/schema.ts, drizzle/ 생성물, src/entities/prop/catalog.server.ts, src/features/race-lifecycle/의 경기 저장소와 전이·조회 계약, tests/race-lifecycle*.test.ts
+- 02 · 같은 모듈의 준비·게시·실행기, Node 진입점과 필요한 tsconfig, package.json·pnpm-lock.yaml·.env.example, tests/race-publication*.test.ts
+- 03 · 같은 모듈의 공개 상태와 스트림, src/app/api/races/{current,events}/route.ts, tests/race-stream*.test.ts
+- 서버 공통 코드의 런타임 import는 Node 빌드에서 해석 가능한 경로를 사용한다. 기존 서버 전용 경계와 브라우저용 리플레이 계약을 유지한다. 테스트 보조 파일은 tests/에 두며 테스트 전용 옵션을 HTTP에 노출하지 않는다.
 
----
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: [결정 기록](./decisions.md)의 D001은 트랜잭션과 시도 소유권, D002는 게시 단위와 기한, D003은 재연결 시점의 공개 상태를 정한다. 각 작업 시작·완료 때 검증 근거와 한계를 갱신한다.
 
 ## Curated Documentation Impact
 
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: ADD
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: ADD
+- **Reason**: PRD의 네 단계와 데이터 요약에 취소·시도 한도와 환불 경계를 반영한다. 새 공용 개요에 실행·게시·중계 계약과 복구 절차를 설명한다. 기존 카탈로그 문서의 빈 최근 경기 설명도 갱신한다. 개발 프리뷰와 독립 워커의 기존 사용법은 유지한다. 기존 README의 실행 안내 보완은 [보류 근거](./decisions.md#readme-scope)에 따른다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:prd/prop-catalog-overview.md, docs:prd/race-lifecycle-overview.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-
----
+| api-data-contract | UPDATE | docs:prd/prop-catalog-overview.md | 최근 완료 경기와 조회 순서 |
+| api-data-contract | ADD | docs:prd/race-lifecycle-overview.md | 공개 상태, 재연결과 실패 응답 |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: HIGH_RISK
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 무인 자동 순환, 같은 시각의 공통 재생 자료, 중간 합류, 중복 없는 결과와 취소
+- **전제조건**: 마이그레이션을 적용한 PostgreSQL 17, READY 기본 카탈로그, 로컬 S3 호환 쓰기 및 공개 읽기, 컴파일된 워커
+- **성공 후 보장**: 경기 ID별 채택·결과와 전적 반영은 각 한 번이며 중간 접속자도 같은 관전 시간을 계산한다.
+- **중요한 실패 후 보장**: 두 번째 준비 실패나 시간 초과는 취소로 끝나고 전적이나 우승이 없다. DB 장애 후 재시작해도 마감과 결과가 보존된다.
+- **의도적으로 지원하지 않는 사례**: 실제 원장 처리, 화면 렌더링, 인프라 배포 및 게시 후 외부 CDN 자체의 영구 손실 복구
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-1 | ADD | 상태 단위·DB 통합 | 중복 편성, 마감 연장 | 출전자 수·고유 ID와 DB 시각 차, 독립 조회 |
+| AC-2 | ADD | 게시 통합 | 잘못된 바이너리·종료 | 기존 디코더와 워커 원본, 2410·5059·5400틱의 40167·68106·70000ms |
+| AC-3 | ADD | 스트림·HTTP | 미래 결과 노출, 연결 누수 | 두 독립 소비자가 수신한 바이트와 취소 후 읽기 횟수 |
+| AC-4 | ADD | 전이 단위·DB 통합 | 전적 중복, 반쪽 확정 | 동시 연결, 실패 전후 SQL 카운터·최근 기록 |
+| AC-5 | ADD | 시계·게시 결합 | 늦은 성공의 취소 번복 | 요청 횟수, 수신된 공개 URL, 독립 DB 종료 행 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 타사 SDK 자체 구현, 장기 부하·실제 CDN 운영과 미구현 소비자 UI는 제외한다. 기존 워커의 물리 튜닝을 반복하지 않는다.
 
 ### 검증 실행
 
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
+- **구현 중**: 기존 pnpm test:race의 tests/race-*.test.ts 패턴에 위 회귀 검사를 편입한다. 추가 영속 검사는 명시한 범위만 허용한다. DB 및 S3 실환경 대조는 아래 수동 절차로 실행한다. 실행 주체는 준비한 격리 환경을 명시하고, 준비가 안 되면 주 에이전트에게 남은 검사와 이유를 전달한다.
+- **01**: 순수 전이에서 T 직전·정각, 4초·14초 경계와 직후, 첫 실패, 만료 후 이전 응답, 확정·취소 후 재호출, 15초 후 재개와 장기 중단을 구분한다. 격리 PostgreSQL 17에서 pnpm db:migrate 두 번과 pnpm db:seed:props 실행 후 SQL로 제약·이력 확인. 별도 빈 DB에서 신규 DDL 중간 충돌을 유도해 부분 적용·이력 부재와 원인 제거 후 재적용을 검사한다. 두 DB 연결로 편성·채택·확정을 경합시키며 7→8→10 후보, 5개 트랙, 입력 변경, 종료 중 강제 오류 후 롤백·재개, 같은 프롭 6경기 이상 전적과 취소 제외를 검사한다.
+- **02**: 가짜 시계와 로컬 HTTP 대역으로 워커·업로드 실패, 한 파일 지연·실패, 공개 내용 손상, 재시도 성공·실패와 늦은 결과, 종료 신호를 대조한다. 실제 컴파일된 워커, 격리 DB와 로컬 S3 호환 서버에서 PUT 후 공개 GET 바이트를 비교하고 출발 예약 전에 둘 다 존재하는지 확인한다. 무인 두 경기의 마감·종료·다음 편성을 확인한다.
+- **03**: 고정 입력으로 단계별 노출 키, 서버 시각, 파생 변화, 중복 억제, 초기·중간 오류, abort와 cancel을 검사한다. Next.js 프로덕션 서버에 인증 없이 현재 조회와 동시 SSE 두 개를 열고 게시·시작·결과·다음 편성 및 이전 ID 재연결의 첫 상태를 대조한다. DB 장애와 복구, 연장 65초에서 4500틱, 취소·대기, 단절 후 추가 조회 중단을 확인한다.
+- **태스크 완료 전**: pnpm typecheck, pnpm lint, pnpm test:race와 해당 범위 확인. 문서와 테스트 근거는 주 에이전트가 기록한다.
+- **Feature 완료 전**: 서버와 격리 DB 종료 후 pnpm lint, pnpm typecheck, pnpm build, pnpm test:auth, pnpm test:props, pnpm test:race와 공용 문서 및 동기화 검사. 빌드는 설정에 포함되어 별도 중복 등록하지 않는다.
+- **수동/UI 검증**: 진입점·재시작과 실제 전송을 위 절차로 확인한다. 화면 변경은 없으며 개발 프리뷰 경로는 유지한다. 실패하면 새 실행기를 중지하고 원인 확인까지 저장된 결과를 보존한다. 운영 DB에 자동 역마이그레이션을 수행하지 않는다.
+- **전체 테스트 필요 여부**: Yes — DB·카탈로그·빌드와 기존 워커의 동작 보존을 함께 확인해야 한다.
 
----
+### 검수 후 추가 검증 기준
+
+- F01 · 01에서는 독립 DB 연결로 저장된 편성·시도 횟수·기한을 확인한다. 02에서는 BETTING, 두 준비 시도 각각, 게시 후 출발 전, RACING, RESULT, CANCELLED에 실행기를 종료하고 동일 DB에 새 프로세스를 연결한다. 테스트용 외부 관찰기에서 호출을 세고 SQL로 라운드·입력·마감·시도·예약과 전후 전적을 확인한다. 재기동만으로 새 기회가 생기거나 3회 호출, 예약 변경, 이중 반영이 발생하면 실패다.
+- F02 · 01의 채택 기준은 외부 확인을 끝낸 다음 잠금을 얻고 예약 갱신 직전에 DB에서 읽은 현재 시각이다. 1초는 그 시각부터 출발까지의 최소 간격이다. 트랜잭션 안에 추가 외부 작업을 두지 않고 잠금 대기 후 기한을 재검사한다. 03에서는 상태 확인 간격을 250ms 이내로 정한다. 읽기가 지연되면 오래된 접수 상태를 보내지 않고 재조회하거나 재연결한다. 클라이언트별 전송 지연으로 확정한 출발을 미루지 않는다. 늦은 연결은 현재 시점부터 합류한다.
+- 02~03의 독립 관찰 · 정상과 최종 채택 기한 직전의 두 경우에 로컬 DB에서 예약 갱신·커밋 직전과 공개 조회에 각각 짧은 지연(예시 100ms)을 주입한다. 마감 전부터 연결한 SSE와 별도 HTTP 반복 조회 양쪽에서 LOCKED 중 미래 출발 시각과 두 URL을 얻고, 각각 GET 본문 수신이 출발보다 앞서고 바이트가 일치하는지 로컬 공통 시계로 확인한다. T+3~5초 및 T+15초 이내 출발과 잠금 지연으로 최종 채택 기한을 넘긴 취소도 확인한다. 장시간 네트워크 단절의 사전 다운로드는 보장하지 않는다.
+- F03 · 02~03에서 테스트 전용 식별 문자열을 DB·저장소 인증 정보와 워커·외부 예외에 넣고 식별 가능한 시드를 사용한다. 연결 실패·게시 실패·워커 거절을 유도해 실행기·웹 프로세스 표준 출력과 오류 출력, 초기 조회 및 SSE 오류의 원문에서 표식과 시드가 없고 안전한 오류만 있는지 확인한다. 원문은 임시 파일에만 남긴다. 이 세 절차의 실환경 확인은 주 에이전트가 맡는다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [스펙](./spec.md) · [태스크](./tasks.md) · [결정 기록](./decisions.md)

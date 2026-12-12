@@ -1,0 +1,200 @@
+import { randomInt } from "node:crypto";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import type { createDatabaseConnection } from "../../shared/db/connection";
+import { props, raceEntries, races } from "../../shared/db/schema";
+import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
+import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
+import type { RaceInput } from "../race-simulation/types";
+import { BETTING_MS, nextTransition, type Attempt } from "./transition";
+
+type Database = ReturnType<typeof createDatabaseConnection>["db"];
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Race = typeof races.$inferSelect;
+type TestOptions = { now: () => number; draw: (limit: number) => number };
+
+export type Preparation = Attempt & { input: RaceInput; trackConfig: TrackSettings; monotonicDeadline: number };
+export type Publication = {
+  replayUrl: string;
+  fallsUrl: string;
+  result: NonNullable<Race["preparedResult"]>;
+};
+
+const revision = sql`${races.revision} + 1`;
+
+async function databaseTime(tx: Transaction) {
+  const { rows } = await tx.execute<{ ms: string }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
+  return Number(rows[0].ms);
+}
+
+async function schedule(tx: Transaction, options?: TestOptions) {
+  const candidates = await tx.select().from(props)
+    .where(and(isNull(props.creatorId), eq(props.status, "READY"))).orderBy(asc(props.id));
+  if (candidates.length < 8) return;
+
+  const draw = options?.draw ?? randomInt;
+  const track = trackPresets[draw(trackPresets.length)];
+  const size = track === "BRAWL" ? Math.min(10, candidates.length) : 8;
+  const selected = Array.from({ length: size }, () => candidates.splice(draw(candidates.length), 1)[0]);
+  const now = Math.ceil(options?.now() ?? await databaseTime(tx));
+  const [race] = await tx.insert(races).values({
+    createdAt: new Date(now), bettingEndsAt: new Date(now + BETTING_MS),
+    status: "BETTING", trackCondition: track, trackConfig: getTrackSettings(track), seed: draw(2 ** 32),
+  }).returning({ id: races.id });
+
+  await tx.insert(raceEntries).values(selected.map((prop, laneIndex) => {
+    const { id, name, archetype, glbUrl, thumbnailUrl, colliderData, mass, friction, restitution,
+      rollingScore, stabilityScore, tags } = prop;
+    if (!archetype || !glbUrl || !thumbnailUrl || !colliderData || mass === null || friction === null ||
+      restitution === null || rollingScore === null || stabilityScore === null) {
+      throw new Error("Incomplete READY prop.");
+    }
+    return {
+      raceId: race.id, propId: id, laneIndex, colliderData,
+      snapshot: { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags },
+    };
+  }));
+}
+
+async function claim(tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt: Date, monotonicDeadline: number): Promise<Preparation> {
+  const [race] = await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt })
+    .where(eq(races.id, raceId)).returning({ trackConfig: races.trackConfig, seed: races.seed });
+  const entries = await tx.select().from(raceEntries)
+    .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
+  const entrants = entries.map(({ propId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
+    ({ id, colliderData, mass, friction, restitution }));
+  return {
+    raceId, attempt, expiresAt, monotonicDeadline, trackConfig: race.trackConfig,
+    input: { entrants, track: race.trackConfig.preset, seed: race.seed },
+  };
+}
+
+function viewingMs(tick: number) {
+  const ms = viewingSecondsAtTick(tick) * 1000;
+  // 정확히 정수인 관전 시간이 부동소수점 오차로 1ms 더 길어지지 않게 한다.
+  return Math.ceil(ms - ms * Number.EPSILON);
+}
+
+async function finish(tx: Transaction, raceId: string) {
+  const [race] = await tx.select({ result: races.preparedResult, endsAt: races.raceEndsAt })
+    .from(races).where(eq(races.id, raceId));
+  if (!race.result || !race.endsAt) throw new Error("Missing prepared race.");
+  const { rankings } = race.result;
+  const winnerPropId = rankings[0].propId;
+  for (const { propId, rank, eliminatedAtTick } of rankings) {
+    const updated = await tx.update(raceEntries).set({
+      finalRank: rank, eliminatedAtTick, eliminatedAtMs: eliminatedAtTick === null ? null : viewingMs(eliminatedAtTick),
+    }).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.propId, propId)));
+    if (updated.rowCount !== 1) throw new Error("Missing race entry.");
+  }
+  const totals = await tx.update(props).set({
+    totalRaces: sql`${props.totalRaces} + 1`,
+    totalWins: sql`${props.totalWins} + case when ${props.id} = ${winnerPropId} then 1 else 0 end`,
+  }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(props.id, raceEntries.propId)));
+  if (totals.rowCount !== rankings.length) throw new Error("Incomplete race totals.");
+  await tx.update(races).set({ status: "FINISHED", revision, finishedAt: race.endsAt, winnerPropId })
+    .where(eq(races.id, raceId));
+}
+
+type Response = { lease: Attempt; publication?: Publication };
+
+export function createRaceStore(db: Pick<Database, "transaction">, options?: TestOptions) {
+  if (options && process.env.NODE_ENV !== "test") throw new Error("Race overrides require a test environment.");
+
+  // 첫 편성에는 잠글 행이 없으므로 트랜잭션 잠금으로 편성부터 직렬화한다.
+  function step(response?: Response) {
+    return db.transaction(async (tx): Promise<Preparation | true | null> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(1734439525, 1)`);
+      const [race] = await tx.select({
+        id: races.id, status: races.status, bettingEndsAt: races.bettingEndsAt,
+        attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,
+        raceStartsAt: races.raceStartsAt, raceEndsAt: races.raceEndsAt,
+        finishedAt: races.finishedAt, cancelledAt: races.cancelledAt,
+      }).from(races).orderBy(desc(races.roundNumber)).limit(1).for("update");
+
+      const publication = response?.publication;
+      if (publication && race?.id === response.lease.raceId && race.status === "LOCKED" &&
+        !race.raceStartsAt && race.attempt === response.lease.attempt) {
+        const entries = await tx.select({ id: raceEntries.propId }).from(raceEntries)
+          .where(eq(raceEntries.raceId, race.id)).orderBy(asc(raceEntries.laneIndex));
+        const { propIds, rankings, endTick } = publication.result;
+        raceTiming(endTick);
+        if (!publication.replayUrl || !publication.fallsUrl || propIds.length !== entries.length ||
+          entries.some(({ id }, i) => id !== propIds[i]) || rankings.length !== entries.length ||
+          new Set(rankings.map(({ propId }) => propId)).size !== entries.length ||
+          rankings.some(({ rank, propId, eliminatedAtTick }, i) => rank !== i + 1 || !propIds.includes(propId) ||
+            (eliminatedAtTick !== null && (!Number.isInteger(eliminatedAtTick) || eliminatedAtTick < 1 || eliminatedAtTick > endTick)))) {
+          throw new Error("Invalid prepared race.");
+        }
+      }
+
+      // 잠금 대기와 검증을 마친 직후의 DB 시각으로 기한을 판정한다.
+      // 잠금 획득 후 DB 시각을 읽는 순간부터 로컬 경과 시간을 센다.
+      const sampledAt = performance.now();
+      const now = options?.now() ?? await databaseTime(tx);
+      const action = nextTransition(race, now, response && { ...response.lease, success: !!publication });
+      switch (action.kind) {
+        case "wait":
+          break;
+        case "schedule":
+          await schedule(tx, options);
+          break;
+        case "claim":
+          return claim(tx, race.id, action.attempt, action.expiresAt,
+            sampledAt + (action.expiresAt.getTime() - now));
+        case "publish": {
+          if (!publication) throw new Error("Missing publication.");
+          const { result, replayUrl, fallsUrl } = publication;
+          await tx.update(races).set({
+            revision, publishedAt: new Date(Math.ceil(now)), raceStartsAt: action.startsAt,
+            raceEndsAt: new Date(action.startsAt.getTime() + viewingMs(result.endTick)),
+            replayUrl, fallsUrl, preparedResult: result,
+          }).where(eq(races.id, race.id));
+          return true;
+        }
+        case "cancel":
+          await tx.update(races).set({
+            revision, status: "CANCELLED", cancelledAt: new Date(Math.ceil(now)), cancelReason: action.reason,
+          }).where(eq(races.id, race.id));
+          break;
+        case "start":
+          await tx.update(races).set({ revision, status: "RACING" }).where(eq(races.id, race.id));
+          break;
+        case "finish":
+          await finish(tx, race.id);
+          if (action.scheduleNext) await schedule(tx, options);
+          break;
+      }
+      return null;
+    });
+  }
+
+  // 커밋된 시도 권한을 받은 호출자만 외부 작업을 시작한다.
+  async function advanceOrRetry(lease?: Attempt) {
+    const result = await step(lease && { lease });
+    return result === true ? null : result;
+  }
+
+  return {
+    advance: () => advanceOrRetry(),
+    fail: (lease: Attempt) => advanceOrRetry(lease),
+    publish: async (lease: Attempt, publication: Publication) => await step({ lease, publication }) === true,
+  };
+}
+
+export async function getRaceOutcome(db: Database, raceId: string) {
+  const [race] = await db.select({
+    status: races.status, winnerPropId: races.winnerPropId, finishedAt: races.finishedAt,
+    cancelledAt: races.cancelledAt, cancelReason: races.cancelReason,
+  }).from(races).where(eq(races.id, raceId));
+  if (race?.status === "CANCELLED" && race.cancelledAt && race.cancelReason) {
+    return {
+      raceId, status: race.status, cancelledAt: race.cancelledAt, reason: race.cancelReason, refund: "FULL" as const,
+    };
+  }
+  if (race?.status !== "FINISHED" || !race.finishedAt || !race.winnerPropId) return null;
+  const entries = await db.select({
+    entryId: raceEntries.id, propId: raceEntries.propId, finalRank: raceEntries.finalRank,
+    eliminatedAtTick: raceEntries.eliminatedAtTick, eliminatedAtMs: raceEntries.eliminatedAtMs,
+  }).from(raceEntries).where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.finalRank));
+  return { raceId, status: race.status, finishedAt: race.finishedAt, winnerPropId: race.winnerPropId, entries };
+}

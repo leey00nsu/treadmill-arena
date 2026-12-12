@@ -4,7 +4,7 @@ type FinishedPropRace = { raceId: string; status: "FINISHED"; finishedAt: Date; 
 
 export type PropRaceResult = FinishedPropRace | {
   raceId: string;
-  status: "BETTING" | "LOCKED" | "RACING";
+  status: "BETTING" | "LOCKED" | "RACING" | "CANCELLED";
   finishedAt: Date | null;
   finalRank: number | null;
 };

@@ -12,6 +12,7 @@
     "declaration": true
   },
   "include": [
+    "src/features/race-lifecycle/main.ts",
     "src/features/race-simulation/server.ts",
     "src/features/race-simulation/worker.ts",
     "src/shared/replay/*.ts"

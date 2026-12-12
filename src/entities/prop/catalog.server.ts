@@ -1,21 +1,32 @@
 import "server-only";
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
-import { props } from "@/shared/db/schema";
+import { props, raceEntries, races } from "@/shared/db/schema";
 import { projectPropCareer } from "./career";
 import { isColliderData } from "./collider";
 
 export async function getBasePropCatalog(db: ReturnType<typeof createDatabaseConnection>["db"]) {
-  const rows = await db.select().from(props)
+  // 통산 전적과 최근 결과를 같은 DB 스냅샷에서 조회한다.
+  const rows = await db.select({
+    ...getTableColumns(props),
+    recent: sql<{ raceId: string; finishedAt: string; finalRank: number }[] | null>`(
+      select json_agg(recent) from (
+        select r.id as "raceId", r.finished_at as "finishedAt", e.final_rank as "finalRank"
+        from ${raceEntries} e join ${races} r on r.id = e.race_id
+        where e.prop_id = "props"."id" and r.status = 'FINISHED'
+        order by r.finished_at desc, r.id asc limit 5
+      ) recent
+    )`,
+  }).from(props)
     .where(and(isNull(props.creatorId), eq(props.status, "READY")))
     .orderBy(asc(props.id));
 
   return rows.map(({
     id, name, archetype, glbUrl, thumbnailUrl, colliderData, mass, friction, restitution,
-    rollingScore, stabilityScore, tags, priorityQueue, totalRaces, totalWins,
+    rollingScore, stabilityScore, tags, priorityQueue, totalRaces, totalWins, recent,
   }) => {
-    // The READY constraint guarantees these fields in the database.
+    // DB의 READY 제약으로 필수 입력을 보장한다.
     if (
       archetype === null || glbUrl === null || thumbnailUrl === null ||
       mass === null || friction === null || restitution === null ||
@@ -30,7 +41,9 @@ export async function getBasePropCatalog(db: ReturnType<typeof createDatabaseCon
     return {
       id, name, archetype, glbUrl, thumbnailUrl, colliderData, mass, friction, restitution,
       rollingScore, stabilityScore, tags, priorityQueue,
-      career: projectPropCareer({ totalRaces, totalWins }),
+      career: projectPropCareer({ totalRaces, totalWins }, (recent ?? []).map((race) => ({
+        ...race, status: "FINISHED", finishedAt: new Date(race.finishedAt),
+      }))),
     };
   });
 }

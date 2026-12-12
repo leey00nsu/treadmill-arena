@@ -1,0 +1,77 @@
+import type { raceEntries, races } from "../../shared/db/schema";
+import type { Elimination } from "../../shared/replay/result";
+import { raceTiming } from "../../shared/replay/timing";
+import type { TrackSettings } from "../../shared/replay/track";
+import { DISPLAY_MS } from "./transition";
+
+type Entry = Pick<typeof raceEntries.$inferSelect,
+  "propId" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
+>;
+
+export type CurrentRace = Pick<typeof races.$inferSelect,
+  "id" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
+  "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerPropId" |
+  "finishedAt" | "cancelledAt" | "cancelReason"
+> & { entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
+
+export type RaceRead = { serverTime: Date; race: CurrentRace | null };
+
+// JSON 열에 비공개 속성이 추가되더라도 관전 계약에 포함된 값만 내보낸다.
+function publicTrack(track: TrackSettings): TrackSettings {
+  const { preset, lengthMeters, widthMeters, beltSpeedMetersPerSecond, rampEndSpeedMetersPerSecond,
+    postRampAccelerationMetersPerSecondSquared, accelerationSeconds, startInclineDegrees, beltFriction,
+    regulationMaxSpeedMetersPerSecond, regulationEndInclineDegrees } = track;
+  return { preset, lengthMeters, widthMeters, beltSpeedMetersPerSecond, rampEndSpeedMetersPerSecond,
+    postRampAccelerationMetersPerSecondSquared, accelerationSeconds, startInclineDegrees, beltFriction,
+    regulationMaxSpeedMetersPerSecond, regulationEndInclineDegrees };
+}
+
+function publicEntry({ propId, laneIndex, snapshot }: Entry) {
+  const { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags } = snapshot;
+  return { propId, laneIndex, name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags };
+}
+
+// DB 시도 횟수와 무관하게 같은 라운드 내 공개 변화에만 순서를 부여한다.
+export function raceSnapshot({ serverTime, race }: RaceRead) {
+  const now = serverTime.getTime();
+  const clock = { serverTime: serverTime.toISOString(), roundNumber: race?.roundNumber ?? 0 };
+  const terminal = race?.cancelledAt ?? race?.raceEndsAt;
+  if (!race || (terminal && now >= terminal.getTime() + DISPLAY_MS)) {
+    return { ...clock, raceId: null, status: "WAITING", bettingOpen: false, sequence: 6 } as const;
+  }
+
+  const open = race.status === "BETTING" && now < race.bettingEndsAt.getTime();
+  const base = {
+    ...clock, raceId: race.id, bettingOpen: open, bettingEndsAt: race.bettingEndsAt.toISOString(),
+    track: publicTrack(race.trackConfig), entries: race.entries.map(publicEntry),
+  };
+  if (open) return { ...base, status: "BETTING", sequence: 1 } as const;
+  if (race.status === "CANCELLED" && race.cancelledAt && now >= race.cancelledAt.getTime()) {
+    return { ...base, status: "CANCELLED", sequence: 5, cancelledAt: race.cancelledAt.toISOString(),
+      cancelReason: race.cancelReason, refund: "FULL" } as const;
+  }
+
+  const { publishedAt, raceStartsAt, raceEndsAt, endTick, replayUrl, fallsUrl, eliminations } = race;
+  if (now < race.bettingEndsAt.getTime() || !publishedAt || now < publishedAt.getTime() ||
+    !raceStartsAt || !raceEndsAt || !endTick || !replayUrl || !fallsUrl || !eliminations) {
+    return { ...base, status: "LOCKED", sequence: 2 } as const;
+  }
+
+  const published = {
+    ...base, raceStartsAt: raceStartsAt.toISOString(), raceEndsAt: raceEndsAt.toISOString(),
+    replayUrl, fallsUrl, timing: raceTiming(endTick),
+    eliminations: eliminations.map(({ propId, tick, lastValidProgressMeters }) => ({ propId, tick, lastValidProgressMeters })),
+  };
+  if (now < raceStartsAt.getTime()) return { ...published, status: "LOCKED", sequence: 3 } as const;
+  // 실행기가 늦어져도 확정 트랜잭션이 끝날 때까지 계산 결과를 순위로 사용하지 않는다.
+  if (now < raceEndsAt.getTime() || race.status !== "FINISHED" || !race.finishedAt || !race.winnerPropId) {
+    return { ...published, status: "RACING", sequence: 4 } as const;
+  }
+  const rankings = race.entries.map(({ propId, finalRank, eliminatedAtTick, eliminatedAtMs }) => {
+    if (!finalRank) throw new Error("경기 순위가 누락되었습니다.");
+    return { propId, rank: finalRank, eliminatedAtTick, eliminatedAtMs };
+  }).sort((a, b) => a.rank - b.rank);
+  return { ...published, status: "RESULT", sequence: 5, winnerPropId: race.winnerPropId, rankings } as const;
+}
+
+export type RaceSnapshot = ReturnType<typeof raceSnapshot>;

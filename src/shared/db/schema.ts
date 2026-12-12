@@ -1,5 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
+  bigserial,
   boolean,
   check,
   doublePrecision,
@@ -10,7 +12,10 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
+import type { TrackPreset, TrackSettings } from "../replay/track";
+import type { RaceSimulationResult } from "../replay/result";
 
 export const user = pgTable(
   "user",
@@ -170,3 +175,104 @@ export const accountRelations = relations(account, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+const raceTime = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
+
+export const races = pgTable(
+  "races",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    roundNumber: bigserial("round_number", { mode: "number" }).notNull().unique(),
+    status: text("status", { enum: ["BETTING", "LOCKED", "RACING", "FINISHED", "CANCELLED"] }).notNull(),
+    revision: integer("revision").default(1).notNull(),
+    trackCondition: text("track_condition").$type<TrackPreset>().notNull(),
+    trackConfig: jsonb("track_config").$type<TrackSettings>().notNull(),
+    seed: bigint("seed", { mode: "number" }).notNull(),
+    totalBetPool: integer("total_bet_pool").default(0).notNull(),
+    createdAt: raceTime("created_at").notNull(),
+    bettingEndsAt: raceTime("betting_ends_at").notNull(),
+    attempt: integer("attempt").default(0).notNull(),
+    attemptExpiresAt: raceTime("attempt_expires_at"),
+    publishedAt: raceTime("published_at"),
+    raceStartsAt: raceTime("race_starts_at"),
+    raceEndsAt: raceTime("race_ends_at"),
+    replayUrl: text("replay_url"),
+    fallsUrl: text("falls_url"),
+    preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
+    winnerPropId: text("winner_prop_id").references(() => props.id),
+    finishedAt: raceTime("finished_at"),
+    cancelledAt: raceTime("cancelled_at"),
+    cancelReason: text("cancel_reason", { enum: ["PREPARATION_FAILED", "PREPARATION_TIMEOUT"] }),
+  },
+  (t) => [
+    uniqueIndex("races_one_active").on(sql`(1)`).where(sql`${t.status} in ('BETTING', 'LOCKED', 'RACING')`),
+    check("races_round_check", sql`
+      ${t.status} in ('BETTING', 'LOCKED', 'RACING', 'FINISHED', 'CANCELLED')
+      and ${t.trackCondition} in ('STANDARD', 'STEEP_INCLINE', 'HIGH_SPEED', 'BRAWL', 'SLIPPERY')
+      and ${t.seed} between 0 and 4294967295 and ${t.totalBetPool} >= 0
+      and ${t.bettingEndsAt} = ${t.createdAt} + interval '60 seconds'
+    `),
+    check("races_attempt_check", sql`
+      (${t.attempt} = 0 and ${t.attemptExpiresAt} is null and ${t.status} in ('BETTING', 'CANCELLED'))
+      or (${t.attempt} in (1, 2) and ${t.status} <> 'BETTING' and ${t.attemptExpiresAt} is not null
+        and ${t.attemptExpiresAt} = ${t.bettingEndsAt} +
+          case when ${t.attempt} = 1 then interval '4 seconds' else interval '14 seconds' end)
+    `),
+    check("races_publication_check", sql`
+      case when ${t.publishedAt} is null then
+        ${t.status} in ('BETTING', 'LOCKED', 'CANCELLED') and ${t.raceStartsAt} is null
+        and ${t.raceEndsAt} is null and ${t.replayUrl} is null and ${t.fallsUrl} is null and ${t.preparedResult} is null
+      else
+        ${t.status} in ('LOCKED', 'RACING', 'FINISHED') and ${t.publishedAt} between ${t.bettingEndsAt} and ${t.attemptExpiresAt}
+        and ${t.raceStartsAt} is not null and ${t.raceEndsAt} is not null
+        and ${t.raceStartsAt} = greatest(${t.bettingEndsAt} + interval '3 seconds', ${t.publishedAt} + interval '1 second')
+        and ${t.raceEndsAt} > ${t.raceStartsAt} and ${t.raceEndsAt} <= ${t.raceStartsAt} + interval '70 seconds'
+        and ${t.replayUrl} is not null and ${t.fallsUrl} is not null and ${t.preparedResult} is not null
+      end
+    `),
+    check("races_outcome_check", sql`
+      (${t.status} = 'FINISHED') = (${t.finishedAt} is not null)
+      and (${t.status} = 'FINISHED') = (${t.winnerPropId} is not null)
+      and (${t.finishedAt} is null or ${t.finishedAt} = ${t.raceEndsAt})
+      and (${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null)
+      and (${t.status} = 'CANCELLED') = (${t.cancelReason} is not null)
+      and ${t.cancelReason} in ('PREPARATION_FAILED', 'PREPARATION_TIMEOUT')
+    `),
+  ],
+);
+
+type PropRow = typeof props.$inferSelect;
+type EntrySnapshot = {
+  [Key in "name" | "archetype" | "glbUrl" | "thumbnailUrl" | "tags" | "mass" | "friction" |
+    "restitution" | "rollingScore" | "stabilityScore"]: NonNullable<PropRow[Key]>;
+};
+
+export const raceEntries = pgTable(
+  "race_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    raceId: uuid("race_id").notNull().references(() => races.id),
+    propId: text("prop_id").notNull().references(() => props.id),
+    laneIndex: integer("lane_index").notNull(),
+    snapshot: jsonb("snapshot").$type<EntrySnapshot>().notNull(),
+    colliderData: jsonb("collider_data").$type<NonNullable<PropRow["colliderData"]>>().notNull(),
+    seedPool: integer("seed_pool").default(5).notNull(),
+    userBetPool: integer("user_bet_pool").default(0).notNull(),
+    finalRank: integer("final_rank"),
+    eliminatedAtTick: integer("eliminated_at_tick"),
+    eliminatedAtMs: integer("eliminated_at_ms"),
+  },
+  (t) => [
+    uniqueIndex("race_entries_prop_unique").on(t.raceId, t.propId),
+    uniqueIndex("race_entries_lane_unique").on(t.raceId, t.laneIndex),
+    uniqueIndex("race_entries_rank_unique").on(t.raceId, t.finalRank),
+    index("race_entries_prop_idx").on(t.propId),
+    check("race_entries_lane_check", sql`${t.laneIndex} between 0 and 9 and ${t.seedPool} >= 0 and ${t.userBetPool} >= 0`),
+    check("race_entries_result_check", sql`
+      ${t.finalRank} between 1 and 10 and (${t.eliminatedAtTick} is null) = (${t.eliminatedAtMs} is null)
+      and (${t.eliminatedAtTick} is null or (
+        ${t.finalRank} is not null and ${t.eliminatedAtTick} between 1 and 5400 and ${t.eliminatedAtMs} between 1 and 70000
+      ))
+    `),
+  ],
+);

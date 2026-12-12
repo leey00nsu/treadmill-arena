@@ -1,0 +1,281 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import { test, type TestContext } from "node:test";
+import { getBasePropSeedRows } from "../src/entities/prop/base-props";
+import { runRaceLoop } from "../src/features/race-lifecycle/loop";
+import { createPublisher } from "../src/features/race-lifecycle/publication";
+import type { Preparation, Publication } from "../src/features/race-lifecycle/store";
+import type { RaceInput, RaceOutput } from "../src/features/race-simulation/server";
+import { decodeReplayGzip } from "../src/shared/replay/decode-replay";
+import { getTrackSettings } from "../src/shared/replay/track";
+
+const { runRace }: typeof import("../src/features/race-simulation/server") =
+  createRequire(import.meta.url)("../out/race/features/race-simulation/server.js");
+const input: RaceInput = { entrants: getBasePropSeedRows().slice(0, 8), track: "STANDARD", seed: 42 };
+const first: Preparation = {
+  input, raceId: "race", attempt: 1, trackConfig: getTrackSettings(input.track),
+  monotonicDeadline: 4000, expiresAt: new Date(4000),
+};
+const second: Preparation = { ...first, attempt: 2, monotonicDeadline: 14000, expiresAt: new Date(14000) };
+let original: RaceOutput;
+
+// 쓰기·공개 읽기 경로가 다른 저장소에서 외부에 보인 요청과 바이트만 기록한다.
+async function storage(t: TestContext, fault?: (request: string, res: ServerResponse) => boolean) {
+  const files = new Map<string, Buffer>();
+  const requests: string[] = [];
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url!, "http://localhost").pathname;
+    const key = path.split("/").slice(2).join("/");
+    const request = req.method + " " + path;
+    requests.push(request);
+    if (req.method === "PUT") {
+      assert.ok(path.startsWith("/bucket/races/"));
+      assert.ok(req.headers.authorization);
+      assert.equal(req.headers["content-encoding"], undefined);
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      if (fault?.(request, res)) return;
+      files.set(key, Buffer.concat(chunks));
+      res.end();
+    } else {
+      assert.equal(req.method, "GET");
+      assert.ok(path.startsWith("/public/races/"));
+      assert.equal(req.headers.authorization, undefined);
+      if (fault?.(request, res)) return;
+      const body = files.get(key);
+      assert.ok(body);
+      res.write(body.subarray(0, 10));
+      res.end(body.subarray(10));
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const endpoint = "http://127.0.0.1:" + address.port;
+  const env = {
+    RACE_S3_ENDPOINT: endpoint, RACE_S3_BUCKET: "bucket", RACE_S3_REGION: "us-east-1",
+    RACE_S3_ACCESS_KEY_ID: "test", RACE_S3_SECRET_ACCESS_KEY: "test", RACE_PUBLIC_BASE_URL: endpoint + "/public",
+  };
+  function publisher(execute: typeof runRace) {
+    const instance = createPublisher(env, execute);
+    t.after(instance.close);
+    return instance.prepare;
+  }
+  return { publisher, requests, files };
+}
+
+test.before(async () => {
+  original = await runRace(input);
+});
+
+test("게시된 두 파일이 같은 출전자와 종료 틱의 워커 원본이고 연장도 관전 시간으로 끝난다", async (t) => {
+  const { publisher, files, requests } = await storage(t);
+  for (const [seed, endTick, ms] of [[42, 2410, 40167], [9, 5059, 68106], [72, 5400, 70000]]) {
+    const job = { ...first, input: { ...input, seed } };
+    const output = seed === 42 ? original : await runRace(job.input);
+    const prepare = publisher(async () => output);
+    const { replayUrl, fallsUrl, result } = await prepare(job, 4000, AbortSignal.timeout(4000));
+    const bytes = (url: string) => files.get(new URL(url).pathname.slice("/public/".length))!;
+    assert.deepEqual(bytes(replayUrl), Buffer.from(output.replayGzip));
+    const replay = await decodeReplayGzip(bytes(replayUrl));
+    assert.deepEqual(replay.propIds, input.entrants.map(({ id }) => id));
+    assert.equal(replay.endTick, endTick);
+    assert.equal(Math.ceil(replay.viewingDurationSeconds * 1000), ms);
+    assert.deepEqual(JSON.parse(bytes(fallsUrl).toString()), {
+      propIds: replay.propIds, endTick, falls: output.result.falls,
+    });
+    assert.deepEqual(result, output.result);
+    for (const url of [replayUrl, fallsUrl]) assert.ok(requests.includes("GET " + new URL(url).pathname));
+  }
+  assert.equal(files.size, 6);
+  assert.equal(requests.length, 12);
+});
+
+test("설정·출전 순서·시각·순위·탈락·낙하 또는 Gzip이 어긋난 자료는 PUT 전에 거부한다", async (t) => {
+  const { publisher, requests } = await storage(t);
+  let output = original;
+  const prepare = publisher(async () => output);
+  const signal = AbortSignal.timeout(4000);
+  await assert.rejects(prepare({ ...first, trackConfig: getTrackSettings("BRAWL") }, 4000, signal));
+  const defects: ((data: RaceOutput) => void)[] = [
+    (data) => { data.result.track = getTrackSettings("STEEP_INCLINE"); },
+    (data) => data.result.propIds.reverse(),
+    (data) => data.result.endTick++,
+    (data) => data.result.rankings[0].rank++,
+    (data) => data.result.eliminations[0].tick++,
+    (data) => data.result.falls.pop(),
+    (data) => data.replayGzip[0]++,
+  ];
+  for (const defect of defects) {
+    output = structuredClone(original);
+    defect(output);
+    await assert.rejects(prepare(first, 4000, signal));
+  }
+  assert.deepEqual(requests, []);
+});
+
+function observer() {
+  const stop = new AbortController();
+  const failed: number[] = [];
+  const published: Publication[] = [];
+  let calls = 0;
+  let now = 0;
+  const store: Parameters<typeof runRaceLoop>[0] = {
+    async advance() {
+      if (++calls === 1) return first;
+      if (calls === 2 && now > 4000 && now < 14000) return second;
+      stop.abort();
+      return null;
+    },
+    async fail(job) {
+      failed.push(job.attempt);
+      if (job.attempt === 1) return second;
+      stop.abort();
+      return null;
+    },
+    async publish(job, publication) {
+      published.push(publication);
+      stop.abort();
+      return true;
+    },
+  };
+  return {
+    stop, failed, published, setTime: (ms: number) => { now = ms; },
+    run: (prepare: Parameters<typeof runRaceLoop>[1]) => runRaceLoop(store, prepare, stop.signal, () => now),
+  };
+}
+
+test("잠금이 풀린 후 재시도 권한을 받으면 커밋 이후 남은 시간만 한 번 계산한다", async () => {
+  let now = 11_500;
+  const stop = new AbortController();
+  const budgets: number[] = [];
+  let published = false;
+  await runRaceLoop({
+    async advance() {
+      if (now !== 11_500) {
+        stop.abort();
+        return null;
+      }
+      // DB 잠금 대기 1300ms, 시각 확인부터 커밋 응답까지 10ms.
+      now = 12_810;
+      return second;
+    },
+    async fail() { throw new Error("예상하지 못한 재시도 실패"); },
+    async publish() {
+      published = true;
+      stop.abort();
+      return true;
+    },
+  }, async (_, budget) => {
+    budgets.push(budget);
+    now = 13_600;
+    return { result: original.result, replayUrl: "replay", fallsUrl: "falls" };
+  }, stop.signal, () => now);
+  assert.deepEqual(budgets, [1190]);
+  assert.equal(published, true);
+});
+
+for (const failure of ["워커", "PUT", "GET"]) {
+  test(`${failure} 실패 후 같은 입력으로 한 번만 재시도하고 두 번째 자료만 채택한다`, async (t) => {
+    const loop = observer();
+    const inputs: RaceInput[] = [];
+    const { publisher, requests } = await storage(t, (request, res) => {
+      if (inputs.length !== 1 || !request.startsWith(failure) || !request.endsWith("/falls.json")) return false;
+      res.writeHead(503).end();
+      return true;
+    });
+    const prepare = publisher(async (data) => {
+      inputs.push(data);
+      if (failure === "워커" && inputs.length === 1) throw new Error("worker failure");
+      return original;
+    });
+    await loop.run(prepare);
+    assert.deepEqual(inputs, [input, input]);
+    assert.deepEqual(loop.failed, [1]);
+    assert.equal(loop.published.length, 1);
+    const puts = requests.filter((request) => request.startsWith("PUT"));
+    assert.equal(puts.length, failure === "워커" ? 2 : 4);
+    assert.equal(new Set(puts).size, puts.length);
+    assert.ok(puts.slice(-2).includes("PUT " + new URL(loop.published[0].fallsUrl).pathname.replace("/public/", "/bucket/")));
+  });
+}
+
+test("두 번 모두 공개 바이트가 손상되면 예약 없이 실패한다", async (t) => {
+  const loop = observer();
+  const { publisher, requests } = await storage(t, (request, res) => {
+    if (!request.startsWith("GET") || !request.endsWith("/replay.gz")) return false;
+    const bytes = Buffer.from(original.replayGzip);
+    bytes[bytes.length - 1] ^= 1;
+    res.end(bytes);
+    return true;
+  });
+  await loop.run(publisher(async () => original));
+  assert.deepEqual(loop.failed, [1, 2]);
+  assert.equal(loop.published.length, 0);
+  assert.equal(requests.filter((r) => r.startsWith("PUT")).length, 4);
+});
+
+test("낙하 파일 하나가 멈추면 시한에 전송을 중단하고 남은 시간만 사용한다", async (t) => {
+  const loop = observer();
+  const budgets: number[] = [];
+  let hanging: ServerResponse | undefined;
+  const { publisher } = await storage(t, (request, res) => {
+    if (hanging || !request.startsWith("GET") || !request.endsWith("/falls.json")) return false;
+    hanging = res;
+    res.write("[");
+    loop.setTime(4001);
+    t.mock.timers.tick(4001);
+    t.mock.timers.reset();
+    return true;
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await loop.run(publisher(async (_, budget) => {
+    budgets.push(budget!);
+    return original;
+  }));
+  assert.deepEqual(budgets, [4000, 9999]);
+  assert.ok(hanging?.destroyed);
+  assert.deepEqual(loop.failed, []);
+  assert.equal(loop.published.length, 1);
+});
+
+test("두 번의 기한이 지난 뒤 도착한 성공으로 취소를 번복하지 않는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const loop = observer();
+  const attempts: number[] = [];
+  const late = Promise.withResolvers<Publication>();
+  await loop.run(async (job, budget) => {
+    attempts.push(job.attempt);
+    loop.setTime(job.expiresAt.getTime() + 1);
+    t.mock.timers.tick(budget + 1);
+    return late.promise;
+  });
+  late.resolve({ result: original.result, replayUrl: "late", fallsUrl: "late" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(attempts, [1, 2]);
+  assert.deepEqual(loop.published, []);
+  assert.deepEqual(loop.failed, []);
+});
+
+test("종료 신호가 계산 중인 실제 워커를 중단하고 재시도 권한을 소비하지 않는다", async () => {
+  const loop = observer();
+  const worker = once(process, "worker");
+  const done = loop.run(async (job, budget, signal) => {
+    await runRace(job.input, budget, signal);
+    throw new Error("Unexpected worker completion.");
+  });
+  const [thread] = await worker;
+  const exit = once(thread, "exit");
+  loop.stop.abort();
+  await Promise.all([done, exit]);
+  assert.equal(thread.threadId, -1);
+  assert.deepEqual(loop.failed, []);
+  assert.deepEqual(loop.published, []);
+});
