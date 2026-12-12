@@ -76,10 +76,10 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
       .setSensor(true),
     platform,
   );
-  const propIds = input.entrants.map(({ id }) => id);
+  const racerIds = input.entrants.map(({ id }) => id);
   const entrants = createEntrants(world, input, track, axes);
   const initialProgress = entrants.map(({ body }) => dot(body.translation(), axes.forward));
-  const standings = new RaceStandings(propIds, initialProgress, input.seed);
+  const standings = new RaceStandings(racerIds, initialProgress, input.seed);
 
   const exits: ExitState[] = [];
   const frames: RaceFrame[] = [];
@@ -127,5 +127,5 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
 
   const result = standings.result();
   const falls = exits.map((exit) => simulateFall(exit, track));
-  return { track, propIds, frames, ...raceTiming(endTick), ...result, falls };
+  return { track, racerIds, frames, ...raceTiming(endTick), ...result, falls };
 }

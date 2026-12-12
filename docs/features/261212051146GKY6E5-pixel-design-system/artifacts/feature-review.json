@@ -1,0 +1,58 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "8eb7aaa1fe81c4add25cdb369ca130458bdaaa07",
+  "targetSha": "b3b1ea5baedb64c86a0741849d4e7877a277b849",
+  "targetTree": "cb6183c4da9408949b31d658ec54b857d42c4d8a",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a268ca-122f-7e62-a82d-7c69291a4344",
+    "nickname": "Ptolemy"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "Major",
+      "path": "src/shared/ui/pixel/pixel-effects.tsx",
+      "line": 27,
+      "detail": "동작 감소 해제 시 연출 중복",
+      "blocking": false
+    },
+    {
+      "id": "F02",
+      "severity": "Major",
+      "path": "src/shared/ui/pixel/pixel-effects.module.css",
+      "line": 39,
+      "detail": "탈락 이름 겹침 및 잘림",
+      "blocking": false
+    },
+    {
+      "id": "F03",
+      "severity": "Minor",
+      "path": "src/shared/ui/pixel/pixel-ui.module.css",
+      "line": 171,
+      "detail": "선택 체크 대비",
+      "blocking": false
+    },
+    {
+      "id": "F04",
+      "severity": "Minor",
+      "path": "src/app/dev/design/effects-showcase.module.css",
+      "line": 84,
+      "detail": "카운트다운 글자 줄바꿈",
+      "blocking": false
+    }
+  ],
+  "findingCount": 4,
+  "blockingFindings": 0,
+  "report": "**결정 — `changes_requested`**\n\n| 심각도 | 위치 | 근거 및 수정 요청 |\n|---|---|---|\n| Major | `src/shared/ui/pixel/pixel-effects.tsx:27–32,37,62–71` | 탈락 중 동작 줄이기를 켰다가 끄면 동일 이벤트의 흔들림이 다시 시작된다. 우승 폭죽도 설정 해제 시 다시 생성된다. FR-4의 단일 재생을 보장하도록 재생 키별로 이미 시작하거나 생략한 연출을 기록하고, 설정 해제는 다음 재생부터 적용한다. |\n| Major | `src/shared/ui/pixel/pixel-effects.module.css:6,39–46` | 탈락 이름을 좌표에 그대로 배치하고 경기판 밖을 잘라낸다. `y=0`이면 이름 전체가 사라지고 같은 좌표의 동시 탈락은 이름이 겹친다. 표시 영역 안으로 위치를 보정하고 충돌하는 이름을 분리해 FR-4의 개별 표시를 보장한다. |\n| Minor | `src/shared/ui/pixel/pixel-ui.module.css:171–176` | 선택 체크의 검은 배경이 아이콘 마스크의 `currentColor`를 덮어쓴다. `gallery1280.png`에서 체크와 배경 대비가 1.61~1.72대 1이다. 검은 배경을 별도 래퍼에 적용하거나 해당 선언을 제거해 노란 체크를 복원한다. |\n| Minor | `src/app/dev/design/effects-showcase.module.css:84–91,123–127` | `arena1280.png`에서 ‘카운트다운’의 마지막 글자와 ‘3·2·1’의 마지막 숫자가 각각 다음 줄로 떨어진다. 해당 너비에서도 보조 문구를 별도 행으로 배치하고 본문과 숫자 묶음의 줄바꿈을 방지한다. |\n\n**검증 근거**\n\n- 지정 커밋의 필수 문서 5개, 구현 변경, 비교 보고서와 캡처 5개를 대조했다.\n- 지정 커밋의 효과 단위 검사 6건을 메모리에서 실행해 모두 통과했다. `git diff --check`도 통과했다.\n- 공용 디자인 문서 `ADD`와 나머지 문서 영향 `NONE`은 적절하다. 성능 개선 주장은 없다.\n- 브라우저와 전체 회귀 검사는 주 에이전트의 검증 범위로 두었다. 파일 수정과 서버 실행은 하지 않았다.\n\n**Reviewer metadata**\n\n- Reviewer — Codex 독립 읽기 전용 `feature_reviewer`\n- Model / Reasoning / OnUnavailable — `inherit` / `high` / `inherit` (위임 설정)\n- Review Scope — `feature`\n- Review Round — `1/1`\n- Base — `8eb7aaa1fe81c4add25cdb369ca130458bdaaa07`\n- Pre-PR Reviewed Head — `b3b1ea5baedb64c86a0741849d4e7877a277b849`\n- Pre-PR Reviewed Tree — `cb6183c4da9408949b31d658ec54b857d42c4d8a`\n- Decision — `changes_requested`\n\n현재 HEAD의 추가 변경은 `tasks.md`의 리뷰 상태 한 줄이다. 지정된 검토 대상의 트리 해시 일치를 확인했다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#pixel-review-fix",
+    "resolution": "동작 감소를 재생 키별로 유지하고 탈락자 이름을 별도 영역에 배치했다. 노란 체크와 카운트다운 두 줄 표시를 복원했다. 주 에이전트가 Chrome에서 재검증했다."
+  }
+}

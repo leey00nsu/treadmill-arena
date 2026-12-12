@@ -1,17 +1,17 @@
-type PropCareerTotals = { totalRaces: number; totalWins: number };
+type RacerCareerTotals = { totalRaces: number; totalWins: number };
 
-type FinishedPropRace = { raceId: string; status: "FINISHED"; finishedAt: Date; finalRank: number };
+type FinishedRacerRace = { raceId: string; status: "FINISHED"; finishedAt: Date; finalRank: number };
 
-export type PropRaceResult = FinishedPropRace | {
+export type RacerRaceResult = FinishedRacerRace | {
   raceId: string;
   status: "BETTING" | "LOCKED" | "RACING" | "CANCELLED";
   finishedAt: Date | null;
   finalRank: number | null;
 };
 
-export function projectPropCareer(
-  { totalRaces, totalWins }: PropCareerTotals,
-  results: readonly PropRaceResult[] = [],
+export function projectRacerCareer(
+  { totalRaces, totalWins }: RacerCareerTotals,
+  results: readonly RacerRaceResult[] = [],
 ) {
   if (totalRaces === 0) {
     return { totalRaces, totalWins: 0, winRate: null, recentRaces: [] };

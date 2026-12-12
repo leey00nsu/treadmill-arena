@@ -97,8 +97,8 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const props = pgTable(
-  "props",
+export const racers = pgTable(
+  "racers",
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
@@ -120,19 +120,19 @@ export const props = pgTable(
     priorityQueue: boolean("priority_queue").default(false).notNull(),
   },
   (table) => [
-    uniqueIndex("props_normalized_name_unique").on(table.normalizedName),
-    check("props_name_check", sql`
+    uniqueIndex("racers_normalized_name_unique").on(table.normalizedName),
+    check("racers_name_check", sql`
       ${table.name} ~ '[^[:space:]]' and ${table.normalizedName} ~ '[^[:space:]]'
     `),
-    check("props_status_check", sql`${table.status} in ('GENERATING', 'READY', 'FAILED')`),
-    check("props_archetype_check", sql`${table.archetype} in ('CYLINDER', 'ROUND', 'BOX', 'IRREGULAR')`),
-    check("props_mass_check", sql`${table.mass} > 0 and ${table.mass} < 'Infinity'::double precision`),
-    check("props_friction_check", sql`${table.friction} >= 0 and ${table.friction} < 'Infinity'::double precision`),
-    check("props_restitution_check", sql`${table.restitution} between 0 and 1`),
-    check("props_rolling_score_check", sql`${table.rollingScore} between 0 and 100`),
-    check("props_stability_score_check", sql`${table.stabilityScore} between 0 and 100`),
-    check("props_record_check", sql`${table.totalWins} >= 0 and ${table.totalRaces} >= ${table.totalWins}`),
-    check("props_collider_data_check", sql`
+    check("racers_status_check", sql`${table.status} in ('GENERATING', 'READY', 'FAILED')`),
+    check("racers_archetype_check", sql`${table.archetype} in ('CYLINDER', 'ROUND', 'BOX', 'IRREGULAR')`),
+    check("racers_mass_check", sql`${table.mass} > 0 and ${table.mass} < 'Infinity'::double precision`),
+    check("racers_friction_check", sql`${table.friction} >= 0 and ${table.friction} < 'Infinity'::double precision`),
+    check("racers_restitution_check", sql`${table.restitution} between 0 and 1`),
+    check("racers_rolling_score_check", sql`${table.rollingScore} between 0 and 100`),
+    check("racers_stability_score_check", sql`${table.stabilityScore} between 0 and 100`),
+    check("racers_record_check", sql`${table.totalWins} >= 0 and ${table.totalRaces} >= ${table.totalWins}`),
+    check("racers_collider_data_check", sql`
       case
         when ${table.colliderData} is null then true
         when jsonb_typeof(${table.colliderData}) = 'object'
@@ -144,7 +144,7 @@ export const props = pgTable(
         else false
       end
     `),
-    check("props_ready_check", sql`
+    check("racers_ready_check", sql`
       ${table.status} <> 'READY' or (
         coalesce(${table.glbUrl}, '') ~ '[^[:space:]]'
         and coalesce(${table.thumbnailUrl}, '') ~ '[^[:space:]]'
@@ -199,7 +199,7 @@ export const races = pgTable(
     replayUrl: text("replay_url"),
     fallsUrl: text("falls_url"),
     preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
-    winnerPropId: text("winner_prop_id").references(() => props.id),
+    winnerRacerId: text("winner_racer_id").references(() => racers.id),
     finishedAt: raceTime("finished_at"),
     cancelledAt: raceTime("cancelled_at"),
     cancelReason: text("cancel_reason", { enum: ["PREPARATION_FAILED", "PREPARATION_TIMEOUT"] }),
@@ -232,7 +232,7 @@ export const races = pgTable(
     `),
     check("races_outcome_check", sql`
       (${t.status} = 'FINISHED') = (${t.finishedAt} is not null)
-      and (${t.status} = 'FINISHED') = (${t.winnerPropId} is not null)
+      and (${t.status} = 'FINISHED') = (${t.winnerRacerId} is not null)
       and (${t.finishedAt} is null or ${t.finishedAt} = ${t.raceEndsAt})
       and (${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null)
       and (${t.status} = 'CANCELLED') = (${t.cancelReason} is not null)
@@ -241,10 +241,10 @@ export const races = pgTable(
   ],
 );
 
-type PropRow = typeof props.$inferSelect;
+type RacerRow = typeof racers.$inferSelect;
 type EntrySnapshot = {
   [Key in "name" | "archetype" | "glbUrl" | "thumbnailUrl" | "tags" | "mass" | "friction" |
-    "restitution" | "rollingScore" | "stabilityScore"]: NonNullable<PropRow[Key]>;
+    "restitution" | "rollingScore" | "stabilityScore"]: NonNullable<RacerRow[Key]>;
 };
 
 export const raceEntries = pgTable(
@@ -252,10 +252,10 @@ export const raceEntries = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     raceId: uuid("race_id").notNull().references(() => races.id),
-    propId: text("prop_id").notNull().references(() => props.id),
+    racerId: text("racer_id").notNull().references(() => racers.id),
     laneIndex: integer("lane_index").notNull(),
     snapshot: jsonb("snapshot").$type<EntrySnapshot>().notNull(),
-    colliderData: jsonb("collider_data").$type<NonNullable<PropRow["colliderData"]>>().notNull(),
+    colliderData: jsonb("collider_data").$type<NonNullable<RacerRow["colliderData"]>>().notNull(),
     seedPool: integer("seed_pool").default(5).notNull(),
     userBetPool: integer("user_bet_pool").default(0).notNull(),
     finalRank: integer("final_rank"),
@@ -263,10 +263,10 @@ export const raceEntries = pgTable(
     eliminatedAtMs: integer("eliminated_at_ms"),
   },
   (t) => [
-    uniqueIndex("race_entries_prop_unique").on(t.raceId, t.propId),
+    uniqueIndex("race_entries_racer_unique").on(t.raceId, t.racerId),
     uniqueIndex("race_entries_lane_unique").on(t.raceId, t.laneIndex),
     uniqueIndex("race_entries_rank_unique").on(t.raceId, t.finalRank),
-    index("race_entries_prop_idx").on(t.propId),
+    index("race_entries_racer_idx").on(t.racerId),
     check("race_entries_lane_check", sql`${t.laneIndex} between 0 and 9 and ${t.seedPool} >= 0 and ${t.userBetPool} >= 0`),
     check("race_entries_result_check", sql`
       ${t.finalRank} between 1 and 10 and (${t.eliminatedAtTick} is null) = (${t.eliminatedAtMs} is null)

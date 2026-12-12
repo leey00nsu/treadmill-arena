@@ -4,6 +4,7 @@ import type { TrackHud } from "../../shared/replay/format.js";
 export { getTrackSettings, type TrackPreset, type TrackSettings } from "../../shared/replay/track";
 export type { TrackHud } from "../../shared/replay/format.js";
 export {
+  FALL_TICK_CAP,
   FRAME_INTERVAL_TICKS,
   OVERTIME_PLAYBACK_RATE,
   PHYSICS_TICKS_PER_SECOND,
@@ -13,7 +14,6 @@ export {
 } from "../../shared/replay/timing";
 
 export const FLOOR_Y_METERS = -3;
-export const FALL_TICK_CAP = 300;
 export const DROP_BELOW_TRACK_METERS = 0.5;
 
 export const RAIL_HEIGHT_METERS = 0.14;

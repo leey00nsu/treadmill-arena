@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+  <defs>
+    <!-- The two lockups share a 22-unit cap height and stepped counters. -->
+    <path id="T" d="M0 0h20v6h-7v16H6V6H0Z"/>
+    <path id="R" fill-rule="evenodd" d="M0 0h14v2h2v2h2v7h-2v2h-3v2h2v3h2v4h-6v-3H9v-3H8v-2H6v8H0ZM6 5v5h6V5Z"/>
+    <path id="E" d="M0 0h16v5H6v3h8v5H6v4h10v5H0Z"/>
+    <path id="A" fill-rule="evenodd" d="M0 22v-7h1v-4h1V7h1V4h1V2h2V0h9v2h2v4h1v5h1v5h1v6h-6v-5H6v5ZM7 12h6V9h-1V5H9v3H8v2H7Z"/>
+    <path id="D" fill-rule="evenodd" d="M0 0h13v2h3v2h2v14h-2v2h-3v2H0ZM6 5v12h4v-2h2V7h-2V5Z"/>
+    <path id="M" d="M0 0h7v3h2v3h2v3h2V6h2V3h2V0h7v22h-6V10h-1v3h-2v3h-2v2h-2v-2H9v-3H7v-3H6v12H0Z"/>
+    <path id="I" d="M0 0h7v22H0Z"/>
+    <path id="L" d="M0 0h7v16h9v6H0Z"/>
+    <path id="N" d="M0 0h7v3h2v3h2v3h2v2h1V0h6v22h-7v-3h-2v-3H9v-3H7v-2H6v11H0Z"/>
+    <g id="treadmill" transform="skewX(-10)">
+      <use href="#T" x="-1"/><use href="#R" x="21"/><use href="#E" x="41"/>
+      <use href="#A" x="59"/><use href="#D" x="81"/><use href="#M" x="101"/>
+      <use href="#I" x="127"/><use href="#L" x="136"/><use href="#L" x="154"/>
+    </g>
+    <g id="arena" transform="skewX(-10)">
+      <use href="#A"/><use href="#R" x="22"/><use href="#E" x="42"/>
+      <use href="#N" x="60"/><use href="#A" x="82"/>
+    </g>
+    <g id="curve">
+      <use href="#T" transform="translate(0 8) rotate(-9) skewX(-10)"/>
+      <use href="#R" transform="translate(22 5) rotate(-7) skewX(-10)"/>
+      <use href="#E" transform="translate(42 3) rotate(-5) skewX(-10)"/>
+      <use href="#A" transform="translate(60 1) rotate(-3) skewX(-10)"/>
+      <use href="#D" x="82" transform="skewX(-9)"/>
+      <use href="#M" transform="translate(102 0) rotate(3) skewX(-9)"/>
+      <use href="#I" transform="translate(128 2) rotate(5) skewX(-8)"/>
+      <use href="#L" transform="translate(137 3) rotate(7) skewX(-8)"/>
+      <use href="#L" transform="translate(155 5) rotate(9) skewX(-8)"/>
+    </g>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".1" stop-color="#ffffff"/>
+      <stop offset=".1" stop-color="#fff8d8"/><stop offset=".52" stop-color="#fff4cc"/>
+      <stop offset=".52" stop-color="#ffd781"/><stop offset=".9" stop-color="#ffc45d"/>
+      <stop offset=".9" stop-color="#ffac38"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff9b0"/><stop offset=".1" stop-color="#fff9b0"/>
+      <stop offset=".1" stop-color="#ffef60"/><stop offset=".48" stop-color="#ffe543"/>
+      <stop offset=".48" stop-color="#ffd431"/><stop offset=".86" stop-color="#ffbf24"/>
+      <stop offset=".86" stop-color="#ffa21a"/>
+    </linearGradient>
+
+    <!-- Four rows of checks, stepped at both folds in the fabric. -->
+    <g id="flag">
+      <path fill="#242327" stroke="#040404" stroke-width="4" d="M3 5h7V3h12v2h6v3h6v3h6v2h10v-2h5l11 31h-8v2H48v-2h-6v-3h-6v-3h-6v-2H18v2h-7Z"/>
+      <g transform="skewX(16)">
+        <path fill="#fff9ed" d="M2 6h7V4h5v8H2zM46 12h4v7h-4zm0 14h4v7h-4zM14 12h6v2h5v7h-5v-2h-6zm11-6h2v3h5v2h4v8h-4v-2h-5v-3h-2zm11 13h10v7H36zM2 20h12v7H9v2H2zm12 7h6v2h5v7h-5v-3h-6zm11-6h2v3h5v2h4v7h-4v-2h-5v-2h-2zm11 12h10v8H36z"/>
+        <path fill="#b4afba" d="M19 12h1v2h5v7h-5v-2h-1zm6 9h2v3h4v7h-4v-2h-2zm-6 6h1v2h5v6h-5v-2h-1zm17 6h10v2H36z"/>
+        <path fill="#5e5963" d="M14 4h6v2h5v2h-5V6h-6zM2 12h7v2H2zm34 1h10v2H36zm-22 6h5v2h-5z"/>
+      </g>
+    </g>
+    <g id="spark">
+      <path fill="#ffbf24" d="M-1-6h2v4h2v1h2v2H3v1H1v4h-2V2h-2V1h-2v-2h2v-1h2Z"/>
+      <path fill="#fff9d8" d="M-1-3h2v2h2v2H1v2h-2V1h-2v-2h2Z"/>
+    </g>
+  </defs>
+  <symbol id="crown" viewBox="0 0 32 24">
+    <path fill="#060506" d="M14 0h4v3h2v3h2v2h2V6h2V4h6v7h-2v6h-1v5h-2v2H5v-2H3v-5H2v-6H0V4h6v2h2v2h2V6h2V3h2Z"/>
+    <path fill="#e57813" d="M15 2h2v3h2v3h2v2h4V8h2V6h3v4h-2v6h-1v5H5v-5H4v-6H2V6h3v2h2v2h4V8h2V5h2Z"/>
+    <path fill="#ffdc33" d="M15 2h2v3h2v3h2v2h4V8h2V6h3v3h-3v4h-2v3H6v-4H5V9H2V6h3v2h2v2h4V8h2V5h2ZM6 18h20v2H6Z"/>
+    <path fill="#fff5ab" d="M15 2h2v3h-2zm-2 3h2v3h-2zM2 6h3v2H2zm25 0h3v2h-3zM8 12h4v2H8zm0 6h5v2H8z"/>
+    <path fill="#ad2b23" d="M14 10h4v5h-4Z"/><path fill="#ff5241" d="M14 10h3v3h-3Z"/>
+  </symbol>
+  <symbol id="header" viewBox="0 0 256 68">
+    <use href="#flag" y="8"/><use href="#flag" transform="translate(256 8) scale(-1 1)"/>
+    <g transform="translate(45 4)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#treadmill" y="5"/><use href="#treadmill"/>
+      </g>
+      <use href="#treadmill" y="3" fill="#923015"/>
+      <use href="#treadmill" fill="url(#cream)"/>
+    </g>
+    <g transform="translate(67 33) scale(1.25 1.2)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="4"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </symbol>
+  <symbol id="hero" viewBox="0 0 256 100">
+    <use href="#flag" transform="translate(10 60) scale(.8 .87) skewY(-6)"/>
+    <use href="#flag" transform="translate(246 60) scale(-.8 .87) skewY(-6)"/>
+    <use href="#spark" x="24" y="39"/><use href="#spark" x="230" y="44"/>
+    <use href="#spark" transform="translate(37 23) scale(.7)"/>
+    <use href="#spark" transform="translate(214 20) scale(.7)"/>
+    <use href="#crown" x="112" width="32" height="24"/>
+    <g transform="translate(42 26) scale(1 1.05)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#curve" y="5"/><use href="#curve"/>
+      </g>
+      <use href="#curve" y="3" fill="#a03511"/>
+      <use href="#curve" fill="url(#gold)"/>
+    </g>
+    <g transform="translate(67 57) scale(1.25 1.4)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="5"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </symbol>
+  <symbol id="trophy" viewBox="0 0 24 24">
+    <path fill="#080808" d="M4 0h16v2h4v8h-2v2h-4v2h-2v2h-1v2h4v3h2v3H3v-3h2v-3h4v-2H8v-2H6v-2H2v-2H0V2h4z" />
+    <path fill="#ec8022" d="M1 3h22v6h-2v2H3V9H1zm2 2v3h2v1h14V8h2V5z" fill-rule="evenodd" />
+    <path fill="#ffd43b" d="M5 1h14v3h-1v7h-2v2h-2v2h-1v4h5v2H6v-2h5v-4h-1v-2H8v-2H6V4H5z" />
+    <path fill="#fff4aa" d="M5 1h14v1H5zm2 3h2v6H7zm1 15h5v1H8z" />
+    <path fill="#eb8316" d="M16 3h2v8h-2v2h-2v2h-4v-2h3v-1h2v-2h1zm-5 2h2v2h2v1h-1v2h-1V9h-2v1h-1V8H9V7h2z" />
+    <path fill="#b45723" d="M4 21h16v2H4z" />
+  </symbol>
+  <symbol id="coin" viewBox="0 0 24 24">
+    <path fill="#090909" d="M7 3h10v1h3v2h2v2h2v9h-2v2h-3v2H5v-2H2v-2H0V8h2V6h2V4h3Z"/>
+    <path fill="#a74710" d="M1 9h22v7h-2v2h-3v2H6v-2H3v-2H1Z"/>
+    <path fill="#f28617" d="M2 11h19v5h-3v2h-3v1H8v-1H5v-2H2Z"/>
+    <path fill="#ffbe24" d="M7 4h10v1h3v2h2v2h1v2h-2v2h-3v2H6v-2H3v-2H1V9h1V7h2V5h3Zm0 11h2v4H7zm4 0h3v4h-3ZM3 13h1v3H3Z"/>
+    <path fill="#ffed78" d="M7 4h10v2h3v1h2v4h-2v2h-3v1H7v-1H4v-2H2V8h2V6h3Z"/>
+    <path fill="#ec8a1b" d="M8 6h8v1h3v3H5V7h3Z"/>
+    <path fill="#ffce2a" d="M8 7h8v1h2v1h1v2h-3v1H8v-1H5V9h3Z"/>
+    <path fill="#fff9ce" d="M7 4h5v2H7zM4 6h3v2H4zm5 7h6v1H9zM2 8h2v3H2z"/>
+  </symbol>
+</svg>

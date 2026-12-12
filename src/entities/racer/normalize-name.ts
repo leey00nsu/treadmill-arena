@@ -1,3 +1,3 @@
-export function normalizePropName(name: string) {
+export function normalizeRacerName(name: string) {
   return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }

@@ -1,8 +1,8 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
 import { decodeReplayGzip } from "@/shared/replay/decode-replay";
 import { validateResults } from "@/features/race-simulation/validate-results";
-import type { PropFall } from "@/features/race-simulation/types";
-import type { PropPose, ReplayData } from "@/shared/replay/format";
+import type { RacerFall } from "@/features/race-simulation/types";
+import type { RacerPose, ReplayData } from "@/shared/replay/format";
 import { replayAtViewingTime } from "@/shared/replay/playback";
 import type { PreviewOptions, PreviewResponse } from "./contract";
 
@@ -26,15 +26,15 @@ export async function decodeRecording(
 ): Promise<Recording> {
   const replay = await decodeReplayGzip(Uint8Array.from(atob(replayGzipBase64), (c) => c.charCodeAt(0)));
   if (result.track.preset !== options.track || replay.endTick !== result.endTick
-    || result.propIds.length !== replay.propIds.length || models.length !== replay.propIds.length
-    || replay.propIds.some((id, i) => result.propIds[i] !== id || models[i].id !== id)) {
+    || result.racerIds.length !== replay.racerIds.length || models.length !== replay.racerIds.length
+    || replay.racerIds.some((id, i) => result.racerIds[i] !== id || models[i].id !== id)) {
     throw new Error("경주 결과와 리플레이가 일치하지 않습니다.");
   }
   await validateResults({ models, result, replay });
   return { models, result, replay };
 }
 
-function interpolate(a: PropPose, b: PropPose, blend: number, visible = true) {
+function interpolate(a: RacerPose, b: RacerPose, blend: number, visible = true) {
   return {
     visible,
     position: new Vector3().copy(a.position).lerp(b.position, blend),
@@ -46,7 +46,7 @@ function interpolate(a: PropPose, b: PropPose, blend: number, visible = true) {
 // 연장 배속에서도 착지 표본이 보이도록 짧게 유지한 뒤 표시를 끝낸다.
 const CONTACT_HOLD_TICKS = 9;
 
-function sampleFall({ samples }: PropFall, tick: number, interval: number) {
+function sampleFall({ samples }: RacerFall, tick: number, interval: number) {
   const last = samples.at(-1)!;
   if (tick >= last.tick) return interpolate(last, last, 0, tick < last.tick + CONTACT_HOLD_TICKS - 1e-10);
   const i = Math.floor(tick / interval);
@@ -74,12 +74,12 @@ export function sampleRace({ replay, result }: Timeline, seconds: number) {
   const index = Math.floor(frame.tick / replay.frameIntervalTicks);
   const next = replay.frames[index + 1] ?? frame;
   const blend = tick === frame.tick ? 0 : (tick - frame.tick) / (next.tick - frame.tick);
-  const eliminated = new Set(eliminations.map((event) => event.propId));
+  const eliminated = new Set(eliminations.map((event) => event.racerId));
   // 경기 시계는 종료 틱에 고정한다. 같은 RAF에서 종료를 넘긴 잔여 시간은 낙하에만 쓴다.
   const resultSeconds = Math.max(0, seconds - replay.viewingDurationSeconds);
   const fallTick = tick + resultSeconds * replay.ticksPerSecond;
   const poses = frame.poses.map((pose, i) => {
-    const fall = result.falls.find(({ propId }) => propId === replay.propIds[i]);
+    const fall = result.falls.find(({ racerId }) => racerId === replay.racerIds[i]);
     if (fall && tick >= fall.startTick) {
       return sampleFall(fall, fallTick - fall.startTick, replay.frameIntervalTicks);
     }
@@ -101,8 +101,8 @@ export function sampleRace({ replay, result }: Timeline, seconds: number) {
     travel += (previous.beltSpeedMetersPerSecond + current.beltSpeedMetersPerSecond) * (current.tick - previous.tick);
   }
   const distance = travel / (2 * replay.ticksPerSecond);
-  const rankings = result.rankings.filter(({ propId }) => ended || eliminated.has(propId));
-  const survivors = replay.propIds.filter((id) => !eliminated.has(id));
+  const rankings = result.rankings.filter(({ racerId }) => ended || eliminated.has(racerId));
+  const survivors = replay.racerIds.filter((id) => !eliminated.has(id));
   return { tick, poses, speed, incline, distance, overtime, ended, rankings, survivors };
 }
 

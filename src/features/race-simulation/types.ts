@@ -1,9 +1,9 @@
-import type { ColliderData } from "../../entities/prop/collider.js";
+import type { ColliderData } from "../../entities/racer/collider.js";
 import type { TrackPreset } from "../../shared/replay/track";
 import type { Position, Rotation } from "../../shared/replay/format.js";
 
-export type { PropFall, RaceSimulationResult } from "../../shared/replay/result";
-export type { Position, PropPose, RaceFrame, Rotation } from "../../shared/replay/format.js";
+export type { RacerFall, RaceSimulationResult } from "../../shared/replay/result";
+export type { Position, RacerPose, RaceFrame, Rotation } from "../../shared/replay/format.js";
 
 export type RaceEntrant = {
   id: string;

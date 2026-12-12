@@ -5,11 +5,11 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { PNG } from "pngjs";
 import { Box3, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import baseProps from "../src/entities/prop/base-props.ts";
+import baseRacers from "../src/entities/racer/base-racers.ts";
 
-const { getBasePropSeedRows } = baseProps;
+const { getBaseRacerSeedRows } = baseRacers;
 const publicRoot = new URL("../public/", import.meta.url);
-const expectedProps = {
+const expectedRacers = {
   CYLINDER: { "cola-can": "콜라 캔", "blue-duct-tape": "청테이프", "instant-noodle-cup": "컵라면" },
   ROUND: { watermelon: "수박", "tennis-ball": "테니스공", egg: "달걀" },
   BOX: { brick: "벽돌", "milk-carton": "우유팩", smartphone: "스마트폰" },
@@ -41,18 +41,18 @@ function getWorldVertices(scene) {
   return vertices;
 }
 
-test("the approved props map one-to-one to deployed models and thumbnails", async () => {
-  const rows = getBasePropSeedRows();
-  const expectedIds = Object.values(expectedProps).flatMap(Object.keys).sort();
+test("the approved racers map one-to-one to deployed models and thumbnails", async () => {
+  const rows = getBaseRacerSeedRows();
+  const expectedIds = Object.values(expectedRacers).flatMap(Object.keys).sort();
   assert.deepEqual(rows.map(({ id }) => id).sort(), expectedIds);
   const expectedFiles = expectedIds.flatMap((id) => [`${id}.glb`, `${id}.png`]).sort();
-  assert.deepEqual((await readdir(new URL("../public/props/base/", import.meta.url))).sort(), expectedFiles);
+  assert.deepEqual((await readdir(new URL("../public/racers/base/", import.meta.url))).sort(), expectedFiles);
 
   for (const { id, name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution,
     rollingScore, stabilityScore, tags } of rows) {
-    assert.equal(name, expectedProps[archetype][id]);
-    assert.equal(glbUrl, `/props/base/${id}.glb`);
-    assert.equal(thumbnailUrl, `/props/base/${id}.png`);
+    assert.equal(name, expectedRacers[archetype][id]);
+    assert.equal(glbUrl, `/racers/base/${id}.glb`);
+    assert.equal(thumbnailUrl, `/racers/base/${id}.png`);
     const thumbnail = PNG.sync.read(await readFile(new URL(`.${thumbnailUrl}`, publicRoot)));
     assert.deepEqual([thumbnail.width, thumbnail.height], [384, 384], id);
     assert.ok(Number.isFinite(mass) && mass > 0, id);
@@ -79,7 +79,7 @@ test("the deployed GLBs and Rapier convex hulls share size, origin and axes", as
     "toy-car": { direction: [1, 1, -1], min: -0.218, max: 0.174 },
   };
 
-  for (const { id, glbUrl, colliderData: { version, points }, mass } of getBasePropSeedRows()) {
+  for (const { id, glbUrl, colliderData: { version, points }, mass } of getBaseRacerSeedRows()) {
     await t.test(id, async () => {
       const bytes = await readFile(new URL(`.${glbUrl}`, publicRoot));
       const model = await loader.parseAsync(Uint8Array.from(bytes).buffer, "");

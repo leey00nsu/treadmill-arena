@@ -5,12 +5,12 @@ import type { TrackSettings } from "../../shared/replay/track";
 import { DISPLAY_MS } from "./transition";
 
 type Entry = Pick<typeof raceEntries.$inferSelect,
-  "propId" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
+  "racerId" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
 >;
 
 export type CurrentRace = Pick<typeof races.$inferSelect,
   "id" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
-  "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerPropId" |
+  "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
 > & { entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
 
@@ -26,9 +26,12 @@ function publicTrack(track: TrackSettings): TrackSettings {
     regulationMaxSpeedMetersPerSecond, regulationEndInclineDegrees };
 }
 
-function publicEntry({ propId, laneIndex, snapshot }: Entry) {
+function publicEntry({ racerId, laneIndex, snapshot }: Entry) {
   const { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags } = snapshot;
-  return { propId, laneIndex, name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags };
+  return {
+    racerId, propId: racerId, laneIndex, name, archetype, glbUrl, thumbnailUrl,
+    mass, friction, restitution, rollingScore, stabilityScore, tags,
+  };
 }
 
 // DB 시도 횟수와 무관하게 같은 라운드 내 공개 변화에만 순서를 부여한다.
@@ -60,18 +63,23 @@ export function raceSnapshot({ serverTime, race }: RaceRead) {
   const published = {
     ...base, raceStartsAt: raceStartsAt.toISOString(), raceEndsAt: raceEndsAt.toISOString(),
     replayUrl, fallsUrl, timing: raceTiming(endTick),
-    eliminations: eliminations.map(({ propId, tick, lastValidProgressMeters }) => ({ propId, tick, lastValidProgressMeters })),
+    eliminations: eliminations.map(({ racerId, tick, lastValidProgressMeters }) => ({
+      racerId, propId: racerId, tick, lastValidProgressMeters,
+    })),
   };
   if (now < raceStartsAt.getTime()) return { ...published, status: "LOCKED", sequence: 3 } as const;
   // 실행기가 늦어져도 확정 트랜잭션이 끝날 때까지 계산 결과를 순위로 사용하지 않는다.
-  if (now < raceEndsAt.getTime() || race.status !== "FINISHED" || !race.finishedAt || !race.winnerPropId) {
+  if (now < raceEndsAt.getTime() || race.status !== "FINISHED" || !race.finishedAt || !race.winnerRacerId) {
     return { ...published, status: "RACING", sequence: 4 } as const;
   }
-  const rankings = race.entries.map(({ propId, finalRank, eliminatedAtTick, eliminatedAtMs }) => {
+  const rankings = race.entries.map(({ racerId, finalRank, eliminatedAtTick, eliminatedAtMs }) => {
     if (!finalRank) throw new Error("경기 순위가 누락되었습니다.");
-    return { propId, rank: finalRank, eliminatedAtTick, eliminatedAtMs };
+    return { racerId, propId: racerId, rank: finalRank, eliminatedAtTick, eliminatedAtMs };
   }).sort((a, b) => a.rank - b.rank);
-  return { ...published, status: "RESULT", sequence: 5, winnerPropId: race.winnerPropId, rankings } as const;
+  return {
+    ...published, status: "RESULT", sequence: 5,
+    winnerRacerId: race.winnerRacerId, winnerPropId: race.winnerRacerId, rankings,
+  } as const;
 }
 
 export type RaceSnapshot = ReturnType<typeof raceSnapshot>;

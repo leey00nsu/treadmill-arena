@@ -1,4 +1,4 @@
-import { getBasePropSeedRows } from "@/entities/prop/base-props";
+import { getBaseRacerSeedRows } from "@/entities/racer/base-racers";
 import type { RaceEntrant, RaceInput, runRace } from "@/features/race-simulation/server";
 import { trackNames, type PreviewOptions, type PreviewResponse } from "./contract";
 
@@ -10,7 +10,7 @@ function isPreviewOptions(value: unknown): value is PreviewOptions {
 }
 
 function prepareRace({ track, layout }: PreviewOptions) {
-  const rows = getBasePropSeedRows().slice(0, track === "BRAWL" ? 10 : 8);
+  const rows = getBaseRacerSeedRows().slice(0, track === "BRAWL" ? 10 : 8);
   const entrants = rows.map(({ id, colliderData, mass, friction, restitution }): RaceEntrant =>
     ({ id, colliderData, mass, friction, restitution }));
   // 연장 예시도 일반 경주와 같은 출전 순서와 규칙으로 계산한다.

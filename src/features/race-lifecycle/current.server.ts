@@ -28,10 +28,10 @@ async function readCurrentRace(): Promise<RaceRead> {
       r.replay_url as "replayUrl", r.falls_url as "fallsUrl",
       (r.prepared_result ->> 'endTick')::integer as "endTick",
       r.prepared_result -> 'eliminations' as eliminations,
-      r.winner_prop_id as "winnerPropId", r.finished_at as "finishedAt",
+      r.winner_racer_id as "winnerRacerId", r.finished_at as "finishedAt",
       r.cancelled_at as "cancelledAt", r.cancel_reason as "cancelReason",
       (select json_agg(json_build_object(
-        'propId', e.prop_id, 'laneIndex', e.lane_index, 'snapshot', e.snapshot,
+        'racerId', e.racer_id, 'laneIndex', e.lane_index, 'snapshot', e.snapshot,
         'finalRank', e.final_rank, 'eliminatedAtTick', e.eliminated_at_tick, 'eliminatedAtMs', e.eliminated_at_ms
       ) order by e.lane_index) from race_entries e where e.race_id = r.id) as entries
     from (values (1)) as anchor(n)

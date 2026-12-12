@@ -1,8 +1,8 @@
-r"""Generate the checked-in base prop assets with Blender and macOS sips.
+r"""Generate the checked-in base racer assets with Blender and macOS sips.
 
 Generated with Blender 5.4.0 Alpha (745ab9a3e3c5). To regenerate:
   blender -b -t 1 --factory-startup --python-exit-code 1 \
-    --python scripts/prepare-base-props.py -- /path/to/originals
+    --python scripts/prepare-base-racers.py -- /path/to/originals
 """
 
 import argparse
@@ -151,8 +151,8 @@ def main():
     source = args.source.resolve()
 
     root = Path(__file__).resolve().parents[1]
-    public = root / "public" / "props" / "base"
-    collider_file = root / "src" / "entities" / "prop" / "base-colliders.json"
+    public = root / "public" / "racers" / "base"
+    collider_file = root / "src" / "entities" / "racer" / "base-colliders.json"
     missing = [
         f"{stem}.{extension}"
         for stem in SOURCE_STEMS
@@ -171,7 +171,7 @@ def main():
         parser.error("deployment files must be outside the original asset directory")
 
     # Finish generation before publishing any files into the checkout.
-    with tempfile.TemporaryDirectory(prefix="prepare-base-props-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="prepare-base-racers-") as temporary:
         staging = Path(temporary)
         colliders = {}
         for stem, slug in pairs:

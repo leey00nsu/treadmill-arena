@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "../../shared/db/connection";
-import { props, raceEntries, races } from "../../shared/db/schema";
+import { racers, raceEntries, races } from "../../shared/db/schema";
 import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
@@ -27,8 +27,8 @@ async function databaseTime(tx: Transaction) {
 }
 
 async function schedule(tx: Transaction, options?: TestOptions) {
-  const candidates = await tx.select().from(props)
-    .where(and(isNull(props.creatorId), eq(props.status, "READY"))).orderBy(asc(props.id));
+  const candidates = await tx.select().from(racers)
+    .where(and(isNull(racers.creatorId), eq(racers.status, "READY"))).orderBy(asc(racers.id));
   if (candidates.length < 8) return;
 
   const draw = options?.draw ?? randomInt;
@@ -41,15 +41,15 @@ async function schedule(tx: Transaction, options?: TestOptions) {
     status: "BETTING", trackCondition: track, trackConfig: getTrackSettings(track), seed: draw(2 ** 32),
   }).returning({ id: races.id });
 
-  await tx.insert(raceEntries).values(selected.map((prop, laneIndex) => {
+  await tx.insert(raceEntries).values(selected.map((racer, laneIndex) => {
     const { id, name, archetype, glbUrl, thumbnailUrl, colliderData, mass, friction, restitution,
-      rollingScore, stabilityScore, tags } = prop;
+      rollingScore, stabilityScore, tags } = racer;
     if (!archetype || !glbUrl || !thumbnailUrl || !colliderData || mass === null || friction === null ||
       restitution === null || rollingScore === null || stabilityScore === null) {
-      throw new Error("Incomplete READY prop.");
+      throw new Error("Incomplete READY racer.");
     }
     return {
-      raceId: race.id, propId: id, laneIndex, colliderData,
+      raceId: race.id, racerId: id, laneIndex, colliderData,
       snapshot: { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags },
     };
   }));
@@ -60,7 +60,7 @@ async function claim(tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt:
     .where(eq(races.id, raceId)).returning({ trackConfig: races.trackConfig, seed: races.seed });
   const entries = await tx.select().from(raceEntries)
     .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
-  const entrants = entries.map(({ propId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
+  const entrants = entries.map(({ racerId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
     ({ id, colliderData, mass, friction, restitution }));
   return {
     raceId, attempt, expiresAt, monotonicDeadline, trackConfig: race.trackConfig,
@@ -79,19 +79,19 @@ async function finish(tx: Transaction, raceId: string) {
     .from(races).where(eq(races.id, raceId));
   if (!race.result || !race.endsAt) throw new Error("Missing prepared race.");
   const { rankings } = race.result;
-  const winnerPropId = rankings[0].propId;
-  for (const { propId, rank, eliminatedAtTick } of rankings) {
+  const winnerRacerId = rankings[0].racerId;
+  for (const { racerId, rank, eliminatedAtTick } of rankings) {
     const updated = await tx.update(raceEntries).set({
       finalRank: rank, eliminatedAtTick, eliminatedAtMs: eliminatedAtTick === null ? null : viewingMs(eliminatedAtTick),
-    }).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.propId, propId)));
+    }).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.racerId, racerId)));
     if (updated.rowCount !== 1) throw new Error("Missing race entry.");
   }
-  const totals = await tx.update(props).set({
-    totalRaces: sql`${props.totalRaces} + 1`,
-    totalWins: sql`${props.totalWins} + case when ${props.id} = ${winnerPropId} then 1 else 0 end`,
-  }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(props.id, raceEntries.propId)));
+  const totals = await tx.update(racers).set({
+    totalRaces: sql`${racers.totalRaces} + 1`,
+    totalWins: sql`${racers.totalWins} + case when ${racers.id} = ${winnerRacerId} then 1 else 0 end`,
+  }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(racers.id, raceEntries.racerId)));
   if (totals.rowCount !== rankings.length) throw new Error("Incomplete race totals.");
-  await tx.update(races).set({ status: "FINISHED", revision, finishedAt: race.endsAt, winnerPropId })
+  await tx.update(races).set({ status: "FINISHED", revision, finishedAt: race.endsAt, winnerRacerId })
     .where(eq(races.id, raceId));
 }
 
@@ -114,14 +114,14 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       const publication = response?.publication;
       if (publication && race?.id === response.lease.raceId && race.status === "LOCKED" &&
         !race.raceStartsAt && race.attempt === response.lease.attempt) {
-        const entries = await tx.select({ id: raceEntries.propId }).from(raceEntries)
+        const entries = await tx.select({ id: raceEntries.racerId }).from(raceEntries)
           .where(eq(raceEntries.raceId, race.id)).orderBy(asc(raceEntries.laneIndex));
-        const { propIds, rankings, endTick } = publication.result;
+        const { racerIds, rankings, endTick } = publication.result;
         raceTiming(endTick);
-        if (!publication.replayUrl || !publication.fallsUrl || propIds.length !== entries.length ||
-          entries.some(({ id }, i) => id !== propIds[i]) || rankings.length !== entries.length ||
-          new Set(rankings.map(({ propId }) => propId)).size !== entries.length ||
-          rankings.some(({ rank, propId, eliminatedAtTick }, i) => rank !== i + 1 || !propIds.includes(propId) ||
+        if (!publication.replayUrl || !publication.fallsUrl || racerIds.length !== entries.length ||
+          entries.some(({ id }, i) => id !== racerIds[i]) || rankings.length !== entries.length ||
+          new Set(rankings.map(({ racerId }) => racerId)).size !== entries.length ||
+          rankings.some(({ rank, racerId, eliminatedAtTick }, i) => rank !== i + 1 || !racerIds.includes(racerId) ||
             (eliminatedAtTick !== null && (!Number.isInteger(eliminatedAtTick) || eliminatedAtTick < 1 || eliminatedAtTick > endTick)))) {
           throw new Error("Invalid prepared race.");
         }
@@ -183,7 +183,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
 
 export async function getRaceOutcome(db: Database, raceId: string) {
   const [race] = await db.select({
-    status: races.status, winnerPropId: races.winnerPropId, finishedAt: races.finishedAt,
+    status: races.status, winnerRacerId: races.winnerRacerId, finishedAt: races.finishedAt,
     cancelledAt: races.cancelledAt, cancelReason: races.cancelReason,
   }).from(races).where(eq(races.id, raceId));
   if (race?.status === "CANCELLED" && race.cancelledAt && race.cancelReason) {
@@ -191,10 +191,10 @@ export async function getRaceOutcome(db: Database, raceId: string) {
       raceId, status: race.status, cancelledAt: race.cancelledAt, reason: race.cancelReason, refund: "FULL" as const,
     };
   }
-  if (race?.status !== "FINISHED" || !race.finishedAt || !race.winnerPropId) return null;
+  if (race?.status !== "FINISHED" || !race.finishedAt || !race.winnerRacerId) return null;
   const entries = await db.select({
-    entryId: raceEntries.id, propId: raceEntries.propId, finalRank: raceEntries.finalRank,
+    entryId: raceEntries.id, racerId: raceEntries.racerId, finalRank: raceEntries.finalRank,
     eliminatedAtTick: raceEntries.eliminatedAtTick, eliminatedAtMs: raceEntries.eliminatedAtMs,
   }).from(raceEntries).where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.finalRank));
-  return { raceId, status: race.status, finishedAt: race.finishedAt, winnerPropId: race.winnerPropId, entries };
+  return { raceId, status: race.status, finishedAt: race.finishedAt, winnerRacerId: race.winnerRacerId, entries };
 }

@@ -6,7 +6,7 @@ import {
   FALL_TICK_CAP, FLOOR_Y_METERS, FRAME_INTERVAL_TICKS, PHYSICS_TICKS_PER_SECOND,
   RAIL_HEIGHT_METERS, type TrackSettings,
 } from "./track.js";
-import type { Position, PropFall, RaceEntrant } from "./types.js";
+import type { Position, RacerFall, RaceEntrant } from "./types.js";
 
 const DT = 1 / PHYSICS_TICKS_PER_SECOND;
 
@@ -83,7 +83,7 @@ function firstContact(world: World, body: RigidBody, floor: Collider, hull: Coll
 }
 
 // 이탈자마다 별도 세계를 사용한다. 움직이는 벨트나 반동판의 추진력은 더 이상 없다.
-export function simulateFall(exit: ExitState, track: TrackSettings): PropFall {
+export function simulateFall(exit: ExitState, track: TrackSettings): RacerFall {
   const { entrant, startTick, pose, linear, angular } = exit;
   const { position, rotation } = pose;
   const axes = trackAxes(track.startInclineDegrees);
@@ -128,7 +128,7 @@ export function simulateFall(exit: ExitState, track: TrackSettings): PropFall {
       }
       if (floor.contactCollider(hull, 0)) {
         samples.push({ tick, ...firstContact(world, body, floor, hull, previous, next) });
-        return { propId: entrant.id, startTick, samples };
+        return { racerId: entrant.id, startTick, samples };
       }
       if (tick % FRAME_INTERVAL_TICKS === 0) samples.push({ tick, ...next.pose });
       previous = next;

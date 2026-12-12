@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261212051146GKY6E5-pixel-design-system`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261212051146GKY6E5-pixel-design-system/artifacts/racer-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 견본과 문서 용어 및 링크 수정 필요
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 8cc6fa812b66cbc00049bdb472484d38ee89867e
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: b5761f5c5c45ead13329a507563c1ef825966e41
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,74 @@
 
 ---
 
+- [DONE][PRD-UI-ARENA] T-261212051146GKY6E5-pixel-design-system-01 픽셀 경기 효과 4종과 8비트 효과음 및 쇼케이스 재생
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-5, AC-6 · 카운트다운·탈락·우승·응원을 재생하고 음소거·모션 감소·중복 및 초기화를 검증한다.
+    - 효과 4종과 개발용 쇼케이스, 실행 제어 및 무음 대체를 구현했다.
+  - Checklist:
+    - [x] 개발 전용 쇼케이스와 정지·재시작 제어, 시간·중복 단위 검사를 추가한다.
+    - [x] 남은 시간과 전달된 보상·콤보 예시를 표시하고 경기·포인트 데이터는 변경하지 않는다.
+    - [x] 디자인 지침, 모션 토큰, 공용 컴포넌트와 쇼케이스 및 검증을 함께 갱신한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261212051146GKY6E5-pixel-design-system-02 픽셀 UI 토큰과 로컬 글꼴·아이콘·브랜드 에셋
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1~2 · 블랙 팔레트와 로컬 글꼴, 브랜드 및 아이콘 사용 조건을 확인한다.
+    - 블랙·차콜 테마, Galmuri 2.40.4, Pixelarticons 2.4.2와 깃발 로고·공용 장식을 추가했다.
+  - Checklist:
+    - [x] 공용 범위 스타일, 픽셀 로고와 장식, 글꼴, 아이콘, 출처 및 디자인 지침을 함께 작성한다.
+    - [x] 쇼케이스에 색상, 텍스트와 에셋을 표시하고 대비와 대체 글꼴을 검사한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-GALLERY] T-261212051146GKY6E5-pixel-design-system-03 8bitcn 기반 공용 컴포넌트와 반응형 쇼케이스
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-1~4 · 실제 UI 상태를 11개 시안과 대조하고 360·1440px에서 조작과 운영 차단을 확인한다.
+    - 8bitcn 기반 공용 UI와 반응형 경기·도감·순위·기록·보상 예시를 구현했다.
+  - Checklist:
+    - [x] 헤더·포인트·버튼·탭·배지·패널·프롭 카드·스탯·대화상자를 조합하고 효과와 통합한다.
+    - [x] 디자인 지침, 테마, 컴포넌트, 쇼케이스와 상태별 검증을 동기화한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261212051146GKY6E5-pixel-design-system-04 게임 도메인을 레이서로 통일하고 기존 데이터·리플레이 호환 유지
+  - Date: 2026-12-12
+  - Acceptance:
+    - AC-7~9 · 화면, 타입, 경로, DB와 공개 계약에서 레이서 명칭을 사용하고 이전 경기·전적·재생 자료를 보존한다.
+  - Checklist:
+    - [x] React props와 기존 ID, 과거 마이그레이션을 유지하며 도메인 및 UI를 변경한다.
+    - [x] 기존·신규 DB, 중계와 리플레이, 화면, 테스트 명령과 공용 지침을 함께 검증한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/prop-catalog-overview.md
+    - docs:prd/race-simulation-overview.md
+    - docs:prd/race-lifecycle-overview.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +157,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 2026-12-12 · 사용자가 `A`로 디자인 시스템 쇼케이스와 레이서 명칭 전환 및 검수 보완 결과(7f55d71)를 승인했다. 로컬 병합은 별도 승인 대상이다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +170,20 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-12 | PASS |
+| `pnpm typecheck` | 2026-12-12 | PASS |
+| `pnpm build` | 2026-12-12 | PASS |
+| `pnpm test:auth` | 2026-12-12 | PASS · 2 |
+| `pnpm db:migrate` | 2026-12-12 | PASS · PostgreSQL 17 신규·기존·롤백 |
+| `pnpm db:seed:racers` | 2026-12-12 | PASS · 12종 |
+| `pnpm db:seed:props` | 2026-12-12 | PASS · 12종 유지 |
+| `pnpm test:racers` | 2026-12-12 | PASS · 17 |
+| `pnpm test:props` | 2026-12-12 | PASS · 17 |
+| `pnpm test:race` | 2026-12-12 | PASS · 61 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-12 | PASS · 6 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-12 | PASS |
+| `pnpm start` (Next CLI) | 2026-12-12 | PASS · /dev/design 404, /dev/race 404, / 200 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:b2095dc7c59a04afe310af78076576da11f065ab6b11784fd92edac3d61884ae -->

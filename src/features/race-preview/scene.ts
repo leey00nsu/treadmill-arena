@@ -21,13 +21,13 @@ function disposeObjects(root: THREE.Object3D) {
   });
 }
 
-async function loadProp(model: PreviewModel, loader: GLTFLoader, signal: AbortSignal) {
+async function loadRacer(model: PreviewModel, loader: GLTFLoader, signal: AbortSignal) {
   const response = await fetch(model.glbUrl, { signal });
   if (!response.ok) throw new Error(model.name);
-  const { scene: prop } = await loader.parseAsync(await response.arrayBuffer(), "");
+  const { scene: racer } = await loader.parseAsync(await response.arrayBuffer(), "");
   try {
     signal.throwIfAborted();
-    prop.traverse((child) => {
+    racer.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
       child.castShadow = child.receiveShadow = true;
       // 기본 모델은 재질 맵 대신 꼭짓점에 색이 들어 있다.
@@ -47,15 +47,15 @@ async function loadProp(model: PreviewModel, loader: GLTFLoader, signal: AbortSi
       color: 0xb9fb69, wireframe: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false,
     }));
     hull.renderOrder = 1;
-    prop.add(hull);
-    return { prop, hull };
+    racer.add(hull);
+    return { racer, hull };
   } catch (error) {
-    disposeObjects(prop);
+    disposeObjects(racer);
     throw error;
   }
 }
 
-// 벨트 끝에 카메라를 고정한다. 경주 중 프롭이 튀거나 탈락해도 기준점은 바뀌지 않는다.
+// 벨트 끝에 카메라를 고정한다. 경주 중 레이서가 튀거나 탈락해도 기준점은 바뀌지 않는다.
 function frameTrack(camera: THREE.PerspectiveCamera, controls: OrbitControls, recording: Recording) {
   const { lengthMeters, widthMeters } = recording.result.track;
   const halfLength = lengthMeters / 2;
@@ -68,7 +68,7 @@ function frameTrack(camera: THREE.PerspectiveCamera, controls: OrbitControls, re
   const z = halfLength + setback;
 
   // 가까운 끝선을 화면 높이의 약 60%에 둔다. 아래로 구르는 궤적과 양옆 난간에
-  // 여백을 남기되 먼 쪽 프롭까지 보이는 범위에서 벨트를 크게 잡는다.
+  // 여백을 남기되 먼 쪽 레이서까지 보이는 범위에서 벨트를 크게 잡는다.
   const near = Math.atan2(height + rise, z - depth);
   const far = Math.atan2(height - rise - 0.85, z + depth);
   const pitch = near - (near - far) * (0.23 + narrow * 0.1);
@@ -115,7 +115,7 @@ export function createScene(host: HTMLElement, recording: Recording, onContextLo
 
   const loader = new GLTFLoader();
   const abort = new AbortController();
-  const props: Awaited<ReturnType<typeof loadProp>>[] = [];
+  const racers: Awaited<ReturnType<typeof loadRacer>>[] = [];
   let manual = false;
   let framing = false;
 
@@ -154,19 +154,19 @@ export function createScene(host: HTMLElement, recording: Recording, onContextLo
   return {
     async load() {
       await Promise.all(recording.models.map(async (model, i) => {
-        const object = await loadProp(model, loader, abort.signal);
-        if (abort.signal.aborted) return disposeObjects(object.prop);
-        props[i] = object;
-        scene.add(object.prop);
+        const object = await loadRacer(model, loader, abort.signal);
+        if (abort.signal.aborted) return disposeObjects(object.racer);
+        racers[i] = object;
+        scene.add(object.racer);
       }));
     },
     show(frame: RaceSample, colliders: boolean) {
       track.update(frame.incline, frame.distance, frame.speed);
-      props.forEach(({ prop, hull }, i) => {
+      racers.forEach(({ racer, hull }, i) => {
         const pose = frame.poses[i];
-        prop.visible = pose.visible;
-        prop.position.copy(pose.position);
-        prop.quaternion.copy(pose.rotation);
+        racer.visible = pose.visible;
+        racer.position.copy(pose.position);
+        racer.quaternion.copy(pose.rotation);
         hull.visible = colliders;
       });
       renderer.render(scene, camera);

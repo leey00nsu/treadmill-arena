@@ -1,0 +1,81 @@
+<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>블랙 아케이드 · 디자인 검토</title>
+<style>
+*{box-sizing:border-box}body{background:#090909;color:#fff4d6;margin:0 auto;padding:4vw;max-width:1220px;font:16px/1.6 system-ui;word-break:keep-all;overflow-wrap:anywhere}h1,h2,p{margin:.5em 0}h1{font-size:clamp(29px,4vw,52px);letter-spacing:-.05em}small,a{color:#62e4ec}b{color:#ffd43b}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}section{padding-top:18px}header,nav,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.old,.new{padding:20px;min-height:280px}.old{background:white;color:#161616;border-radius:8px;padding-top:54px}.old strong{font-size:30px}.old span{border-radius:16px;background:#eee;padding:4px 10px;font-size:12px}.old div{margin-top:24px}.old em{border:1px solid #bbb;padding:8px 20px;border-radius:7px;font-style:normal}.new,.box{background:#1b1b1b;border:3px solid #66635b;box-shadow:inset 0 3px #383834,inset 0 -4px #000;clip-path:polygon(0 9px,9px 9px,9px 0,calc(100% - 9px) 0,calc(100% - 9px) 9px,100% 9px,100% calc(100% - 9px),calc(100% - 9px) calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,9px calc(100% - 9px),0 calc(100% - 9px))}.new{font-weight:800}.box{background:#090909;padding:14px;margin:14px 0;border-color:#484740}nav{font:bold italic 22px/1 monospace;text-shadow:2px 3px #a04517}button{background:#ffd43b;color:#090909;font:inherit;padding:6px 12px;box-shadow:inset 0 -4px #bf7110,inset 0 3px #fff1a0;border:0;cursor:pointer}button:active{transform:translateY(2px)}button:focus-visible{outline:3px solid #62e4ec;outline-offset:4px}button[aria-pressed=true]{background:#61e6a6;box-shadow:inset 0 -4px #197452}.red{color:#ff705c}.mint{color:#61e6a6}.bar{height:12px;width:110px;background:repeating-linear-gradient(90deg,transparent 0 18px,#090909 18px 22px),linear-gradient(90deg,#61e6a6 80%,#444 80%)}.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.chips div{border:1px solid #454545;background:#1b1b1b;padding:10px;font:bold 14px/1.6 monospace}.chips i{display:block;background:var(--c);height:55px;margin-bottom:8px}footer{margin-top:30px;color:#c3bdae;font-size:14px}svg{width:36px;vertical-align:middle}article p{color:#c3bdae}@media(max-width:780px){main{grid-template-columns:minmax(0,1fr)}.new{padding:14px}.old{min-height:215px}}
+</style>
+<header><small>TREADMILL ARENA　 /　 UI 01</small><small>설계안　·　2026.12.12</small></header>
+<h1>블랙 아케이드 <b>■</b></h1>
+<p>검정과 차콜로 화면의 층을 나누고, 가장 중요한 행동 하나에만 노란색을 크게 쓴다.</p>
+<a href="#effects">▶ 경기 효과 4종 체험하기</a>　<a href="#verified">구현 화면 비교</a><section id="racer">
+<small>명칭 변경 · 구현 확인</small><h2>프롭에서 레이서로</h2>
+<p>같은 콜라 캔을 선택하는 경우다. 이름만 바꾸고 모델과 전적은 유지한다. 변경 전 캡처는 1d6a707에 보존했고, 아래 실제 캡처는 레이서 전환 후 갱신했다.</p>
+<div class="pair">
+<article><b>As-Is · 변경 전</b><div class="box"><div class="row">경기장　 프롭 도감　 랭킹　 내 기록</div><hr>출전 프롭 (8종)<div class="row"><strong>🥤 콜라 캔</strong><span class="bar"></span></div>내 프롭 · 우승 128회</div><code>props → prop_id → propId</code></article>
+<article><b>To-Be · 적용 명칭</b><div class="box"><div class="row">경기장　 <b>레이서 도감</b>　 랭킹　 내 기록</div><hr>출전 레이서 (8종)<div class="row"><strong>🥤 콜라 캔</strong><span class="bar"></span></div>내 레이서 · 우승 128회</div><code>racers → racer_id → racerId</code></article>
+</div><p>예전 /props/base/ 모델 링크와 저장된 경기 → 같은 레이서의 모델과 순위. 보유 항목이 없으면 “아직 출전한 내 레이서가 없습니다.”를 표시한다. 손상된 자료는 기존 오류 처리를 유지한다. /racers는 향후 도감 경로다.</p>
+<p>실제 확인 · Chrome 360·1280·1440px에서 레이서 도감과 내 레이서, 구·신 경로 48개 응답의 원본 해시 일치를 확인했다. 격리 DB의 39개 행과 구형 리플레이 1,105프레임도 대조했다.</p><p>확인 근거 · src/app/dev/design/showcase.tsx, src/shared/db/schema.ts, src/features/race-lifecycle/snapshot.ts</p>
+</section><main><article><h2>As-Is　개발 홈</h2><div class="old"><strong>Treadmill Arena</strong><br><span>개발 환경</span><div><em>로그인</em></div></div>
+<p>현재 로그인 진입점에서는 둥근 배지와 기본 버튼을 확인할 수 있다. 프롭 선택과 상태별 UI를 비교하는 공간은 없다.</p></article>
+<article><h2>To-Be　개발 쇼케이스</h2><div class="new">
+<nav><span><svg viewBox="0 0 10 10" aria-hidden="true"><path fill="#fff4d6" d="M0 1h9v6H1v3H0z"/><path fill="#161616" d="M1 1h2v2H1zm4 0h2v2H5zM3 3h2v2H3zm4 0h2v2H7zM1 5h2v2H1zm4 0h2v2H5z"/></svg>TREADMILL <b>ARENA</b></span><small>로그인</small></nav>
+<div class="box"><div class="row"><span class="red">● LIVE</span><span>#12,487</span><small>00:34</small></div></div>
+<div class="row"><span>01　수박</span><div class="row">접지력 <div class="bar"></div></div></div>
+<div class="box row"><span id="label" aria-live="polite">선택 가능</span><button type="button" aria-pressed="false">수박 선택</button></div></div>
+<p>예시 버튼을 눌러 선택과 취소를 확인한다. 로그인과 포인트 처리가 없는 검토용 스케치다. 실제 로고와 Galmuri 적용 전이다.</p></article></main>
+<section><h2>공용 팔레트 제안</h2><div class="chips">
+<div><i style="--c:#090909"></i>블랙<br>#090909</div><div><i style="--c:#1B1B1B"></i>패널<br>#1B1B1B</div><div><i style="--c:#FFF4D6"></i>글자<br>#FFF4D6</div><div><i style="--c:#FFD43B"></i>행동 · 우승<br>#FFD43B</div><div><i style="--c:#FF705C"></i>라이브 · 경고<br>#FF705C</div><div><i style="--c:#61E6A6"></i>성공<br>#61E6A6</div><div><i style="--c:#62E4EC"></i>정보 · 포커스<br>#62E4EC</div></div></section>
+<section><h2>상태가 바뀔 때</h2><p>입력 전　선택 가능 → <span class="mint">선택 완료 ✓</span> → 다시 누르면 선택 해제</p><p>목록이 비면 “출전 대기 중”, 자료를 받지 못하면 <span class="red">“불러오기 실패”</span>와 재시도 동작을 제공한다. 처리 중에는 중복 선택을 막는다.</p></section>
+<section id="effects">
+<style>
+#effects .box{display:grid;place-items:center;height:210px;position:relative;overflow:hidden;text-align:center}
+#effects strong{font:900 40px/1.15 monospace;color:#ffd43b;text-shadow:0 5px #a64b11;display:block}
+#effects .row{justify-content:flex-start}#effects button{padding:9px 13px;font-weight:800}
+#effects label{padding:8px;cursor:pointer}#effects input{accent-color:#ffd43b}
+#fxstage i{position:absolute;width:7px;height:7px;pointer-events:none}
+#fxstage span{font-weight:800;display:block;margin-top:12px}
+#fxstage .bubble{border:3px solid #61e6a6;padding:5px 12px;background:#222}
+#fxstage .ko{color:#ff705c;text-shadow:0 4px #792523}
+#fxstage svg{display:block;margin:0 auto 6px;width:56px}
+</style>
+<small>INTERACTIVE　/　예시 데이터</small><h2>경기 효과 미리보기</h2>
+<p>버튼을 눌러 동작을 비교한다. 실제 경기와 연결되지 않은 스펙 검토용 예시다.</p>
+<div class="box" id="fxstage"><div id="scene">아래에서 효과를 선택하세요</div></div>
+<div class="row" id="actions"><button>3 · 2 · 1</button><button>0.8초 전</button><button>탈락</button><button>우승</button><button>응원 ×5</button><button>정지</button></div>
+<label><input id="audio" type="checkbox"> 8비트 소리</label><label><input id="still" type="checkbox"> 동작 줄이기</label>
+<script>
+(()=>{
+const stage=document.querySelector('#fxstage'),scene=document.querySelector('#scene'),audio=document.querySelector('#audio'),still=document.querySelector('#still');
+still.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let ctx,timers=[],sounds=new Set();
+function mute(){for(const osc of sounds)osc.stop();sounds.clear()}
+function stop(){timers.forEach(clearTimeout);timers=[];mute();stage.getAnimations({subtree:true}).forEach(a=>a.cancel());stage.querySelectorAll('i').forEach(i=>i.remove());scene.textContent='효과를 선택하세요'}
+function later(ms,fn){timers.push(setTimeout(fn,ms))}
+function beep(hz,ms=95){if(!audio.checked||!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=hz;g.gain.value=.043;g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+ms/1000);o.connect(g).connect(ctx.destination);sounds.add(o);o.onended=()=>{sounds.delete(o);o.disconnect();g.disconnect()};o.start();o.stop(ctx.currentTime+ms/1000)}
+audio.onchange=()=>{if(!audio.checked)return mute();ctx??=new AudioContext();ctx.resume();beep(660)}
+still.onchange=stop;window.addEventListener('pagehide',stop)
+function move(el,frames,ms){if(!still.checked)el.animate(frames,{duration:ms,easing:'steps(8)'})}
+function burst(win){if(still.checked)return;for(let j=0;j<32;j++){const p=document.createElement('i'),a=j*2.4;p.style.cssText='left:'+(win?(j%2?72:28):50)+'%;top:48%;background:'+['#ff705c','#ffd43b','#61e6a6','#62e4ec'][j%4];stage.append(p);move(p,[{transform:'translate(0,0)'},{transform:'translate('+Math.cos(a)*108+'px,'+Math.sin(a)*95+'px)',opacity:0}],650);later(650,()=>p.remove())}}
+function show(s){scene.innerHTML=s}
+function play(i){
+stop();
+if(i<2){const start=performance.now()+(i?800:3000);
+function next(){const left=start-performance.now(),n=Math.max(0,Math.ceil(left/1000));show('<strong>'+(n||'GO!')+'</strong><span>'+(n?'GET READY!':'출발')+'</span>');move(scene,[{transform:'scale(.6)'},{transform:'scale(1.3)'},{transform:'scale(1)'}],290);beep(n?440:880,n?95:260);if(n)later(Math.ceil(left-(n-1)*1000),next)}
+next()}
+if(i===2){show('<strong class="ko">KO!</strong><span>콜라 캔 탈락</span>');burst(false);move(scene,[0,-6,5,-3,0].map(x=>({transform:'translateX('+x+'px)'})),175)}
+if(i===3){show('<svg viewBox="0 0 16 14"><path fill="#ffd43b" fill-rule="evenodd" d="M3 0h10v1h3v6h-4v1h-2v1H9v3h3v2H4v-2h3V9H6V8H4V7H0V1h3zM1 2v4h2V2zm12 0v4h2V2z"/></svg><strong>WINNER!</strong><span>수박　+32P</span>');burst(true);[523,659,784,1047].forEach((f,k)=>later(k*125,()=>beep(f,k===3?390:130)));if(!still.checked)for(let k=0;k<=32;k++)later(25*k,()=>scene.lastChild.textContent='수박　+'+k+'P')}
+if(i===4){show('<div class="bubble">콜라 캔 이겨라!</div><strong>×5</strong>');move(scene,[{transform:'translateY(48px)'},{transform:'translateY(0)'}],620);if(!still.checked)for(let k=1;k<=5;k++)later(150*(k-1),()=>scene.lastChild.textContent='×'+k);later(2500,stop)}
+}
+document.querySelectorAll('#actions button').forEach((b,i)=>b.onclick=()=>play(i))
+})()
+</script>
+</section>
+<section id="verified">
+<small>구현 확인　/　Chrome · 개발용 예시</small>
+<h2>시안과 실제 쇼케이스</h2>
+<p>왼쪽은 제공된 시안, 오른쪽은 실제 1280px 브라우저 캡처다. 좁은 화면에서는 시안 다음에 구현 화면이 나온다. 이미지를 누르면 원본 크기로 열린다. 상단의 검토용 스케치와 달리 실제 화면에는 Galmuri와 프로젝트 레이서을 적용했다.</p>
+<style>#verified .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}#verified img{width:100%;height:auto}#verified .pair a{min-width:0}@media(max-width:720px){#verified .pair{grid-template-columns:1fr}}</style>
+<h3>경기장</h3><div class="pair"><a href="refs/11.jpg"><img loading="lazy" src="refs/11.jpg" alt="경기장 시안"></a><a href="screens/arena1280.png"><img loading="lazy" src="screens/arena1280.png" alt="경기장 구현"></a></div><p>좌측 경기·우측 순위의 7대 3 구도와 상단 라운드 띠를 따랐다. 3D 연결 전 단계라 무대는 2D 예시이며 조작부에 효과 재생과 출전 카드를 배치했다.</p><h3>도감</h3><div class="pair"><a href="refs/3.jpg"><img loading="lazy" src="refs/3.jpg" alt="도감 시안"></a><a href="screens/gallery1280.png"><img loading="lazy" src="screens/gallery1280.png" alt="도감 구현"></a></div><p>4열 카드와 오른쪽 상세 패널을 유지하고 스탯은 5칸과 수치로 함께 표기했다. 필터와 실제 전적은 후속 화면에서 연결한다.</p><h3>순위</h3><div class="pair"><a href="refs/4.jpg"><img loading="lazy" src="refs/4.jpg" alt="순위 시안"></a><a href="screens/ranking1280.png"><img loading="lazy" src="screens/ranking1280.png" alt="순위 구현"></a></div><p>메달과 강조 행, 우측 선택 레이서을 재현했다. 실시간 집계 없이 예시 전적을 쓴다.</p><h3>기록과 보상</h3><div class="pair"><a href="refs/5.jpg"><img loading="lazy" src="refs/5.jpg" alt="기록과 보상 시안"></a><a href="screens/history1280.png"><img loading="lazy" src="screens/history1280.png" alt="기록과 보상 구현"></a></div><p>기록 행과 성공·실패 배지를 비교한다. 오른쪽에 예시 보상을 추가했고 계정이나 잔액을 바꾸지 않는다.</p><p>공통 변경 · 네이비를 블랙·차콜로 바꾸고, 계단형 테두리와 눌림 효과를 적용했다. 좁은 화면에서 헤더와 조작부가 두 줄 이상으로 배치된다. <a href="screens/arena360.png">360px 화면</a></p></section><footer>기존 화면은 src/app/page.tsx, src/shared/ui/badge.tsx, src/features/sign-in/auth-entry.tsx에 근거한 스케치다. 기존 홈을 유지하면서 개발 전용 화면을 추가한다. 3D 장면과 필터는 별도 경기장 검토 대상이다.<br><a href="../spec.md">스펙</a> · <a href="../decisions.md">시안 검토 근거</a></footer>
+<script>
+const button=document.querySelector('button');
+button.onclick=()=>{const selected=button.getAttribute('aria-pressed')!=='true';button.setAttribute('aria-pressed',String(selected));button.textContent=selected?'선택 취소':'수박 선택';document.querySelector('#label').textContent=selected?'선택 완료 ✓':'선택 가능'}
+</script></html>

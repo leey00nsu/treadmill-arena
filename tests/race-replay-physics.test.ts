@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getBasePropSeedRows } from "../src/entities/prop/base-props.js";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers.js";
 import { encodeReplayGzip } from "../src/features/race-simulation/encode-replay.js";
 import { simulateRace } from "../src/features/race-simulation/simulate-race.js";
 import { decodeReplayGzip } from "../src/shared/replay/decode-replay.js";
@@ -8,13 +8,13 @@ import { replayAtViewingTime } from "../src/shared/replay/playback.js";
 import { viewingSecondsAtTick } from "../src/shared/replay/timing.js";
 
 async function checkRoundTrip(track: "STANDARD" | "BRAWL", count: number) {
-  const entrants = getBasePropSeedRows().slice(0, count);
+  const entrants = getBaseRacerSeedRows().slice(0, count);
   const result = await simulateRace({ entrants, track, seed: 42 });
   const compressed = encodeReplayGzip(result);
   const replay = await decodeReplayGzip(compressed);
   const { frames, ...timingAndIds } = replay;
   assert.deepEqual(timingAndIds, {
-    propIds: entrants.map(({ id }) => id),
+    racerIds: entrants.map(({ id }) => id),
     ticksPerSecond: 60,
     frameIntervalTicks: 3,
     endTick: result.endTick,
@@ -32,8 +32,8 @@ async function checkRoundTrip(track: "STANDARD" | "BRAWL", count: number) {
     assert.ok(Math.abs(decoded.beltSpeedMetersPerSecond - original.beltSpeedMetersPerSecond) <= 0.000500001);
     assert.ok(Math.abs(decoded.inclineDegrees - original.inclineDegrees) <= 0.000500001);
     assert.equal(decoded.poses.length, entrants.length);
-    for (const [prop, { position: p, rotation: q }] of original.poses.entries()) {
-      const { position: r, rotation: s } = decoded.poses[prop];
+    for (const [racer, { position: p, rotation: q }] of original.poses.entries()) {
+      const { position: r, rotation: s } = decoded.poses[racer];
       maxDistance = Math.max(maxDistance, Math.hypot(p.x - r.x, p.y - r.y, p.z - r.z));
       const norm = Math.hypot(s.x, s.y, s.z, s.w);
       assert.ok(Math.abs(norm - 1) < 1e-12);

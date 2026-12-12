@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { encodeReplay, encodeReplayGzip } from "../src/features/race-simulation/encode-replay.js";
 import { decodeReplay, decodeReplayGzip } from "../src/shared/replay/decode-replay.js";
+import { decodeFalls } from "../src/shared/replay/falls.js";
 import type { ReplayData } from "../src/shared/replay/format.js";
 import { replayAtViewingTime } from "../src/shared/replay/playback.js";
 import { simulationTickAtViewingTime, viewingSecondsAtTick } from "../src/shared/replay/timing.js";
@@ -10,12 +11,12 @@ import { simulationTickAtViewingTime, viewingSecondsAtTick } from "../src/shared
 const ids = ["z", "a", "c", "b", "d", "e", "f", "é"];
 const identity = { x: 0, y: 0, z: 0, w: 1 };
 
-function fixture(endTick: number, propIds = ids): ReplayData {
+function fixture(endTick: number, racerIds = ids): ReplayData {
   const ticks = [0];
   for (let tick = 3; tick < endTick; tick += 3) ticks.push(tick);
   ticks.push(endTick);
   return {
-    propIds: [...propIds],
+    racerIds: [...racerIds],
     ticksPerSecond: 60,
     frameIntervalTicks: 3,
     endTick,
@@ -27,7 +28,7 @@ function fixture(endTick: number, propIds = ids): ReplayData {
       tick,
       beltSpeedMetersPerSecond: tick <= 1200 ? 1 + tick / 200 : 7 + (tick - 1200) / 600,
       inclineDegrees: 1,
-      poses: propIds.map(() => ({
+      poses: racerIds.map(() => ({
         position: { x: tick / 100, y: 0, z: 0 },
         rotation: { ...identity },
       })),
@@ -93,7 +94,7 @@ test("quantization limits round-trip and opposite quaternion signs yield the sam
 
 test("viewing time selects the same poses, HUD and exact exit ticks through overtime and mid-race entry", async () => {
   const replay = await decodeReplayGzip(encodeReplayGzip(fixture(5400)));
-  const exits = [3597, 3599, 3600, 3601, 3603, 4500, 5400].map((tick, index) => ({ propId: ids[index], tick }));
+  const exits = [3597, 3599, 3600, 3601, 3603, 4500, 5400].map((tick, index) => ({ racerId: ids[index], tick }));
   assert.equal(replay.simulationDurationSeconds, 90);
   assert.equal(replay.viewingDurationSeconds, 70);
   assert.equal(replay.overtimeStartTick, 3600);
@@ -133,7 +134,7 @@ test("non-sample endings preserve their final pose and clamp both the clock and 
   for (const endTick of [3599, 3600, 3601, 4502]) {
     const replay = decodeReplay(encodeReplay(fixture(endTick)));
     const seconds = endTick <= 3600 ? endTick / 60 : 60 + (endTick - 3600) / 180;
-    const exits = [{ propId: "a", tick: endTick }];
+    const exits = [{ racerId: "a", tick: endTick }];
     const before = replayAtViewingTime(replay, exits, seconds - 0.001);
     assert.equal(before.frame.tick, endTick === 4502 ? 4500 : endTick === 3601 ? 3600 : 3597);
     assert.deepEqual(before.eliminations, []);
@@ -156,9 +157,9 @@ test("encoder rejects inconsistent timelines, IDs, invalid rotations and out-of-
     (r) => { r.frameIntervalTicks = 4; },
     (r) => { r.frames[1].tick = 1; },
     (r) => { r.frames[1].poses.pop(); },
-    (r) => { r.propIds[1] = r.propIds[0]; },
-    (r) => { r.propIds[0] = "한".repeat(86); },
-    (r) => { r.propIds[0] = "\ud800"; },
+    (r) => { r.racerIds[1] = r.racerIds[0]; },
+    (r) => { r.racerIds[0] = "한".repeat(86); },
+    (r) => { r.racerIds[0] = "\ud800"; },
     (r) => { r.frames[0].poses[0].position.x = NaN; },
     (r) => { r.frames[0].poses[0].position.z = 327.68; },
     (r) => { r.frames[0].poses[0].position.y = -327.69; },
@@ -199,7 +200,7 @@ test("ten 255-byte IDs at 90 seconds fit exactly and excess raw or inflated byte
   const raw = encodeReplay(fixture(5400, longIds));
   assert.equal(raw.length, maxBytes);
   const decoded = await decodeReplayGzip(gzipSync(raw));
-  assert.deepEqual(decoded.propIds, longIds);
+  assert.deepEqual(decoded.racerIds, longIds);
   assert.equal(decoded.frames.at(-1)?.tick, 5400);
   const excess = new Uint8Array(maxBytes + 1);
   assert.throws(() => decodeReplay(excess), /size/);
@@ -207,4 +208,35 @@ test("ten 255-byte IDs at 90 seconds fit exactly and excess raw or inflated byte
   const forged = gzipSync(new Uint8Array(maxBytes * 4));
   forged.writeUInt32LE(100, forged.length - 4);
   await assert.rejects(decodeReplayGzip(forged), /decompression limit/);
+});
+
+test("기존·신규 낙하 JSON은 v1 ID 순서를 따르고 두 표기가 충돌하면 거부한다", () => {
+  const replay = decodeReplay(binary);
+  const legacy = JSON.parse(`{
+    "propIds":["z","a","c","b","d","e","f","é"],"endTick":2,
+    "falls":[{"propId":"é","startTick":2,"samples":[
+      {"tick":0,"position":{"x":0,"y":0,"z":46.6},"rotation":{"x":0,"y":0,"z":0,"w":1}},
+      {"tick":2,"position":{"x":0,"y":-0.1,"z":46.6},"rotation":{"x":0,"y":0,"z":0,"w":1}}
+    ]}]
+  }`);
+  const fall = {
+    racerId: "é", startTick: 2,
+    samples: [
+      { tick: 0, position: { x: 0, y: 0, z: 46.6 }, rotation: identity },
+      { tick: 2, position: { x: 0, y: -0.1, z: 46.6 }, rotation: identity },
+    ],
+  };
+  const current = { racerIds: ids, endTick: 2, falls: [fall] };
+  assert.deepEqual(decodeFalls(legacy, replay), current);
+  assert.deepEqual(decodeFalls(current, replay), current);
+  assert.deepEqual(decodeFalls({ ...legacy, racerIds: ids, falls: [{ ...fall, propId: "é" }] }, replay), current);
+  for (const bad of [
+    { ...legacy, racerIds: ids.toReversed() },
+    { ...current, propIds: ids.toReversed() },
+    { ...current, falls: [{ ...fall, propId: "a" }] },
+    { ...legacy, endTick: 3 },
+    { ...current, falls: [fall, fall] },
+    { ...current, falls: [{ ...fall, racerId: "unknown" }] },
+    { ...current, falls: [{ ...fall, samples: [] }] },
+  ]) assert.throws(() => decodeFalls(bad, replay), /낙하/);
 });

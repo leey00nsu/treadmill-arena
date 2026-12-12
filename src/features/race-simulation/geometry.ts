@@ -1,5 +1,5 @@
 import type { RigidBody } from "@dimforge/rapier3d-compat";
-import type { Position, PropPose, Rotation } from "./types.js";
+import type { Position, RacerPose, Rotation } from "./types.js";
 
 export function isFinitePosition(value: Position | undefined): value is Position {
   return value != null && [value.x, value.y, value.z].every((component) =>
@@ -45,7 +45,7 @@ export function trackAxes(inclineDegrees: number) {
 
 export type TrackAxes = ReturnType<typeof trackAxes>;
 
-export function readPose(body: RigidBody, position = body.translation()): PropPose {
+export function readPose(body: RigidBody, position = body.translation()): RacerPose {
   const rotation = body.rotation();
   if (!isFinitePosition(position) || !isFinitePosition(rotation) || !Number.isFinite(rotation.w)) {
     throw new Error("Rapier produced a non-finite pose.");

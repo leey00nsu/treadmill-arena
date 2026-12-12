@@ -8,8 +8,8 @@ import { after, test } from "node:test";
 
 // 카탈로그 변환만 별도 프로세스에서 한다. 테스트 본체와 워커는 일반 Node에서 실행한다.
 const catalog = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
-  const { getBasePropSeedRows } = require("./src/entities/prop/base-props.ts");
-  process.stdout.write(JSON.stringify(getBasePropSeedRows().slice(0, 10)));
+  const { getBaseRacerSeedRows } = require("./src/entities/racer/base-racers.ts");
+  process.stdout.write(JSON.stringify(getBaseRacerSeedRows().slice(0, 10)));
 `], { encoding: "utf8" }));
 const entrants = catalog.slice(0, 8);
 const input = { entrants, seed: 42, track: "STANDARD" };
@@ -106,23 +106,23 @@ test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주
       postRampAccelerationMetersPerSecondSquared: 0.1, regulationMaxSpeedMetersPerSecond: regulationMax,
       startInclineDegrees: incline, regulationEndInclineDegrees: incline,
     });
-    assert.deepEqual(metadata.propIds, racers.map(({ id }) => id));
+    assert.deepEqual(metadata.racerIds, racers.map(({ id }) => id));
     assert.deepEqual(rankings.map(({ rank }) => rank), racers.map((_, i) => i + 1));
-    assert.deepEqual(rankings.map(({ propId }) => propId).sort(), [...metadata.propIds].sort());
+    assert.deepEqual(rankings.map(({ racerId }) => racerId).sort(), [...metadata.racerIds].sort());
     assert.equal(eliminations.length, racers.length - (seed === 72 ? 2 : 1));
-    assert.deepEqual(eliminations.map(({ propId, tick }) => [propId, tick]).sort(),
+    assert.deepEqual(eliminations.map(({ racerId, tick }) => [racerId, tick]).sort(),
       rankings.filter(({ eliminatedAtTick }) => eliminatedAtTick !== null)
-        .map(({ propId, eliminatedAtTick }) => [propId, eliminatedAtTick]).sort());
+        .map(({ racerId, eliminatedAtTick }) => [racerId, eliminatedAtTick]).sort());
     const { frames, ...header } = replay;
     assert.deepEqual(header, metadata);
-    assert.deepEqual(falls.map(({ propId, startTick }) => [propId, startTick]),
-      eliminations.map(({ propId, tick }) => [propId, tick]));
-    for (const { propId, startTick, samples } of falls) {
+    assert.deepEqual(falls.map(({ racerId, startTick }) => [racerId, startTick]),
+      eliminations.map(({ racerId, tick }) => [racerId, tick]));
+    for (const { racerId, startTick, samples } of falls) {
       const last = samples.at(-1);
       assert.ok(last.tick > 0 && last.tick <= 300 && last.position.y < -2);
       assert.deepEqual(samples.map(({ tick }) => tick),
         Array.from({ length: Math.ceil(last.tick / 3) + 1 }, (_, i) => Math.min(i * 3, last.tick)));
-      const frozen = frames[Math.ceil(startTick / 3)].poses[metadata.propIds.indexOf(propId)];
+      const frozen = frames[Math.ceil(startTick / 3)].poses[metadata.racerIds.indexOf(racerId)];
       for (const axis of ["x", "y", "z"]) {
         assert.ok(Math.abs(frozen.position[axis] - samples[0].position[axis]) <= 0.005001);
       }
@@ -155,7 +155,7 @@ for (const [name, run, invalid, error, timeout] of [
   // 물리 검증은 통과하지만 UTF-8 변환 시 255바이트를 넘는다.
   ["물리 계산 후 인코딩 실패", runRace, {
     entrants: [{ ...entrants[0], id: "가".repeat(86) }, ...entrants.slice(1)],
-  }, /Replay prop ID too long/],
+  }, /Replay racer ID too long/],
   ["응답 없는 정상 코드 종료", runFixture, { seed: 0 }, /exited before responding.*code 0/],
   ["응답 대기 시간 초과", runFixture, { seed: 1 }, /timed out/, 50],
 ]) {
@@ -189,7 +189,7 @@ for (const [fault, error, steps] of [
       const simulate = fall.simulateFall;
       fall.simulateFall = (...args) => {
         const result = simulate(...args);
-        trace("landed " + result.propId);
+        trace("landed " + result.racerId);
         return result;
       };
       const worlds = new Map();
@@ -236,7 +236,7 @@ for (const [fault, error, steps] of [
     const { result, replayGzip } = await observe(t, () => runRace(input), { expectedErrors: 0 });
     assert.equal(result.rankings.length, 8);
     assert.equal(result.falls.length, 7);
-    assert.equal(result.falls[1].propId, "cola-can");
+    assert.equal(result.falls[1].racerId, "cola-can");
     assert.equal((await decodeReplayGzip(replayGzip)).endTick, 2410);
   });
 }

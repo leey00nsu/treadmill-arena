@@ -1,6 +1,6 @@
 import {
-  checkPropCount,
-  checkPropIds,
+  checkRacerCount,
+  checkRacerIds,
   channelCount,
   frameCountFor,
   HEADER_BYTES,
@@ -10,7 +10,7 @@ import {
   MAX_REPLAY_BYTES,
   POSE_CHANNELS,
   POSITION_SCALE,
-  type PropPose,
+  type RacerPose,
   type RaceFrame,
   type ReplayData,
   ROTATION_SCALE,
@@ -19,7 +19,7 @@ import {
 } from "./format";
 import { raceTiming } from "./timing";
 
-function readPose(sample: Int16Array, offset: number): PropPose {
+function readPose(sample: Int16Array, offset: number): RacerPose {
   const x = sample[offset + 3];
   const y = sample[offset + 4];
   const z = sample[offset + 5];
@@ -48,8 +48,8 @@ export function decodeReplay(bytes: Uint8Array): ReplayData {
   if (view.getUint32(0, true) !== MAGIC || view.getUint8(4) !== VERSION) {
     throw new Error("Invalid replay signature or version.");
   }
-  const propCount = view.getUint8(5);
-  checkPropCount(propCount);
+  const racerCount = view.getUint8(5);
+  checkRacerCount(racerCount);
   const timing = raceTiming(view.getUint16(8, true));
   const frameCount = view.getUint16(10, true);
   if (view.getUint8(6) !== timing.ticksPerSecond || view.getUint8(7) !== timing.frameIntervalTicks
@@ -58,18 +58,18 @@ export function decodeReplay(bytes: Uint8Array): ReplayData {
     throw new Error("Invalid replay timeline.");
   }
 
-  const channels = channelCount(propCount);
+  const channels = channelCount(racerCount);
   const framesStart = bytes.length - frameCount * channels * 2;
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const propIds: string[] = [];
+  const racerIds: string[] = [];
   let offset = HEADER_BYTES;
-  for (let index = 0; index < propCount; index++) {
+  for (let index = 0; index < racerCount; index++) {
     const length = bytes[offset++];
-    if (!length || offset + length > framesStart) throw new Error("Invalid replay prop ID length.");
-    propIds.push(decoder.decode(bytes.subarray(offset, offset + length)));
+    if (!length || offset + length > framesStart) throw new Error("Invalid replay racer ID length.");
+    racerIds.push(decoder.decode(bytes.subarray(offset, offset + length)));
     offset += length;
   }
-  checkPropIds(propIds);
+  checkRacerIds(racerIds);
   if (offset !== framesStart) throw new Error("Invalid replay length.");
 
   const frames: RaceFrame[] = [];
@@ -80,9 +80,9 @@ export function decodeReplay(bytes: Uint8Array): ReplayData {
       const low = framesStart + channel * 2 * frameCount + index;
       sample[channel] += bytes[low] | (bytes[low + frameCount] << 8);
     }
-    const poses: PropPose[] = [];
-    for (let prop = 0; prop < propCount; prop++) {
-      poses.push(readPose(sample, HUD_CHANNELS + prop * POSE_CHANNELS));
+    const poses: RacerPose[] = [];
+    for (let racer = 0; racer < racerCount; racer++) {
+      poses.push(readPose(sample, HUD_CHANNELS + racer * POSE_CHANNELS));
     }
     frames.push({
       tick: Math.min(index * timing.frameIntervalTicks, timing.endTick),
@@ -91,7 +91,7 @@ export function decodeReplay(bytes: Uint8Array): ReplayData {
       poses,
     });
   }
-  return { ...timing, propIds, frames };
+  return { ...timing, racerIds, frames };
 }
 
 export async function decodeReplayGzip(bytes: Uint8Array): Promise<ReplayData> {

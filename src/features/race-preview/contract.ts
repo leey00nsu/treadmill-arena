@@ -1,4 +1,4 @@
-import type { ColliderData } from "@/entities/prop/collider";
+import type { ColliderData } from "@/entities/racer/collider";
 import type { RaceOutput } from "@/features/race-simulation/server";
 import type { TrackPreset } from "@/features/race-simulation/track";
 

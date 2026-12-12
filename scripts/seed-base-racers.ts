@@ -2,22 +2,22 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DrizzleQueryError, eq } from "drizzle-orm";
 import { DatabaseError } from "pg";
-import { getBasePropSeedRows } from "../src/entities/prop/base-props";
-import { normalizePropName } from "../src/entities/prop/normalize-name";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
+import { normalizeRacerName } from "../src/entities/racer/normalize-name";
 import { createDatabaseConnection } from "../src/shared/db/connection";
-import { props } from "../src/shared/db/schema";
+import { racers } from "../src/shared/db/schema";
 import { loadDatabaseUrl } from "./load-db-env";
 
 async function requireAsset(assetUrl: string) {
   const path = resolve("public", assetUrl.slice(1));
   const file = await stat(path).catch(() => undefined);
   if (!file?.isFile() || file.size === 0) {
-    throw new Error(`Missing, inaccessible, or empty base prop asset: public${assetUrl}.`);
+    throw new Error(`Missing, inaccessible, or empty base racer asset: public${assetUrl}.`);
   }
 }
 
-async function seedBaseProps() {
-  const rows = getBasePropSeedRows();
+async function seedBaseRacers() {
+  const rows = getBaseRacerSeedRows();
   await Promise.all(rows.flatMap(({ glbUrl, thumbnailUrl }) => [
     requireAsset(glbUrl),
     requireAsset(thumbnailUrl),
@@ -31,32 +31,32 @@ async function seedBaseProps() {
   try {
     insertedCount = await db.transaction(async (tx) => {
       let count = 0;
-      for (const prop of rows) {
-        const [inserted] = await tx.insert(props).values(prop)
+      for (const racer of rows) {
+        const [inserted] = await tx.insert(racers).values(racer)
           .onConflictDoNothing()
-          .returning({ id: props.id });
+          .returning({ id: racers.id });
         if (inserted) {
           count += 1;
           continue;
         }
 
         const [existing] = await tx.select({
-          creatorId: props.creatorId,
-          status: props.status,
-          name: props.name,
-          normalizedName: props.normalizedName,
-        }).from(props).where(eq(props.id, prop.id));
+          creatorId: racers.creatorId,
+          status: racers.status,
+          name: racers.name,
+          normalizedName: racers.normalizedName,
+        }).from(racers).where(eq(racers.id, racer.id));
 
         if (!existing) {
-          throw new Error(`Base prop name collision for "${prop.id}": normalized name "${prop.normalizedName}" belongs to another ID.`);
+          throw new Error(`Base racer name collision for "${racer.id}": normalized name "${racer.normalizedName}" belongs to another ID.`);
         }
         if (
           existing.creatorId !== null ||
-          existing.status !== prop.status ||
-          existing.normalizedName !== prop.normalizedName ||
-          normalizePropName(existing.name) !== prop.normalizedName
+          existing.status !== racer.status ||
+          existing.normalizedName !== racer.normalizedName ||
+          normalizeRacerName(existing.name) !== racer.normalizedName
         ) {
-          throw new Error(`Base prop ID collision: "${prop.id}" belongs to a different prop.`);
+          throw new Error(`Base racer ID collision: "${racer.id}" belongs to a different racer.`);
         }
       }
       return count;
@@ -65,10 +65,10 @@ async function seedBaseProps() {
     await close();
   }
 
-  console.log(`Base props seeded: ${insertedCount} inserted, ${rows.length - insertedCount} kept.`);
+  console.log(`Base racers seeded: ${insertedCount} inserted, ${rows.length - insertedCount} kept.`);
 }
 
-seedBaseProps().catch((error: unknown) => {
+seedBaseRacers().catch((error: unknown) => {
   let message = "Verify the PostgreSQL connection and that migrations are applied.";
   if (error instanceof DrizzleQueryError) {
     if (error.cause instanceof DatabaseError) {
@@ -77,6 +77,6 @@ seedBaseProps().catch((error: unknown) => {
   } else if (error instanceof Error && error.message) {
     message = error.message;
   }
-  console.error(`Base prop seed failed: ${message}`);
+  console.error(`Base racer seed failed: ${message}`);
   process.exitCode = 1;
 });

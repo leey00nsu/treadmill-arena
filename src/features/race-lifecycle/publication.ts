@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { decodeReplayGzip } from "../../shared/replay/decode-replay";
+import { publicFalls } from "../../shared/replay/falls";
 import { raceTiming } from "../../shared/replay/timing";
 import { getTrackSettings } from "../../shared/replay/track";
 import { runRace, type RaceOutput } from "../race-simulation/server";
@@ -19,9 +20,9 @@ function baseUrl(value: string) {
 
 async function verifyOutput({ input, trackConfig }: Preparation, { result, replayGzip }: RaceOutput) {
   const replay = await decodeReplayGzip(replayGzip);
-  const { propIds, rankings, eliminations, falls } = result;
-  const expected = { track: trackConfig, propIds: replay.propIds, ...raceTiming(replay.endTick), rankings, eliminations, falls };
-  if (!isDeepStrictEqual(result, expected) || !isDeepStrictEqual(propIds, input.entrants.map(({ id }) => id))) {
+  const { racerIds, rankings, eliminations, falls } = result;
+  const expected = { track: trackConfig, racerIds: replay.racerIds, ...raceTiming(replay.endTick), rankings, eliminations, falls };
+  if (!isDeepStrictEqual(result, expected) || !isDeepStrictEqual(racerIds, input.entrants.map(({ id }) => id))) {
     throw new Error("Inconsistent replay.");
   }
   await validateResults({ models: input.entrants, replay, result });
@@ -29,7 +30,7 @@ async function verifyOutput({ input, trackConfig }: Preparation, { result, repla
   if (rankings[1].eliminatedAtTick !== null && rankings[1].eliminatedAtTick !== replay.endTick) {
     throw new Error("Inconsistent finish.");
   }
-  return Buffer.from(JSON.stringify({ propIds, endTick: replay.endTick, falls }));
+  return Buffer.from(JSON.stringify(publicFalls(result)));
 }
 
 async function verifyPublicFile(url: string, expected: Uint8Array, signal: AbortSignal) {

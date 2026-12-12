@@ -1,6 +1,6 @@
 import baseColliders from "./base-colliders.json";
 import { isColliderData } from "./collider";
-import { normalizePropName } from "./normalize-name";
+import { normalizeRacerName } from "./normalize-name";
 
 const manifest = {
   CYLINDER: [
@@ -139,23 +139,23 @@ function isGrade(score: number) {
   return Number.isInteger(score) && score >= 0 && score <= 100;
 }
 
-export function getBasePropSeedRows() {
+export function getBaseRacerSeedRows() {
   const ids = new Set<string>();
   const names = new Set<string>();
   const archetypes = Object.keys(manifest) as (keyof typeof manifest)[];
   const rows = archetypes.flatMap((archetype) => {
     const entries = manifest[archetype];
     if (entries.length !== 3) {
-      throw new Error(`Expected three base props for ${archetype}.`);
+      throw new Error(`Expected three base racers for ${archetype}.`);
     }
 
     return entries.map(({ id, name, mass, friction, restitution, rollingScore, stabilityScore, tags }) => {
-      const normalizedName = normalizePropName(name);
+      const normalizedName = normalizeRacerName(name);
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) {
-        throw new Error(`Invalid or duplicate base prop ID: ${id}.`);
+        throw new Error(`Invalid or duplicate base racer ID: ${id}.`);
       }
       if (!normalizedName || names.has(normalizedName)) {
-        throw new Error(`Empty or duplicate normalized name for base prop "${id}".`);
+        throw new Error(`Empty or duplicate normalized name for base racer "${id}".`);
       }
       if (
         !Number.isFinite(mass) || mass <= 0 ||
@@ -163,15 +163,15 @@ export function getBasePropSeedRows() {
         !Number.isFinite(restitution) || restitution < 0 || restitution > 1 ||
         !isGrade(rollingScore) || !isGrade(stabilityScore)
       ) {
-        throw new Error(`Invalid initial stats for base prop "${id}".`);
+        throw new Error(`Invalid initial stats for base racer "${id}".`);
       }
       if (!tags.length || tags.some((tag) => !/^#\S+$/.test(tag)) || new Set(tags).size !== tags.length) {
-        throw new Error(`Invalid tags for base prop "${id}".`);
+        throw new Error(`Invalid tags for base racer "${id}".`);
       }
 
       const colliderData = colliders[id];
       if (!Object.hasOwn(colliders, id) || !isColliderData(colliderData)) {
-        throw new Error(`Missing or invalid collider for base prop "${id}".`);
+        throw new Error(`Missing or invalid collider for base racer "${id}".`);
       }
 
       ids.add(id);
@@ -183,8 +183,8 @@ export function getBasePropSeedRows() {
         creatorId: null,
         status: "READY" as const,
         archetype,
-        glbUrl: `/props/base/${id}.glb`,
-        thumbnailUrl: `/props/base/${id}.png`,
+        glbUrl: `/racers/base/${id}.glb`,
+        thumbnailUrl: `/racers/base/${id}.png`,
         colliderData,
         mass,
         friction,
@@ -197,12 +197,12 @@ export function getBasePropSeedRows() {
   });
 
   if (rows.length !== 12 || Object.keys(colliders).length !== rows.length) {
-    throw new Error("Expected exactly twelve base props with one collider per prop.");
+    throw new Error("Expected exactly twelve base racers with one collider per racer.");
   }
   const masses = rows.map(({ mass }) => mass);
   const massRatio = Math.max(...masses) / Math.min(...masses);
   if (massRatio < 3 || massRatio > 5) {
-    throw new Error("Expected the base prop maximum-to-minimum mass ratio to be between 3 and 5.");
+    throw new Error("Expected the base racer maximum-to-minimum mass ratio to be between 3 and 5.");
   }
   return rows;
 }

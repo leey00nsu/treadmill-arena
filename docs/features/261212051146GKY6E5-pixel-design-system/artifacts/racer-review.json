@@ -1,0 +1,58 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "8eb7aaa1fe81c4add25cdb369ca130458bdaaa07",
+  "targetSha": "8cc6fa812b66cbc00049bdb472484d38ee89867e",
+  "targetTree": "b5761f5c5c45ead13329a507563c1ef825966e41",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a268db-6adf-7153-a0d2-ad10e71cb4af",
+    "nickname": "Hilbert"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "blocking": false,
+      "severity": "Minor",
+      "path": "src/app/dev/design/asset-showcase.tsx",
+      "line": 29,
+      "detail": "선수 이름 표기"
+    },
+    {
+      "id": "F02",
+      "blocking": false,
+      "severity": "Minor",
+      "path": "docs/prd/treadmill-arena-prd.md",
+      "line": 57,
+      "detail": "로열티 지급 표기"
+    },
+    {
+      "id": "F03",
+      "blocking": false,
+      "severity": "Minor",
+      "path": "artifacts/change-report.html",
+      "line": 75,
+      "detail": "구현 설명의 프롭 명칭"
+    },
+    {
+      "id": "F04",
+      "blocking": false,
+      "severity": "Minor",
+      "path": "docs/prd/treadmill-arena-prd.md",
+      "line": 184,
+      "detail": "존재하지 않는 로드맵 앵커"
+    }
+  ],
+  "findingCount": 4,
+  "blockingFindings": 0,
+  "report": "## 리뷰 결과 — `changes_requested`\n\n레이서 마이그레이션과 하위 호환성에서 중대한 결함은 발견하지 못했습니다. 명칭과 문서 정합성에 경미한 수정이 필요합니다.\n\n| 심각도 | 위치 | 근거 및 수정 요청 |\n|---|---|---|\n| P3 | `src/app/dev/design/asset-showcase.tsx:29` | 글꼴 견본에 `선수 이름`이 남아 있습니다. FR-5에 맞춰 `레이서 이름`으로 통일하세요. |\n| P3 | `docs/prd/treadmill-arena-prd.md:57` | `로열티 지급`이 남아 있습니다. 105·156행과 동일하게 `레이서 우승 보상 지급`으로 변경하세요. |\n| P3 | `artifacts/change-report.html:75,77` | 구현 확인 설명에 `프로젝트 프롭`, `우측 선택 프롭`이 남아 있습니다. 변경 전 비교와 원본 시안은 보존하고 현재 구현 설명만 수정하세요. |\n| P3 | `docs/prd/treadmill-arena-prd.md:184` | 기존 링크가 가리키는 `docs/features/README.md#treadmill-arena-feature-로드맵` 제목이 없습니다. README는 유지하고 PRD 링크를 정정하거나 `decisions.md`에 기존 불일치와 보류 근거를 기록하세요. 이 항목 자체는 비차단입니다. |\n\n### 검증 근거\n\n- `0003`과 `0004`의 Drizzle 스냅샷을 명칭 정규화 후 비교해 테이블 구조와 이전 스냅샷 연결의 일치를 확인했습니다.\n- 마이그레이션의 FK·인덱스 변경, 외부 URL 보존, JSON 배열 순서와 충돌 거부, HTTP/SSE의 구형 필드 및 결과 공개 시점을 검토했습니다.\n- 기존·신규 에셋 디렉터리의 Git 트리 해시가 동일합니다.\n- 지정 커밋에서 메모리로 실행한 리플레이·효과 검사 **14건 모두 통과**했습니다. 구·신 코덱으로 1·3600·3601·5400틱을 교차 검증해 바이너리와 복호화 프레임의 일치를 확인했습니다.\n- PostgreSQL 17 실측, Chrome 및 HTTP 검증은 D002의 주 에이전트 증거를 대조했습니다. 전체 테스트 재실행 결과는 이번 독립 검사에 포함하지 않았습니다.\n\n### Reviewer metadata\n\n- Reviewer — Codex delegated `feature_reviewer`\n- Model / Reasoning / OnUnavailable — `inherit` / `high` / `inherit`\n- Scope — `feature`\n- Review Round — `1/1`\n- Status — `Done`\n- Decision — `changes_requested`\n- Base SHA — `8eb7aaa1fe81c4add25cdb369ca130458bdaaa07`\n- Pre-PR Reviewed Head — `8cc6fa812b66cbc00049bdb472484d38ee89867e`\n- Pre-PR Reviewed Tree — `b5761f5c5c45ead13329a507563c1ef825966e41`\n\n지정 해시를 기준으로 검토했으며 저장소 수정과 워크플로 실행은 하지 않았습니다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#racer-review-fix",
+    "resolution": "견본·보상·비교 설명을 통일하고 README 제목의 작업 폴더 차이와 보류 근거를 기록했다."
+  }
+}

@@ -4,8 +4,8 @@ export type { Elimination, RaceRanking } from "../../shared/replay/result";
 
 type Standing = Omit<RaceRanking, "rank"> & { seedPriority: number };
 
-function seededPriorities(propIds: readonly string[], seed: number) {
-  const order = [...propIds].sort();
+function seededPriorities(racerIds: readonly string[], seed: number) {
+  const order = [...racerIds].sort();
   // 입력 순서가 동률 판정에 영향을 주지 않도록 ID를 정렬한 후 32비트 난수로 Fisher–Yates 셔플을 한다.
   let state = seed;
   for (let index = order.length - 1; index > 0; index -= 1) {
@@ -21,15 +21,15 @@ export class RaceStandings {
   private readonly events: Elimination[] = [];
   private survivors: number;
 
-  constructor(propIds: readonly string[], initialProgress: readonly number[], seed: number) {
-    const priorities = seededPriorities(propIds, seed);
-    this.entries = propIds.map((propId, index) => ({
-      propId,
+  constructor(racerIds: readonly string[], initialProgress: readonly number[], seed: number) {
+    const priorities = seededPriorities(racerIds, seed);
+    this.entries = racerIds.map((racerId, index) => ({
+      racerId,
       eliminatedAtTick: null,
       progressMeters: initialProgress[index],
-      seedPriority: priorities.get(propId)!,
+      seedPriority: priorities.get(racerId)!,
     }));
-    this.survivors = propIds.length;
+    this.survivors = racerIds.length;
   }
 
   // 트랙 이탈은 null로 표시한다. 동시 탈락 판정을 위해 마지막 유효 위치를 보존한다.
@@ -46,7 +46,7 @@ export class RaceStandings {
       entry.eliminatedAtTick = tick;
       this.survivors -= 1;
       this.events.push({
-        propId: entry.propId,
+        racerId: entry.racerId,
         tick,
         lastValidProgressMeters: entry.progressMeters,
       });
@@ -61,8 +61,8 @@ export class RaceStandings {
       (b.eliminatedAtTick ?? survivorOrder) - (a.eliminatedAtTick ?? survivorOrder)
       || b.progressMeters - a.progressMeters
       || a.seedPriority - b.seedPriority,
-    ).map(({ propId, eliminatedAtTick, progressMeters }, index): RaceRanking => ({
-      propId,
+    ).map(({ racerId, eliminatedAtTick, progressMeters }, index): RaceRanking => ({
+      racerId,
       rank: index + 1,
       eliminatedAtTick,
       progressMeters,

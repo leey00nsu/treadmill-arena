@@ -3,17 +3,18 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
-import { getBasePropSeedRows } from "../src/entities/prop/base-props";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { runRaceLoop } from "../src/features/race-lifecycle/loop";
 import { createPublisher } from "../src/features/race-lifecycle/publication";
 import type { Preparation, Publication } from "../src/features/race-lifecycle/store";
 import type { RaceInput, RaceOutput } from "../src/features/race-simulation/server";
 import { decodeReplayGzip } from "../src/shared/replay/decode-replay";
+import { decodeFalls } from "../src/shared/replay/falls";
 import { getTrackSettings } from "../src/shared/replay/track";
 
 const { runRace }: typeof import("../src/features/race-simulation/server") =
   createRequire(import.meta.url)("../out/race/features/race-simulation/server.js");
-const input: RaceInput = { entrants: getBasePropSeedRows().slice(0, 8), track: "STANDARD", seed: 42 };
+const input: RaceInput = { entrants: getBaseRacerSeedRows().slice(0, 8), track: "STANDARD", seed: 42 };
 const first: Preparation = {
   input, raceId: "race", attempt: 1, trackConfig: getTrackSettings(input.track),
   monotonicDeadline: 4000, expiresAt: new Date(4000),
@@ -85,12 +86,16 @@ test("게시된 두 파일이 같은 출전자와 종료 틱의 워커 원본이
     const bytes = (url: string) => files.get(new URL(url).pathname.slice("/public/".length))!;
     assert.deepEqual(bytes(replayUrl), Buffer.from(output.replayGzip));
     const replay = await decodeReplayGzip(bytes(replayUrl));
-    assert.deepEqual(replay.propIds, input.entrants.map(({ id }) => id));
+    assert.deepEqual(replay.racerIds, input.entrants.map(({ id }) => id));
     assert.equal(replay.endTick, endTick);
     assert.equal(Math.ceil(replay.viewingDurationSeconds * 1000), ms);
-    assert.deepEqual(JSON.parse(bytes(fallsUrl).toString()), {
-      propIds: replay.propIds, endTick, falls: output.result.falls,
+    const published = JSON.parse(bytes(fallsUrl).toString());
+    assert.deepEqual(published, {
+      racerIds: replay.racerIds, propIds: replay.racerIds, endTick,
+      falls: output.result.falls.map((fall) => ({ ...fall, propId: fall.racerId })),
     });
+    assert.deepEqual(decodeFalls(published, replay), { racerIds: replay.racerIds, endTick, falls: output.result.falls });
+    assert.ok(!("propIds" in result) && result.falls.every((fall) => !("propId" in fall)));
     assert.deepEqual(result, output.result);
     for (const url of [replayUrl, fallsUrl]) assert.ok(requests.includes("GET " + new URL(url).pathname));
   }
@@ -106,7 +111,7 @@ test("설정·출전 순서·시각·순위·탈락·낙하 또는 Gzip이 어�
   await assert.rejects(prepare({ ...first, trackConfig: getTrackSettings("BRAWL") }, 4000, signal));
   const defects: ((data: RaceOutput) => void)[] = [
     (data) => { data.result.track = getTrackSettings("STEEP_INCLINE"); },
-    (data) => data.result.propIds.reverse(),
+    (data) => data.result.racerIds.reverse(),
     (data) => data.result.endTick++,
     (data) => data.result.rankings[0].rank++,
     (data) => data.result.eliminations[0].tick++,

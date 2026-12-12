@@ -16,12 +16,14 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test:auth": "tsx --test tests/auth.test.ts",
-    "test:props": "tsx --conditions=react-server --test tests/prop-assets.test.mjs tests/prop-catalog.test.ts tests/prop-career.test.ts",
+    "test:props": "pnpm test:racers",
+    "test:racers": "tsx --conditions=react-server --test tests/racer-assets.test.mjs tests/racer-catalog.test.ts tests/racer-career.test.ts",
     "test:race": "pnpm build:race && tsx --test tests/race-*.test.ts && node --test tests/race-worker.test.mjs",
     "db:check": "tsx scripts/db-check.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed:props": "tsx scripts/seed-base-props.ts"
+    "db:seed:props": "pnpm db:seed:racers",
+    "db:seed:racers": "tsx scripts/seed-base-racers.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
@@ -29,6 +31,7 @@
     "@dimforge/rapier3d-compat": "0.21.0",
     "@radix-ui/react-dialog": "^1.3.4",
     "@radix-ui/react-slot": "^1.2.0",
+    "@radix-ui/react-tabs": "^1.2.4",
     "better-auth": "1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import {
-  checkPropCount,
-  checkPropIds,
+  checkRacerCount,
+  checkRacerIds,
   channelCount,
   frameCountFor,
   HEADER_BYTES,
@@ -11,7 +11,7 @@ import {
   MAX_ID_BYTES,
   POSE_CHANNELS,
   POSITION_SCALE,
-  type PropPose,
+  type RacerPose,
   type ReplayData,
   ROTATION_SCALE,
   rotationSign,
@@ -26,7 +26,7 @@ function quantize(value: number, scale: number, min: number, max: number): numbe
   return Math.round(value * scale);
 }
 
-function writePose(sample: Int16Array, offset: number, { position, rotation }: PropPose) {
+function writePose(sample: Int16Array, offset: number, { position, rotation }: RacerPose) {
   sample[offset] = quantize(position.x, POSITION_SCALE, -32768, 32767);
   sample[offset + 1] = quantize(position.y, POSITION_SCALE, -32768, 32767);
   sample[offset + 2] = quantize(position.z, POSITION_SCALE, -32768, 32767);
@@ -46,18 +46,18 @@ function writePose(sample: Int16Array, offset: number, { position, rotation }: P
 }
 
 export function encodeReplay(replay: ReplayData): Uint8Array<ArrayBuffer> {
-  const { propIds, frames, endTick } = replay;
+  const { racerIds, frames, endTick } = replay;
   const timing = raceTiming(endTick);
   if (replay.ticksPerSecond !== timing.ticksPerSecond || replay.frameIntervalTicks !== timing.frameIntervalTicks
     || replay.overtimeStartTick !== timing.overtimeStartTick || replay.overtimePlaybackRate !== timing.overtimePlaybackRate
     || frames.length !== frameCountFor(endTick)) {
     throw new Error("Invalid replay timeline.");
   }
-  checkPropCount(propIds.length);
-  checkPropIds(propIds);
+  checkRacerCount(racerIds.length);
+  checkRacerIds(racerIds);
   const encoder = new TextEncoder();
-  const ids = propIds.map((id) => encoder.encode(id));
-  if (ids.some((id) => id.length > MAX_ID_BYTES)) throw new Error("Replay prop ID too long.");
+  const ids = racerIds.map((id) => encoder.encode(id));
+  if (ids.some((id) => id.length > MAX_ID_BYTES)) throw new Error("Replay racer ID too long.");
   const idBytes = ids.reduce((total, id) => total + 1 + id.length, 0);
   const channels = channelCount(ids.length);
   const bytes = new Uint8Array(HEADER_BYTES + idBytes + frames.length * channels * 2);
@@ -86,8 +86,8 @@ export function encodeReplay(replay: ReplayData): Uint8Array<ArrayBuffer> {
     }
     sample[0] = quantize(frame.beltSpeedMetersPerSecond, HUD_SCALE, 0, 65535);
     sample[1] = quantize(frame.inclineDegrees, HUD_SCALE, 0, 65535);
-    for (const [prop, pose] of frame.poses.entries()) {
-      writePose(sample, HUD_CHANNELS + prop * POSE_CHANNELS, pose);
+    for (const [racer, pose] of frame.poses.entries()) {
+      writePose(sample, HUD_CHANNELS + racer * POSE_CHANNELS, pose);
     }
     // 채널마다 하위·상위 바이트를 시간순으로 모아 연속된 작은 변화와 정지 구간을 압축한다.
     for (let channel = 0; channel < channels; channel++) {

@@ -1,8 +1,8 @@
 import RAPIER, { type Collider, type ColliderDesc, type RigidBody, type World } from "@dimforge/rapier3d-compat";
-import { isColliderData } from "../../entities/prop/collider.js";
+import { isColliderData } from "../../entities/racer/collider.js";
 import { dot, isFinitePosition, rotate, type TrackAxes } from "./geometry.js";
 import { DROP_BELOW_TRACK_METERS, type TrackSettings } from "./track.js";
-import type { Position, PropPose, RaceEntrant, RaceInput, Rotation } from "./types.js";
+import type { Position, RacerPose, RaceEntrant, RaceInput, Rotation } from "./types.js";
 
 const START_CLEARANCE_METERS = 0.002;
 const START_GAP_METERS = 0.12;
@@ -20,7 +20,7 @@ export type RacingBody = {
   mass: number;
   friction: number;
   touchingLip: boolean;
-  exitPose: PropPose | null;
+  exitPose: RacerPose | null;
 };
 
 export function validateRaceInput(input: RaceInput) {

@@ -52,7 +52,7 @@ test("다섯 트랙과 연장 예시에서 서버가 출전자, 배치, 모델 �
       calls.push(input);
       return {
         result: { ...raceTiming(1), track: getTrackSettings(input.track), rankings: [], eliminations: [], falls: [],
-          propIds: input.entrants.map(({ id }) => id) },
+          racerIds: input.entrants.map(({ id }) => id) },
         replayGzip: Uint8Array.of(1, 2, 3),
         timings: { initializationMs: 0, physicsMs: 0, encodingMs: 0 },
       };
@@ -64,11 +64,11 @@ test("다섯 트랙과 연장 예시에서 서버가 출전자, 배치, 모델 �
     const expected = ids.slice(0, options.track === "BRAWL" ? 10 : 8);
     assert.equal(input.seed, options.layout === "overtime" ? 9 : 42);
     assert.equal(input.track, options.track);
-    assert.deepEqual(result.propIds, expected);
+    assert.deepEqual(result.racerIds, expected);
     assert.equal(replayGzipBase64, "AQID");
     expected.forEach((id, i) => {
       assert.equal(models[i].id, id);
-      assert.equal(models[i].glbUrl, `/props/base/${id}.glb`);
+      assert.equal(models[i].glbUrl, `/racers/base/${id}.glb`);
       assert.deepEqual(models[i].colliderData, input.entrants[i].colliderData);
       assert.equal(input.entrants[i].start, undefined);
     });
@@ -77,7 +77,7 @@ test("다섯 트랙과 연장 예시에서 서버가 출전자, 배치, 모델 �
 });
 
 function fixture(endTick: number, eliminatedAtTick: number, preset: RaceInput["track"] = "STANDARD") {
-  const propIds = ["a", "b"];
+  const racerIds = ["a", "b"];
   const timing = raceTiming(endTick);
   const fast = preset === "HIGH_SPEED";
   const frames = Array.from({ length: Math.ceil(endTick / 3) + 1 }, (_, i) => {
@@ -89,23 +89,23 @@ function fixture(endTick: number, eliminatedAtTick: number, preset: RaceInput["t
         ? (fast ? 1.75 + 0.3625 * seconds : 1 + 0.3 * seconds)
         : (fast ? 9 : 7) + (seconds - 20) / 10,
       inclineDegrees: preset === "STEEP_INCLINE" ? 5 : 1,
-      poses: propIds.map(() => ({
+      poses: racerIds.map(() => ({
         position: { x: tick, y: 2 * tick, z: -tick },
         rotation: i === 0 ? { x: 0, y: 0, z: 0, w: 1 } : { x: 0, y: -Math.SQRT1_2, z: 0, w: -Math.SQRT1_2 },
       })),
     };
   });
   return {
-    replay: { ...timing, propIds, frames },
-    result: { ...timing, propIds, track: getTrackSettings(preset),
-      falls: [{ propId: "a", startTick: eliminatedAtTick, samples: [0, 3, 6, 8].map((tick) => ({
+    replay: { ...timing, racerIds, frames },
+    result: { ...timing, racerIds, track: getTrackSettings(preset),
+      falls: [{ racerId: "a", startTick: eliminatedAtTick, samples: [0, 3, 6, 8].map((tick) => ({
         tick, position: { x: 7 + tick, y: 2 - tick / 2, z: -4 - tick },
         rotation: tick ? { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } : { x: 0, y: 0, z: 0, w: 1 },
       })) }],
-      eliminations: [{ propId: "a", tick: eliminatedAtTick, lastValidProgressMeters: 1 }],
+      eliminations: [{ racerId: "a", tick: eliminatedAtTick, lastValidProgressMeters: 1 }],
       rankings: [
-        { rank: 1, propId: "b", eliminatedAtTick: null, progressMeters: 2 },
-        { rank: 2, propId: "a", eliminatedAtTick, progressMeters: 1 },
+        { rank: 1, racerId: "b", eliminatedAtTick: null, progressMeters: 2 },
+        { rank: 2, racerId: "a", eliminatedAtTick, progressMeters: 1 },
       ] },
   };
 }
@@ -127,7 +127,7 @@ test("위치와 최단 회전의 중점, 마지막 2틱 간격과 되감기에�
   const end = sampleRace(recording, 9);
   assert.equal(end.ended, true);
   assert.equal(end.poses[1].position.x, 5);
-  assert.deepEqual(end.rankings.map((row) => row.propId), ["b", "a"]);
+  assert.deepEqual(end.rankings.map((row) => row.racerId), ["b", "a"]);
   const before = sampleRace(recording, 3.99 / 60);
   assert.equal(before.poses[0].visible, true);
   assert.deepEqual(before.rankings, []);
@@ -228,12 +228,12 @@ test("60초 경계를 지나는 낙하와 상한 종료 뒤의 재생·정지·�
 test("같은 틱에 모두 탈락한 경우 우승자도 착지할 때까지 보인다", () => {
   const recording = fixture(6, 6);
   const { falls, eliminations, rankings } = recording.result;
-  falls.push({ ...falls[0], propId: "b" });
-  eliminations.push({ ...eliminations[0], propId: "b" });
+  falls.push({ ...falls[0], racerId: "b" });
+  eliminations.push({ ...eliminations[0], racerId: "b" });
   rankings[0].eliminatedAtTick = 6;
   const at = sampleRace(recording, 0.1);
   assert.deepEqual(at.survivors, []);
-  assert.deepEqual(at.rankings.map(({ propId }) => propId), ["b", "a"]);
+  assert.deepEqual(at.rankings.map(({ racerId }) => racerId), ["b", "a"]);
   assert.equal(at.rankings[0].rank, 1);
   assert.equal(at.rankings[0].eliminatedAtTick, 6);
   assert.ok(at.poses.every(({ visible }) => visible));
@@ -266,7 +266,7 @@ test("실제 동시·최종 탈락 시점의 모델과 판정이 분리되고 �
     assert.equal(at.ended, tick !== 481);
     assert.equal(before.survivors.length - at.survivors.length, ids.length);
     for (const id of ids) {
-      const i = recording.replay.propIds.indexOf(id);
+      const i = recording.replay.racerIds.indexOf(id);
       assert.ok(at.poses[i].visible && later.poses[i].visible && !at.survivors.includes(id));
       assert.ok(at.poses[i].position.y > later.poses[i].position.y);
       assert.ok(at.poses[i].rotation.angleTo(later.poses[i].rotation) > 0.01);
@@ -286,11 +286,11 @@ test("손상·중복·누락된 순위와 낙하를 거부하고 같은 설정�
     (r) => { r.rankings = []; },
     (r) => { r.rankings.shift(); },
     (r) => {
-      r.rankings = r.rankings.filter(({ propId }) => propId !== "cola-can");
-      r.eliminations = r.eliminations.filter(({ propId }) => propId !== "cola-can");
-      r.falls = r.falls.filter(({ propId }) => propId !== "cola-can");
+      r.rankings = r.rankings.filter(({ racerId }) => racerId !== "cola-can");
+      r.eliminations = r.eliminations.filter(({ racerId }) => racerId !== "cola-can");
+      r.falls = r.falls.filter(({ racerId }) => racerId !== "cola-can");
     },
-    (r) => { r.rankings[0].propId = "unknown"; },
+    (r) => { r.rankings[0].racerId = "unknown"; },
     (r) => { r.rankings[0] = { ...r.rankings[1], rank: 1 }; },
     (r) => { r.rankings[1].rank = 1; },
     (r) => { r.rankings.reverse(); },
@@ -306,7 +306,7 @@ test("손상·중복·누락된 순위와 낙하를 거부하고 같은 설정�
     (r) => { r.falls.pop(); r.eliminations.pop(); },
     (r) => { r.falls[0] = r.falls[1]; },
     (r) => { r.falls[0].startTick++; },
-    (r) => { r.falls[0].propId = "unknown"; },
+    (r) => { r.falls[0].racerId = "unknown"; },
     (r) => { r.falls[0].samples[0].tick = 1; },
     (r) => { r.falls[0].samples[0].position.x += 0.1; },
     (r) => { r.falls[0].samples[0].rotation = { x: 0, y: 0, z: 0, w: 1 }; },

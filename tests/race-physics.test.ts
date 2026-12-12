@@ -3,7 +3,7 @@ import { test } from "node:test";
 import RAPIER, { type Collider, type RigidBody, type World } from "@dimforge/rapier3d-compat";
 import { Quaternion, Vector3 } from "three";
 import { simulateFall, type ExitState } from "../src/features/race-simulation/fall.js";
-import { getBasePropSeedRows } from "../src/entities/prop/base-props.js";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers.js";
 import {
   initializeRacePhysics,
   simulateRace,
@@ -13,7 +13,7 @@ import {
 import { RaceStandings } from "../src/features/race-simulation/standings.js";
 import { getTrackSettings, raceTiming, trackHudAtTick } from "../src/features/race-simulation/track.js";
 
-const catalog = getBasePropSeedRows();
+const catalog = getBaseRacerSeedRows();
 const brick = catalog.find(({ id }) => id === "brick")!;
 const seed = 42;
 
@@ -76,16 +76,16 @@ test("all five tracks reproduce full races with real catalog hulls and the presc
     assert.equal(result.simulationDurationSeconds, result.endTick / 60);
     assert.ok(result.endTick >= 600 && result.endTick <= 5400);
     const inputIds: string[] = entrants.map(({ id }) => id);
-    assert.deepEqual(result.propIds, inputIds);
+    assert.deepEqual(result.racerIds, inputIds);
     assert.deepEqual(result.rankings.map(({ rank }) => rank), entrants.map((_, index) => index + 1));
 
-    const eliminated = new Map(result.eliminations.map((event) => [event.propId, event]));
+    const eliminated = new Map(result.eliminations.map((event) => [event.racerId, event]));
     assert.equal(eliminated.size, result.eliminations.length);
     assert.ok(result.eliminations.length >= entrants.length - 1);
-    assert.equal(new Set(result.rankings.map(({ propId }) => propId)).size, entrants.length);
-    for (const { propId, eliminatedAtTick, progressMeters } of result.rankings) {
-      assert.ok(result.propIds.includes(propId));
-      const event = eliminated.get(propId);
+    assert.equal(new Set(result.rankings.map(({ racerId }) => racerId)).size, entrants.length);
+    for (const { racerId, eliminatedAtTick, progressMeters } of result.rankings) {
+      assert.ok(result.racerIds.includes(racerId));
+      const event = eliminated.get(racerId);
       assert.equal(eliminatedAtTick, event?.tick ?? null);
       if (event) {
         assert.ok(Number.isInteger(event.tick) && event.tick > 0 && event.tick <= result.endTick);
@@ -93,10 +93,10 @@ test("all five tracks reproduce full races with real catalog hulls and the presc
       }
     }
 
-    assert.deepEqual(result.falls.map(({ propId, startTick }) => [propId, startTick]),
-      result.eliminations.map(({ propId, tick }) => [propId, tick]));
-    for (const { propId, startTick, samples } of result.falls) {
-      const index = result.propIds.indexOf(propId);
+    assert.deepEqual(result.falls.map(({ racerId, startTick }) => [racerId, startTick]),
+      result.eliminations.map(({ racerId, tick }) => [racerId, tick]));
+    for (const { racerId, startTick, samples } of result.falls) {
+      const index = result.racerIds.indexOf(racerId);
       const frozen = result.frames[Math.ceil(startTick / 3)].poses[index];
       assert.deepEqual(samples[0], { tick: 0, ...frozen });
       const last = samples.at(-1)!;
@@ -111,11 +111,11 @@ test("all five tracks reproduce full races with real catalog hulls and the presc
       assert.ok(new Quaternion().copy(frozen.rotation).angleTo(new Quaternion().copy(last.rotation)) > 0.01);
     }
     if (fixture.preset === "STANDARD") {
-      const index = result.propIds.indexOf("brick");
+      const index = result.racerIds.indexOf("brick");
       assert.ok(frameAt(result, 2379).poses[index].position.z < -4.3);
       assert.ok(frameAt(result, 2394).poses[index].position.z > -3.9);
-      assert.ok(!result.falls.some(({ propId }) => propId === "brick"));
-      assert.equal(result.falls.find(({ propId }) => propId === "cola-can")?.startTick, 585);
+      assert.ok(!result.falls.some(({ racerId }) => racerId === "brick"));
+      assert.equal(result.falls.find(({ racerId }) => racerId === "cola-can")?.startTick, 585);
     }
 
     const ticks = Array.from({ length: Math.floor(result.endTick / 3) + 1 }, (_, index) => index * 3);
@@ -217,10 +217,10 @@ test("the belt drives contacting hulls, while airborne hulls follow gravity and 
     assert.ok(frameAt(result, 60).poses[3].position.z > -3.8);
 
     assert.ok(result.eliminations.length > 0);
-    for (const { tick, lastValidProgressMeters, propId } of result.eliminations) {
-      assert.equal(result.eliminations.filter((event) => event.propId === propId).length, 1);
+    for (const { tick, lastValidProgressMeters, racerId } of result.eliminations) {
+      assert.equal(result.eliminations.filter((event) => event.racerId === racerId).length, 1);
       assert.ok(Math.abs(lastValidProgressMeters) <= 4.5);
-      const index = result.propIds.indexOf(propId);
+      const index = result.racerIds.indexOf(racerId);
       const before = frameAt(result, (Math.ceil(tick / 3) - 1) * 3);
       const after = frameAt(result, Math.min(result.endTick, Math.ceil(tick / 3) * 3));
       const inside = (frame: typeof before) => {
@@ -235,7 +235,7 @@ test("the belt drives contacting hulls, while airborne hulls follow gravity and 
     return bounce.tick;
   });
   assert.ok(bounceTicks[0] < bounceTicks[1] && bounceTicks[1] < bounceTicks[2]);
-  const rearExit = fast.eliminations.find(({ propId }) => propId === "near-rear");
+  const rearExit = fast.eliminations.find(({ racerId }) => racerId === "near-rear");
   assert.ok(rearExit && rearExit.lastValidProgressMeters < -4.4);
 });
 
@@ -248,7 +248,7 @@ test("기본 트랙 연장 예시에서 세 종이 연장에 진입하고 마지
   assert.deepEqual(result.frames.slice(-2).map(({ tick }) => tick), [5058, 5059]);
   assert.equal(result.eliminations.filter(({ tick }) => tick <= 3600).length, 5);
   assert.deepEqual(result.eliminations.slice(5).map(({ tick }) => tick), [3885, 5059]);
-  assert.equal(result.rankings[0].propId, "instant-noodle-cup");
+  assert.equal(result.rankings[0].racerId, "instant-noodle-cup");
   assert.equal(result.rankings[0].eliminatedAtTick, null);
   assert.equal(result.rankings[1].eliminatedAtTick, result.endTick);
   close(result.viewingDurationSeconds, 60 + (result.endTick - 3600) / 180);
@@ -272,11 +272,11 @@ test("연장 상한에 남은 두 종은 종료 위치 순으로 입상하고 �
   assert.equal(end.beltSpeedMetersPerSecond, 14);
   assert.equal(end.inclineDegrees, 1);
   const survivors = result.rankings.filter(({ eliminatedAtTick }) => eliminatedAtTick === null);
-  assert.deepEqual(survivors.map(({ rank, propId }) => [rank, propId]), [[1, "watermelon"], [2, "milk-carton"]]);
+  assert.deepEqual(survivors.map(({ rank, racerId }) => [rank, racerId]), [[1, "watermelon"], [2, "milk-carton"]]);
   assert.ok(survivors[0].progressMeters > survivors[1].progressMeters);
   assert.equal(result.eliminations.length, 6);
   assert.equal(result.falls.length, 6);
-  assert.ok(survivors.every(({ propId }) => !result.falls.some((fall) => fall.propId === propId)));
+  assert.ok(survivors.every(({ racerId }) => !result.falls.some((fall) => fall.racerId === racerId)));
   assert.deepEqual((await simulateRace(input)).rankings, result.rankings);
 });
 
@@ -314,9 +314,9 @@ test("3599/3600/3601 end ticks, later exits and same-tick exits use fixed rankin
     assert.equal(order.recordTick(endTick - 1, [2, 7, -4, null, null, null, null, null]), false);
     assert.equal(order.recordTick(endTick, [-6, null, null, null, null, null, null, null]), true);
     const { rankings, eliminations } = order.result();
-    assert.deepEqual(rankings.map(({ propId }) => propId), ["a", "b", "c", "d", "e", "f", "g", "h"]);
+    assert.deepEqual(rankings.map(({ racerId }) => racerId), ["a", "b", "c", "d", "e", "f", "g", "h"]);
     assert.deepEqual(rankings.slice(0, 3).map(({ progressMeters }) => progressMeters), [-6, 7, -4]);
-    assert.deepEqual(eliminations.map(({ propId }) => propId), ["d", "e", "f", "g", "h", "b", "c"]);
+    assert.deepEqual(eliminations.map(({ racerId }) => racerId), ["d", "e", "f", "g", "h", "b", "c"]);
     assert.deepEqual(eliminations.slice(-2).map(({ tick, lastValidProgressMeters }) =>
       [tick, lastValidProgressMeters]), [[endTick, 7], [endTick, -4]]);
     assert.equal(raceTiming(endTick).overtimeStartTick, endTick === 3601 ? 3600 : null);
@@ -327,7 +327,7 @@ test("same-tick all-out and the 5399/5400 cap use last valid and final positions
   const allOut = new RaceStandings(ids, [9, 1, 8, 7, 6, 5, 4, 3], seed);
   assert.equal(allOut.recordTick(36, [1, 10, 8, 7, 6, 5, 4, 3]), false);
   assert.equal(allOut.recordTick(37, ids.map(() => null)), true);
-  assert.deepEqual(allOut.result().rankings.map(({ propId }) => propId), ["b", "c", "d", "e", "f", "g", "h", "a"]);
+  assert.deepEqual(allOut.result().rankings.map(({ racerId }) => racerId), ["b", "c", "d", "e", "f", "g", "h", "a"]);
 
   const cap = (order: string[], tieSeed: number) => {
     const standings = new RaceStandings(order, ids.map(() => 0), tieSeed);
@@ -340,10 +340,10 @@ test("same-tick all-out and the 5399/5400 cap use last valid and final positions
     return standings.result();
   };
   const result = cap(ids, seed);
-  assert.deepEqual(result.rankings.map(({ propId }) => propId), ["f", "h", "a", "c", "g", "b", "e", "d"]);
+  assert.deepEqual(result.rankings.map(({ racerId }) => racerId), ["f", "h", "a", "c", "g", "b", "e", "d"]);
   assert.deepEqual(result.rankings, cap([...ids].reverse(), seed).rankings);
   assert.deepEqual(result, cap(ids, seed));
-  assert.deepEqual(cap(ids, 43).rankings.map(({ propId }) => propId), ["h", "a", "f", "c", "g", "b", "e", "d"]);
+  assert.deepEqual(cap(ids, 43).rankings.map(({ racerId }) => racerId), ["h", "a", "f", "c", "g", "b", "e", "d"]);
   assert.deepEqual(result.rankings.map(({ rank }) => rank), ids.map((_, index) => index + 1));
   assert.ok(result.rankings.slice(0, 6).every(({ eliminatedAtTick }) => eliminatedAtTick === null));
   assert.deepEqual(result.eliminations.map(({ tick }) => tick), [5399, 5400]);
@@ -408,11 +408,11 @@ test("start rotations produce unit poses and invalid inputs reject before yieldi
 
 test("동시 탈락과 한 틱 차이의 마지막 탈락은 각자 이탈한 시점부터 기록한다", async () => {
   const simultaneous = await simulateRace({ entrants: catalog.slice(0, 8), track: "SLIPPERY", seed: 18 });
-  assert.deepEqual(simultaneous.falls.filter(({ startTick }) => startTick === 481).map(({ propId }) => propId),
+  assert.deepEqual(simultaneous.falls.filter(({ startTick }) => startTick === 481).map(({ racerId }) => racerId),
     ["tennis-ball", "brick"]);
   const finish = await simulateRace({ entrants: catalog.slice(0, 10), track: "BRAWL", seed: 7 });
   assert.equal(finish.endTick, 2090);
-  assert.deepEqual(finish.falls.slice(-2).map(({ propId, startTick }) => [propId, startTick]),
+  assert.deepEqual(finish.falls.slice(-2).map(({ racerId, startTick }) => [racerId, startTick]),
     [["cola-can", 2089], ["brick", 2090]]);
   for (const { startTick, samples } of finish.falls.slice(-2)) {
     assert.ok(startTick + samples.at(-1)!.tick > finish.endTick);
@@ -484,8 +484,8 @@ test("모서리 정체·안쪽 반동·측면 이탈에서 60Hz 원점과 20Hz �
   const race = await simulateRace({ entrants: catalog.slice(0, 10), track: "BRAWL", seed: 42 });
   capture.mock.restore();
   assert.ok(side);
-  assert.deepEqual(race.eliminations.filter(({ propId }) => propId === "egg").map(({ tick }) => tick), [316]);
-  assert.deepEqual(race.falls.filter(({ propId }) => propId === "egg").map(({ startTick }) => startTick), [316]);
+  assert.deepEqual(race.eliminations.filter(({ racerId }) => racerId === "egg").map(({ tick }) => tick), [316]);
+  assert.deepEqual(race.falls.filter(({ racerId }) => racerId === "egg").map(({ startTick }) => startTick), [316]);
 
   for (const [kind, exit] of [["정체", front(0.05, 1)], ["반동", front(0.01, 3)], ["측면", side]] as const) {
     const isSide = kind === "측면";

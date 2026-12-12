@@ -45,20 +45,20 @@ function Icon({ name }: { name: keyof typeof icons }) {
 
 function Standings({ recording, frame }: { recording: Recording; frame: RaceSample }) {
   const rows = [
-    ...(!frame.ended ? frame.survivors.map((propId) => ({ propId, rank: null, eliminatedAtTick: null })) : []),
+    ...(!frame.ended ? frame.survivors.map((racerId) => ({ racerId, rank: null, eliminatedAtTick: null })) : []),
     ...frame.rankings,
   ];
   return (
-    <aside className={styles.standings} aria-label="경주 순위">
+    <aside className={styles.standings} aria-label="레이서 순위">
       <div className={styles.rankHeader}>
-        <h2>{frame.ended ? "최종 순위" : "출전 현황"}</h2>
+        <h2>{frame.ended ? "최종 순위" : "출전 레이서"}</h2>
         <span>생존 <b>{frame.survivors.length}</b> / {recording.models.length}</span>
       </div>
       <ol>
-        {rows.map(({ propId, rank, eliminatedAtTick }) => {
-          const model = recording.models.find(({ id }) => id === propId)!;
+        {rows.map(({ racerId, rank, eliminatedAtTick }) => {
+          const model = recording.models.find(({ id }) => id === racerId)!;
           return (
-            <li key={propId} className={rank === 1 ? styles.winner : undefined}>
+            <li key={racerId} className={rank === 1 ? styles.winner : undefined}>
               <strong>{rank ? `${rank}위` : <span className={styles.dot} />}</strong>
               <Image src={model.thumbnailUrl} width={38} height={38} alt="" unoptimized />
               <b>{model.name}</b>
@@ -119,7 +119,7 @@ function Player({ recording, scene, options }: { recording: Recording; scene: Sc
     seek(viewingSecondsAtTick(Math.max(0, Math.min(replay.endTick, tick))));
   }
 
-  const winner = frame.ended && recording.models.find((model) => model.id === frame.rankings[0].propId);
+  const winner = frame.ended && recording.models.find((model) => model.id === frame.rankings[0].racerId);
   const playLabel = playing ? "일시정지" : complete ? "처음부터 재생" : "재생";
   return (
     <>
@@ -216,7 +216,7 @@ function RaceSession({ options, start }: { options: PreviewOptions; start: (opti
         if (abort.signal.aborted) return;
         failure = "3D 화면을 열 수 없습니다. 브라우저의 WebGL 2 지원과 하드웨어 가속 설정을 확인해 주세요.";
         scene = createScene(host.current!, recording, () => fail("WebGL 연결이 끊어졌습니다."));
-        failure = "프롭의 3D 모델을 불러오지 못했습니다.";
+        failure = "레이서의 3D 모델을 불러오지 못했습니다.";
         setSession({ status: "loading", message: "트랙과 3D 모델을 불러오고 있습니다." });
         await scene.load();
         if (!abort.signal.aborted) setSession({ status: "ready", recording, scene });
@@ -256,7 +256,7 @@ function RaceSession({ options, start }: { options: PreviewOptions; start: (opti
           </form>
         </header>
         <section className={styles.inspector} aria-label="3D 경주 검사" aria-busy={loading}>
-          <div className={styles.viewport} ref={host} role="img" aria-label="경주 트랙과 프롭의 이동 및 낙하 장면" />
+          <div className={styles.viewport} ref={host} role="img" aria-label="경주 트랙과 레이서의 이동 및 낙하 장면" />
           {session.status === "ready" ? (
             <Player recording={session.recording} scene={session.scene} options={options} />
           ) : (

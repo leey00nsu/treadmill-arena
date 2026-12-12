@@ -13,21 +13,21 @@ const snapshot = {
   friction: 0.3, restitution: 0.1, rollingScore: 80, stabilityScore: 20, tags: ["공"], colliderData: secret,
 } as const;
 const entries = Array.from({ length: 8 }, (_, laneIndex) => ({
-  propId: `p${laneIndex}`, laneIndex, snapshot: { ...snapshot, tags: [...snapshot.tags] }, seedPool: secret,
+  racerId: `p${laneIndex}`, laneIndex, snapshot: { ...snapshot, tags: [...snapshot.tags] }, seedPool: secret,
   finalRank: 8 - laneIndex, eliminatedAtTick: laneIndex === 7 ? null : 5400,
   eliminatedAtMs: laneIndex === 7 ? null : 70_000,
 }));
 const betting: CurrentRace = {
   id: "r1", roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
   publishedAt: null, raceStartsAt: null, raceEndsAt: null, replayUrl: null, fallsUrl: null,
-  endTick: null, eliminations: null, finishedAt: null, winnerPropId: null, cancelledAt: null, cancelReason: null,
+  endTick: null, eliminations: null, finishedAt: null, winnerRacerId: null, cancelledAt: null, cancelReason: null,
 };
-const elimination = { propId: "p0", tick: 5400, lastValidProgressMeters: 1, rank: secret };
+const elimination = { racerId: "p0", tick: 5400, lastValidProgressMeters: 1, rank: secret };
 const published: CurrentRace = {
   ...betting, status: "LOCKED", publishedAt: new Date(1000), raceStartsAt: new Date(3000), raceEndsAt: new Date(73_000),
   replayUrl: "/replay.gz", fallsUrl: "/falls.json", endTick: 5400, eliminations: [elimination],
 };
-const finished: CurrentRace = { ...published, status: "FINISHED", finishedAt: new Date(73_000), winnerPropId: "p7" };
+const finished: CurrentRace = { ...published, status: "FINISHED", finishedAt: new Date(73_000), winnerRacerId: "p7" };
 const cancelled: CurrentRace = {
   ...betting, status: "CANCELLED", cancelledAt: new Date(14_000), cancelReason: "PREPARATION_TIMEOUT",
 };
@@ -41,7 +41,7 @@ test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모�
   const waiting = ["serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen"];
   const base = [...waiting, "bettingEndsAt", "track", "entries"];
   const playback = [...base, "raceStartsAt", "raceEndsAt", "replayUrl", "fallsUrl", "timing", "eliminations"];
-  const result = [...playback, "winnerPropId", "rankings"];
+  const result = [...playback, "winnerRacerId", "winnerPropId", "rankings"];
   function check(input: RaceRead, status: string, keys: string[]) {
     const state = raceSnapshot(input);
     assert.equal(state.serverTime, input.serverTime.toISOString());
@@ -49,6 +49,16 @@ test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모�
     assert.equal(state.bettingOpen, status === "BETTING");
     assert.deepEqual(Object.keys(state).sort(), [...keys].sort());
     assert.doesNotMatch(JSON.stringify(state), /private-marker|finalRank|seed|colliderData/);
+    if ("entries" in state) {
+      for (const [i, entry] of state.entries.entries()) {
+        assert.equal(entry.racerId, "p" + i);
+        assert.equal(entry.propId, entry.racerId);
+        assert.deepEqual(Object.keys(entry).sort(), [
+          "racerId", "propId", "laneIndex", "name", "archetype", "glbUrl", "thumbnailUrl", "mass",
+          "friction", "restitution", "rollingScore", "stabilityScore", "tags",
+        ].sort());
+      }
+    }
     return state;
   }
 
@@ -58,15 +68,18 @@ test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모�
   check(at(999, published), "LOCKED", base);
   const ready = check(at(1000, published), "LOCKED", playback);
   assert.ok("eliminations" in ready);
-  assert.deepEqual(ready.eliminations, [{ propId: "p0", tick: 5400, lastValidProgressMeters: 1 }]);
+  assert.deepEqual(ready.eliminations, [{ racerId: "p0", propId: "p0", tick: 5400, lastValidProgressMeters: 1 }]);
   check(at(2999, published), "LOCKED", playback);
   check(at(3000, published), "RACING", playback);
   check(at(72_999, finished), "RACING", playback);
   check(at(73_000, published), "RACING", playback);
   const outcome = check(at(73_000, finished), "RESULT", result);
   assert.ok("rankings" in outcome);
-  assert.equal(outcome.winnerPropId, "p7");
-  assert.deepEqual(outcome.rankings[0], { propId: "p7", rank: 1, eliminatedAtTick: null, eliminatedAtMs: null });
+  assert.equal(outcome.winnerRacerId, "p7");
+  assert.equal(outcome.winnerPropId, outcome.winnerRacerId);
+  assert.deepEqual(outcome.rankings, entries.toReversed().map(({ racerId, finalRank, eliminatedAtTick, eliminatedAtMs }) => ({
+    racerId, propId: racerId, rank: finalRank, eliminatedAtTick, eliminatedAtMs,
+  })));
   check(at(87_999, finished), "RESULT", result);
   check(at(88_000, finished), "WAITING", waiting);
   check(at(14_000, cancelled), "CANCELLED", [...base, "cancelledAt", "cancelReason", "refund"]);
@@ -160,7 +173,10 @@ test("HTTP와 두 구독이 같은 조회를 공유하고 역행과 중복 없�
   assert.equal((await both("1.4")).status, "RACING");
   await feed.poll(at(3100, { ...published, status: "RACING" }));
   await feed.poll(at(73_000, finished));
-  assert.equal((await both("1.5")).winnerPropId, "p7");
+  const result = await both("1.5");
+  assert.deepEqual(result, await (await feed.current()).json());
+  assert.equal(result.winnerRacerId, "p7");
+  assert.equal(result.winnerPropId, "p7");
   abort.abort();
   assert.equal((await a.read()).done, true);
   await feed.poll(at(88_000, finished));

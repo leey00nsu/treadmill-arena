@@ -29,6 +29,13 @@
       "when": 1797047965358,
       "tag": "0003_race_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797055139282,
+      "tag": "0004_racers",
+      "breakpoints": true
     }
   ]
 }

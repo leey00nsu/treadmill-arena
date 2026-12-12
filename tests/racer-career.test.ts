@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { projectPropCareer, type PropRaceResult } from "../src/entities/prop/career";
+import { projectRacerCareer, type RacerRaceResult } from "../src/entities/racer/career";
 
-test("an unraced prop has zero counters, an uncalculated rate and empty history", () => {
-  assert.deepEqual(projectPropCareer({ totalRaces: 0, totalWins: 0 }), {
+test("an unraced racer has zero counters, an uncalculated rate and empty history", () => {
+  assert.deepEqual(projectRacerCareer({ totalRaces: 0, totalWins: 0 }), {
     totalRaces: 0,
     totalWins: 0,
     winRate: null,
@@ -14,7 +14,7 @@ test("an unraced prop has zero counters, an uncalculated rate and empty history"
 test("career totals stay independent of the newest five finished results", () => {
   const totals = { totalRaces: 10, totalWins: 3 };
   const at = (minute: string) => new Date(`2026-12-11T10:${minute}:00.000Z`);
-  const results: readonly PropRaceResult[] = [
+  const results: readonly RacerRaceResult[] = [
     { raceId: "r01", status: "FINISHED", finishedAt: at("01"), finalRank: 7 },
     { raceId: "r08", status: "RACING", finishedAt: at("09"), finalRank: 1 },
     { raceId: "r06", status: "FINISHED", finishedAt: at("04"), finalRank: 6 },
@@ -36,7 +36,7 @@ test("career totals stay independent of the newest five finished results", () =>
       { raceId: "r03", finishedAt: "2026-12-11T10:04:00.000Z", finalRank: 5 },
     ],
   };
-  assert.deepEqual(projectPropCareer(totals, results), career);
+  assert.deepEqual(projectRacerCareer(totals, results), career);
   assert.deepEqual(results.map(({ raceId }) => raceId), ["r01", "r08", "r06", "r02", "r07", "r04", "r05", "r03", "r09"]);
-  assert.deepEqual(projectPropCareer(totals), { ...career, recentRaces: [] });
+  assert.deepEqual(projectRacerCareer(totals), { ...career, recentRaces: [] });
 });

@@ -56,7 +56,7 @@ export function driveBelt(
 }
 
 // 벨트 끝의 스프링은 실제로 눌리는 순간에만 한 번 튕긴다. 윗면을 스치거나
-// 빠르게 밀려오는 프롭은 그대로 경계를 넘을 수 있다. 정면 반동의 목표 속도는
+// 빠르게 밀려오는 레이서는 그대로 경계를 넘을 수 있다. 정면 반동의 목표 속도는
 // 4.5m/s이고 한 번에 바꿀 수 있는 진행축 속도는 최대 7m/s다.
 export function reboundAtLip(entrant: RacingBody, lip: Collider, axes: TrackAxes) {
   const { body, collider, mass, touchingLip } = entrant;
