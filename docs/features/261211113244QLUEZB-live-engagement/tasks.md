@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113244QLUEZB-live-engagement`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113244QLUEZB-live-engagement/artifacts/review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 제한 시각, 경기장 고정과 PRD
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 780d5a7a30c85e2b0c1f55eb36e7fe47a78cbde7
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 78300337ea36d06ca3c0871ebdf80e68de04c6c2
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,69 @@
 
 ---
 
+- [DONE][PRD-LIVE-ENGAGEMENT] T-261211113244QLUEZB-live-engagement-01 활성 관전 연결과 경기별 베팅 참여자 집계 및 HUD 표시
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1·2·7의 두 연결과 고유 참여자 수가 중계에 반영되고 개인 상태가 유지된다.
+  - Checklist:
+    - [x] 집계 SQL과 공유 피드, 단절·재연결 및 양쪽 HUD를 구현한다.
+    - [x] 계획 01의 피드·DB·수동 검사와 공통 검사를 수행하고 지표 문서를 갱신한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-ENGAGEMENT] T-261211113244QLUEZB-live-engagement-02 계정별 응원 접수와 생존 판정 및 콤보 중계
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-3~5·7에 따라 유효한 응원만 두 구독자에게 같은 콤보로 전파된다.
+  - Checklist:
+    - [x] 인증, 3초 제한, 탈락 시각과 2.5초 콤보를 구현하고 공개 필드를 제한한다.
+    - [x] 계획 02의 동시성·DB·프로덕션 경로 검사와 공통 검사를 수행하고 계약을 문서화한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-ENGAGEMENT] T-261211113244QLUEZB-live-engagement-03 픽셀 응원 조작부와 동시 말풍선 및 관중 환호음 연결
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-3~9의 대상 선택, 4·3개 위치 교체, 음소거와 동작 줄이기가 실제 경기장에서 작동한다.
+  - Checklist:
+    - [x] 시안의 두 로컬 음원과 응원 레이어를 연결하고 기존 픽셀 토큰·접근성·디자인 규칙을 확인해 문서화한다.
+    - [x] 계획 03의 표시·음향·브라우저·공통 검사와 경기 상태 회귀 확인을 수행한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-ENGAGEMENT] T-261211113244QLUEZB-live-engagement-04 이번 경기 내 베팅 레이서 응원 기본 선택과 강조
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-10·11에 따라 본인 접수 대상만 초기 선택하고 내 베팅 표시와 직접 고른 대상을 구분한다.
+  - Checklist:
+    - [x] 탈락, 재조회, 새 경기와 계정 전환 시 잘못된 자동 선택이나 이전 표시를 방지한다.
+    - [x] 데스크톱·모바일에서 강조와 선택을 검증하고 PRD와 디자인 시스템을 갱신한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +150,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +161,20 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-13 | PASS 통과 |
+| `pnpm typecheck` | 2026-12-13 | PASS 통과 |
+| `pnpm build` | 2026-12-13 | PASS 통과 |
+| `pnpm test:auth` | 2026-12-13 | PASS 2건 |
+| `pnpm test:props` | 2026-12-13 | PASS 17건 |
+| `pnpm test:race` | 2026-12-13 | PASS 120건 |
+| `pnpm test:wallet` | 2026-12-13 | PASS 4건 |
+| `pnpm test:betting` | 2026-12-13 | PASS 3건 |
+| `pnpm test:wallet:db` | 2026-12-13 | PASS 12건 |
+| `pnpm test:betting:db` | 2026-12-13 | PASS 23건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-13 | PASS 9건 |
+| `git diff --check` | 2026-12-13 | PASS 통과 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-13 | PASS 위반 없음 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:73bebf0393111b21f580c05eec40a825eab66475f6227c6c9fbc72bcf3e43b24 -->

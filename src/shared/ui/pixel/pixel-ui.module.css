@@ -227,6 +227,16 @@
 }
 
 .value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.optionBadge {
+  flex: none;
+  padding: 2px 5px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--pixel-on-accent);
+  background: var(--pixel-action);
+}
+.popup .optionBadge { margin-inline: 6px auto; }
 .arrow {
   flex: none;
   width: 10px;

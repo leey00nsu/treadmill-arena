@@ -5,11 +5,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { betsRequest } from "../src/app/api/bets/handler";
+import { cheersRequest } from "../src/app/api/races/cheers/handler";
 import { arenaObserver } from "../src/app/api/races/events/observer";
 import { settlePending } from "../src/entities/betting/settlement";
 import { placeBet, readBets, type BetRequest } from "../src/entities/betting/store";
 import { claimDaily } from "../src/entities/wallet/rewards";
-import { readCurrentRace } from "../src/features/race-lifecycle/current.server";
+import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
+import { readCheerState, readCurrentRace } from "../src/features/race-lifecycle/current.server";
 import { createRaceFeed } from "../src/features/race-lifecycle/stream";
 import { createDatabaseConnection } from "../src/shared/db/connection";
 
@@ -182,7 +184,25 @@ test("only one target wins contention, additions share a participant and keys ar
   assert.equal(loser.status, "rejected");
   assert.equal(loser.reason.code, "TARGET_LOCKED");
   await assertSingle(owner, bets[winner]);
+  async function checkMetrics(participantCount: number, raceId = round.raceId) {
+    const response = await feed.events(new Request(arenaOrigin + "/api/races/events"));
+    const reader = response.body!.getReader();
+    try {
+      const chunk = new TextDecoder().decode((await reader.read()).value);
+      const data = chunk.split("event: metrics\ndata: ")[1];
+      assert.deepEqual(JSON.parse(data), { raceId, viewerCount: 1, participantCount });
+    } finally {
+      await reader.cancel();
+    }
+  }
+  await checkMetrics(1);
   await place(owner, round.request(1, winner));
+  await checkMetrics(1);
+  const before = await state(owner, round.raceId);
+  await place(owner, bets[winner]);
+  await assert.rejects(place(owner, round.request(1, 1 - winner)), { code: "TARGET_LOCKED" });
+  assert.deepEqual(await state(owner, round.raceId), before);
+  await checkMetrics(1);
   const first = await readBets(db, owner);
   assert.equal(first.currentBet?.amount, 6);
   assert.equal(first.participantCount, 1);
@@ -205,6 +225,9 @@ test("only one target wins contention, additions share a participant and keys ar
   assert.deepEqual(row.pools, winner ? [0, 11] : [11, 0]);
   assert.equal((await readBets(db, owner)).participantCount, 2);
   assert.equal((await readBets(db, other)).history[0].amount, 5);
+  await checkMetrics(2);
+  await round.close();
+  await checkMetrics(0, (await race(t)).raceId);
 });
 
 test("wrong race or racer, insufficient points and stale ALL-IN leave no changes", async t => {
@@ -581,7 +604,7 @@ async function frame(reader: ReadableStreamDefaultReader<Uint8Array>) {
   assert.equal(chunk.done, false);
   const text = new TextDecoder().decode(chunk.value);
   assert.doesNotMatch(text, /hidden-result|preparedResult|prepared_result|userId|token|points|payout|scope|RELIEF/);
-  return JSON.parse(text.split("data: ")[1]);
+  return JSON.parse(text.split("data: ")[1].split("\n")[0]);
 }
 
 for (const size of [8, 10]) {
@@ -678,6 +701,48 @@ async function viewer(t: TestContext, points = 0) {
   }
   return { owner, api, token, request, watch };
 }
+
+test("응원 권한과 세션을 재확인하고 성공·거절 모두 베팅과 원장을 보존한다", async t => {
+  const { owner, api, token } = await viewer(t, 10);
+  const round = await race(t);
+  await place(owner, round.request());
+  const { scope } = await (await betsRequest(new Request(arenaOrigin + "/api/bets"), api)).json();
+  const sent: unknown[] = [];
+  const cheer = createCheerReceiver((login, racerId) => readCheerState(oracle, login, racerId), e => sent.push(e));
+  const input = { raceId: round.raceId, racerId: round.racers[1], phrase: "WIN" };
+  async function send(status: number, body: unknown = input, headers = {}, anonymous = false) {
+    const response = await cheersRequest(new Request(arenaOrigin + "/api/races/cheers", {
+      method: "POST", body: JSON.stringify(body),
+      headers: { origin: arenaOrigin, "content-type": "application/json", "x-wallet-scope": scope, ...headers },
+    }), { session: anonymous ? async () => null : api.session, cheer });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const data = await response.json();
+    if (status === 200) {
+      assert.deepEqual(data, { accepted: true, retryAtMs: Date.parse((sent.at(-1) as { serverTime: string }).serverTime) + 3000 });
+    }
+    assert.doesNotMatch(JSON.stringify(data), /userId|token|scope|points|ledger/);
+  }
+  const before = await state(owner, round.raceId);
+  await send(409);
+  await publish(round, "LOCKED");
+  await send(409);
+  await publish(round, "RACING");
+  await send(401, input, {}, true);
+  await send(403, input, { origin: "https://other.invalid" });
+  await send(403, input, { "x-wallet-scope": "wrong" });
+  await send(400, { ...input, phrase: "hello" });
+  await send(409, { ...input, racerId: "unknown" });
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await state(owner, round.raceId), before);
+  await send(200);
+  await send(429);
+  await oracle.query("delete from session where token=$1", [token]);
+  await send(401);
+  await publish(round, "FINISHED");
+  assert.equal(sent.length, 1);
+  assert.deepEqual(await state(owner, round.raceId), before);
+});
 
 test("arena EventSource without Origin grants once on entry and once for a new round after a loss", async t => {
   const { owner, watch } = await viewer(t);

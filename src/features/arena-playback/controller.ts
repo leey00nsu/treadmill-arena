@@ -1,18 +1,33 @@
+import { CheerBoard, COMPACT_ARENA } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
-import { createArenaSync, type ArenaSync } from "./sync";
+import { createArenaSync, type ArenaSync, type MetricsStore } from "./sync";
 
 export type ArenaState =
   | { status: "connecting" | "paused" | "offline" }
   | { status: "retrying"; delaySeconds: number; retry: () => void }
-  | { status: "live"; sync: ArenaSync; playback: ArenaPlayback; pool: PoolStore };
+  | { status: "live"; sync: ArenaSync; playback: ArenaPlayback; pool: PoolStore; metrics: MetricsStore; cheers: CheerBoard };
 
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
 
-export function watchArena(publish: (state: ArenaState) => void) {
+export function watchArena(publish: (state: ArenaState) => void, crowd: () => void, stopCrowd: () => void) {
+  const compact = window.matchMedia(COMPACT_ARENA);
+  const cheers = new CheerBoard(compact.matches ? 3 : 4);
+  const resize = () => cheers.resize(compact.matches ? 3 : 4);
+  compact.addEventListener("change", resize);
+  let current: ArenaSync | undefined;
+  function clearCheers() {
+    current = undefined;
+    cheers.clear();
+    stopCrowd();
+  }
   const clock = createArenaSync();
-  const playback = createArenaPlayback((sync, playback) => publish({ status: "live", sync, playback, pool: clock.pool }));
+  const playback = createArenaPlayback((sync, playback) => {
+    if (current && current.snapshot.raceId !== sync.snapshot.raceId) clearCheers();
+    current = sync;
+    publish({ status: "live", sync, playback, pool: clock.pool, metrics: clock.metrics, cheers });
+  });
   let generation = 0;
   let source: EventSource | undefined;
   let request: AbortController | undefined;
@@ -25,6 +40,7 @@ export function watchArena(publish: (state: ArenaState) => void) {
 
   function disconnect() {
     generation++;
+    clearCheers();
     clock.pause(performance.now());
     if (disposed) playback.clear();
     else playback.pause();
@@ -107,6 +123,22 @@ export function watchArena(publish: (state: ArenaState) => void) {
           // 잘못된 금액 프레임은 버리고 기존 중계를 계속 사용한다.
         }
       });
+      source.addEventListener("metrics", event => {
+        if (session !== generation) return;
+        try {
+          clock.receiveMetrics(JSON.parse(event.data));
+        } catch {
+          // 손상된 지표는 건너뛰고 중계를 유지한다.
+        }
+      });
+      source.addEventListener("cheer", event => {
+        if (session !== generation || !current || document.hidden) return;
+        try {
+          if (cheers.receive(JSON.parse(event.data), current)) crowd();
+        } catch {
+          // 응원 프레임 하나가 손상돼도 경기 피드는 유지한다.
+        }
+      });
       source.addEventListener("unavailable", retry);
       source.onerror = retry;
       void measure();
@@ -135,6 +167,7 @@ export function watchArena(publish: (state: ArenaState) => void) {
   connect();
   return () => {
     disposed = true;
+    compact.removeEventListener("change", resize);
     disconnect();
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);

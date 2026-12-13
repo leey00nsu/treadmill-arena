@@ -1,6 +1,8 @@
-import { raceSnapshot, type RaceRead, type RaceSnapshot } from "./snapshot";
+import type { CheerEvent } from "../../shared/cheers";
+import { raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
 import { DISPLAY_MS } from "./transition";
 
+const MAX_PENDING_CHEERS = 32;
 const POLL_MS = 200;
 const KEEPALIVE_MS = 15_000;
 const cacheHeaders = { "Cache-Control": "no-store, no-transform" };
@@ -18,7 +20,7 @@ function changedAfter(previous: RaceSnapshot, next: RaceSnapshot) {
 
 function frame(snapshot: RaceSnapshot) {
   const id = `${snapshot.roundNumber}.${snapshot.sequence}`;
-  return encoder.encode(`id: ${id}\nevent: race\ndata: ${JSON.stringify(snapshot)}\n\n`);
+  return `id: ${id}\nevent: race\ndata: ${JSON.stringify(snapshot)}\n\n`;
 }
 
 export type BettingObserver = (
@@ -26,12 +28,13 @@ export type BettingObserver = (
   active: () => boolean,
 ) => Promise<void>;
 
-type Listener = (snapshot: RaceSnapshot | null) => void;
+type FeedState = { snapshot: RaceSnapshot; participantCount: number };
+type Listener = (state: FeedState | string | null) => void;
 
 export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => performance.now()) {
   const listeners = new Set<Listener>();
   let timer: ReturnType<typeof setInterval> | undefined;
-  let pending: Promise<RaceSnapshot | null> | undefined;
+  let pending: Promise<FeedState | null> | undefined;
 
   async function readOnce() {
     const start = monotonic();
@@ -44,15 +47,16 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
     const boundaries = [race?.bettingEndsAt.getTime(), race?.raceStartsAt?.getTime(),
       race?.raceEndsAt?.getTime(), terminal && terminal.getTime() + DISPLAY_MS];
     if (elapsed > 250 || boundaries.some((at) => at != null && now < at && at <= now + elapsed)) return null;
-    return raceSnapshot(data);
+    const snapshot = raceSnapshot(data);
+    return { snapshot, participantCount: race && snapshot.raceId !== null ? race.participantCount : 0 };
   }
 
   // 동시 요청과 모든 구독자가 진행 중인 조회 하나를 공유하되 완료된 상태는 캐시하지 않는다.
   async function latest(needed: () => boolean) {
     for (let attempt = 0; attempt < 2 && needed(); attempt++) {
       pending ??= readOnce().finally(() => { pending = undefined; });
-      const snapshot = await pending;
-      if (snapshot) return snapshot;
+      const state = await pending;
+      if (state) return state;
     }
     throw new Error("경기 조회가 지연되거나 중단되었습니다.");
   }
@@ -61,14 +65,19 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
   async function poll() {
     if (polling) return;
     polling = true;
-    const snapshot = await latest(() => listeners.size > 0).catch(() => null);
+    const state = await latest(() => listeners.size > 0).catch(() => null);
     polling = false;
-    for (const listener of listeners) listener(snapshot);
+    for (const listener of listeners) listener(state);
+  }
+
+  function broadcastCheer(event: CheerEvent) {
+    const chunk = `event: cheer\ndata: ${JSON.stringify(event)}\n\n`;
+    for (const listener of listeners) listener(chunk);
   }
 
   async function current(request?: Request) {
     try {
-      return Response.json(await latest(() => !request?.signal.aborted), { headers: cacheHeaders });
+      return Response.json((await latest(() => !request?.signal.aborted)).snapshot, { headers: cacheHeaders });
     } catch {
       return retryResponse();
     }
@@ -77,9 +86,9 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
   async function events(request: Request, onBetting?: BettingObserver) {
     const { signal } = request;
     if (signal.aborted) return new Response(null, { status: 204 });
-    let previous: RaceSnapshot;
+    let initial: FeedState;
     try {
-      previous = await latest(() => !signal.aborted);
+      initial = await latest(() => !signal.aborted);
     } catch {
       return retryResponse();
     }
@@ -89,11 +98,21 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
     if (request.method === "HEAD") return new Response(null, { headers });
 
     let unsubscribe: () => void;
+    const cheers: string[] = [];
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         let lastSent = monotonic();
-        function send(snapshot: RaceSnapshot, reason: "ENTER" | "NEW_ROUND") {
-          controller.enqueue(frame(snapshot));
+        let previous = initial.snapshot;
+        let participantCount = initial.participantCount;
+        let viewerCount = 0;
+
+        function metrics() {
+          viewerCount = listeners.size;
+          const value: RaceMetrics = { raceId: previous.raceId, viewerCount, participantCount };
+          return `event: metrics\ndata: ${JSON.stringify(value)}\n\n`;
+        }
+
+        function observe(snapshot: RaceSnapshot, reason: "ENTER" | "NEW_ROUND") {
           if (onBetting && snapshot.status === "BETTING") {
             const active = () => !signal.aborted && listeners.has(receive) &&
               previous.raceId === snapshot.raceId && previous.status === "BETTING";
@@ -108,21 +127,36 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
           controller.close();
         }
 
-        function receive(next: RaceSnapshot | null) {
-          const changed = next && changedAfter(previous, next);
-          const increased = (next?.status === "BETTING" || next?.status === "LOCKED") && previous.status === next.status &&
-            next.raceId === previous.raceId && next.totalBetPool > previous.totalBetPool;
-          if (next && !changed && !increased && monotonic() - lastSent < KEEPALIVE_MS) return;
-          // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
-          if (!controller.desiredSize) return close();
+        function receive(state: FeedState | string | null) {
           try {
-            if (!next) {
-              controller.enqueue(encoder.encode(`event: unavailable\ndata: ${JSON.stringify(unavailable)}\n\n`));
+            // 한꺼번에 도착한 응원은 다음 읽기에서 한 청크로 보낸다. 정체된 구독만 종료한다.
+            if (typeof state === "string") {
+              if (controller.desiredSize && !cheers.length) controller.enqueue(encoder.encode(state));
+              else if (cheers.length < MAX_PENDING_CHEERS) cheers.push(state);
+              else return close();
+              return;
+            }
+            if (!state) {
+              if (controller.desiredSize) {
+                controller.enqueue(encoder.encode(`event: unavailable\ndata: ${JSON.stringify(unavailable)}\n\n`));
+              }
               return close();
             }
+            const next = state.snapshot;
+            const changed = changedAfter(previous, next);
+            const sameRace = next.raceId === previous.raceId;
+            const increased = (next.status === "BETTING" || next.status === "LOCKED") && previous.status === next.status &&
+              sameRace && next.totalBetPool > previous.totalBetPool;
+            const newRace = changed && !sameRace;
+            const moreBettors = sameRace && state.participantCount > participantCount;
+            const updateMetrics = viewerCount !== listeners.size || newRace || moreBettors;
+            if (!changed && !increased && !updateMetrics && monotonic() - lastSent < KEEPALIVE_MS) return;
+            // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
+            if (!controller.desiredSize) return close();
+            let chunk = "";
             if (changed) {
               previous = next;
-              send(next, "NEW_ROUND");
+              chunk = frame(next);
             } else if (increased) {
               previous = next;
               const pool = {
@@ -130,10 +164,14 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
                 raceId: next.raceId, totalBetPool: next.totalBetPool,
                 entries: next.entries.map(({ racerId, userBetPool }) => ({ racerId, userBetPool })),
               };
-              controller.enqueue(encoder.encode(`event: pool\ndata: ${JSON.stringify(pool)}\n\n`));
-            } else {
-              controller.enqueue(encoder.encode(": keep-alive\n\n"));
+              chunk = `event: pool\ndata: ${JSON.stringify(pool)}\n\n`;
             }
+            if (updateMetrics) {
+              if (newRace || moreBettors) participantCount = state.participantCount;
+              chunk += metrics();
+            }
+            controller.enqueue(encoder.encode(chunk || ": keep-alive\n\n"));
+            if (changed) observe(next, "NEW_ROUND");
             lastSent = monotonic();
           } catch {
             unsubscribe();
@@ -153,13 +191,21 @@ export function createRaceFeed(read: () => Promise<RaceRead>, monotonic = () => 
         if (signal.aborted) return close();
         signal.addEventListener("abort", close, { once: true });
         listeners.add(receive);
-        send(previous, "ENTER");
+        // 한 번의 조회에서 나온 이벤트는 한 청크로 전송해 큐를 하나만 사용한다.
+        controller.enqueue(encoder.encode(frame(previous) + metrics()));
+        observe(previous, "ENTER");
         timer ??= setInterval(poll, POLL_MS);
+      },
+      pull(controller) {
+        if (cheers.length) {
+          controller.enqueue(encoder.encode(cheers.join("")));
+          cheers.length = 0;
+        }
       },
       cancel() { unsubscribe(); },
     });
     return new Response(stream, { headers });
   }
 
-  return { current, events };
+  return { current, events, broadcastCheer };
 }

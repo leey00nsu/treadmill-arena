@@ -5,8 +5,9 @@ const clips = [
   "click", "select", "countdown", "go", "motor", "eliminated", "winner", "cheer",
   "impact-light", "impact-medium", "impact-heavy", "impact-max",
 ] as const;
-type Clip = typeof clips[number];
-export type PixelSound = Cue | Exclude<Clip, "motor" | "go" | "countdown">;
+type CrowdClip = "crowd-short" | "crowd-swell";
+type Clip = typeof clips[number] | CrowdClip;
+export type PixelSound = Cue | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
 export class EffectAudio {
@@ -18,12 +19,15 @@ export class EffectAudio {
   private impacts = new Set<AudioBufferSourceNode>();
   private impactMix?: GainNode;
   private motor?: AudioBufferSourceNode;
+  private crowdTimer?: ReturnType<typeof setTimeout>;
+  private group = false;
+  private cheering?: AudioBufferSourceNode;
   private lastVolume = 50;
   private volume = 0;
 
   constructor(
     private notify: (volume: number, status: AudioStatus) => void,
-    private showcase = false,
+    private mode?: "showcase" | "arena",
   ) {}
 
   toggle() {
@@ -61,8 +65,9 @@ export class EffectAudio {
       if (pending.signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
       this.notify(this.volume, "on");
-      for (const clip of clips) {
-        if (clip === "cheer" && !this.showcase) continue;
+      const sounds: readonly Clip[] = this.mode === "arena" ? [...clips, "crowd-short", "crowd-swell"] : clips;
+      for (const clip of sounds) {
+        if (clip === "cheer" && this.mode !== "showcase") continue;
         if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
       }
     } catch {
@@ -74,7 +79,7 @@ export class EffectAudio {
 
   private async load(context: AudioContext, clip: Clip, signal: AbortSignal) {
     try {
-      const response = await fetch("/pixel/audio/" + clip + ".wav", { signal, redirect: "error" });
+      const response = await fetch("/pixel/audio/" + clip + (clip.startsWith("crowd-") ? ".mp3" : ".wav"), { signal, redirect: "error" });
       if (!response.ok) return;
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       // Decoding never triggers playback. Only a subsequent live cue can use this buffer.
@@ -86,6 +91,25 @@ export class EffectAudio {
 
   play(cue: PixelSound) {
     this.start(typeof cue === "number" ? "countdown" : cue === "GO!" ? "go" : cue);
+  }
+
+  crowd() {
+    if (this.context?.state !== "running" || this.cheering) return;
+    if (this.crowdTimer !== undefined) {
+      this.group = true;
+      return;
+    }
+    this.group = false;
+    this.crowdTimer = setTimeout(() => {
+      this.crowdTimer = undefined;
+      this.cheering = this.start(this.group ? "crowd-swell" : "crowd-short");
+    }, 150);
+  }
+
+  stopCrowd() {
+    clearTimeout(this.crowdTimer);
+    this.crowdTimer = undefined;
+    if (this.cheering) this.release(this.cheering);
   }
 
   // Sampled on each drawn frame, including after unmute or a late download.
@@ -119,6 +143,7 @@ export class EffectAudio {
       this.voices.add(voice);
       if (impact) this.impacts.add(voice);
       if (voice.loop) this.motor = voice;
+      return voice;
     } catch {
       // Audio is optional. A failed source must not interrupt the render loop.
       this.buffers.delete(clip);
@@ -127,6 +152,7 @@ export class EffectAudio {
 
   private release(voice: AudioBufferSourceNode, ended = false) {
     voice.onended = null;
+    if (this.cheering === voice) this.cheering = undefined;
     if (this.motor === voice) this.motor = undefined;
     this.voices.delete(voice);
     if (this.impacts.delete(voice) && this.impactMix && this.impacts.size) {
@@ -137,6 +163,7 @@ export class EffectAudio {
   }
 
   stop() {
+    this.stopCrowd();
     for (const voice of this.voices) this.release(voice);
   }
 

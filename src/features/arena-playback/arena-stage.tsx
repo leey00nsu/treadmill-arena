@@ -6,15 +6,18 @@ import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import type { CheerBoard } from "./cheer-board";
+import { CheerLayer } from "./cheers";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
-import { nameplates } from "./labels";
+import { nameplates, type Rect } from "./labels";
 import type { ArenaPlayback } from "./playback";
 import type { ArenaRace, RenderedFrame } from "./scene";
 import { serverTimeAt, type ArenaSync } from "./sync";
 import styles from "./arena.module.css";
 
 type StageProps = {
+  cheers: CheerBoard;
   betRacerId?: string;
   race: ArenaRace;
   playback: ArenaPlayback;
@@ -33,10 +36,11 @@ type StageProps = {
 };
 
 export function ArenaStage({
-  betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
+  cheers, betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
 }: StageProps) {
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
+  const bubbles = useRef<Rect[]>([]);
   const front = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -79,7 +83,7 @@ export function ArenaStage({
       if (disposed || !host.current) return;
       stop = mountScene(host.current, () => read(), frame => {
         const current = drawn(frame, first);
-        plates.draw(frame, current?.frame);
+        plates.draw(frame, current?.frame, bubbles.current);
         first = false;
       }, fail);
     }).catch(fail);
@@ -113,6 +117,7 @@ export function ArenaStage({
             </div>
           ))}
         </div>
+        <CheerLayer bounds={bubbles} board={cheers} reduced={reduced} signal={effect?.frame.kind} />
         {failed ? (
           <div className={styles.notice} role="alert">
             <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>

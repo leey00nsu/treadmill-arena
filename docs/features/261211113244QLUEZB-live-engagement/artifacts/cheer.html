@@ -1,0 +1,100 @@
+<!doctype html><html lang="ko" translate="no"><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>트레드밀 아레나 · 응원 체험</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11-Bold.woff2);font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#090909;color:#fff4d6;font:700 16px/1.35 G,monospace;word-break:keep-all}main{width:min(96%,876px);margin:14px auto}header,footer,nav,.row,aside,button,.pop{display:flex;align-items:center;gap:10px}header,.row,footer,aside{justify-content:space-between}header{font-size:14px;color:#c3bdae;margin-bottom:10px}button,select{cursor:pointer;min-height:44px;font:inherit;background:#302f2d;color:inherit;border:2px solid #827f76;box-shadow:inset 0 2px #ffffff21,inset 0 -4px #0006,0 2px black;padding:6px 12px 9px;justify-content:center;gap:7px}button:focus-visible,select:focus-visible{outline:3px solid #62e4ec;outline-offset:2px}button:active{transform:translateY(2px)}button:hover:enabled,select:hover{border-color:#fff4d6}button:disabled{cursor:default;filter:saturate(.45);color:#c3bdae}button img,nav img{width:21px;filter:invert(1)}.frame{border:3px solid #827f76;background:#1b1b1b;padding:10px;box-shadow:inset 0 0 0 2px #050505;clip-path:polygon(0 5px,5px 5px,5px 0,calc(100% - 5px) 0,calc(100% - 5px) 5px,100% 5px,100% calc(100% - 5px),calc(100% - 5px) calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,5px calc(100% - 5px),0 calc(100% - 5px))}
+nav{margin-bottom:7px;font-size:17px}nav span{display:flex;align-items:center;gap:6px}nav b{background:#ff705c;color:#090909;padding:3px 9px}nav i{font-style:normal;color:#62e4ec;margin-right:auto}nav em{font-style:normal;color:#ffd43b}nav strong{color:#61e6a6}#stage{position:relative;overflow:hidden;isolation:isolate;aspect-ratio:840/505;border:3px solid #585650;background:#151515}#photo{width:152.381%;position:absolute;left:-3.57%;top:-36.24%;z-index:-1;image-rendering:pixelated}#layer{position:absolute;bottom:5%;left:0;right:0;display:flex;align-items:center;flex-direction:column;gap:18px;pointer-events:none}.pop{background:#fff4d6;color:#141414;position:relative;padding:9px 16px 12px;font-size:clamp(16px,3vw,24px);box-shadow:4px 0 #080808,-4px 0 #080808,0 4px #080808,0 -4px #080808,inset 0 -4px #d0af85;animation:pop .22s steps(4)}.pop:after{content:"";position:absolute;width:12px;height:12px;bottom:-8px;left:28%;background:#fff4d6;box-shadow:4px 4px #090909,-4px 4px #090909}.pop b{color:#9e2940;font-size:1.2em}.bump{animation:pop .24s steps(4)}@keyframes pop{from{transform:translateY(9px) scale(.8)}60%{transform:scale(1.1)}}.reduced *{animation:none!important}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#panel{margin-top:7px}.row{margin-bottom:10px}.row label{display:flex;align-items:center;gap:10px;color:#ffd43b;font-size:19px}.row small{color:#61e6a6}select{font-size:16px;color:#fff4d6}#phrases{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}svg{width:23px;height:23px;flex-shrink:0}#phrases button:first-child:enabled{background:#ffd43b;color:#090909;border-color:#ffe992}#meter{height:4px;background:#080808;margin-top:10px}#bar{height:100%;background:#61e6a6}footer{font-size:14px;margin:14px 0 6px;flex-wrap:wrap;color:#c3bdae}footer button{font-size:14px}footer label{display:flex;align-items:center;gap:4px}input{accent-color:#61e6a6;width:17px;height:17px}p{font-size:13px;color:#c3bdae;line-height:1.6;margin:6px 0}#multi{color:#ffd43b}#tabs{display:none}
+@media(max-width:650px){main{margin:8px auto;width:96%}#stage{aspect-ratio:1.44}#photo{width:176%;top:-36.5%;left:-13%}nav{font-size:13px;flex-wrap:wrap;gap:6px;justify-content:space-between}nav i{display:none}nav img{width:15px}nav span{gap:3px}nav b{padding:3px 4px}#phrases{grid-template-columns:1fr 1fr;font-size:14px}#phrases button{padding:8px 2px 11px}.pop{font-size:16px;padding:6px 10px 9px;gap:6px}#layer{bottom:6%}footer{gap:7px}#tabs{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px;margin:8px 0}#tabs span{border:2px solid #827f76;background:#302f2d;padding:8px}#tabs span:nth-child(2){background:#ffd43b;color:black}.row label{font-size:16px}.row small{font-size:12px}header{font-size:12px}#multi{width:100%}select{padding:6px;font-size:14px}}
+#layer{inset:0;display:block;container-type:inline-size}
+.pop{position:absolute;max-width:46%;width:max-content;gap:8px;padding:8px 12px 11px;font-size:clamp(14px,2.3cqw,20px);background:#fff4d6;--accent:#fa5a41;box-shadow:4px 0 #080808,-4px 0 #080808,0 4px #080808,0 -4px #080808,inset 0 -4px var(--accent)}
+.pop[data-kind="1"]{--accent:#33b3de}.pop[data-kind="2"]{--accent:#f3a20a}.pop[data-kind="3"]{--accent:#13ad70}
+.pop:after{left:var(--tail,28%);bottom:-9px;width:10px;height:10px;background:var(--accent)}
+.pop[data-slot="0"]{left:4%;top:6%}
+.pop[data-slot="1"]{right:4%;top:15%;--tail:75%}
+.pop[data-slot="2"]{left:10%;bottom:5%;max-width:39%}
+.pop[data-slot="3"]{right:3%;bottom:8%;--tail:68%}
+.pop span{overflow-wrap:anywhere}.pop b{white-space:nowrap}.pop svg{width:1.2em;height:1.2em}
+#multi{color:#fff4d6;background:#352945;border-color:#ac8ade}#sound[aria-pressed=true]{background:#61e6a6}
+footer{justify-content:flex-start}footer label{margin-left:auto}footer button{padding:7px 10px 9px}
+@media(max-width:650px){
+#stage{aspect-ratio:1.29}#photo{top:-31%;width:194%;left:-17%}
+.pop{padding:4px 6px 7px;font-size:clamp(12px,3.6cqw,16px);gap:4px;line-height:1.25;max-width:45%;text-wrap:balance;box-shadow:3px 0 #080808,-3px 0 #080808,0 3px #080808,0 -3px #080808,inset 0 -3px var(--accent)}
+.pop[data-slot="0"]{left:3%;top:5%}.pop[data-slot="1"]{right:3%;top:10%}
+.pop[data-slot="2"]{left:50%;translate:-50% 0;bottom:6%;max-width:90%}
+.pop:after{width:7px;height:7px;bottom:-6px;box-shadow:3px 3px #090909,-3px 3px #090909}
+footer label{margin-left:0}footer button{font-size:13px}#multi,#group{width:calc(50% - 4px)}#sound{margin-left:auto}
+}
+</style>
+<main>
+<header><span>TREADMILL ARENA　/　응원 체험</span><span>시안 · 예시 데이터</span></header>
+<nav class="frame"><b>▶ LIVE</b> #92 <i>⚑ 고속</i><span><img alt="" src="../../../../public/pixel/pixelarticons/eye.svg">관전 <strong>32명</strong></span><span><img alt="" src="../../../../public/pixel/pixelarticons/users.svg">베팅 <em>8명</em></span></nav>
+<div id="stage"><img id="photo" alt="고속 트랙의 경기장 예시" src="../../261211113244T9L4XE-arena-playback/artifacts/screens/impacts.png"><div id="layer" aria-live="polite"></div></div>
+<div id="tabs" aria-label="응원 탭 예시"><span>베팅</span><span>응원</span><span>내역</span></div>
+<div id="panel" class="frame"><div class="row"><label>응원 대상 <select id="who"><option>수박</option><option>러버덕</option><option>바나나</option><option>콜라 캔</option><option>미니카</option><option>우유팩</option><option>청테이프</option><option>컵라면</option></select></label><small id="status">응원 가능</small></div>
+<div id="phrases"></div><div id="meter"><div id="bar"></div></div></div>
+<footer><button id="multi">동시 응원 체험</button><button id="group">같은 응원 +5</button><button id="replace">자리 교체 보기</button><label><input id="reduce" type="checkbox">동작 줄이기</label><button id="sound" aria-pressed="false">소리 켜기</button></footer>
+<p>경기장 캡처를 활용한 시안입니다. ‘자리 교체 보기’를 누르면 수박 콤보가 늘고 러버덕 자리에 바나나가 등장합니다. 소리를 켜고 동시 응원을 눌러 보세요. 같은 응원 +5는 선택한 레이서와 마지막 문구로 다섯 명이 함께 응원하는 예시입니다.</p>
+<audio id="short" preload="auto" src="../artifacts/crowd-short.mp3"></audio>
+<audio id="swell" preload="auto" src="../artifacts/crowd-swell.mp3"></audio>
+</main>
+<script>
+const $=id=>document.getElementById(id), phrases=['이겨라!!','떨어지지 마!!','다 밀어버려!','내 전재산 걸었다'],paths=[
+'<path fill="#e4402c" d="M5 0h2v2h2v3h1V3h1v3h1v4h-2v2H2v-2H0V6h2V4h1v2h1V3h1z"/><path fill="#ffb61c" d="M5 4h2v3h2v4H3V8h2z"/><path fill="#fff6ac" d="M5 8h2v3H5z"/>',
+'<path fill="#63dfee" d="M2 0h8v2h2v8h-2v2H2v-2H0V2h2z"/><path fill="#131313" d="M2 3h2v3H2zm6 0h2v3H8zM4 8h4v3H4z"/>',
+'<path fill="#fb7153" d="M0 1l5 2L7 0l1 4 4-2-2 5 2 4-5-1-4 2V9H0l2-4z"/><path fill="#ffd43b" d="M4 4h4v4H4z"/>',
+'<path fill="#6be9aa" d="M0 2h12v8H0z"/><path fill="#195438" d="M1 3h10v6H1z"/><path fill="#ffe456" d="M5 3h2v1h1v4H7v1H5V8H4V4h1z"/>'];
+const icon=i=>'<svg aria-hidden="true" viewBox="0 0 12 12" shape-rendering="crispEdges">'+paths[i]+'</svg>';
+let until=0,last=0,enabled=false;const active=new Map();
+function remove(key){const a=active.get(key);if(a){clearTimeout(a.timer);a.node.remove();active.delete(key)}}
+const compact=matchMedia('(max-width:650px)');
+const slots=()=>compact.matches?3:4;
+let cursor=0,playing=null;
+function cheerSound(loud){
+ if(!enabled||(playing&&!playing.paused&&!playing.ended))return;
+ const sample=$(loud?'swell':'short');playing=sample;
+ sample.volume=loud ? .48 : .4;sample.currentTime=0;
+ sample.play().catch(()=>{if(playing===sample)playing=null});
+}
+function show(name,i,count=1,loud=false){
+ const key=name+i;let a=active.get(key);
+ if(!a){
+  if(active.size>=slots())remove(active.keys().next().value);
+  const taken=new Set([...active.values()].map(v=>v.slot));
+  let slot=cursor%slots();while(taken.has(slot))slot=(slot+1)%slots();
+  cursor=(slot+1)%slots();
+  const node=document.createElement('div');node.className='pop';node.dataset.slot=slot;node.dataset.kind=i;
+  node.innerHTML=icon(i)+'<span></span><b></b>';node.querySelector('span').textContent=name+' '+phrases[i];
+  a={node,n:0,slot};$('layer').append(node);
+ }
+ active.delete(key);active.set(key,a);a.n+=count;
+ const badge=a.node.querySelector('b');badge.textContent='×'+a.n;badge.className='';void badge.offsetWidth;badge.className='bump';
+ clearTimeout(a.timer);a.timer=setTimeout(()=>remove(key),2500);
+ cheerSound(loud||active.size>1||a.n>1);
+}
+compact.addEventListener('change',()=>{while(active.size>slots())remove(active.keys().next().value);let i=0;for(const a of active.values()){a.slot=i++;a.node.dataset.slot=a.slot}cursor=i%slots()});
+function update(){const left=Math.max(0,until-performance.now());$('status').textContent=left?'다시 응원 '+(Math.ceil(left/100)/10).toFixed(1)+'초':'응원 가능';$('bar').style.width=(100-left/30)+'%';for(const b of $('phrases').children)b.disabled=left>0}
+phrases.forEach((text,i)=>{const b=document.createElement('button');b.innerHTML=icon(i)+text;b.onclick=()=>{if(performance.now()<until)return;last=i;until=performance.now()+3000;show($('who').value,i);update()};$('phrases').append(b)});
+let queue=[];
+function stopDemo(){queue.forEach(clearTimeout);queue=[]}
+function wave(still=false){
+ stopDemo();for(const k of active.keys())remove(k);cursor=0;
+ const events=[['수박',0,5],['러버덕',1,3],['콜라 캔',2,2],['미니카',3,1]].slice(0,slots());
+ if(!still)cheerSound(true);
+ events.forEach(([name,i,count],j)=>{
+  if(still){show(name,i,count);clearTimeout(active.get(name+i).timer);return}
+  for(let k=0;k<count;k++)queue.push(setTimeout(()=>show(name,i,1,true),j*190+k*215));
+ })
+}
+$('multi').onclick=()=>wave();
+$('group').onclick=()=>{const name=$('who').value,i=last;cheerSound(true);$('group').disabled=true;for(let k=0;k<5;k++)setTimeout(()=>show(name,i,1,true),k*210);setTimeout(()=>$('group').disabled=false,1100)};
+$('reduce').onchange=()=>document.body.classList.toggle('reduced',$('reduce').checked);
+$('sound').onclick=()=>{enabled=!enabled;$('sound').setAttribute('aria-pressed',enabled);$('sound').textContent=enabled?'소리 끄기':'소리 켜기';if(enabled)wave();else if(playing)playing.pause()};
+$('replace').onclick=()=>{
+ stopDemo();for(const k of active.keys())remove(k);cursor=0;
+ const items=[['수박',0],['러버덕',1],['콜라 캔',2],['미니카',3]].slice(0,slots());
+ items.push(['수박',0],['바나나',0]);
+ items.forEach(([name,i],index)=>queue.push(setTimeout(()=>show(name,i,1,true),index*370)));
+};
+setInterval(update,80);update();wave(location.hash==='#still');
+</script></html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경기장 · 라이브 지표와 응원</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090909;color:#fff6db;font:16px/1.6 system-ui;word-break:keep-all}main{max-width:1020px;margin:auto;padding:4vw}h1{font-size:clamp(25px,4vw,38px);margin:8px 0 18px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(335px,100%),1fr));gap:18px}article{background:#191919;padding:14px;border:2px solid #626262}article+article{border-color:#78efb2}b,h2{color:#ffda50}h2{margin:0 0 8px;font-size:18px}figure{margin:10px 0;background:repeating-linear-gradient(#232323 0 12px,#303030 12px 14px);border-inline:8px dashed orange;padding:18px 5px;text-align:center;min-height:155px}aside{background:black;padding:10px;min-height:72px}strong{color:#72efbe}output{display:inline-block;background:#682eba;color:white;border:3px solid #cfa8ff;padding:5px}output:empty{visibility:hidden}button,select{font:inherit;background:#333;color:white;border:2px solid #afa998;padding:7px;cursor:pointer;min-height:44px}button:disabled{color:#aaa;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #ffe050}small{display:block;color:#ddd;margin:10px 0}label{display:inline-block;margin:6px 0}button:not(:disabled){background:#ffdc52;color:#111;font-weight:bold}footer{border-top:2px solid #444;margin-top:24px;padding-top:14px}
+</style>
+<main>
+<b>추가 변경안 · 구현 전</b><h1>베팅한 수박을 바로 응원하기</h1>
+<section><article><h2>현재</h2><p>수박에 베팅한 뒤에도 대상을 다시 골라야 합니다.</p>
+<div style="padding:12px;border:3px solid #827e76">응원 대상　선택 ▾</div>
+<p>수박<br>러버덕<br>콜라 캔</p></article>
+<article><h2>변경안</h2><p>수박이 살아 있다면 바로 응원 문구를 누를 수 있습니다.</p>
+<div style="padding:12px;border:3px solid #ffd34c;color:#ffd34c">응원 대상　수박　내 베팅 ▾</div>
+<div style="margin-top:14px;padding:6px;background:#ffd34c;color:#121212;font-weight:bold">✓ 수박　내 베팅</div>　 러버덕<br>　 콜라 캔</article></section>
+<p>직접 러버덕을 고르면 응원 대상은 러버덕으로 유지됩니다. 목록에서 수박의 ‘내 베팅’ 표시는 남습니다. 탈락한 레이서는 자동 선택하지 않습니다.</p><hr>
+<h2>기존 라이브 기능의 최초 비교</h2><a style="display:block;color:#72efbe;margin-bottom:1em" href="./cheer.html">▶ 경기장 캡처에서 응원 체험하기</a><b>경기장　/　스펙 검토용 예시</b><h1>몇 명이 보고 있고, 누구를 응원할까?</h1>
+<section><article><h2>현재 · 경기장</h2><aside>LIVE　#145　경주 중</aside><figure>수박　　 벽돌<br>　　콜라 캔</figure>♡ 응원　준비 중<p>베팅 총액과 분포를 확인할 수 있다. 실시간 관전·베팅 인원은 표시되지 않는다.</p></article>
+<article><h2>변경안 · 직접 눌러 보기</h2><aside>LIVE　#145　<span id="phase">경주 중</span><br><strong id="counts">관전 32명　베팅 8명</strong></aside>
+<figure>수박　　 벽돌<br>　　콜라 캔<br><output id="bubble" aria-live="polite"></output></figure>
+<label>대상 <select id="target"><option>수박</option><option>벽돌</option><option disabled>콜라 캔 · 탈락</option></select></label>
+<button id="send">이겨라!!</button><br>
+<label><input type="checkbox" id="guest"> 비로그인</label>　
+<label><input type="checkbox" id="wait"> 베팅 중</label>
+<small id="notice" role="status"></small><button id="others">다른 5계정 동시 응원 예시</button></article></section>
+<h2>여러 레이서 동시 응원 · 변경안</h2><p>같은 대상과 문구만 제자리에서 합산한다. 새 조합은 빈 위치에 표시한다. 한도에 이르면 가장 오래 갱신되지 않은 말풍선을 즉시 교체한다. 수박 → 러버덕 순서로 응원이 도착한 뒤 수박 콤보가 갱신되면, 다음 새 응원은 러버덕 자리에 뜬다.</p>
+<section><article><b>데스크톱 · 4곳</b><img style="width:100%" src="cheer-desktop.jpg" alt="네 곳에 응원 표시"></article><article><b>모바일 · 3곳</b><br><img style="width:min(100%,240px)" src="cheer-mobile.jpg" alt="세 곳에 응원 표시"></article></section>
+<p>ElevenLabs 관중 환호 · 두 소리를 겹쳐 재생하지 않는다.</p><a style="color:#72efbe" href="crowd-short.mp3">단독 응원 듣기</a>　<a style="color:#72efbe" href="crowd-swell.mp3">동시 응원 듣기</a>
+<footer>데스크톱은 경기장 하단, 모바일은 응원 탭에서 조작한다. 말풍선은 경기 중앙을 피해 여러 위치에 표시되며 먼저 교체되지 않으면 마지막 갱신 2.5초 뒤 사라진다. 관전은 활성 SSE 연결마다, 베팅은 해당 경기의 참여 계정마다 한 명을 센다. 이 예시는 서버에 전송되지 않는다.</footer></main>
+<script>
+const el=id=>document.getElementById(id), send=el('send'), bubble=el('bubble'), guest=el('guest'), wait=el('wait'), target=el('target'), others=el('others');
+let until=0,timer,previous='',combo=0;
+function draw(){
+ const left=Math.max(0,Math.ceil((until-Date.now())/1000));
+ el('phase').textContent=wait.checked?'베팅 중':'경주 중';
+ send.disabled=wait.checked||(!guest.checked&&left>0);others.disabled=target.disabled=wait.checked;
+ send.textContent=guest.checked?'로그인하고 응원':left?left+'초 후 가능':'이겨라!!';
+ el('notice').textContent=wait.checked?'경주가 시작되면 응원할 수 있습니다.':guest.checked?'로그인 창이 열리는 동작을 예시로 표시합니다.':'계정당 3초에 한 번 · 생존 레이서만';
+}
+function show(n){
+ const name=target.value;combo=name===previous?combo+n:n;previous=name;
+ bubble.textContent=name+' 이겨라!! ×'+combo;clearTimeout(timer);
+ timer=setTimeout(()=>{bubble.textContent='';previous=''},2500)
+}
+send.onclick=()=>{if(guest.checked){alert('Google 로그인 창 예시');return}until=Date.now()+3000;show(1);draw()};
+others.onclick=()=>show(5);wait.onchange=()=>{bubble.textContent='';previous='';draw()};guest.onchange=draw;draw();setInterval(draw,200);
+</script></html>

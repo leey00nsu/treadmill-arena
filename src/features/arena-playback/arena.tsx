@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
@@ -10,7 +10,9 @@ import type { ArenaView } from "./camera";
 import { ArenaEvents } from "./events";
 import { BetHistory } from "./betting";
 import { useBets, type BetBook } from "./use-bets";
-import { Cheers, Feed, Roster } from "./roster";
+import type { CheerChoice, CheerSelection } from "./cheer-selection";
+import type { CheerBoard } from "./cheer-board";
+import { Feed, Roster } from "./roster";
 import type { ArenaRace, RenderedFrame } from "./scene";
 import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
@@ -19,7 +21,7 @@ import { ArenaAccount } from "./arena-account";
 import { ArenaSettings } from "./arena-settings";
 import { ArenaStage } from "./arena-stage";
 import { watchArena, type ArenaState } from "./controller";
-import { raceStatus, serverTimeAt, type ArenaSync } from "./sync";
+import { raceStatus, serverTimeAt, type ArenaSync, type MetricsStore } from "./sync";
 import styles from "./arena.module.css";
 
 function RaceStatus({ sync }: { sync: ArenaSync }) {
@@ -65,8 +67,20 @@ function Header({ feedback, book }: { feedback: Feedback; book: BetBook }) {
   );
 }
 
-function Broadcast({ race, sync, pool, playback, events, feedback, reward, book, tab, setTab }: {
+function LiveMetrics({ metrics, raceId }: { metrics: MetricsStore; raceId: string | null }) {
+  const counts = useSyncExternalStore(metrics.subscribe, metrics.getSnapshot);
+  if (!counts || counts.raceId !== raceId) return null;
+  return (
+    <div className={styles.metrics}>
+      <span><PixelIcon name="eye" size={20} />관전 <b>{counts.viewerCount.toLocaleString("ko-KR")}명</b></span>
+      <span><PixelIcon name="users" size={20} />베팅 <b>{counts.participantCount.toLocaleString("ko-KR")}명</b></span>
+    </div>
+  );
+}
+
+function Broadcast({ race, selection, sync, pool, metrics, cheers, playback, events, feedback, reward, book, tab, setTab }: {
   book: BetBook;
+  selection: CheerSelection;
   tab: string;
   setTab: (tab: string) => void;
   reward: ReactNode;
@@ -74,6 +88,8 @@ function Broadcast({ race, sync, pool, playback, events, feedback, reward, book,
   sync: ArenaSync;
   playback: ArenaPlayback;
   pool: PoolStore;
+  metrics: MetricsStore;
+  cheers: CheerBoard;
   events: ArenaEvents;
   feedback: Feedback;
 }) {
@@ -113,6 +129,7 @@ function Broadcast({ race, sync, pool, playback, events, feedback, reward, book,
             {status === "error" ? <b>–</b> : <b ref={speed}>{playback.status === "idle" ? "0.0" : "–"}</b>} m/s
           </span>
           <span>경사 {race.track.startInclineDegrees}°</span>
+          <LiveMetrics metrics={metrics} raceId={race.raceId} />
         </PixelPanel>
         <div className={styles.match}>
           {playback.status === "error" ? (
@@ -121,7 +138,7 @@ function Broadcast({ race, sync, pool, playback, events, feedback, reward, book,
               <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
             </PixelPanel>
           ) : (
-            <ArenaStage betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
+            <ArenaStage cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
               reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopAudio={feedback.stopAudio}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
@@ -131,9 +148,8 @@ function Broadcast({ race, sync, pool, playback, events, feedback, reward, book,
           </div>
         </div>
       </div>
-      <Roster pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
+      <Roster selection={selection} pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
         view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
-      <PixelPanel className={styles.bottom}><Cheers /></PixelPanel>
     </div>
   );
 }
@@ -155,6 +171,7 @@ function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
         <>
           {state.sync.snapshot.status === "CANCELLED" && <strong>제{state.sync.snapshot.roundNumber}라운드</strong>}
           <RaceStatus sync={state.sync} />
+          <LiveMetrics metrics={state.metrics} raceId={state.sync.snapshot.raceId} />
           {state.sync.snapshot.status === "CANCELLED" && <p>전액 환불 대상입니다. 다음 경기 편성을 기다려 주세요.</p>}
         </>
       )}
@@ -168,16 +185,19 @@ export function Arena({ reward }: { reward: ReactNode }) {
   const [events] = useState(() => new ArenaEvents());
   const feedback = usePixelFeedback();
   const [tab, setTab] = useState("entries");
+  // 탭을 숨기면 Broadcast가 해제되므로 직접 선택과 재선택 대기는 중계 밖에 둔다.
+  const selection = useState<CheerChoice | null>(null);
   const book = useBets(state.status === "live" ? state.sync : null);
-  useEffect(() => watchArena(setState), []);
+  const { crowd, stopCrowd } = feedback;
+  useEffect(() => watchArena(setState, crowd, stopCrowd), [crowd, stopCrowd]);
   const race = state.status === "live" ? state.sync.snapshot : null;
   return (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <Header feedback={feedback} book={book} />
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
-          <Broadcast key={race.roundNumber} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
-            events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
+          <Broadcast key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
+            metrics={state.metrics} cheers={state.cheers} events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
         ) : (
           <>
             <Notice state={state} reward={reward} />

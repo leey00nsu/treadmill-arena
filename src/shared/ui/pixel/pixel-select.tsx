@@ -5,7 +5,7 @@ import { PixelIcon } from "./pixel-assets";
 import { PixelButton } from "./pixel-ui";
 import styles from "./pixel-ui.module.css";
 
-type Option = { value: string; label: string; disabled?: boolean };
+type Option = { value: string; label: string; badge?: string; disabled?: boolean };
 
 type Props = {
   label: string;
@@ -132,8 +132,9 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
     <>
       {action && <PixelButton {...button} ref={alternate} size="sm" aria-pressed={!!selected}>{action}</PixelButton>}
       <PixelButton {...button} ref={trigger} size="sm" className={className}
-        aria-label={label + " " + (selected?.label ?? placeholder)}>
+        aria-label={[label, selected?.label ?? placeholder, selected?.badge].filter(Boolean).join(" ")}>
         <span className={styles.value}>{selected?.label ?? placeholder}</span>
+        {selected?.badge && <span className={styles.optionBadge}>{selected.badge}</span>}
         <i aria-hidden="true" className={styles.arrow} />
       </PixelButton>
       {open && (
@@ -143,7 +144,10 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
             <div key={option.value} role="option" tabIndex={-1} aria-selected={option.value === value}
               aria-disabled={!!option.disabled} data-cursor={option.value === cursor}
               onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>
-              {option.label}
+              {option.badge ? <>
+                <span className={styles.value}>{option.label}</span>
+                <span className={styles.optionBadge}>{option.badge}</span>
+              </> : option.label}
               {option.disabled ? <PixelIcon name="close" size={18} /> :
                 option.value === value && <PixelIcon name="check" size={18} />}
             </div>

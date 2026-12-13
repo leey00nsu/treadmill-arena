@@ -18,7 +18,7 @@ const entries = Array.from({ length: 8 }, (_, laneIndex) => ({
   eliminatedAtMs: laneIndex === 7 ? null : 70_000,
 }));
 const betting: CurrentRace = {
-  id: "r1", totalBetPool: 0, roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
+  id: "r1", participantCount: 0, totalBetPool: 0, roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
   publishedAt: null, raceStartsAt: null, raceEndsAt: null, replayUrl: null, fallsUrl: null,
   endTick: null, eliminations: null, finishedAt: null, winnerRacerId: null, cancelledAt: null, cancelReason: null,
 };
@@ -143,8 +143,74 @@ async function event(reader: Reader, id: string) {
   assert.ok(raw.startsWith(prefix), raw);
   assert.ok(raw.endsWith("\n\n"));
   assert.doesNotMatch(raw, /private-marker/);
-  return JSON.parse(raw.slice(prefix.length));
+  return JSON.parse(raw.slice(prefix.length).split("\n")[0]);
 }
+
+function metrics(viewerCount: number, participantCount: number, raceId: string | null = "r1") {
+  return `event: metrics\ndata: ${JSON.stringify({ raceId, viewerCount, participantCount })}\n\n`;
+}
+
+test("활성 연결만 세고 폴링마다 바뀐 지표만 전송한다", async t => {
+  const feed = fixture(t);
+  const calls: string[] = [];
+  const a = (await feed.events(request(), async event => { calls.push(event.raceId); })).body!.getReader();
+  assert.ok((await bytes(a)).endsWith(metrics(1, 0)));
+  const abort = new AbortController();
+  const b = (await feed.events(request(abort.signal))).body!.getReader();
+  assert.ok((await bytes(b)).endsWith(metrics(2, 0)));
+  await feed.poll(at(-90));
+  assert.equal(await bytes(a), metrics(2, 0));
+  await feed.current();
+  await feed.events(new Request(request(), { method: "HEAD" }));
+  await feed.poll(at(-80));
+  await b.cancel();
+  abort.abort();
+  await feed.poll(at(-70));
+  assert.equal(await bytes(a), metrics(1, 0));
+
+  const c = (await feed.events(request())).body!.getReader();
+  assert.ok((await bytes(c)).endsWith(metrics(2, 0)));
+  await feed.poll(at(-60));
+  assert.equal(await bytes(a), metrics(2, 0));
+  const bet = { ...betting, totalBetPool: 1, participantCount: 1,
+    entries: entries.map((entry, i) => ({ ...entry, userBetPool: i === 0 ? 1 : 0 })) };
+  await feed.poll(at(-50, bet));
+  for (const reader of [a, c]) {
+    const chunk = await bytes(reader);
+    assert.match(chunk, /^event: pool\n/);
+    assert.ok(chunk.endsWith(metrics(2, 1)));
+  }
+  await feed.poll(at(-40, bet));
+  assert.deepEqual(calls, ["r1"]);
+  await feed.poll(at(90_000, next));
+  for (const reader of [a, c]) {
+    const chunk = await bytes(reader);
+    assert.match(chunk, /^id: 2.1\nevent: race\n/);
+    assert.ok(chunk.endsWith(metrics(2, 0, "r2")));
+  }
+  assert.deepEqual(calls, ["r1", "r2"]);
+  await a.cancel();
+  await c.cancel();
+});
+
+test("막힌 구독과 조회 오류를 정리한 뒤 이전 관전·참여 수를 남기지 않는다", async t => {
+  const feed = fixture(t);
+  const stalled = (await feed.events(request())).body!.getReader();
+  const reader = (await feed.events(request())).body!.getReader();
+  await bytes(reader);
+  await feed.poll(at(-80));
+  await feed.poll(at(-70));
+  assert.equal(await bytes(reader), metrics(1, 0));
+  await bytes(stalled);
+  assert.equal((await stalled.read()).done, true);
+  await feed.poll(new Error(secret));
+  assert.match(await bytes(reader), /^event: unavailable/);
+  assert.equal((await reader.read()).done, true);
+  feed.set(at(88_000, { ...finished, participantCount: 5 }));
+  const waiting = (await feed.events(request())).body!.getReader();
+  assert.ok((await bytes(waiting)).endsWith(metrics(1, 0, null)));
+  await waiting.cancel();
+});
 
 test("HTTP와 두 구독이 같은 조회를 공유하고 역행과 중복 없이 게시와 출발을 전달한다", async (t) => {
   const feed = fixture(t);
@@ -163,6 +229,7 @@ test("HTTP와 두 구독이 같은 조회를 공유하고 역행과 중복 없�
   }
   assert.deepEqual(await both("1.1"), await http.json());
   await feed.poll(at(-1));
+  assert.equal(await bytes(a), metrics(2, 0));
   await feed.poll(at(0));
   assert.equal((await both("1.2")).bettingOpen, false);
   assert.equal(feed.reads(), 3);

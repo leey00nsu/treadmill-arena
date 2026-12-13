@@ -182,3 +182,36 @@ test("마감 전후 늦은 집계와 이전 경기 이벤트를 버리고 취소
   clock.receive({ ...waiting, roundNumber: 45 }, 6000);
   assert.equal(read(), null);
 });
+
+test("지표는 시계와 베팅 풀을 유지하고 단절과 경기 변경 때 초기화한다", () => {
+  const clock = createArenaSync();
+  const sync = clock.receive(betting, 0)!;
+  let poolChanges = 0;
+  let updates = 0;
+  clock.pool.subscribe(() => poolChanges++);
+  clock.metrics.subscribe(() => updates++);
+  const counts = { raceId: betting.raceId, viewerCount: 2, participantCount: 1 };
+  clock.receiveMetrics(counts);
+  clock.receiveMetrics({ ...counts, viewerCount: 1 });
+  for (const patch of [{ viewerCount: 1 }, { viewerCount: 0 }, { participantCount: -1 },
+    { participantCount: 0 }, { viewerCount: 1.2 }, { raceId: "r42" }]) {
+    clock.receiveMetrics({ ...counts, ...patch });
+  }
+  assert.equal(updates, 2);
+  assert.deepEqual(clock.metrics.getSnapshot(), { ...counts, viewerCount: 1 });
+  assert.equal(poolChanges, 0);
+  assert.equal(clock.receive(betting, 100), null);
+  assert.equal(serverTimeAt(sync, 400), 1400);
+  clock.pause(400);
+  clock.receiveMetrics(counts);
+  assert.equal(clock.metrics.getSnapshot(), null);
+  clock.receive(betting, 500);
+  assert.equal(clock.metrics.getSnapshot(), null);
+  clock.receiveMetrics(counts);
+  assert.deepEqual(clock.metrics.getSnapshot(), counts);
+  clock.receive({ ...betting, raceId: "r44", roundNumber: 44 }, 600);
+  clock.receiveMetrics(counts);
+  assert.equal(clock.metrics.getSnapshot(), null);
+  clock.receiveMetrics({ ...counts, raceId: "r44", participantCount: 0 });
+  assert.equal(clock.metrics.getSnapshot()?.participantCount, 0);
+});

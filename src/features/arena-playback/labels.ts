@@ -1,7 +1,7 @@
 import type { EffectFrame } from "@/shared/ui/pixel/effect-timeline";
 import type { RenderedFrame } from "./scene";
 
-type Rect = { left: number; top: number; right: number; bottom: number };
+export type Rect = { left: number; top: number; right: number; bottom: number };
 
 export function labelBox(point: NonNullable<RenderedFrame["labels"][number]>, bounds: Rect) {
   const sx = (bounds.right - bounds.left) / 100;
@@ -27,7 +27,7 @@ export function nameplates(root: HTMLElement) {
   observer.observe(root);
   tags.forEach(tag => observer.observe(tag));
 
-  function draw({ labels, view, rear }: RenderedFrame, effect?: EffectFrame) {
+  function draw({ labels, view, rear }: RenderedFrame, effect?: EffectFrame, bubbles: readonly Rect[] = []) {
     if (!width || !height) return;
     const hide = effect?.kind === "countdown" || view.mode === "winner";
     if (hide) {
@@ -35,8 +35,8 @@ export function nameplates(root: HTMLElement) {
       return;
     }
     const screen = { left: 0, top: 0, right: width, bottom: height };
-    const main: Rect[] = rear ? [rear.bounds] : [];
-    const inset: Rect[] = [];
+    const main: Rect[] = rear ? [rear.bounds, ...bubbles] : [...bubbles];
+    const inset: Rect[] = rear ? [...bubbles] : [];
     if (effect?.kind === "knockout") {
       main.push({ left: 0, top: 0, right: width, bottom: 52 + 20 * Math.floor(effect.players.length / 3) });
     }

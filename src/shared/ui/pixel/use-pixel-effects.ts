@@ -8,11 +8,13 @@ export function usePixelFeedback(showcase = false) {
   const [{ volume, audioStatus }, setAudio] = useState<{ volume: number; audioStatus: AudioStatus }>({
     volume: 0, audioStatus: "off",
   });
-  const [audio] = useState(() => new EffectAudio((volume, audioStatus) => setAudio({ volume, audioStatus }), showcase));
+  const [audio] = useState(() => new EffectAudio((volume, audioStatus) => setAudio({ volume, audioStatus }), showcase ? "showcase" : "arena"));
   const [systemReduced, setSystemReduced] = useState(false);
   const [manualReduced, setManualReduced] = useState(false);
   const reduced = systemReduced || manualReduced;
 
+  const crowd = useCallback(() => audio.crowd(), [audio]);
+  const stopCrowd = useCallback(() => audio.stopCrowd(), [audio]);
   const stopAudio = useCallback(() => audio.stop(), [audio]);
   const sound = useCallback((cue: PixelSound) => {
     if (!document.hidden) audio.play(cue);
@@ -43,7 +45,7 @@ export function usePixelFeedback(showcase = false) {
 
   return {
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
-    sound, setMotor, stopAudio, reduced, systemReduced, setManualReduced,
+    sound, crowd, stopCrowd, setMotor, stopAudio, reduced, systemReduced, setManualReduced,
   };
 }
 

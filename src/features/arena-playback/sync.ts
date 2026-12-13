@@ -1,5 +1,5 @@
 import { trackPresets } from "../../shared/replay/track";
-import type { RaceSnapshot } from "../race-lifecycle/snapshot";
+import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
 import { createPoolStore } from "./pool";
 
 export type ArenaSync = {
@@ -13,10 +13,31 @@ export function serverTimeAt(sync: ArenaSync, monotonicMs: number) {
   return Math.max(sync.floorMs, monotonicMs + sync.offsetMs);
 }
 
+// 지표는 HUD에만 알린다. 같은 단계의 서버 시각 표본으로 사용하지 않는다.
+function createMetricsStore() {
+  const listeners = new Set<() => void>();
+  let current: RaceMetrics | null = null;
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    getSnapshot: () => current,
+    set(next: RaceMetrics | null) {
+      if (current === next) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+export type MetricsStore = Pick<ReturnType<typeof createMetricsStore>, "subscribe" | "getSnapshot">;
+
 // A stage may arrive by either transport. Only replace the race data on a
 // forward transition so clock corrections don't restart downloads or effects.
 export function createArenaSync() {
   const pool = createPoolStore();
+  const metrics = createMetricsStore();
   let current: ArenaSync | null = null;
   let latestSample = -Infinity;
   let pausedAt: number | null = null;
@@ -34,6 +55,7 @@ export function createArenaSync() {
 
     if (!sameStage) validateDetails(next);
     const snapshot = sameStage ? previous : next;
+    if (previous?.raceId !== snapshot.raceId) metrics.set(null);
     pool.receive(snapshot, next);
     if (sameStage && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
 
@@ -55,13 +77,25 @@ export function createArenaSync() {
   }
 
   return {
-    receive, pool,
+    receive, pool, metrics,
+    receiveMetrics(value: unknown) {
+      const next = value as RaceMetrics;
+      if (!current || pausedAt !== null || !next || next.raceId !== current.snapshot.raceId ||
+        !Number.isSafeInteger(next.viewerCount) || next.viewerCount < 1 ||
+        !Number.isSafeInteger(next.participantCount) || next.participantCount < 0 ||
+        (next.raceId === null && next.participantCount !== 0)) return;
+      const previous = metrics.getSnapshot();
+      if (previous && (next.participantCount < previous.participantCount ||
+        (next.viewerCount === previous.viewerCount && next.participantCount === previous.participantCount))) return;
+      metrics.set(next);
+    },
     receivePool(value: unknown) {
       if (!current || pausedAt !== null) return;
       const locked = typeof value === "object" && value !== null && "status" in value && value.status === "LOCKED";
       if (current.snapshot.status === (locked ? "LOCKED" : "BETTING")) pool.receive(current.snapshot, value);
     },
     pause(at: number) {
+      metrics.set(null);
       if (current) pausedAt ??= serverTimeAt(current, at);
     },
   };

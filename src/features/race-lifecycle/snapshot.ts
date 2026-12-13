@@ -12,8 +12,9 @@ export type CurrentRace = Pick<typeof races.$inferSelect,
   "id" | "totalBetPool" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
   "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
-> & { entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
+> & { participantCount: number; entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
 
+export type RaceMetrics = { raceId: string | null; viewerCount: number; participantCount: number };
 export type RaceRead = { serverTime: Date; race: CurrentRace | null };
 
 // JSON 열에 비공개 속성이 추가되더라도 관전 계약에 포함된 값만 내보낸다.

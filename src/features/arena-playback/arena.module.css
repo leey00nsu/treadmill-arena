@@ -7,7 +7,7 @@
 .arena[data-reduced="true"] { --pixel-press: 0ms; }
 .board { max-width: 1392px; margin: auto; --gap: 12px; }
 .board .header, .board .hud, .header strong, .cameras, .cameras > span,
-.hud span, .lineup h2, .history h2, .cheers, .ticker, .feed, .feed ol, .feed li {
+.hud span, .lineup h2, .history h2, .ticker, .feed, .feed ol, .feed li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -52,13 +52,23 @@
   padding: 1px 10px;
   box-shadow: -3px 0 #5a5035, 3px 0 #5a5035;
 }
+.metrics {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1em;
+  font-variant-numeric: tabular-nums;
+}
+.metrics > span:first-child b { color: var(--pixel-success); }
+.metrics b { color: var(--pixel-action); }
 .track { color: var(--pixel-info); }
 .speed b { min-width: 2.5em; text-align: right; }
 .match { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .board .stage { padding: 9px; display: flex; flex-direction: column; flex: 1; gap: 12px; }
 .viewport {
   position: relative;
-  min-height: clamp(370px, calc(100dvh - 398px), 640px);
+  min-height: clamp(370px, calc(100dvh - 485px), 640px);
   flex: 1;
   background: var(--pixel-black);
   box-shadow: 0 0 0 4px var(--pixel-black), 0 3px 0 4px var(--pixel-bevel);
@@ -269,10 +279,9 @@
 .art[data-racer="rubber-duck"] { --scale: 1.3; --cut: polygon(32% 38%,40% 23%,54% 18%,63% 26%,66% 34%,62% 50%,78% 46%,84% 56%,77% 78%,47% 85%,23% 73%,27% 57%,36% 52%,27% 48%,25% 40%); }
 .art[data-racer="toy-car"] { --scale: 1.2; --cut: polygon(12% 40%,32% 34%,53% 33%,58% 35%,76% 41%,89% 50%,88% 56%,82% 62%,64% 66%,60% 71%,54% 70%,42% 60%,24% 60%,16% 55%); }
 .history > div { display: flex; justify-content: space-between; padding: 8px; border-bottom: 2px solid var(--pixel-bevel); }
-.board .bottom { grid-column: 1/-1; padding: 10px; }
-.cheers { justify-content: center; font-size: 18px; gap: 10px; }
-.cheers > :first-child { color: var(--pixel-warning); }
-.cheers > :last-child { font-size: 15px; color: var(--pixel-muted); }
+.sections { display: contents; }
+.bottom { grid-column: 1 / -1; min-width: 0; }
+.bottom:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
 
 @media (max-width: 920px) {
   .cameras > span { display: none; }
@@ -286,7 +295,7 @@
   .board { --gap: 8px; }
   .board .header { min-height: 58px; padding: 4px 7px; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
   .header h1 { max-width: 165px; }
-  .header strong, .board .bottom { display: none; }
+  .header strong { display: none; }
   .grid { grid-template-columns: minmax(0,1fr); }
   .broadcast {
     display: grid;
@@ -320,7 +329,7 @@
   }
   .cards li { scroll-snap-align: start; scroll-margin-inline: 6px; }
   .roster .lineup { padding: 4px 9px 10px; gap: 3px; }
-  .roster, .roster :focus { scroll-margin-top: calc(40dvh + 208px); }
+  .roster, .roster :focus, .bottom, .bottom :focus { scroll-margin-top: calc(40dvh + 232px); }
   .plates span { font-size: 12px; padding-inline: 3px; }
 }
 @media (min-width: 380px) and (max-width: 760px) and (min-height: 511px) {
@@ -344,10 +353,10 @@
   .viewport { min-height: 0; height: 42dvh; flex: none; }
   .board .hud { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
   .hud .signal { padding-inline: 4px; }
-  .roster, .roster :focus { scroll-margin-top: 8px; }
+  .roster, .roster :focus, .bottom, .bottom :focus { scroll-margin-top: 8px; }
   .board .stage { padding: 6px; gap: 6px; }
   .ticker { min-height: 32px; padding-block: 2px; }
-  .board .bottom { display: none; }
+  .bottom { grid-column: 2; }
 }
 
 .board .waitHistory { max-width: 480px; margin: 16px auto; }
