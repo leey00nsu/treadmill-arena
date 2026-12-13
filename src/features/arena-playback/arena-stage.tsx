@@ -11,6 +11,7 @@ import { AudienceCatalog, AudienceLayer, type SeatLayer } from "./audience-layer
 import type { SeatedAudience } from "./seating";
 import type { CheerBoard } from "./cheer-board";
 import { CheerLayer, type BubbleLayer } from "./cheers";
+import type { ArenaAudio } from "./arena-audio";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
 import { nameplates } from "./labels";
@@ -27,6 +28,7 @@ type StageProps = {
   playback: ArenaPlayback;
   sync: ArenaSync;
   events: ArenaEvents;
+  audio: ArenaAudio;
   reduced: boolean;
   view: ArenaView;
   choose: (view: ArenaView) => void;
@@ -36,7 +38,7 @@ type StageProps = {
   hidden: number;
   sound: (cue: PixelSound) => void;
   setMotor: (running: boolean) => void;
-  stopAudio: () => void;
+  stopEffects: () => void;
 };
 
 function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
@@ -75,7 +77,7 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  audience, cheers, betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
+  audience, cheers, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const seats = useRef<SeatLayer>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -105,6 +107,15 @@ export function ArenaStage({
       if (change?.frame.kind === "winner") setPodium(true);
       if (change?.sound) sound(change.sound);
     }
+    // The overlay is committed by React after setEffect. Use the visible
+    // cue, not the one we just requested for a future paint.
+    const podiumVisible = frame.view.mode !== "winner" || effect?.frame.kind === "winner";
+    if (ready && !document.hidden && podiumVisible) {
+      audio.drawn(race, now, {
+        sample: frame.sample, view: frame.view,
+        goVisible: effect?.frame.kind === "countdown" && effect.frame.cue === "GO!",
+      });
+    }
     return change === undefined ? effect : change;
   });
 
@@ -115,10 +126,11 @@ export function ArenaStage({
     const plates = nameplates(overlay.current!);
     function fail() {
       if (disposed) return;
+      audio.sceneFailed();
       setFailed(true);
       onStatus("error");
       setEffect(null);
-      stopAudio();
+      stopEffects();
     }
     void import("./scene").then(({ mountScene }) => {
       if (disposed || !host.current) return;
@@ -134,9 +146,9 @@ export function ArenaStage({
       disposed = true;
       plates.dispose();
       stop?.();
-      stopAudio();
+      stopEffects();
     };
-  }, [retry, onStatus, stopAudio]);
+  }, [retry, onStatus, stopEffects, audio]);
 
   const unavailable = !ready || playback.status === "loading";
   const finished = race.status === "RESULT" && view.mode === "winner";

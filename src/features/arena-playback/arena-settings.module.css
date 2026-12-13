@@ -55,6 +55,10 @@ button.gear {
 .panel h3 { font-size: 21px; margin-bottom: 12px; }
 .row { justify-content: space-between; gap: 20px; font-size: 18px; }
 .row + .row { margin-top: 10px; }
+.row.channel {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+}
 .panel p { margin-top: 10px; }
 .panel [role="alert"] { color: var(--pixel-warning); }
 .choices { gap: 12px; }
@@ -104,6 +108,7 @@ button.gear {
   .panel h3 { font-size: 18px; }
   .row { font-size: 16px; gap: 10px; flex-wrap: wrap; }
   .row > label { flex-basis: 160px; }
+  .row.channel { gap: 6px; margin-top: 6px; }
   .choices span { width: 62px; font-size: 15px; }
   .panel footer button { flex: 1; }
 }

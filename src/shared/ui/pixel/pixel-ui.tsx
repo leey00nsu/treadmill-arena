@@ -41,13 +41,13 @@ type VolumeProps = {
   setVolume: (volume: number) => void;
 };
 
-export function PixelVolumeRange({ volume, setVolume }: VolumeProps) {
+export function PixelVolumeRange({ volume, setVolume, label = "효과음 음량" }: VolumeProps & { label?: string }) {
   return (
     <label className={styles.volume}>
       <span className={styles.range} style={{ "--volume": `${volume}%` } as CSSProperties}>
         <span aria-hidden="true" className={styles.track} />
         <input type="range" min={0} max={100} step={1} value={volume}
-          aria-label="효과음 음량" aria-valuetext={`${volume}%`}
+          aria-label={label} aria-valuetext={`${volume}%`}
           onChange={event => setVolume(event.currentTarget.valueAsNumber)} />
       </span>
       <span aria-hidden="true" className={styles.percent}>{volume}%</span>

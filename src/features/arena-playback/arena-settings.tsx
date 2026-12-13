@@ -36,8 +36,12 @@ function Choice({ label, enabled, disabled, onChange }: {
   );
 }
 
+const soundChannels = [
+  ["bgm", "BGM"], ["effects", "효과음"], ["crowd", "관중"], ["announcer", "아나운서"],
+] as const;
+
 function SettingsTabs({ feedback }: SettingsProps) {
-  const { reduced, systemReduced, setManualReduced, sound, audioStatus, volume, toggleAudio } = feedback;
+  const { reduced, systemReduced, setManualReduced, sound, audioStatus, volume, arenaSound, toggleAudio } = feedback;
   const [tab, setTab] = useState("general");
   const [horizontal, setHorizontal] = useState(false);
   useEffect(() => {
@@ -67,12 +71,26 @@ function SettingsTabs({ feedback }: SettingsProps) {
         </PixelTabContent>
         <PixelTabContent value="sound">
           <h3>사운드 설정</h3>
-          <Choice label="무음" enabled={volume === 0} onChange={toggleAudio} />
-          <div className={styles.row}>
-            음량
-            <PixelVolumeRange volume={volume} setVolume={feedback.setVolume} />
-          </div>
-          {audioStatus === "failed" && <p role="alert">소리를 재생할 수 없습니다. 무음을 해제해 다시 시도하세요.</p>}
+          <Choice label={arenaSound ? "전체 무음" : "무음"} enabled={arenaSound?.muted ?? volume === 0}
+            onChange={toggleAudio} />
+          {arenaSound ? soundChannels.map(([key, name]) => (
+            <div key={key} className={`${styles.row} ${styles.channel}`}>
+              <span>{name}</span>
+              <PixelVolumeRange label={`${name} 음량`} volume={arenaSound[key]}
+                setVolume={value => feedback.setChannel(key, value)} />
+            </div>
+          )) : (
+            <div className={styles.row}>
+              음량
+              <PixelVolumeRange volume={volume} setVolume={feedback.setVolume} />
+            </div>
+          )}
+          {audioStatus === "failed" && (arenaSound ? (
+            <>
+              <p role="alert">소리를 재생할 수 없습니다.</p>
+              <PixelButton onClick={feedback.retryAudio}>소리 다시 시도</PixelButton>
+            </>
+          ) : <p role="alert">소리를 재생할 수 없습니다. 무음을 해제해 다시 시도하세요.</p>)}
         </PixelTabContent>
         <footer>
           <Dialog.Close asChild>

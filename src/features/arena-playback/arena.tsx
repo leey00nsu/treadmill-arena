@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import type { Elimination } from "@/shared/replay/result";
 import type { ArenaView } from "./camera";
+import { ArenaAudio } from "./arena-audio";
 import { ArenaEvents } from "./events";
 import { BetHistory } from "./betting";
 import { useBets, type BetBook } from "./use-bets";
@@ -39,7 +40,7 @@ function LiveMetrics({ metrics, raceId }: { metrics: MetricsStore; raceId: strin
   );
 }
 
-function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, playback, events, feedback, reward, book, tab, setTab }: {
+function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, playback, events, audio, feedback, reward, book, tab, setTab }: {
   audience: SeatedAudience;
   book: BetBook;
   selection: CheerSelection;
@@ -53,6 +54,7 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
   metrics: MetricsStore;
   cheers: CheerBoard;
   events: ArenaEvents;
+  audio: ArenaAudio;
   feedback: Feedback;
 }) {
   const [view, choose] = useState<ArenaView>({ mode: "front" });
@@ -100,8 +102,8 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
               <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
             </PixelPanel>
           ) : (
-            <ArenaStage audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
-              reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopAudio={feedback.stopAudio}
+            <ArenaStage audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
+              reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopEffects={feedback.stopEffects}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
           <div className={styles.ticker}>
@@ -145,6 +147,7 @@ function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
 export function Arena({ reward }: { reward: ReactNode }) {
   const [state, setState] = useState<ArenaState>({ status: "connecting" });
   const [events] = useState(() => new ArenaEvents());
+  const [audio] = useState(() => new ArenaAudio());
   const feedback = usePixelFeedback();
   const [tab, setTab] = useState("entries");
   // 탭을 숨기면 Broadcast가 해제되므로 직접 선택과 재선택 대기는 중계 밖에 둔다.
@@ -152,14 +155,32 @@ export function Arena({ reward }: { reward: ReactNode }) {
   const book = useBets(state.status === "live" ? state.sync : null);
   const { crowd, stopCrowd, retainCrowd } = feedback;
   useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd), [crowd, stopCrowd, retainCrowd]);
-  const race = state.status === "live" ? state.sync.snapshot : null;
+  const sync = state.status === "live" ? state.sync : null;
+  const race = sync?.snapshot;
+  const { getMixer, audioStatus, arenaSound } = feedback;
+  useLayoutEffect(() => {
+    if (!sync || document.hidden || audioStatus !== "on" || arenaSound?.muted) return audio.pause();
+    audio.sync(getMixer(), sync.snapshot, serverTimeAt(sync, performance.now()));
+  }, [audio, sync, getMixer, audioStatus, arenaSound]);
+  useLayoutEffect(() => {
+    function visibility() {
+      if (document.hidden) audio.pause();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", audio.pause);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", audio.pause);
+      audio.pause();
+    };
+  }, [audio]);
   return (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
           <Broadcast audience={state.audience} key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
-            metrics={state.metrics} cheers={state.cheers} events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
+            metrics={state.metrics} cheers={state.cheers} events={events} audio={audio} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
         ) : (
           <>
             <Notice state={state} reward={reward} />

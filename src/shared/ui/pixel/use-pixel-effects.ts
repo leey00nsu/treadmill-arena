@@ -2,14 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reactionKind, type ReactionKind } from "../../cheers";
-import { EffectAudio, type AudioStatus, type PixelSound } from "./effect-audio";
+import {
+  arenaSoundDefaults, EffectAudio, type ArenaSound, type AudioChannel, type AudioStatus, type PixelSound,
+} from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
 
 export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", initialReduced = false) {
-  const [{ volume, audioStatus }, setAudio] = useState<{ volume: number; audioStatus: AudioStatus }>({
-    volume: 0, audioStatus: "off",
-  });
-  const [audio] = useState(() => new EffectAudio((volume, audioStatus) => setAudio({ volume, audioStatus }), mode));
+  const [{ volume, audioStatus, arenaSound }, setAudio] = useState<{
+    volume: number; audioStatus: AudioStatus; arenaSound?: ArenaSound;
+  }>(() => ({
+    volume: 0, audioStatus: "off", arenaSound: mode === "arena" ? arenaSoundDefaults() : undefined,
+  }));
+  const [audio] = useState(() => new EffectAudio(
+    (volume, audioStatus, arenaSound) => setAudio({ volume, audioStatus, arenaSound }), mode,
+  ));
   const [systemReduced, setSystemReduced] = useState(false);
   const [manualReduced, setManual] = useState(initialReduced);
   const reduced = systemReduced || manualReduced;
@@ -26,6 +32,8 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
   }, [audio]);
   const retainCrowd = useCallback((active: ReadonlySet<number>) => audio.retainCrowd(active), [audio]);
   const stopCrowd = useCallback(() => audio.stopCrowd(), [audio]);
+  const getMixer = useCallback(() => audio.mixer, [audio]);
+  const stopEffects = useCallback(() => audio.stopEffects(), [audio]);
   const stopAudio = useCallback(() => audio.stop(), [audio]);
   const sound = useCallback((cue: PixelSound) => {
     if (!document.hidden) audio.play(cue);
@@ -33,6 +41,20 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
   const setMotor = useCallback((running: boolean) => {
     audio.setMotor(running && !document.hidden);
   }, [audio]);
+
+  useEffect(() => {
+    if (mode !== "arena") return;
+    audio.restoreSettings();
+    function activate(event: Event) {
+      if (event.isTrusted && !document.hidden) audio.activate();
+    }
+    window.addEventListener("click", activate, true);
+    window.addEventListener("keydown", activate, true);
+    return () => {
+      window.removeEventListener("click", activate, true);
+      window.removeEventListener("keydown", activate, true);
+    };
+  }, [audio, mode]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -56,8 +78,10 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
   }, [audio, mode, stopAudio]);
 
   return {
+    arenaSound, getMixer, setChannel: (key: AudioChannel, value: number) => audio.setChannel(key, value),
+    retryAudio: () => audio.activate(true),
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
-    sound, crowd, stopCrowd, retainCrowd, setMotor, stopAudio, reduced, systemReduced, setManualReduced,
+    sound, crowd, stopCrowd, retainCrowd, setMotor, stopEffects, stopAudio, reduced, systemReduced, setManualReduced,
   };
 }
 

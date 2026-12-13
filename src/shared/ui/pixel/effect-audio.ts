@@ -17,10 +17,96 @@ type Clip = typeof clips[number] | CrowdClip;
 export type PixelSound = Cue | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
+const SETTINGS_KEY = "treadmill-arena.audio.v1";
+const channels = ["bgm", "effects", "crowd", "announcer"] as const;
+export type AudioChannel = typeof channels[number];
+export type ArenaSound = Readonly<Record<AudioChannel, number> & { muted: boolean }>;
+
+export function arenaSoundDefaults(volume = 0, lastVolume = 50): ArenaSound {
+  const level = volume || lastVolume || 50;
+  return { muted: !volume, bgm: 40, effects: level, crowd: level, announcer: 90 };
+}
+
+function readArenaSound(): ArenaSound {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
+    if (typeof saved?.muted === "boolean" && channels.every(key =>
+      Number.isInteger(saved[key]) && saved[key] >= 0 && saved[key] <= 100)) {
+      const { muted, bgm, effects, crowd, announcer } = saved;
+      return { muted, bgm, effects, crowd, announcer };
+    }
+  } catch {
+    // Storage can be blocked or contain malformed JSON.
+  }
+  return arenaSoundDefaults();
+}
+
+// Keep automation separate from slider gains. A late end callback cannot
+// release a newer announcement's attenuation.
+export class ArenaMixer {
+  readonly inputs: Record<AudioChannel, GainNode>;
+  private readonly duckGain: GainNode;
+  private speech?: symbol;
+
+  constructor(readonly context: AudioContext, output: GainNode, settings: ArenaSound) {
+    this.duckGain = context.createGain();
+    this.duckGain.gain.value = 1;
+    this.duckGain.connect(output);
+    const input = (key: AudioChannel) => {
+      const gain = context.createGain();
+      gain.gain.value = settings[key] / 100;
+      gain.connect(key === "announcer" ? output : this.duckGain);
+      return gain;
+    };
+    this.inputs = {
+      bgm: input("bgm"), effects: input("effects"), crowd: input("crowd"), announcer: input("announcer"),
+    };
+  }
+
+  setLevel(key: AudioChannel, volume: number) {
+    this.inputs[key].gain.value = volume / 100;
+    if (key === "announcer" && !volume) this.restore();
+  }
+
+  private fade(target: number, seconds: number) {
+    const gain = this.duckGain.gain;
+    const now = this.context.currentTime;
+    const current = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(current, now);
+    gain.linearRampToValueAtTime(target, now + seconds);
+  }
+
+  duck() {
+    if (this.context.state !== "running" || !this.inputs.announcer.gain.value) return;
+    const id = Symbol();
+    this.speech = id;
+    this.fade(0.46, 0.06);
+    return () => {
+      if (this.speech === id) this.restore();
+    };
+  }
+
+  restore() {
+    if (!this.speech) return;
+    this.speech = undefined;
+    this.fade(1, 0.12);
+  }
+
+  disconnect() {
+    this.restore();
+    for (const input of Object.values(this.inputs)) input.disconnect();
+    this.duckGain.disconnect();
+  }
+}
+
 export class EffectAudio {
   private context?: AudioContext;
   private output?: GainNode;
   private pending?: AbortController;
+  private settings?: ArenaSound;
+  private arenaMixer?: ArenaMixer;
+  private status: AudioStatus = "off";
   private buffers = new Map<Clip, AudioBuffer>();
   private voices = new Set<AudioBufferSourceNode>();
   private impacts = new Set<AudioBufferSourceNode>();
@@ -38,45 +124,119 @@ export class EffectAudio {
   private volume = 0;
 
   constructor(
-    private notify: (volume: number, status: AudioStatus) => void,
+    private notify: (volume: number, status: AudioStatus, settings?: ArenaSound) => void,
     private mode?: "showcase" | "arena" | "home",
-  ) {}
+  ) {
+    if (mode === "arena") this.settings = arenaSoundDefaults();
+  }
+
+  get mixer() {
+    return this.context?.state === "running" ? this.arenaMixer : undefined;
+  }
+
+  private publish(status: AudioStatus) {
+    this.status = status;
+    this.notify(this.volume, status, this.settings);
+  }
+
+  // Restore preferences after hydration, without creating a context.
+  restoreSettings() {
+    if (this.mode !== "arena") return;
+    this.settings = readArenaSound();
+    this.publish("off");
+  }
+
+  private updateSettings(settings: ArenaSound) {
+    const previous = this.settings;
+    this.settings = settings;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // Keep the current in-memory choice even when writes are denied.
+    }
+    if (settings.muted) {
+      if (!previous?.muted) this.dispose();
+      this.publish("off");
+      return;
+    }
+    if (previous?.muted) return this.activate();
+    for (const key of channels) {
+      if (previous?.[key] !== settings[key]) this.arenaMixer?.setLevel(key, settings[key]);
+    }
+    if (!settings.crowd) this.stopCrowd();
+    if (!settings.effects) {
+      for (const voice of this.voices) {
+        if (voice !== this.cheering) this.release(voice);
+      }
+    }
+    this.publish(this.status);
+  }
+
+  setChannel(key: AudioChannel, value: number) {
+    if (!this.settings || !Number.isFinite(value)) return;
+    const level = Math.max(0, Math.min(100, Math.round(value)));
+    this.updateSettings({ ...this.settings, [key]: level });
+  }
+
+  // Called synchronously from a user gesture, never from a render or timer.
+  activate(retry = false) {
+    if (!this.settings || this.settings.muted || this.status === "starting") return;
+    if (this.status === "failed" && !retry) return;
+    if (this.context?.state === "running") return;
+    this.volume = 100;
+    this.publish("starting");
+    void this.enable();
+  }
 
   toggle() {
-    this.setVolume(this.volume ? 0 : this.lastVolume);
+    if (!this.settings) return this.setVolume(this.volume ? 0 : this.lastVolume);
+    this.updateSettings({ ...this.settings, muted: !this.settings.muted });
   }
 
   setVolume(value: number) {
+    if (!Number.isFinite(value)) return;
     const volume = Math.max(0, Math.min(100, Math.round(value)));
+    if (this.settings) {
+      // Legacy positive levels apply to both original groups. Zero is global mute.
+      this.updateSettings(volume
+        ? { ...this.settings, effects: volume, crowd: volume, muted: false }
+        : { ...this.settings, muted: true });
+      return;
+    }
     if (!volume) {
       this.dispose();
-      this.notify(0, "off");
+      this.publish("off");
       return;
     }
     this.volume = this.lastVolume = volume;
     if (this.output) {
       this.output.gain.value = volume / 100;
-      this.notify(volume, this.context?.state === "running" ? "on" : "starting");
+      this.publish(this.context?.state === "running" ? "on" : "starting");
       return;
     }
-    this.notify(volume, "starting");
+    this.publish("starting");
     void this.enable();
   }
 
   private async enable() {
-    const pending = new AbortController();
+    const pending = this.pending ?? new AbortController();
     this.pending = pending;
     try {
-      const context = new AudioContext();
-      this.context = context;
-      const output = context.createGain();
-      output.gain.value = this.volume / 100;
-      output.connect(context.destination);
-      this.output = output;
+      const context = this.context ?? new AudioContext();
+      const initial = !this.context;
+      if (initial) {
+        this.context = context;
+        const output = context.createGain();
+        output.gain.value = this.volume / 100;
+        output.connect(context.destination);
+        this.output = output;
+        if (this.settings) this.arenaMixer = new ArenaMixer(context, output, this.settings);
+      }
       await context.resume();
       if (pending.signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
-      this.notify(this.volume, "on");
+      this.publish("on");
+      if (!initial) return;
       const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
         : this.mode ? [...clips, ...Object.values(crowdClips).flat()] : clips;
       for (const clip of sounds) {
@@ -85,7 +245,7 @@ export class EffectAudio {
     } catch {
       if (pending.signal.aborted) return;
       this.dispose();
-      this.notify(0, "failed");
+      this.publish("failed");
     }
   }
 
@@ -110,7 +270,7 @@ export class EffectAudio {
   }
 
   crowd(kind: ReactionKind, sequence?: number) {
-    if (this.mode === "home" || this.context?.state !== "running" || this.cheering) return;
+    if (this.mode === "home" || this.settings?.crowd === 0 || this.context?.state !== "running" || this.cheering) return;
     const now = performance.now();
     if (!this.reactions) {
       this.reactions = {
@@ -168,7 +328,9 @@ export class EffectAudio {
 
   private start(clip: Clip) {
     const buffer = this.buffers.get(clip);
-    if (!buffer || !this.output || this.context?.state !== "running") return;
+    const key = clip.startsWith("crowd-") ? "crowd" : "effects";
+    const input = this.arenaMixer?.inputs[key] ?? this.output;
+    if (!buffer || !input || this.settings?.[key] === 0 || this.context?.state !== "running") return;
     try {
       const voice = this.context.createBufferSource();
       voice.buffer = buffer;
@@ -177,14 +339,14 @@ export class EffectAudio {
       if (impact) {
         if (!this.impactMix) {
           this.impactMix = this.context.createGain();
-          this.impactMix.connect(this.output);
+          this.impactMix.connect(input);
         }
         voice.connect(this.impactMix);
         // Even coincident max hits (peak 0.51 each) leave headroom for
         // the motor and a foreground cue. Never drop a crossed tick.
         this.impactMix.gain.value = IMPACT_GAIN / (this.impacts.size + 1);
       } else {
-        voice.connect(this.output);
+        voice.connect(input);
       }
       voice.onended = () => this.release(voice, true);
       voice.start();
@@ -211,6 +373,12 @@ export class EffectAudio {
   }
 
   stop() {
+    this.arenaMixer?.restore();
+    this.stopEffects();
+  }
+
+  // A scene can unmount after the next round's announcement has begun.
+  stopEffects() {
     this.stopCrowd();
     for (const voice of this.voices) this.release(voice);
   }
@@ -219,6 +387,10 @@ export class EffectAudio {
     this.volume = 0;
     this.stop();
     this.pending?.abort();
+    this.pending = undefined;
+    this.status = "off";
+    this.arenaMixer?.disconnect();
+    this.arenaMixer = undefined;
     this.impactMix?.disconnect();
     this.impactMix = undefined;
     this.output?.disconnect();

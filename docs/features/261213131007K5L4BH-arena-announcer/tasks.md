@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261213131007K5L4BH-arena-announcer`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261213131007K5L4BH-arena-announcer/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 필수 멘트 경계·3D 복구·브라우저 근거 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 4d603335f1d4de5ae0419b73ff15266bd4cef813
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: e0ffe7040bb53b4e70de71fdb23806c18f9815fd
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,78 @@
 
 ---
 
+- [DONE][PRD-UI-ARENA] T-261213131007K5L4BH-arena-announcer-01 캐스터 69개와 확정 BGM 두 곡의 정적 자산 및 재생 목록 구성
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-9·10 기준 이름 24개와 상황 45개, Coin Flip Club·Last One Rolling만 포함하고 전부 디코딩한다.
+  - Checklist:
+    - [x] 보고서 원본 추출, 메타데이터 제거, ID·길이·루프 경계·카운트다운 구간 확인 및 자산 계약 테스트
+    - [x] 경기장 요구사항에 음량·중계·배경음악 정책 반영
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261213131007K5L4BH-arena-announcer-02 경기장 전용 4채널 믹서와 픽셀 설정 연결
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-7·8 전체 무음 및 네 음량이 독립적으로 작동하고 복원되며 홈과 기존 응원 재생 규칙을 유지한다.
+  - Checklist:
+    - [x] EffectAudio와 피드백 훅에 단일 컨텍스트·채널·감쇠 및 저장 실패 처리 추가
+    - [x] 키보드와 모바일 설정 확인, 모의 오디오 테스트 및 디자인 문서 동기화, 공통 UI와 기존 테마·워크벤치 회귀 확인
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261213131007K5L4BH-arena-announcer-03 관전 시계 기반 중계 사건 판정과 조합 선택
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~6·8 시각별 안내, 1초 묶음, 연장, 우선순위, 중복 방지와 승자 공개 조건이 고정 입력에서 일치한다.
+  - Checklist:
+    - [x] 시계와 경기 상태에서 발화 의도와 유효 기한 산출, 레이서 ID 매핑 및 직전 문구 제외
+    - [x] 실제 시각 예제와 3배속 연장 전후 묶음 경계·역행·재접속을 순수 함수 테스트로 고정
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261213131007K5L4BH-arena-announcer-04 경기 장면에 중계와 두 곡 전환 연결 및 통합 검증
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~10 실제 경기에서 동기화, 취소와 복귀, 소리 오류 격리, 배경음악 및 설정 동작을 검증한다.
+  - Checklist:
+    - [x] 단계·프레임 연결, 음원 준비와 중단, 루프 전환, 정상 음성 배속, 이름 누락 시 전체 조합 생략과 만료 콜백·감쇠 복구 통합 테스트
+    - [x] 데스크톱과 모바일 경기장·홈 스모크 및 전체 검사 근거 정리
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261213131007K5L4BH-arena-announcer-05 선택한 중계 28개 교체 및 공식 우승 전용 Gold Cartridge 재생
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-2·6·8~10 선택한 28개만 교체하고 공식 우승에만 승리곡 A를 한 번 재생한다. 취소·승자 없음은 대기곡을 유지한다.
+  - Checklist:
+    - [x] 음원 및 카탈로그와 카운트다운 타이밍 갱신, 보존 41개 대조
+    - [x] 우승곡 전환과 복귀, 음량과 감쇠, 중복 및 취소 방지 검증, PRD와 디자인 규칙 동기화
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +161,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+2026-12-14 사용자가 승리곡 A와 교체 음성 28개를 포함한 구현 결과(83ee23d)를 A로 승인했다. 로컬 병합은 별도 승인 대상이다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +174,16 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-14 | PASS  |
+| `pnpm typecheck` | 2026-12-14 | PASS  |
+| `pnpm build` | 2026-12-14 | PASS 프로덕션 빌드 |
+| `pnpm test:auth` | 2026-12-14 | PASS 7 |
+| `pnpm test:props` | 2026-12-14 | PASS 20 |
+| `pnpm test:race` | 2026-12-14 | PASS 213 + worker 8 |
+| `pnpm test:wallet` | 2026-12-14 | PASS 8 |
+| `pnpm test:betting` | 2026-12-14 | PASS 3 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts tests/race-cheer-display.test.ts` | 2026-12-13 | PASS 50 (기존 회귀) |
+| `pnpm exec tsx --test tests/race-audio-catalog.test.ts tests/race-announcer.test.ts tests/race-arena-audio.test.ts` | 2026-12-14 | PASS 39 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:95fbd0308aeba6df350d40de340652abb8481237827177cd0c52887aed03353e -->
