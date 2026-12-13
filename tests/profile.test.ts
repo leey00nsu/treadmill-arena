@@ -23,12 +23,14 @@ test("reserved names and prohibited words are blocked within a nickname in any c
   }
 });
 
-test("public profile copies only the display name and fixed avatar", () => {
+test("public profile copies only the display name and equipped slots", () => {
   const account = {
     nickname: "Racer", avatar: "private", userId: "A", name: "Google", email: "a@example.invalid",
     image: "google.png", points: 42, betWins: 1, history: [], changedAt: new Date(),
   };
   assert.deepEqual(publicProfile(account), { nickname: "Racer", avatar: "default" });
+  const equipped = { avatar: "avatar-cap", title: "title-beast", owned: ["avatar-cap"], userId: "A" };
+  assert.deepEqual(publicProfile(account, equipped), { nickname: "Racer", avatar: "avatar-cap", title: "title-beast" });
 });
 
 test("the 168-hour limit includes case-only changes and excludes exact retries", () => {

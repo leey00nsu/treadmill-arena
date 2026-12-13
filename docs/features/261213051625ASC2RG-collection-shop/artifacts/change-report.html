@@ -1,0 +1,207 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>트레드밀 아레나 · 상점 조합 미리보기</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11-Bold.woff2)}
+*{box-sizing:border-box}body{margin:0;color:#fff4d6;background:#090909;font:15px/1.5 G,system-ui;word-break:keep-all;--gold:#ffd447;--mint:#61e6a6;--muted:#c3bdae;--pixel-black:#090909;--pixel-action:#ffd447;--pixel-warning:#ff705c;--pixel-info:#62e4ec;--pixel-ink:#fff4d6;--pixel-bevel:#585650}
+body>div{max-width:1200px;margin:auto;padding:20px}button{font:inherit;color:inherit;background:#302f2d;border:2px solid #827f76;box-shadow:inset 0 2px #ffffff18,0 3px #000;padding:7px 12px;cursor:pointer;min-height:44px}button:hover{border-color:#fff4d6}button:focus-visible,summary:focus-visible{outline:3px solid cyan;outline-offset:3px}button:disabled{color:#aaa;background:#232323;cursor:default}header,nav,.between,.buy,.owned{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.between,.buy{justify-content:space-between}
+header{padding-bottom:15px;border-bottom:3px solid #514d44}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:1px;color:var(--gold);text-shadow:2px 3px #873d0b}h2{font-size:20px}small,.note,footer{font-size:13px;color:var(--muted)}b,output{color:var(--gold)}em{font-style:normal;color:var(--mint)}.coins{color:#1b1003;background:var(--gold);padding:6px 12px;border-bottom:4px solid #b5780c}
+main{display:grid;grid-template-columns:1fr 360px;gap:18px;margin:20px 0}section,aside,details,dialog{background:#1b1b1b;padding:18px;border:2px solid #827f76;box-shadow:inset 0 3px #393836,0 4px black}aside{align-self:start;position:sticky;top:10px}header nav button{flex:auto;white-space:nowrap}nav{margin:14px 0}nav button{flex:1}button[aria-pressed=true]:not(.card),.ok{background:var(--gold);color:#100d08;border-color:#ffeb87;box-shadow:inset 0 -4px #d69927,0 3px #090909}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.card{width:100%;padding:8px;background:#101010;position:relative;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px;border-color:#4e4b47}.card[aria-pressed=true]{border-color:var(--gold);background:#292310}.card[aria-pressed=true]:before{content:'✓';position:absolute;right:0;top:0;background:var(--gold);color:#161206;padding:0 4px}.card small{color:var(--tone);align-self:start}.face{display:block;width:84px;height:84px;filter:drop-shadow(2px 3px #000)}.card strong{font-size:14px}.g0{--tone:#e8e4d8}.g1{--tone:#4dd9ff}.g2{--tone:#c084fc}.g3{--tone:#ffd447}.badge,.frame{color:var(--tone);border:2px solid currentColor;padding:4px 9px;background:#101010;display:inline-block;position:relative}.g1 .badge,.g1 .frame{outline:1px solid var(--tone);outline-offset:2px}.g2 .badge,.g2 .frame{box-shadow:0 0 14px #c084fc55}.g3 .badge,.g3 .frame{border-color:#fff2a2 #e59b21 #a85b0c #ffdd4f;box-shadow:0 0 0 2px #5c3c0e,inset 0 0 0 2px #60410f}.g3 .badge{background:linear-gradient(#543400 0 25%,#362400 25% 70%,#211601 70%)}.g3 .frame:before,.g2 .frame:before,.g3 .badge:before,.g2 .badge:before{content:'✦';position:absolute;top:-14px;right:-9px;animation:star 1.6s steps(3) infinite}.g3 .frame:after{content:'✦';position:absolute;bottom:2px;left:-11px;font-size:28px;animation:star 2s steps(4) infinite reverse}.shine{position:absolute;inset:0;overflow:hidden;pointer-events:none}.g3 .shine:after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 42%,#ffffe448 42% 50%,transparent 50%);animation:glint 3.3s steps(14) infinite}
+@keyframes star{50%{opacity:.3;transform:translateY(5px)}}@keyframes glint{0%{transform:translateX(-100%)}45%,100%{transform:translateX(100%)}}@media(prefers-reduced-motion:reduce){*::after,*::before{animation:none!important}.shine{display:none}}.still *::after,.still *::before{animation:none!important}.still .shine{display:none}
+.stage{background-color:#080808;background-image:radial-gradient(#292723 1px,transparent 1px);background-size:14px 14px;text-align:center;padding:18px 4px 10px;margin:13px 0;border:2px solid #484440}.stage .face{width:144px;height:144px}.frame{margin:12px auto 4px;padding:6px;background:#191919}.stage h2{font-size:17px}.buy{padding:9px 0;border-top:1px solid #514c41}.buy>div{flex:1}.buy button{font-size:14px}.owned{margin-top:12px;border-top:2px dashed #5b554a;padding-top:10px}.owned .face{width:48px;height:48px}.note{padding:12px 0}#msg{color:var(--mint);font-size:14px;min-height:23px}.locker{margin-top:16px}.locker button{font-size:14px;margin:4px 3px}.locker .face{display:inline-block;vertical-align:middle;width:24px;height:24px;margin-right:6px}.group{margin-top:12px}.group>small{display:block;margin-bottom:6px}footer{padding:16px 0;overflow-wrap:anywhere}summary{cursor:pointer}details p{margin:10px 0}.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.compare>div{padding:12px;background:#101010}dialog{color:inherit;width:min(94vw,380px)}dialog::backdrop{background:#000c}dialog p{margin:15px 0}a{color:#62e4ec}
+@media(max-width:1040px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){main{grid-template-columns:1fr}aside{position:static;grid-row:1}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.stage .face{width:96px;height:96px}.stage{margin:7px 0}.buy{padding:5px 0}.owned{margin-top:6px}body>div{padding:10px}section,aside{padding:12px}}
+@media(max-width:620px){.grid,.compare{grid-template-columns:1fr 1fr}.compare{display:block}.card{min-height:150px}header button{font-size:12px;padding:5px}h1{font-size:21px}.buy button{padding:6px}.between h2{font-size:17px}.badge{font-size:14px}nav button{padding:6px 2px}.grid{gap:7px}.card strong{font-size:13px}.card{padding:6px 3px}.stage{padding-top:14px}.frame{margin:8px auto 0}.stage .face{width:96px;height:96px}.stage h2{font-size:14px}.buy{font-size:14px}.owned{font-size:13px}main{gap:10px;margin-top:10px}}
+@media(prefers-reduced-motion:no-preference){body:not(.still) .runner .face{filter:drop-shadow(-4px 1px #54fafa55) drop-shadow(-9px 1px #b16bff44)}}
+#filters{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px}#filters button{font-size:13px;min-height:38px;padding:5px 10px}#filters button[aria-pressed=true]{border-color:#62e4ec;color:#62e4ec;background:#092126;box-shadow:none}.medal{vertical-align:middle;display:inline-block;width:16px;height:18px;margin-right:4px}.card.lock{min-height:194px}.card small:last-child{color:#e1d9c9;align-self:center}.card .badge{line-height:1.55}.locked{color:#ff8879}.buy button{white-space:nowrap}.buy .locked{font-size:13px}.buy .locked small{display:block}.buy>div{min-width:96px}.buy button{max-width:106px}.card .face{width:72px;height:72px}.card small{margin-left:4px}.card[aria-pressed=true]:before{z-index:1}.group button[aria-pressed=true]{border-color:var(--mint);background:#132a22;box-shadow:none;color:var(--mint)}#look{max-height:calc(100vh - 20px);overflow:auto}#list.titles .card{min-height:138px}#list.titles .lock{min-height:158px}.stage .face{width:120px;height:120px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.note{padding:8px 0}.card .badge{font-size:14px}.card.lock .badge{padding:4px 6px}.card:focus-visible{outline-offset:1px}.card small:first-child{padding-right:12px}#bag{max-height:280px;overflow:auto}.owned>div{flex:1}.owned{font-size:14px}.stage{padding-top:20px}#msg{min-height:0}#msg:empty{display:none}
+@media(max-width:1120px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){#look{max-height:none;overflow:visible}.stage .face{width:96px;height:96px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}#filters button{flex:auto;min-height:44px}#buy button{min-height:44px}}
+@media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card .badge{font-size:13px}.stage{padding-top:14px}#filters button{padding:4px 6px}.card.lock{min-height:184px}.card{padding:8px 4px}.card small{font-size:12px}.buy button{font-size:13px}}
+</style>
+<div><header><h1>▣ ARENA SHOP</h1><nav style="margin:0"><span class="coins" id="balance"></span><button id="motion" aria-pressed="false">동작 줄이기</button><button id="reset">초기화</button></nav></header>
+<main><div><section><div class="between"><h2>아이템 상점</h2><small>21 × 35 · 735가지 조합</small></div><nav><button id="av">아바타 21</button><button id="ti">칭호 35</button></nav><div id="filters" aria-label="획득처"></div><div class="grid" id="list"></div></section>
+<section class="locker"><div class="between"><h2>내 보관함</h2><small>보유한 상품만 장착 가능</small></div><div id="bag"></div></section></div>
+<aside id="look" tabindex="-1"><div class="between"><h2>조합 미리보기</h2><small>체험용 · 실제 차감 없음</small></div><div class="stage" id="stage"></div><div id="buy"></div><div class="owned" id="equipped"></div><div class="note">구매한 종류만 자동 장착됩니다. 다른 종류는 현재 착용한 상태를 유지합니다.</div><div role="status" id="msg"></div></aside></main>
+<details><summary>아바타 8종 수정 전후 · 120px와 24px</summary><a href="comparison.png"><img src="comparison.png" style="width:100%" alt="아바타 8종 각각 왼쪽은 기존, 오른쪽은 개선 도안"></a></details>
+<details><summary>현재 화면과 달라지는 점 · 기획 검토</summary><div class="compare"><div>현재 /me<div class="owned" id="old"></div><p>무료 헬멧과 닉네임만 표시합니다. 상점과 보관함은 없습니다.</p></div><div>제안 /shop · /me<p>무료 4종은 바로 장착하고 상점 29종은 따로 구매합니다. 업적 23종은 메달과 잠금 조건을 표시합니다.</p>예를 들어 칭호만 구매하면 미리 본 아바타는 함께 구매되지 않습니다.</div></div>
+<p>AC-1~6 · 게스트 구매는 로그인 안내, 잔액 부족 시 차감 없음. 서비스에서는 미출시 활동의 보상을 숨깁니다. 여기서는 잠긴 외형까지 모두 볼 수 있습니다. 칭호 없음은 735가지에 포함하지 않습니다.</p><p>기본 외형과 메뉴 근거 · src/features/player-profile/nickname.tsx, src/features/arena-playback/arena-header.tsx</p></details>
+<details><summary>구현 확인 · 테스트 계정</summary><p>시안은 56종, 서비스는 미출시 칭호 4종을 제외한 52종입니다. Chrome에서 구매·장착·칭호 해제·계정 변경을 확인했습니다. 실제 Google OAuth는 실행하지 않았습니다.</p><a href="shop1440.png"><img src="shop1440.png" alt="상점과 조합 미리보기" style="width:100%"></a><a href="lock390.png">모바일 업적 잠금</a> · <a href="locker.png">프로필 보관함</a></details><footer>스펙 검토용 픽셀 스케치 · 잔액 1,000P로 시작하며 새로고침하면 초기화됩니다. 업적 조건과 일부 등급은 제안값입니다. 진행도 집계와 자동 지급은 후속 범위입니다.</footer></div>
+<dialog id="dialog" aria-labelledby="prompt"><h2 id="prompt">구매하고 장착할까요?</h2><p id="receipt"></p><div class="between"><button id="cancel">취소</button><button class="ok" id="confirmBuy">구매 확정</button></div></dialog>
+<script>
+const items=[[{"n": "기본 헬멧", "g": 0, "p": 0, "id": -1, "cond": "", "later": false}, {"n": "모자 쓴 관전자", "g": 0, "p": 0, "id": 8, "cond": "", "later": false}, {"n": "후드티 유저", "g": 0, "p": 0, "id": 9, "cond": "", "later": false}, {"n": "헤드셋 관전자", "g": 0, "p": 0, "id": 10, "cond": "", "later": false}, {"n": "안경 쓴 분석가", "g": 0, "p": 40, "id": 0, "cond": "", "later": false}, {"n": "호루라기 심판", "g": 0, "p": 40, "id": 11, "cond": "", "later": false}, {"n": "확성기 치어리더", "g": 0, "p": 40, "id": 12, "cond": "", "later": false}, {"n": "선글라스 베터", "g": 0, "p": 40, "id": 1, "cond": "", "later": false}, {"n": "해적 러버덕", "g": 1, "p": 100, "id": 2, "cond": "", "later": false}, {"n": "닌자 바나나", "g": 1, "p": 100, "id": 3, "cond": "", "later": false}, {"n": "화난 벽돌", "g": 1, "p": 100, "id": 13, "cond": "", "later": false}, {"n": "선글라스 수박", "g": 2, "p": 200, "id": 4, "cond": "", "later": false}, {"n": "왕관 콜라 캔", "g": 2, "p": 200, "id": 5, "cond": "", "later": false}, {"n": "황금 청테이프", "g": 2, "p": 200, "id": 6, "cond": "", "later": false}, {"n": "황금 트로피", "g": 3, "p": 400, "id": 14, "cond": "", "later": false}, {"n": "다이아몬드 왕관", "g": 3, "p": 400, "id": 15, "cond": "", "later": false}, {"n": "네온 사이버 러너", "g": 3, "p": 400, "id": 7, "cond": "", "later": false}, {"n": "포인트 재벌", "g": 3, "p": 400, "id": 16, "cond": "", "later": false}, {"n": "구명조끼", "g": 1, "p": null, "id": 17, "cond": "파산 5회", "later": false}, {"n": "불타는 주사위", "g": 2, "p": null, "id": 18, "cond": "5연승", "later": false}, {"n": "부서진 지갑", "g": 1, "p": null, "id": 19, "cond": "5연패", "later": false}], [{"n": "야수의 심장", "g": 0, "p": 20, "id": 0, "cond": "", "later": false}, {"n": "오늘만 사는 자", "g": 0, "p": 20, "id": 1, "cond": "", "later": false}, {"n": "마찰력 분석가", "g": 0, "p": 20, "id": 2, "cond": "", "later": false}, {"n": "급경사 매니아", "g": 0, "p": 20, "id": 3, "cond": "", "later": false}, {"n": "콜라 캔 신도", "g": 1, "p": 50, "id": 4, "cond": "", "later": false}, {"n": "벽돌 수호자", "g": 1, "p": 50, "id": 5, "cond": "", "later": false}, {"n": "러버덕 집사", "g": 1, "p": 50, "id": 6, "cond": "", "later": false}, {"n": "바나나 추종자", "g": 1, "p": 50, "id": 7, "cond": "", "later": false}, {"n": "청테이프 연구원", "g": 2, "p": 100, "id": 8, "cond": "", "later": false}, {"n": "뉴턴의 후예", "g": 2, "p": 100, "id": 9, "cond": "", "later": false}, {"n": "아레나 큰손", "g": 2, "p": 100, "id": 10, "cond": "", "later": false}, {"n": "포인트 재벌", "g": 2, "p": 100, "id": 11, "cond": "", "later": false}, {"n": "VIP 관전자", "g": 3, "p": 200, "id": 12, "cond": "", "later": false}, {"n": "경기장 건물주", "g": 3, "p": 200, "id": 13, "cond": "", "later": false}, {"n": "트레드밀의 지배자", "g": 3, "p": 200, "id": 14, "cond": "", "later": false}, {"n": "감 좋은데?", "g": 0, "p": null, "id": 15, "cond": "첫 승리", "later": false}, {"n": "예언자", "g": 2, "p": null, "id": 16, "cond": "5연승", "later": false}, {"n": "미래에서 온 자", "g": 3, "p": null, "id": 17, "cond": "10연승", "later": false}, {"n": "역배의 신", "g": 2, "p": null, "id": 18, "cond": "최저 베팅액 레이서 우승 적중", "later": false}, {"n": "올인의 화신", "g": 2, "p": null, "id": 19, "cond": "100P 이상 ALL-IN 승리", "later": false}, {"n": "인간 지표", "g": 1, "p": null, "id": 20, "cond": "5연패", "later": false}, {"n": "파산 전문가", "g": 2, "p": null, "id": 21, "cond": "파산 구제 10회", "later": false}, {"n": "불사조", "g": 2, "p": null, "id": 22, "cond": "구제 후 잔액 100P 회복", "later": false}, {"n": "수박 팬", "g": 0, "p": null, "id": 23, "cond": "수박에 10회 베팅", "later": false}, {"n": "수박 협회장", "g": 3, "p": null, "id": 24, "cond": "수박 우승 30회 적중", "later": false}, {"n": "응원단장", "g": 2, "p": null, "id": 25, "cond": "응원 500회", "later": false}, {"n": "분위기 메이커", "g": 1, "p": null, "id": 26, "cond": "×10 콤보 참여", "later": false}, {"n": "황금 목소리", "g": 2, "p": null, "id": 27, "cond": "황금 응원 10회", "later": true}, {"n": "구단주", "g": 1, "p": null, "id": 28, "cond": "첫 스폰서 계약", "later": true}, {"n": "평생 스폰서", "g": 3, "p": null, "id": 29, "cond": "누적 후원 30일", "later": true}, {"n": "방송국 사장", "g": 2, "p": null, "id": 30, "cond": "전광판 광고 10회 노출", "later": true}, {"n": "개근왕", "g": 2, "p": null, "id": 31, "cond": "30일 연속 출석", "later": false}, {"n": "수집가", "g": 1, "p": null, "id": 32, "cond": "아바타 10종 보유", "later": false}, {"n": "도감 완성", "g": 3, "p": null, "id": 33, "cond": "기본 레이서 12종 각각 우승 적중", "later": false}, {"n": "패셔니스타", "g": 1, "p": null, "id": 34, "cond": "칭호 10종 보유", "later": false}]];
+function sprite(i){
+if(i<0)return '<svg class="face" role="img" aria-label="기본 픽셀 아바타" width="88" height="88" viewBox="0 0 24 24" shapeRendering="crispEdges">        <path fill="var(--pixel-black)" d="M8 2h8v1h2v1h1v2h2v3h1v7h-2v2h-2v1h2v2h1v3H3v-3h1v-2h2v-1H5v-2H3v-2H2V8h1V6h2V4h1V3h2z" />        <path fill="var(--pixel-action)" d="M8 3h8v1h2v2h1v2H8v1H6v6H4v-2H3V9h1V7h2V5h2zm-1 12h3v1h9v1h-2v1H8v-1H7zM4 24v-3h2v-1h2v4zm12 0v-4h2v1h2v3z"/>        <path fill="var(--pixel-ink)" d="M8 4h4v1H8v1H6V5h2zm1 16h6v1h-2v3h-2v-3H9z"/>        <path fill="var(--pixel-warning)" d="M3 10h3v2H3zm11-7h2v5h-2zM8 17h9v1H8z"/>        <path fill="var(--pixel-info)" d="M9 10h11v1H9zm1 1h2v2h-2zm6 0h2v2h-2z"/>        <path fill="var(--pixel-bevel)" d="M8 13h1v1h11v1H9v-1H8z"/>      </svg>';
+let out='';
+const k='#13101a',b='#34293e',w='#fff7dd',f='#ffb47b',s='#cf6445',y='#ffda3b',o='#f28c24',r='#ef354a',l='#902438',c='#54fafa',v='#b16bff',h='#507297',g='#66d661';
+function R(color,x,z,width=1,height=1){out+='<rect fill="'+color+'" x="'+x+'" y="'+z+'" width="'+width+'" height="'+height+'"/>'}
+function B(color,x,z,m,n,a=1){R(color,x+a,z,m-a*2,n);R(color,x,z+a,m,n-2*a)}
+function line(color,...a){for(let j=0;j<a.length;j+=2)R(color,a[j],a[j+1])}
+function shades(z){R(k,2,z,20);for(let x of [4,13]){B(k,x,z,7,5);R('#39536a',x+1,z+1,5);R(w,x+2,z+1);R(w,x+1,z+2)}}
+function crown(){R(o,6,4,12,3);R(y,6,3,12,3);for(let x of [6,11,16]){R(y,x,x==11?0:1,2,4);R(w,x,2)}R(r,11,4,2);R(c,7,4);R(c,16,4)}
+if(i<2){
+B(k,3,17,18,8,3);B(i?h:'#358c9b',4,18,16,8,3);R(w,9,18,6,4);R(r,11,20,2,4);B(s,3,10,18,6,2);B(s,5,4,14,15,3);B(f,5,5,14,13,3);R('#ffd79d',6,8,11,4);
+B(k,3,2,18,8,2);B(i?'#914430':'#4b3a4c',4,2,16,6,2);R(i?'#f4914a':'#907694',7,2,9);R(k,5,6,5,3);R(k,4,7,2,5);R(k,18,6,2,6);R(k,9,7,9);
+if(i){R(k,8,1,7,2);R(o,10,1,4);shades(10);R(w,11,16,4);R(k,15,15);R(y,18,15,2,2);R(y,6,19,1,3);R(y,17,19,1,3)}
+else{R(k,4,11,16);for(let x of [4,13]){B(k,x,9,7,6);B('#bceafa',x+1,10,5,4);R(k,x+3,11,1,2);R(w,x+2,10)}R(k,11,16,2);R('#714039',13,15,10,9);R(w,14,16,8,7);R(h,16,15,4,2);for(let j=0;j<3;j++)R([s,g,'#349584'][j],15+j*2,21-j,2,1+j);B(f,12,20,3,3)}}
+if(i===2){
+B(o,2,14,20,9,3);B(y,2,14,18,8,3);R(y,20,15,3,3);B(y,4,6,14,13,3);B('#fff78b',5,8,10,8,2);B(b,11,9,6,6);R(k,12,10,4,4);R(w,13,10);R(k,6,11,2,3);line(k,6,8,7,8,8,9,9,9,10,10);B(s,1,14,10,4);R(o,2,14,8,2);R('#ffdc7c',3,14,5);R(r,15,17,5,2);R(l,18,19,3,2);R(k,1,6,21,3);B(b,4,1,15,7,3);R(y,2,7,19);B(w,9,2,5,4);R(k,10,3);R(k,12,3);R(w,10,5,3,2);R(r,18,4,4,2)}
+if(i===3)out=`
+    <path fill="#13101a" d="M14 0h4v1h1v3h1v3h1v6h-1v2h-1v2h-1v1h-1v1h-2v1h-2v1h-3v1h-3v-1h-5v-1h-1v-3h3v-1h2v-1h1v-1h1v-2h-2v1h-3v1h-1v-1h-1v-2h1v-1h1v-1h2v-1h-1v-1h-1v-2h4v1h2v1h3v-1h1v-2h1z"/>
+    <path fill="#8b470a" d="M15 1h1v1h-1zM16 2h2v1h-2zM2 18h1v1h1v1h-2zM12 19h1v1h-1zM7 20h3v1h-3z"/>
+    <path fill="#f28c24" d="M16 1h1v1h-1zM15 2h1v1h-1zM17 3h1v1h-1zM18 4h1v3h-1zM17 14h2v1h-1v2h-1v1h-2v1h-3v1h-7v-1h5v-1h3v-1h2v-1h1v-1h1zM3 18h2v1h-2z"/>
+    <path fill="#ffda3b" d="M15 3h2v1h1v3h-2v-2h-1zM10 14h7v1h-1v1h-1v1h-2v1h-3v1h-5v-1h-1v-1h4v-1h1v-1h1z"/>
+    <path fill="#fff78b" d="M14 4h1v1h-1zM15 5h1v2h-2v-1h1zM9 14h1v1h-1zM8 15h1v1h-1zM6 16h2v1h-2z"/>
+    <path fill="#fff7dd" d="M14 5h1v1h-1zM13 6h1v1h-1zM11 11h2v1h1v1h-2v-1h-1zM17 11h2v1h-1v1h-2v-1h1zM8 14h1v1h-1zM7 15h1v1h-1z"/>
+    <path fill="#ff8672" d="M4 6h1v1h-1zM16 7h3v1h-3z"/>
+    <path fill="#ef354a" d="M5 6h2v1h2v1h2v1h-1v1h-1v-1h-1v-1h-2v-1h-1zM13 7h3v1h4v2h-4v-1h-3zM3 10h5v1h-4v1h-2v-1h1z"/>
+    <path fill="#902438" d="M5 7h1v1h-1zM7 8h1v1h-1zM11 8h1v1h-1zM8 9h1v1h-1zM13 9h3v1h-3zM4 11h2v1h-2zM2 12h1v1h-1z"/>
+    <path fill="#34293e" d="M10 10h10v1h-10zM9 11h1v2h-1z"/>
+  `
+if(i===4){
+for(let j=0;j<10;j++){const x=[8,6,4,3,2,2,1,1,1,1][j];for(const z of [2+j,21-j]){R('#1a8049',x,z,24-2*x);R(g,x+1,z,21-2*x);for(let q of [5,11,17])R('#227944',Math.round(12+(q-12)*(11-x)/10),z,2)}}
+R('#beff80',6,5,3);R('#beff80',4,6,2,2);shades(9);R(k,10,15,4);R(w,11,15,2);for(let x=3;x<21;x+=2){let z=17-Math.floor(Math.abs(x-12)/3);R(o,x,z+1,2,2);R(y,x,z,2,2)}B(o,10,18,5,5);B(y,10,17,5,5);R(w,12,18,1,3)}
+if(i===5)out=`
+    <path fill="#13101a" d="M11 0h2v1h1v2h2v-1h1v-1h2v1h1v2h-1v7h1v9h-1v2h-1v1h-1v1h-10v-1h-1v-1h-1v-2h-1v-9h1v-7h-1v-2h1v-1h2v1h1v1h2v-2h1z"/>
+    <path fill="#fff78b" d="M11 1h1v1h-1zM5 2h1v1h-1zM17 2h1v1h-1zM6 4h1v1h-1zM9 6h1v1h-1z"/>
+    <path fill="#ffda3b" d="M12 1h1v2h1v1h-4v-1h1v-1h1zM6 2h1v2h-2v-1h1zM18 2h1v2h-1v2h-1v-3h1zM7 4h3v2h-2v-1h-1zM14 4h2v2h-2zM6 5h1v1h-1zM10 6h4v1h-4z"/>
+    <path fill="#f28c24" d="M7 3h1v1h-1zM16 3h1v3h1v1h-4v-1h2zM10 4h1v2h-1zM13 4h1v2h-1zM7 5h1v1h1v1h-3v-1h1z"/>
+    <path fill="#54fafa" d="M11 4h2v2h-2z"/>
+    <path fill="#a8c6e4" d="M6 8h1v1h-1zM16 8h1v1h-1zM8 9h8v1h-8zM17 17h2v1h-2zM5 18h1v1h-1zM6 21h1v1h-1zM9 21h1v1h6v1h-7zM16 21h1v1h-1z"/>
+    <path fill="#fff7dd" d="M7 8h9v1h-9zM6 11h1v2h-1zM10 16h4v1h-4zM15 17h2v1h-1v1h-3v1h-7v-1h6v-1h3zM7 21h2v1h-2z"/>
+    <path fill="#507297" d="M17 8h1v2h-2v-1h1zM6 9h2v1h-2zM17 21h1v1h-1zM7 22h2v1h-2zM16 22h1v1h-1z"/>
+    <path fill="#902438" d="M6 10h1v1h-1zM15 10h2v1h-2zM17 11h1v6h-1zM16 18h2v2h-1v1h-11v-1h10zM5 19h1v1h-1z"/>
+    <path fill="#ff8672" d="M7 10h1v4h-1v5h-1v-6h1z"/>
+    <path fill="#ef354a" d="M8 10h7v1h2v6h-2v1h-3v1h-5v-5h1zM5 11h1v7h-1zM10 12h-1v3h2v-3zM15 12h-1v3h2v-3zM11 16h-1v1h4v-1zM13 19h3v1h-3z"/>
+    <path fill="#761a37" d="M17 10h1v1h-1zM18 11h1v6h-1zM18 18h1v2h-1zM17 20h1v1h-1z"/>
+    <path fill="#b8bcce" d="M10 21h6v1h-6z"/>
+  `
+if(i===6)out=`
+    <path fill="#13101a" d="M19 1h1v1h1v1h1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h1v-1h1zM6 3h7v1h2v1h2v1h1v2h1v6h1v-1h3v6h-1v1h-2v1h-2v1h-3v1h-8v-1h-2v-1h-2v-1h-1v-1h-1v-1h-1v-10h1v-2h1v-1h2v-1h2zM8 9h-1v1h5v-1z"/>
+    <path fill="#ffda3b" d="M19 2h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM12 4h1v1h1v1h-7v-1h5zM19 4h1v1h-1zM4 6h1v2h-2v-1h1zM14 6h2v2h-2zM2 8h1v1h1v1h-2zM16 8h1v3h-1v-1h-1v-1h1zM4 10h2v1h-2zM1 11h1v1h1v5h1v1h-2v-2h-1zM3 11h1v1h-1zM15 11h1v1h-1zM5 12h9v1h-9zM5 14h7v1h-1v3h-2v1h3v1h-6v-1h-2v-1h1zM18 15h2v1h1v2h-3v1h-2v1h-2v-1h1v-1h1v-1h1v-1h1z"/>
+    <path fill="#fff7dd" d="M19 3h1v1h-1zM8 4h2v1h-2zM5 5h2v1h-2zM2 10h1v1h-1zM14 10h1v1h-1zM5 11h2v1h-2zM12 11h2v1h-2zM3 13h1v3h-1zM21 14h1v2h-2v-1h1z"/>
+    <path fill="#fff78b" d="M6 4h2v1h-2zM10 4h2v1h-2zM4 5h1v1h-1zM14 5h1v1h-1zM2 6h2v1h-1v1h-1zM16 6h1v1h-1zM1 8h1v2h-1zM3 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM4 11h1v1h-1zM7 11h5v1h-5zM14 11h1v1h-1zM4 13h1v5h-1v-1h-1v-1h1zM20 14h1v1h-1zM17 15h1v1h-1zM16 16h1v1h-1zM15 17h1v1h-1zM14 18h1v1h-1zM12 19h2v1h-2z"/>
+    <path fill="#f28c24" d="M5 6h3v1h-3zM11 6h3v1h-3zM16 7h1v1h-1zM3 8h1v1h-1zM15 8h1v1h-1zM17 8h1v4h-2v-1h1zM4 9h1v1h-1zM14 9h1v1h-1zM1 10h1v1h-1zM6 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM3 12h2v1h-2zM14 12h2v1h-2zM5 13h9v2h-1v3h-1v1h-3v-1h2v-3h1v-1h-7zM1 16h1v2h-1zM21 16h1v2h-1zM2 18h2v1h2v1h-3v-1h-1zM18 18h3v1h-3zM16 19h2v1h-1v1h-11v-1h10z"/>
+    <path fill="#8b470a" d="M8 6h3v1h-3zM5 7h1v1h-1zM13 7h1v1h-1zM4 8h1v1h-1zM14 8h1v1h-1zM5 9h1v1h-1zM13 9h1v1h-1zM7 10h5v1h-5zM17 13h1v1h-1zM16 14h1v1h-1zM15 15h1v1h-1z"/>
+    <path fill="#507297" d="M6 7h7v1h-7zM5 8h1v1h-1zM13 8h1v1h-1z"/>
+    <path fill="#a8c6e4" d="M6 8h1v1h-1zM12 8h1v1h-1z"/>
+    <path fill="#ce7216" d="M16 12h2v1h-1v1h-1v1h-1v2h-1v1h-1v-3h1v-2h2zM12 18h1v1h-1zM21 18h1v1h-1zM18 19h2v1h-2zM5 20h1v1h-1zM17 20h1v1h-1zM7 21h8v1h-8z"/>
+  `
+if(i===7){
+for(let z of [7,11,16,20]){R(v,0,z,10);R(c,3,z+1,8)}
+B('#382160',4,4,17,14,3);B('#7244d7',6,3,15,15,3);B(k,7,4,14,14,3);R(v,10,3,9);R('#e958ff',5,6,4,2);R('#e958ff',8,4,4,2);R(c,10,4,5);R(h,10,5,7);B('#0d7492',9,8,15,6,2);R(c,10,9,13,3);R(w,14,9,8);R(w,12,10,2);R('#004865',12,12,9);R(v,13,15,6);B('#302548',4,18,17,7,2);R('#d156f2',6,18,6,2);R(v,5,20,4,4);R(c,12,20,3);R(c,15,19,3);R(c,18,18,2);B(v,4,9,6,6);R(c,6,10,2,4)}
+function person(shirt,hair){
+B(shirt,3,17,18,9,3);R(w,11,19,2,5);B(s,3,8,18,8,3);B(f,5,5,14,14,3);R('#ffd499',6,10,11,4);B(hair,4,4,16,7,2);R(hair,4,7,3,6);R(hair,8,7,6,5);for(let x of [8,15])R(k,x,12,2,3);R(s,10,16,4)}
+if(i===8){person('#4289fa',b);B(l,3,2,17,7,3);B(r,4,2,14,6,3);R('#ff8672',7,3,5);R(w,12,4,3,3);R(l,5,8,18,2);R(r,7,8,16);R(y,9,1,3)}
+if(i===9){person('#764dc7',k);B('#9867f3',2,1,20,19,4);B('#593891',3,4,18,16,4);B('#281a36',5,6,14,13,4);R(v,7,2,9);for(let x of [8,14])R(c,x,11,2,3);R(w,8,20,1,4);R(w,15,20,1,3)}
+if(i===10){person('#207b69','#79422b');B('#c96935',6,3,12,6,2);R(o,8,4,7);B(h,2,1,20,12,4);B('#603627',4,3,16,8,3);R(o,8,5,7,2);R(c,7,1,10);for(let x of [1,18]){B('#144859',x,9,5,8);R(c,x+1,10,3,5)}R(k,14,17,7);R(c,12,16,4,2)}
+if(i===11)out=`
+    <path fill="#13101a" d="M8 1h8v1h2v1h1v5h1v3h-1v1h-1v2h2v1h1v2h1v1h1v4h-7v2h-11v-3h-3v-4h1v-2h1v-1h2v-1h-1v-1h-1v-1h-1v-3h1v-4h1v-1h1v-1h2z"/>
+    <path fill="#34293e" d="M8 2h1v1h4v-1h3v1h2v2h-2v1h-2v2h-1v1h-2v-2h-3v1h-2v1h-1v-5h1v-1h2zM8 4h-1v1h2v-1zM16 6h2v2h-1v-1h-1z"/>
+    <path fill="#4b3a4c" d="M9 2h4v1h-4zM7 4h2v1h-2zM16 5h2v1h-2z"/>
+    <path fill="#ffb47b" d="M8 7h2v1h-2zM14 7h2v1h-2zM4 8h1v1h-1zM6 8h2v1h-2zM13 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM5 9h1v2h-1zM17 9h1v2h-1zM6 11h2v1h2v1h-4zM15 11h2v2h-3v-1h1zM4 18h1v2h-2v-1h1z"/>
+    <path fill="#ffd499" d="M8 8h2v1h-2zM14 8h2v1h1v2h-2v-2h-1zM6 9h2v2h-2zM10 9h3v3h-3z"/>
+    <path fill="#cf6445" d="M4 9h1v1h-1zM18 9h1v1h-1zM5 11h1v1h-1zM17 11h1v1h-1zM8 13h8v1h-8zM3 18h1v1h-1z"/>
+    <path fill="#fff7dd" d="M6 14h1v1h-1zM17 14h1v2h-1zM4 15h2v1h-1v2h-2v-1h1zM7 15h1v8h-1zM10 15h2v2h1v1h-2v-1h-1zM13 15h1v2h-1zM19 15h1v2h1v1h-2zM16 16h1v2h-1zM13 19h2v1h-2zM17 19h2v1h-2z"/>
+    <path fill="#ef354a" d="M8 14h1v1h-1zM15 14h1v2h-1v1h-1v-2h1zM9 15h1v2h-1zM10 17h1v1h-1zM13 17h1v1h-1zM11 18h2v1h-2z"/>
+    <path fill="#ff8672" d="M8 15h1v1h-1z"/>
+    <path fill="#bceafa" d="M11 19h1v2h-1zM19 19h1v1h-1zM15 20h4v1h-4z"/>
+    <path fill="#54fafa" d="M12 19h1v1h2v2h-1v-1h-2zM20 19h2v1h-1v1h-2v-1h1zM10 20h1v1h1v1h-2zM12 22h2v1h-2z"/>
+    <path fill="#0d7492" d="M21 20h1v1h-1zM15 21h1v1h-1zM11 22h1v1h-1zM14 22h1v1h-1z"/>
+  `
+if(i===12)out=`
+    <path fill="#13101a" d="M2 1h3v1h3v-1h6v1h2v1h1v1h1v3h1v2h-1v1h2v-1h2v-1h1v12h-3v-1h-3v2h-3v3h-9v-1h-3v-1h-1v-2h1v-2h1v-1h1v-1h1v-1h-1v-1h-1v-2h-1v-2h1v-3h1v-1h-1v1h-2v-2h-1v-2h1v-1h1zM20 6h1v2h-1zM23 7h1v1h-1z"/>
+    <path fill="#ff985b" d="M2 2h1v1h1v2h-1v-1h-1v1h-1v-2h1zM4 2h1v1h-1zM8 2h6v1h1v1h1v1h-9v-1h1zM10 3h-1v1h2v-1zM6 5h1v1h-1zM16 5h1v1h-1zM5 6h1v1h8v1h-2v1h-3v-1h-3v2h-1v-1h-1v-1h1zM17 7h1v2h-1z"/>
+    <path fill="#ff8672" d="M3 2h1v1h-1zM9 3h2v1h-2zM21 10h1v1h-1zM6 13h2v1h-2zM4 17h1v1h-1zM21 18h1v1h-1z"/>
+    <path fill="#e65d2c" d="M4 3h1v1h-1zM7 3h1v1h-1zM15 3h1v1h-1zM2 4h1v2h-1zM6 4h1v1h-1zM16 4h1v1h-1zM5 5h1v1h-1zM4 7h1v1h-1zM14 7h3v1h-3zM6 8h3v1h1v1h-3v-1h-1zM12 8h2v1h-2zM4 9h1v1h-1zM4 13h1v1h-1z"/>
+    <path fill="#902438" d="M5 3h2v1h-1v1h-2v-1h1zM21 11h1v7h-1v-1h-1v-5h1zM6 19h1v1h-1zM13 20h1v1h-1zM6 22h3v1h-3zM10 22h3v1h-3z"/>
+    <path fill="#ffda3b" d="M7 5h9v1h1v1h-6v-1h-4zM6 6h1v1h-1zM20 6h1v2h-1zM23 7h1v1h-1zM22 8h1v1h-1zM9 20h1v1h-1z"/>
+    <path fill="#fff78b" d="M7 6h4v1h-4z"/>
+    <path fill="#ffd499" d="M14 8h2v3h-1v1h-1v-2h-2v3h-3v-3h2v-1h3zM5 10h2v3h-1v-1h-1z"/>
+    <path fill="#ffb47b" d="M16 8h1v3h-1zM6 9h1v1h-1zM10 9h1v1h-1zM3 10h2v2h-1v-1h-1zM15 11h1v1h-1zM5 12h1v2h-1zM14 12h1v1h-1zM8 13h5v1h-4v2h-2v-1h-1v-1h2zM11 17h1v1h-1zM8 18h2v1h-2zM13 18h2v1h1v1h-3zM4 19h1v3h-3v-1h1v-1h1z"/>
+    <path fill="#ef354a" d="M20 10h1v2h-1v5h1v2h-1v-1h-1v-7h1zM10 15h2v1h-2zM5 17h2v1h-1v2h-1v-1h-2v-1h2zM7 19h1v1h1v1h1v-2h1v1h1v2h-2v1h-1v-1h-3v-2h1z"/>
+    <path fill="#cf6445" d="M3 11h1v1h-1zM9 14h1v1h-1zM6 15h1v1h-1zM7 16h2v1h-2zM12 18h1v1h-1zM3 19h1v1h-1zM2 20h1v1h-1z"/>
+    <path fill="#fff7dd" d="M17 11h1v2h-1v1h-1v1h-2v-1h1v-1h1v-1h1zM13 15h1v1h-1zM6 18h2v1h-2zM10 18h1v1h-1zM8 19h2v1h-2zM11 19h1v1h-1z"/>
+    <path fill="#bceafa" d="M17 13h1v1h-1zM13 14h1v1h-1zM16 14h1v2h-2v1h-1v-2h2z"/>
+    <path fill="#a8c6e4" d="M17 14h1v2h-1zM12 15h1v2h-1zM15 16h2v1h-2z"/>
+    <path fill="#507297" d="M13 16h1v1h-1zM17 16h1v2h-3v-1h2z"/>
+  `
+if(i===13){B('#742c27',1,6,22,15,2);B('#df5438',1,4,22,15);R('#ff985b',3,4,18,4);R('#ffbd74',4,4,15);for(let x of [5,10,15])R(l,x,5,3,2);R(l,1,12,5);R(l,17,13,6);R(k,4,9,3,2);R(k,7,10,3,2);R(k,14,10,3,2);R(k,17,9,3,2);for(let x of [7,14]){R(w,x,12,3,2);R(k,x+1,12,2,2)}R(k,10,15,4);R(k,9,16,6);R(w,10,16,4)}
+if(i===14){B(o,4,19,16,5);R(y,6,19,12,2);R('#684123',7,21,10,3);R(w,10,21,4,2);R(o,10,14,4,6);R(y,11,14,2,5);for(let x of [1,16]){B(y,x,5,7,8);R(k,x+2,7,3,4)}B(o,5,3,14,13,3);B(y,5,3,12,11,3);R('#fff5ac',7,5,2,7);R(y,4,2,16,3);R(w,5,2,12);R(r,11,6,2,6);R(r,9,8,6,2);R(w,11,8,2,2)}
+if(i===15){R('#1751a1',3,12,18,9);R(c,3,14,18,4);for(let x of [2,7,12,17,22]){let z=x===12?1:x===2||x===22?4:7;B(w,x-1,z,3,3);R('#5393fd',x-1,z+3,3,11-z);R(c,x,z+3,2,10-z);R('#5096e6',x-2,10,4,4)}B(v,8,9,9,9,3);B(w,9,9,6,7,2);R(c,11,11,4,4);R(w,4,18,16);R('#60a4ff',6,20,12,2)}
+if(i===16){for(let j=0;j<3;j++){let z=3+j*5;B('#206643',2,z,20,9);R('#83da73',3,z,18,6);R('#28806c',4,z+1,16,4);R('#c3ffa3',4,z+6,16);R(y,10,z,5,9);R(w,10,z,1,6)}shades(8);R(k,8,14,7,2);R(w,9,14,5);R(o,15,3,3);R(y,18,1,1,4);R(y,17,2,3)}
+if(i===17)out=`
+    <path fill="#13101a" d="M4 1h6v1h1v4h2v-4h1v-1h6v1h1v4h-1v3h1v1h1v1h1v10h-1v1h-9v1h-2v-1h-9v-1h-1v-10h1v-1h1v-1h1v-3h-1v-4h1z"/>
+    <path fill="#ff8232" d="M4 2h5v1h-1v2h-1v-2h-2v2h-1zM15 2h5v3h-1v-2h-2v2h-1v-2h-1zM9 5h1v1h1v2h-1v1h-1v1h1v2h-7v-1h1v-1h1v-1h1v-1h1v-1h2zM14 5h1v2h2v1h1v1h1v1h1v1h1v1h-7v-2h1v-1h-1v-1h-1v-2h1zM4 16h6v1h-6zM14 16h6v1h-6zM4 19h6v1h-6zM14 19h6v1h-6z"/>
+    <path fill="#fc923a" d="M9 2h1v1h-1zM14 2h1v1h-1zM8 3h1v2h-1zM15 3h1v2h-1zM6 4h1v1h-1zM17 4h1v1h-1zM18 8h1v1h-1zM3 16h1v4h-1zM20 16h1v4h-1zM9 17h1v2h-1zM14 17h1v2h-1z"/>
+    <path fill="#ffda3b" d="M5 3h1v1h-1zM17 3h2v1h-2zM6 7h1v1h-1zM17 7h1v1h-1z"/>
+    <path fill="#fff78b" d="M6 3h1v1h-1zM8 6h1v1h-1zM15 6h1v1h-1zM5 18h4v1h-4zM15 18h4v1h-4z"/>
+    <path fill="#d53b20" d="M9 3h1v2h-1zM14 3h1v2h-1zM10 8h1v1h-1zM13 8h1v1h-1zM4 9h1v1h-1zM9 9h1v1h-1zM14 9h1v1h-1zM19 9h1v1h-1zM3 10h1v1h-1zM20 10h1v1h-1zM2 11h1v9h7v1h-8zM21 11h1v10h-8v-1h7z"/>
+    <path fill="#ffdc7c" d="M5 4h1v1h-1zM18 4h1v1h-1zM5 7h1v2h-1zM18 7h1v1h-1zM4 18h1v1h-1zM19 18h1v1h-1z"/>
+    <path fill="#fff7dd" d="M4 5h5v1h-1v1h-3v-1h-1zM15 5h5v1h-1v1h-3v-1h-1zM10 13h1v2h-1zM4 17h5v1h-5zM15 17h5v1h-5z"/>
+    <path fill="#a8c6e4" d="M11 8h2v1h-1v1h-1zM12 10h1v1h-1zM11 11h1v1h-1zM11 13h3v2h-1v-1h-2zM10 15h1v1h-1zM12 16h1v1h-1zM11 17h1v1h-1zM12 18h1v1h-1zM11 19h1v1h-1zM12 20h1v2h-2v-1h1z"/>
+    <path fill="#507297" d="M12 9h1v1h-1zM11 10h1v1h-1zM12 11h1v1h-1zM11 15h3v1h-2v1h-1zM12 17h1v1h-1zM11 18h1v1h-1zM12 19h1v1h-1zM11 20h1v1h-1z"/>
+    <path fill="#34293e" d="M3 13h6v2h-6zM15 13h6v2h-6z"/>
+  `
+if(i===18)out=`
+    <path fill="#13101a" d="M12 0h1v1h1v3h1v1h2v-2h1v-1h1v1h1v3h1v2h2v6h-1v1h-1v5h-1v1h-2v1h-2v1h-2v1h-4v-1h-2v-1h-2v-1h-2v-1h-1v-4h-1v-1h-1v-1h-1v-6h1v-1h1v1h1v-3h1v-2h3v2h2v-2h1v-1h1v-1h1z"/>
+    <path fill="#d53b20" d="M12 1h1v1h-1zM11 2h1v1h-1zM5 3h1v1h-1zM10 3h1v1h-1zM18 3h1v1h-1zM13 4h1v1h-1zM4 5h1v1h-1zM9 5h1v1h-1zM14 5h1v1h-1zM17 5h1v1h-1zM19 6h1v1h-1zM1 8h1v1h-1zM21 8h1v1h-1zM1 13h1v1h-1zM21 13h1v1h-1zM2 14h1v1h-1z"/>
+    <path fill="#ff8232" d="M12 2h1v1h-1zM11 3h1v1h-1zM5 4h1v1h-1zM10 4h1v2h-1zM18 4h1v2h-1zM6 5h1v2h-1zM4 6h1v1h-1zM17 6h1v1h-1zM1 9h1v2h-1zM21 9h1v1h-1zM1 12h1v1h-1zM21 12h1v1h-1zM2 13h1v1h-1z"/>
+    <path fill="#ffda3b" d="M12 3h1v2h-2v-1h1zM5 5h1v2h-1zM13 5h1v1h-1zM7 6h2v1h-2zM15 6h2v1h-2zM18 6h1v1h1v2h-2zM4 7h1v1h-1zM3 8h1v1h-1zM2 9h1v2h-1zM20 9h1v1h-1zM21 10h1v1h-1zM1 11h1v1h-1zM2 12h1v1h-1z"/>
+    <path fill="#fff78b" d="M11 5h2v1h-2zM9 6h2v1h-2zM13 6h2v1h-2zM5 7h1v1h-1zM17 7h1v2h-1zM4 8h1v1h-1zM6 8h2v1h-2zM3 9h1v2h-1zM5 9h1v1h-1zM19 9h1v1h-1zM20 10h1v1h-1z"/>
+    <path fill="#fff7dd" d="M11 6h2v1h-2zM6 7h4v1h-4zM14 7h3v2h-1v-1h-2zM5 8h1v1h-1zM10 8h4v1h2v1h2v1h-1v1h-2v1h-2v1h-2v-1h-2v-1h-2v-1h-1v-1h2v-1h2zM4 9h1v1h-1zM11 10h-1v1h4v-1zM18 9h1v1h-1z"/>
+    <path fill="#ffdc7c" d="M2 11h1v1h-1zM4 11h1v1h2v1h-2v2h2v-2h2v1h2v9h-1v-1h-2v-1h-2v-1h-2zM9 18h-1v2h2v-2z"/>
+    <path fill="#fc923a" d="M19 11h1v9h-2v1h-2v-2h-2v2h2v1h-2v1h-1v-9h2v-1h2v2h2v-2h-2v-1h2zM16 16h-1v2h2v-2z"/>
+    <path fill="#f28c24" d="M21 11h1v1h-1z"/>
+  `
+if(i===19)out=`
+    <path fill="#13101a" d="M8 1h3v1h1v2h4v-1h3v1h1v2h1v2h1v4h1v5h-1v3h-1v1h-2v1h-9v-1h-2v1h-5v-1h-1v-1h-1v-14h1v-1h1v-2h1v-1h4z"/>
+    <path fill="#c3ffa3" d="M8 2h1v2h-4v-1h3zM9 5h1v1h-1zM12 5h5v1h-5z"/>
+    <path fill="#66d661" d="M9 2h1v2h1v3h-5v-1h1v-1h2v1h1v-1h-1zM5 4h1v1h-1zM17 4h1v3h-1v1h-2v-1h1v-1h1zM12 6h1v1h-1z"/>
+    <path fill="#227944" d="M10 2h1v2h-1zM4 3h1v2h-1zM6 4h3v1h-2v1h-1v1h-1v-2h1zM11 4h1v3h-1zM16 4h1v1h-1zM18 4h1v3h-1zM13 6h3v1h-1v1h-1v-1h-1z"/>
+    <path fill="#79422b" d="M3 5h1v1h-1zM2 6h1v1h-1zM4 7h1v1h-1zM19 7h1v1h-1zM2 8h1v1h-1zM20 11h1v1h-1zM17 12h3v1h-3zM21 15h1v1h-1zM4 16h1v1h2v-1h1v1h2v1h-8v-1h2zM13 16h3v1h1v1h-4zM17 16h4v1h-4zM2 19h1v1h-1zM20 19h1v1h-1zM3 20h5v1h-5zM11 20h8v1h-8z"/>
+    <path fill="#d57c40" d="M3 6h1v1h-1zM5 8h6v1h-1v1h-2v-1h-3zM13 8h6v1h1v2h-1v-1h-1v-1h-3v1h-2v1h-1v-2h1zM2 9h1v7h-1zM11 11h1v1h-1zM12 12h1v2h-1zM17 13h3v1h-3zM21 13h1v1h-1zM11 14h1v1h-1zM10 15h1v1h-1zM12 17h1v1h7v1h-8zM3 18h6v1h-6z"/>
+    <path fill="#a4512d" d="M2 7h2v1h1v1h-2v-1h-1zM19 8h1v1h-1zM20 9h1v2h-1zM3 10h6v1h-1v2h2v1h-1v1h-1v1h-1v-5h-2v5h-1v1h-2v-1h1zM11 10h1v1h-1zM13 10h6v1h1v1h-3v1h-1v-2h-2v2h2v1h-1v2h-2v1h-1v-1h-1v-1h1v-1h1v-2h-1v-1h1zM10 11h1v1h-1zM20 13h1v1h-1zM16 14h1v2h-1zM21 14h1v1h-1zM2 18h1v1h-1zM9 18h1v1h-1zM20 18h1v1h-1zM3 19h6v1h-6zM11 19h9v1h-9z"/>
+    <path fill="#ffb47b" d="M3 9h5v1h-5zM15 9h3v1h-3zM17 14h1v1h-1z"/>
+    <path fill="#fff7dd" d="M5 11h2v1h-2zM14 11h2v1h-2z"/>
+    <path fill="#54fafa" d="M5 14h2v1h-1v1h1v1h-2z"/>
+    <path fill="#ffda3b" d="M18 14h2v1h-1v1h-1z"/>
+    <path fill="#f28c24" d="M20 14h1v2h-2v-1h1zM17 15h1v1h-1z"/>
+    <path fill="#bceafa" d="M6 15h1v1h-1z"/>
+  `
+return '<svg class="face" aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+out+'</svg>'}
+
+const $=id=>document.getElementById(id),type=['아바타','칭호'],ranks=['일반','희귀','영웅','전설'];
+const medal='<svg aria-label="업적 전용" role="img" class="medal" viewBox="0 0 12 14" shape-rendering="crispEdges"><path fill="#ff647c" d="M2 0h3v2h2V0h3v4H8v2h2v6H8v2H4v-2H2V6h2V4H2z"/><path fill="#ffe4ad" d="M5 6h2v2h2v2H7v2H5v-2H3V8h2z"/></svg>';
+const empty={n:'칭호 없음',g:0,p:0},item=(k,i)=>items[k][i]??empty,grade=x=>'g'+x.g,rank=x=>x.p===0?'기본':ranks[x.g],badge=x=>'<span class="badge">'+(x.cond?medal:'')+x.n+'<i class="shine"></i></span>';
+let amt,tryOn,worn,owned,kind,order,filter;
+function card(x,i){
+const selected=tryOn[kind]===i, status=x.cond?'잠금':worn[kind]===i?'착용 중':owned[kind].has(i)?(x.p?'보유':'무료'):x.p+'P';
+return '<button data-index="'+i+'" class="card '+grade(x)+(x.cond?' lock':'')+'" aria-pressed="'+selected+'"><small>'+(x.cond?medal:'')+rank(x)+'</small>'+(kind?badge(x):sprite(x.id)+'<strong>'+x.n+'</strong>')+(x.cond?'<small>'+x.cond+'</small>':'')+'<b class="'+(x.cond?'locked':'')+'">'+status+'</b></button>'}
+function catalog(){
+$('av').setAttribute('aria-pressed',!kind);$('ti').setAttribute('aria-pressed',!!kind);
+const tests=[()=>true,x=>x.p===0,x=>x.p>0,x=>!!x.cond];
+$('filters').innerHTML=['전체','무료','상점','업적'].map((label,j)=>{let count=items[kind].filter(tests[j]).length;return count?'<button data-f="'+j+'" aria-pressed="'+(filter===j)+'">'+label+' '+count+'</button>':''}).join('');
+$('filters').querySelectorAll('button').forEach(el=>el.onclick=()=>{filter=+el.dataset.f;catalog();$('filters').querySelector('[aria-pressed=true]').focus({preventScroll:true})});
+$('list').classList.toggle('titles',!!kind);
+$('list').innerHTML=items[kind].map((x,i)=>tests[filter](x)?card(x,i):'').join('');
+$('list').querySelectorAll('button').forEach(el=>el.onclick=()=>{let i=+el.dataset.index;tryOn[kind]=i;preview();$('list').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===el));$('msg').textContent=items[kind][i].n+' 미리보기';if(innerWidth<=850){$('look').scrollIntoView();$('look').focus({preventScroll:true})}})
+}
+function preview(){
+const a=item(0,tryOn[0]),t=item(1,tryOn[1]);
+$('stage').innerHTML='<div class="'+grade(t)+'">'+badge(t)+'</div><div class="'+grade(a)+(a.id===7?' runner':'')+'"><div class="frame">'+sprite(a.id)+'<i class="shine"></i></div></div><h2>수박Fan</h2>';
+$('buy').innerHTML=tryOn.map((i,k)=>{let x=item(k,i);return '<div class="buy"><div><small>'+type[k]+' · '+rank(x)+'</small><br>'+(x.cond?medal:'')+x.n+(x.cond?'<div class="locked">'+x.cond+'<small>'+(x.later?'미출시 활동':'업적 지급 준비 중')+'</small></div>':'')+'</div><button '+(x.cond||worn[k]===i?'disabled':owned[k].has(i)?'':'class="ok"')+'>'+(x.cond?'업적 잠금':worn[k]===i?'착용 중':owned[k].has(i)?'장착':x.p+'P 구매')+'</button></div>'}).join('');
+$('buy').querySelectorAll('button').forEach((el,k)=>el.onclick=()=>{let i=tryOn[k],x=item(k,i);if(x.cond)return;if(owned[k].has(i))return wear(k,i);order=[k,i];$('receipt').innerHTML='<b>'+x.n+'</b> · '+type[k]+' · '+x.p+'P<br>상시 판매 · 구매 즉시 장착<br>잔액 '+amt+'P → '+(amt<x.p?'부족 ('+(x.p-amt)+'P 더 필요)':(amt-x.p)+'P')+'<br>기존 '+type[1-k]+' 유지 · '+item(1-k,worn[1-k]).n;$('confirmBuy').disabled=amt<x.p;$('dialog').showModal()})
+}
+function render(){
+$('balance').textContent=amt.toLocaleString('ko-KR')+'P';catalog();preview();
+$('equipped').innerHTML=sprite(item(0,worn[0]).id)+'<div><em>착용 중</em><br>'+item(0,worn[0]).n+' · '+item(1,worn[1]).n+'</div>';
+$('bag').innerHTML=owned.map((set,k)=>'<div class="group"><small>'+type[k]+'</small>'+[...set].map(i=>'<button data-k="'+k+'" data-i="'+i+'" aria-pressed="'+(worn[k]===i)+'">'+(k?'':sprite(item(k,i).id))+item(k,i).n+'</button>').join('')+'</div>').join('');
+$('bag').querySelectorAll('button').forEach(el=>el.onclick=()=>wear(+el.dataset.k,+el.dataset.i))
+}
+function wear(k,i){if(!owned[k].has(i))return;worn[k]=tryOn[k]=i;render();$('msg').textContent=i===-1?'칭호를 해제했습니다.':item(k,i).n+' 장착 완료';$('bag').querySelector('[data-k="'+k+'"][data-i="'+i+'"]').focus({preventScroll:true})}
+function reset(){amt=1000;owned=[new Set([0,1,2,3]),new Set([-1])];worn=[0,-1];tryOn=[19,17];kind=0;filter=0;$('msg').textContent='';render()}
+$('confirmBuy').onclick=()=>{let [k,i]=order,x=item(k,i);if(x.p>0&&amt>=x.p&&!owned[k].has(i)){amt-=x.p;owned[k].add(i);wear(k,i)}$('dialog').close()};
+$('cancel').onclick=()=>$('dialog').close();
+function change(k){kind=k;if(k&&filter===1)filter=0;catalog()}
+$('av').onclick=()=>change(0);$('ti').onclick=()=>change(1);$('reset').onclick=reset;
+$('old').innerHTML=sprite(-1)+'수박Fan';$('motion').onclick=()=>$('motion').setAttribute('aria-pressed',document.body.classList.toggle('still'));reset()
+</script></html>

@@ -1,3 +1,5 @@
+import type { Equipment } from "../collection/types";
+
 const reserved = ["운영자", "관리자", "운영진", "admin", "moderator"];
 const prohibited = ["시발", "씨발", "개새끼", "병신", "fuck", "shit"];
 
@@ -9,8 +11,9 @@ export function nicknameError(nickname: string) {
   if (prohibited.some(word => lower.includes(word))) return "PROHIBITED_NICKNAME";
 }
 
-export function publicProfile({ nickname }: { nickname: string }) {
-  return { nickname, avatar: "default" } as const;
+export function publicProfile({ nickname }: { nickname: string }, equipment?: Equipment) {
+  const avatar = equipment?.avatar ?? "default";
+  return { nickname, avatar, ...(equipment?.title ? { title: equipment.title } : {}) };
 }
 
 export function nextChangeAt(changedAt: Date | null) {

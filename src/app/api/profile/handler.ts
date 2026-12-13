@@ -1,3 +1,4 @@
+import { CollectionError, readCollection } from "@/entities/collection/store";
 import { nextChangeAt, nicknameError, publicProfile } from "@/entities/player-profile/policy";
 import { readProfile, saveNickname } from "@/entities/player-profile/store";
 import { database, invalid, json, jsonBody, pointContext, pointSession } from "../points";
@@ -5,13 +6,14 @@ import { database, invalid, json, jsonBody, pointContext, pointSession } from ".
 export async function profileRequest(request: Request, api = { session: pointSession, database }) {
   try {
     const session = await api.session(request.headers);
-    const access = pointContext(request, session && session.session.expiresAt.getTime() > Date.now() ? session : null);
+    if (!session || session.session.expiresAt.getTime() <= Date.now()) return json(401, { code: "LOGIN_REQUIRED" });
+    const access = pointContext(request, session);
     if (access instanceof Response) return access;
     const { owner, context, post, cursor } = access;
     if (cursor !== undefined || (post && !request.headers.has("x-wallet-scope"))) return invalid();
 
     let profile;
-    if (post && session) {
+    if (post) {
       const body = await jsonBody(request);
       if (!body || Object.keys(body).length !== 1 || typeof body.nickname !== "string") return invalid();
       const code = nicknameError(body.nickname);
@@ -26,13 +28,15 @@ export async function profileRequest(request: Request, api = { session: pointSes
     } else {
       profile = await readProfile(api.database(), owner);
     }
+    const { equipped } = await readCollection(api.database(), session);
     return json(200, {
       ...context,
-      publicProfile: publicProfile(profile),
+      publicProfile: publicProfile(profile, equipped),
       isDefault: profile.changedAt === null,
       nextChangeAt: nextChangeAt(profile.changedAt),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof CollectionError && error.code === "LOGIN_REQUIRED") return json(401, { code: error.code });
     return json(503, { code: "PROFILE_UNAVAILABLE" });
   }
 }

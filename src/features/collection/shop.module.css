@@ -1,0 +1,127 @@
+.layout {
+  max-width: 1160px;
+  margin: 20px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 18px;
+  font-size: 15px;
+}
+.list { display: grid; gap: 16px; min-width: 0; }
+.list > div, .preview > div { padding: 18px; }
+.between, .categories, .filters, .buy, .worn { display: flex; align-items: center; gap: 9px; }
+.between { justify-content: space-between; flex-wrap: wrap; }
+.between h1, .between h2 { font-size: 20px; }
+.between small, .preview small, .note { color: var(--pixel-muted); font-size: 13px; }
+.categories { margin: 14px 0; }
+.filters { gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+.catalog button {
+  background: var(--pixel-raised);
+  border: 2px solid var(--pixel-frame);
+  box-shadow: inset 0 2px #ffffff18, 0 3px var(--pixel-shadow);
+  padding: 6px 10px;
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--pixel-press);
+}
+.catalog button:active { transform: translateY(2px); }
+.categories button { flex: 1; }
+.categories button[aria-pressed="true"] {
+  background: var(--pixel-selected);
+  color: var(--pixel-on-accent);
+  border-color: #ffeb87;
+  box-shadow: inset 0 -4px #d69927, 0 3px var(--pixel-shadow);
+}
+.filters button { font-size: 13px; }
+.filters button[aria-pressed="true"] {
+  border-color: var(--pixel-info);
+  color: var(--pixel-info);
+  background: #092126;
+  box-shadow: none;
+}
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.catalog .card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: #101010;
+  border-color: #4e4b47;
+  font-size: 14px;
+  gap: 5px;
+  min-height: 170px;
+  padding: 8px;
+  min-width: 0;
+}
+.catalog .card[data-kind="title"] { min-height: 138px; }
+.card[aria-pressed="true"] { background: #292310; border-color: var(--pixel-selected); }
+.card .check {
+  background-color: var(--pixel-selected);
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.card small { align-self: start; font-size: 13px; padding-right: 15px; }
+.card b { color: var(--pixel-action); white-space: nowrap; }
+.card b[data-locked="true"], .buy p, .details b, .preview [role="alert"] { color: #ff8879; }
+.condition { font-size: 13px; color: var(--pixel-muted); }
+.catalog button:hover { border-color: var(--pixel-ink); }
+.catalog button:focus-visible, .preview:focus-visible, .clear:focus-visible, .receipt button:focus-visible {
+  outline: 3px solid var(--pixel-focus);
+  outline-offset: 2px;
+}
+.preview {
+  position: sticky;
+  align-self: start;
+  top: 10px;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  padding-bottom: 4px;
+}
+.stage {
+  background: radial-gradient(#292723 1px, transparent 1px) 0 0 / 14px 14px var(--pixel-black);
+  text-align: center;
+  padding: 20px 8px 10px;
+  margin: 13px 0;
+  border: 2px solid #484440;
+}
+.stage strong { display: block; margin-top: 6px; font-size: 17px; }
+.buy { padding: 9px 0; border-top: 1px solid var(--pixel-bevel); }
+.buy > div { flex: 1; min-width: 0; }
+.buy button { white-space: nowrap; }
+.buy p { font-size: 13px; }
+.clear { color: var(--pixel-info); cursor: pointer; font-size: 13px; min-height: 44px; }
+.worn { margin-top: 8px; border-top: 2px dashed var(--pixel-bevel); padding-top: 10px; font-size: 14px; }
+.worn strong, .preview [role="status"] { color: var(--pixel-success); }
+.note { padding: 8px 0; }
+.receipt[data-slot="dialog-content"] {
+  background: var(--pixel-panel);
+  border: 2px solid var(--pixel-frame);
+  box-shadow: inset 0 3px var(--pixel-bevel), 0 4px var(--pixel-shadow);
+  font-weight: 700;
+  padding: 22px 16px 16px;
+}
+.receipt .details { display: grid; gap: 6px; color: var(--pixel-ink); }
+.details strong { font-size: 16px; color: var(--pixel-action); }
+@media (max-width: 1120px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+  .preview { grid-row: 1; position: static; max-height: none; overflow: visible; }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .list > div, .preview > div { padding: 12px; }
+  .stage { margin: 7px 0; padding-top: 14px; }
+  .stage strong { font-size: 14px; }
+  .buy { padding: 5px 0; font-size: 14px; }
+  .filters button { flex: auto; }
+}
+@media (max-width: 650px) {
+  .between h1, .between h2 { font-size: 17px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .catalog .card { min-height: 150px; font-size: 13px; padding: 8px 6px; }
+  .card small, .condition { font-size: 12px; }
+  .filters button, .buy button { padding: 4px 6px; font-size: 13px; }
+  .worn { font-size: 13px; }
+}

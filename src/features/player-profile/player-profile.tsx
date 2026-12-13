@@ -6,6 +6,9 @@ import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, Pixel
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import { ArenaHeader } from "../arena-playback/arena-header";
 import arena from "../arena-playback/arena.module.css";
+import type { Catalog } from "../collection/appearance";
+import { Locker } from "../collection/locker";
+import { useCollection } from "../collection/use-collection";
 import { HistoryPages } from "../point-wallet/history-pages";
 import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
@@ -59,7 +62,8 @@ function BetRow({ bet }: { bet: Bets["history"][number] }) {
   );
 }
 
-function Dashboard({ session, refresh }: { session: Ready; refresh: () => void }) {
+function Dashboard({ session, refresh, catalog }: { session: Ready; refresh: () => void; catalog: Catalog }) {
+  const { state, busy, notice, change } = useCollection(session, refresh);
   // Keep both pages alive while Radix mounts only the selected tab panel.
   const wallet = useHistory("wallet", session, refresh);
   const bets = useHistory("bets", session, refresh);
@@ -67,9 +71,12 @@ function Dashboard({ session, refresh }: { session: Ready; refresh: () => void }
     <main className={styles.dashboard}>
       <PixelPanel className={styles.profile}>
         <h1>내 프로필</h1>
-        <Nickname initial={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
+        <Nickname catalog={catalog} equipped={state?.equipped ?? session.collection.equipped}
+          initial={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
+      {state && <Locker profile catalog={catalog} state={state} busy={busy} notice={notice}
+        onEquip={item => void change(item ? { action: "equip", itemId: item.id } : { action: "clearTitle" })} />}
       <PixelPanel className={styles.history}>
         <PixelTabs defaultValue={session.positions.tab} onValueChange={tab => session.remember({ tab })}>
           <PixelTabList aria-label="내역">
@@ -109,7 +116,7 @@ function Dashboard({ session, refresh }: { session: Ready; refresh: () => void }
   );
 }
 
-export function PlayerProfile({ initialReduced }: { initialReduced: boolean }) {
+export function PlayerProfile({ initialReduced, catalog }: { initialReduced: boolean; catalog: Catalog }) {
   const feedback = usePixelFeedback("home", initialReduced);
   const { view, refresh, logout } = useProfile();
 
@@ -125,7 +132,7 @@ export function PlayerProfile({ initialReduced }: { initialReduced: boolean }) {
           )}
         </ArenaHeader>
         {view.phase === "ready" ? (
-          <Dashboard key={view.generation} session={view} refresh={refresh} />
+          <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} />
         ) : (
           <main className={styles.notice}>
             <PixelPanel>

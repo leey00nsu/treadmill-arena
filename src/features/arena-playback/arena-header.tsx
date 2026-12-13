@@ -10,6 +10,7 @@ const pages = [
   { href: "/", label: "홈" },
   { href: "/arena", label: "경기장" },
   { href: "/racers", label: "레이서" },
+  { href: "/shop", label: "상점" },
 ] as const;
 
 export function ArenaHeader({ page, feedback, children }: {

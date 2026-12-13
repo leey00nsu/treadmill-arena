@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261213051625ASC2RG-collection-shop`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261213051625ASC2RG-collection-shop/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 응답 유실 후 늦은 커밋 재조회
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 024ebeb4a510bcdd9aae8e17395fa1e23083bd21
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 93a1e2202e0d26f77d3570daa12afeddd86e7d0f
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -51,7 +51,7 @@
   - Acceptance:
     - (검증 조건)
   - Checklist:
-    - [ ] (서브 태스크)
+    - [x] (서브 태스크)
   - Docs:
     - (docs 디렉터리 기준 `docs:<path>` 또는 프로젝트 루트 기준 `project:<path>` 대상을 사용하거나 이 섹션을 생략)
   - Review Evidence: -
@@ -77,6 +77,52 @@
 
 ---
 
+- [DONE][PRD-COLLECTION] T-261213051625ASC2RG-collection-shop-01 상품 카탈로그와 소유·구매·자동 장착 거래
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~3·5·6의 상품 공개 경계와 세션 검사, 원장 단일 차감, 장착 유지가 격리 DB에서 확인됐다. 정책·통합 검사 25건 통과.
+  - Checklist:
+    - [x] 서버 상품 56종과 공개 52종, 소유·장착 스키마와 마이그레이션, 지갑과 프로필 API를 연결한다.
+    - [x] 정책 및 DB 검증 계약을 실행하고 PRD와 인증 안내를 동기화한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-SHOP] T-261213051625ASC2RG-collection-shop-02 픽셀 상점·보관함과 프로필 외형 연동
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~6을 공개 상점과 본인 보관함에서 확인하고 등급·잠금·반응형·계정 전환을 검증했다. 3개 폭의 Chrome 확인 및 전체 215건 통과.
+  - Checklist:
+    - [x] 공용 헤더, 픽셀 아바타 21종, 칭호 배지, 미리보기·확인·착용 UI를 상점과 내 프로필에 연결한다.
+    - [x] 브라우저 시나리오와 회귀 검사를 수행하고 공통 UI·테마·토큰·개발 견본 영향을 검토해 디자인 문서를 갱신한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-SHOP] T-261213051625ASC2RG-collection-shop-03 아바타 8종 실루엣 개선과 24px 정수 배율 적용
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1·5·6의 도안 중 닌자 바나나, 황금 청테이프, 확성기 치어리더, 부서진 지갑, 불타는 주사위, 호루라기 심판, 왕관 콜라 캔, 구명조끼를 24px에서도 구분하며 나머지 13종과 상품 정책을 유지했다. 3개 화면 폭과 24·120px 비교를 확인했다.
+  - Checklist:
+    - [x] 24×24 도안 8종 수정, 상점 카드 72px·모바일 미리보기 96px·보관함 24px 적용, 120·72·48px 유지
+    - [x] 실제 화면 320·390·1440px와 전후 비교, lint·typecheck·build 및 회귀 검사
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +135,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +146,20 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-13 | PASS |
+| `pnpm typecheck` | 2026-12-13 | PASS |
+| `pnpm build` | 2026-12-13 | PASS |
+| `pnpm test:auth` | 2026-12-13 | PASS 6건 |
+| `pnpm test:props` | 2026-12-13 | PASS 20건 |
+| `pnpm test:race` | 2026-12-13 | PASS 123건 |
+| `pnpm test:wallet` | 2026-12-13 | PASS 8건 |
+| `pnpm test:betting` | 2026-12-13 | PASS 3건 |
+| `pnpm test:wallet:db` | 2026-12-13 | PASS 12건 |
+| `pnpm test:betting:db` | 2026-12-13 | PASS 23건 |
+| `pnpm test:profile:db` | 2026-12-13 | PASS 4건 |
+| `pnpm test:collection:db` | 2026-12-13 | PASS 7건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-13 | PASS 9건 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:0e5f7a06729a30f078fb3eace34ed8932859468a22aa15c0a5eb952973c7fa8b -->

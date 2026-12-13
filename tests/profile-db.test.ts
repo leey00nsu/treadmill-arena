@@ -246,3 +246,27 @@ test("one account gets one stable alias and only one concurrent change", async (
   assert.deepEqual(await request(a), results[win]);
   assert.deepEqual(await privateState(), before);
 });
+
+test("profile reads and nickname saves expose only the owned public appearance", async () => {
+  const login = await account();
+  const id = login.user.id;
+  await oracle.query(`insert into collection_ownership(user_id,item_id)
+    values($1,'avatar-tycoon'),($1,'title-tycoon'),($1,'title-owner')`, [id]);
+  await oracle.query(`insert into collection_equipment(user_id,avatar,title)
+    values($1,'avatar-tycoon','title-tycoon')`, [id]);
+  const before = await privateState();
+  const { data } = await request(login);
+  const appearance = { avatar: "avatar-tycoon", title: "title-tycoon" };
+  assert.deepEqual(data.publicProfile, { nickname: (await stored(login)).nickname, ...appearance });
+  const nickname = "A" + randomUUID().slice(0, 8);
+  const saved = await save(login, data.scope, nickname);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.publicProfile, { nickname, ...appearance });
+  assert.deepEqual(await request(login, { connection: second }), saved);
+  const { rows } = await oracle.query("select avatar,title from collection_equipment where user_id=$1", [id]);
+  assert.deepEqual(rows, [appearance]);
+  assert.deepEqual(await privateState(), before);
+  // A stale appearance must never publish an unowned avatar or an unreleased reward.
+  await oracle.query("update collection_equipment set avatar='avatar-trophy',title='title-owner' where user_id=$1", [id]);
+  assert.deepEqual((await request(login)).data.publicProfile, { nickname, avatar: "default" });
+});

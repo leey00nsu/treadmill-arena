@@ -1,33 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Equipment } from "@/entities/collection/types";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPoints } from "@/shared/ui/pixel/pixel-ui";
-import { NicknameRejected, saveNickname, type Profile } from "./use-profile";
+import { Appearance, outfit, type Catalog } from "../collection/appearance";
+import { NicknameRejected, type Profile } from "./use-account-page";
+import { saveNickname } from "./use-profile";
 import styles from "./profile.module.css";
 
 const deadline = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium",
 });
 
-function PublicPreview({ profile }: { profile: Profile["publicProfile"] }) {
-  return (
-    <section className={styles.preview} aria-label="공개 프로필 미리보기">
-      <svg role="img" aria-label="기본 픽셀 아바타" width="88" height="88" viewBox="0 0 24 24" shapeRendering="crispEdges">
-        <path fill="var(--pixel-black)" d="M8 2h8v1h2v1h1v2h2v3h1v7h-2v2h-2v1h2v2h1v3H3v-3h1v-2h2v-1H5v-2H3v-2H2V8h1V6h2V4h1V3h2z" />
-        <path fill="var(--pixel-action)" d="M8 3h8v1h2v2h1v2H8v1H6v6H4v-2H3V9h1V7h2V5h2zm-1 12h3v1h9v1h-2v1H8v-1H7zM4 24v-3h2v-1h2v4zm12 0v-4h2v1h2v3z"/>
-        <path fill="var(--pixel-ink)" d="M8 4h4v1H8v1H6V5h2zm1 16h6v1h-2v3h-2v-3H9z"/>
-        <path fill="var(--pixel-warning)" d="M3 10h3v2H3zm11-7h2v5h-2zM8 17h9v1H8z"/>
-        <path fill="var(--pixel-info)" d="M9 10h11v1H9zm1 1h2v2h-2zm6 0h2v2h-2z"/>
-        <path fill="var(--pixel-bevel)" d="M8 13h1v1h11v1H9v-1H8z"/>
-      </svg>
-      <div>
-        <h2><PixelIcon name="eye" size={18} />공개 닉네임</h2>
-        <strong dir="auto">{profile.nickname}</strong>
-      </div>
-    </section>
-  );
-}
-
-export function Nickname({ initial, points, signal, refresh }: {
+export function Nickname({ initial, points, signal, refresh, catalog, equipped }: {
+  catalog: Catalog;
+  equipped: Equipment;
   initial: Profile;
   points: number;
   signal: AbortSignal;
@@ -82,7 +68,13 @@ export function Nickname({ initial, points, signal, refresh }: {
 
   return (
     <>
-      <PublicPreview profile={profile.publicProfile} />
+      <section className={styles.preview} aria-label="공개 프로필 미리보기">
+        <Appearance compact {...outfit(catalog, equipped)} />
+        <div>
+          <h2><PixelIcon name="eye" size={18} />공개 닉네임</h2>
+          <strong dir="auto">{profile.publicProfile.nickname}</strong>
+        </div>
+      </section>
       {mode === "edit" || mode === "saving" ? (
         <form className={styles.form} onSubmit={submit} onKeyDown={event => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing && mode === "edit") cancel();

@@ -1,8 +1,8 @@
 # 인증과 권한
 
-홈(`/`), 경기장(`/arena`), 레이서 도감(`/racers`)은 게스트에게도 공개된다. 홈은 세션 조회와 별도로 중계와 ‘경기장 입장하기’ 링크를 제공한다. 인증 설정이 없거나 조회에 실패하면 게스트로 표시한다. 로그인한 채 홈을 열어도 지갑·개인 베팅을 조회하거나 출석·구제 지급을 시작하지 않는다.
+홈(`/`), 경기장(`/arena`), 레이서 도감(`/racers`), 상점(`/shop`)은 게스트에게도 공개된다. 홈은 세션 조회와 별도로 중계와 ‘경기장 입장하기’ 링크를 제공한다. 인증 설정이 없거나 조회에 실패하면 게스트로 표시한다. 로그인한 채 홈을 열어도 지갑·개인 베팅을 조회하거나 출석·구제 지급을 시작하지 않는다.
 
-세 화면의 공용 헤더에서 설정 오른쪽의 계정 아이콘을 누르면 게스트에게 Google 로그인 모달이 열린다. 성공하면 `/auth/return`을 거쳐 홈으로 돌아온다. 취소·실패로 `/?login=failed`에 돌아오면 모달에서 오류를 안내하고 재시도를 제공한다. 로그인 전에 선택한 보호 동작은 자동으로 실행하지 않는다.
+공용 헤더에서 설정 오른쪽의 계정 아이콘을 누르면 게스트에게 Google 로그인 모달이 열린다. 성공하면 `/auth/return`을 거쳐 홈으로 돌아온다. 취소·실패로 `/?login=failed`에 돌아오면 모달에서 오류를 안내하고 재시도를 제공한다. 로그인 전에 선택한 보호 동작은 자동으로 실행하지 않는다.
 
 로그인한 사용자는 같은 버튼으로 계정 메뉴를 연다. 홈과 도감에서는 기존 세션에서 가져온 이름과 사진을 사용하고 메뉴에서 로그아웃할 수 있다. 잔액은 경기장 메뉴에서만 표시한다. 홈이나 도감에서 로그아웃하면 게스트로 홈을 연다. 로그아웃 실패 시 메뉴에서 다시 시도할 수 있다. 다른 탭의 세션 변경과 뒤로가기로 홈이나 도감에 복귀할 때도 계정 표시를 갱신한다.
 
@@ -37,10 +37,28 @@ Better Auth가 Google OAuth와 PostgreSQL 세션을 처리한다. Google 계정�
 ## 본인 프로필
 
 - `GET /api/profile`과 `POST /api/profile`은 매 요청에서 Better Auth DB 세션으로 소유자를 정한다. 관리자도 본인만 조회·변경할 수 있다. 쿼리 매개변수와 사용자 ID를 받지 않으며 성공·실패 응답 모두 `Cache-Control: private, no-store`를 사용한다.
-- 첫 조회 때 미설정 계정에 기본 별칭을 발급한다. 성공 응답의 `publicProfile`에는 `nickname`과 기본 픽셀 아바타를 뜻하는 `avatar` 값 `"default"`만 담는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
+- 첫 조회 때 미설정 계정에 기본 별칭을 발급한다. 조회와 저장 응답의 `publicProfile`에는 `nickname`, 장착 아바타 ID `avatar`와 착용 중일 때만 칭호 ID `title`을 담는다. 기본 헬멧은 `"default"`다. 닉네임 변경은 장착 상태에 영향을 주지 않는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
 - 저장은 `BETTER_AUTH_URL`과 같은 출처에서 현재 세션의 `scope`를 `X-Wallet-Scope` 헤더로 보내고 JSON 객체에 `nickname` 한 필드만 담는다. 지갑·베팅과 같은 세션 구분값을 사용한다. [닉네임 규칙](./treadmill-arena-prd.md#37-공개-프로필과-수집품-prd-public-profile-prd-collection)을 적용하고 저장 후 조회와 같은 형식으로 응답한다. 응답을 잃으면 다시 조회해 결과를 확인한다.
 - 요청 오류·필수 헤더 누락은 400(`INVALID_REQUEST`), 닉네임 형식·예약어·비속어 위반은 각각 400(`INVALID_NICKNAME`, `RESERVED_NICKNAME`, `PROHIBITED_NICKNAME`)이다. 미인증·만료는 401, 다른 출처의 저장은 403이다.
 - 세션 변경은 409(`SESSION_CHANGED`), 중복은 409(`NICKNAME_TAKEN`), 변경 기간 제한은 409(`NICKNAME_COOLDOWN`과 `nextChangeAt`)이다. 장애 시 503(`PROFILE_UNAVAILABLE`)을 반환한다. 다른 계정 정보와 내부 오류는 포함하지 않는다.
+
+## 상점과 본인 보관함
+
+- `GET /shop/account`는 계정 메뉴 전용으로 세션과 일치하는 X-Wallet-Scope가 필요하다. 본인 이름과 사진, scope와 만료 시각만 비공개·저장 금지 응답으로 돌려준다. 상점 진입 시 베팅 내역을 가져오지 않는다.
+
+- 상점은 서버에서 공개 상품 52종만 전달한다. 게스트도 조합을 미리 볼 수 있다. 구매나 장착을 시도하면 로그인 모달을 열고 로그인 후에는 사용자가 동작을 다시 선택한다. 상점 진입으로 경기 중계, 출석·구제, 베팅이나 다른 탭의 세션 갱신을 시작하지 않는다.
+- `GET /api/collection`은 DB 세션으로 확인한 본인에게만 `scope`, `expiresAt`(UTC ISO 8601), 잔액 `points`, 무료 4종을 포함한 보유 ID 배열 `owned`, 장착 ID 쌍 `equipped`를 반환한다. 기본값은 `{"avatar":"default","title":null}`이다. 잔액·보유·장착은 한 시점의 값이다. 관리자의 조회 범위도 같다.
+- `POST /api/collection`은 같은 출처에서 `X-Wallet-Scope`에 현재 세션 구분값을 담아 아래 JSON 형식 중 하나로 요청한다. 첫 조회 이후에는 GET에도 같은 헤더를 사용할 수 있다. 쿼리 매개변수, 계정 ID, 역할, 임의 차감액 등 추가 필드는 허용하지 않는다. 모든 응답은 `Cache-Control: private, no-store`를 사용한다.
+
+| 동작 | 요청 예시 | 성공 시 반영 |
+| --- | --- | --- |
+| 구매 | `{"action":"buy","itemId":"avatar-tycoon","expectedPrice":400}` | 확인한 가격과 서버 판매가가 일치해야 한다. 최초 구매에만 차감하고 해당 종류를 착용한다. |
+| 장착 | `{"action":"equip","itemId":"default"}` | 보유한 상품의 슬롯만 바꾼다. 판매가 끝나도 사용할 수 있다. |
+| 칭호 해제 | `{"action":"clearTitle"}` | 아바타를 유지하고 칭호만 지운다. |
+
+- POST 성공 응답은 조회 결과에 `purchased`를 추가한다. 신규 결제에만 `true`다. 이미 보유한 상품을 재구매하면 차감이나 재장착 없이 현재 상태를 반환한다. 응답을 잃으면 다시 조회한다.
+- 잘못된 입력·비공개 ID·필수 헤더 누락은 400(`INVALID_REQUEST`), 미인증·세션 삭제·만료는 401(`LOGIN_REQUIRED`), 다른 출처의 쓰기는 403(`INVALID_ORIGIN`), 장애는 503(`COLLECTION_UNAVAILABLE`)이다. 쓰기를 확정하기 직전에 세션을 다시 잠가 확인하며 취소된 경우 거래 전체를 되돌린다.
+- 409는 세션 변경(`SESSION_CHANGED`), 가격 변경(`PRICE_CHANGED`), 판매 종료·업적 전용(`NOT_FOR_SALE`), 잔액 부족(`INSUFFICIENT_POINTS`), 미보유 장착(`NOT_OWNED`)을 구분한다. 가격이 바뀌면 목록을 갱신하고 다시 동의를 받는다. 로그아웃·만료·계정 교체 시 이전 계정의 상태와 늦게 도착한 응답을 버린다.
 
 ## 개발 검증
 

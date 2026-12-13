@@ -1,0 +1,64 @@
+.look {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  min-width: 0;
+}
+.look[data-compact="true"] { font-size: 14px; gap: 10px; }
+.look small { color: var(--pixel-muted); font-size: 12px; }
+.face { display: block; filter: drop-shadow(2px 3px var(--pixel-shadow)); flex: none; }
+.medal { display: inline-block; width: 16px; height: 18px; margin-right: 4px; vertical-align: middle; }
+.frame .medal { position: absolute; bottom: -4px; right: -6px; }
+.tone, .frame, .badge { color: #e8e4d8; }
+:is(.tone, .frame, .badge)[data-grade="rare"] { color: #4dd9ff; }
+:is(.tone, .frame, .badge)[data-grade="epic"] { color: #c084fc; }
+:is(.tone, .frame, .badge)[data-grade="legendary"] { color: #ffd447; }
+.badge, .frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  background: #101010;
+  border: 2px solid currentColor;
+  padding: 4px 9px;
+}
+.frame { padding: 6px; background: var(--pixel-panel); }
+:is(.badge, .frame)[data-grade="rare"] { outline: 1px solid currentColor; outline-offset: 2px; }
+:is(.badge, .frame)[data-grade="epic"] { box-shadow: 0 0 14px #c084fc55; }
+:is(.badge, .frame)[data-grade="legendary"] {
+  border-color: #fff2a2 #e59b21 #a85b0c #ffdd4f;
+  box-shadow: 0 0 0 2px #5c3c0e, inset 0 0 0 2px #60410f;
+}
+.badge[data-grade="legendary"] { background: linear-gradient(#543400 0 25%, #362400 25% 70%, #211601 70%); }
+:is(.badge, .frame):is([data-grade="epic"], [data-grade="legendary"])::before,
+.frame[data-grade="legendary"]::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(40% 0,60% 0,60% 40%,100% 40%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 40%,40% 40%);
+}
+.frame[data-grade="legendary"]::after { inset: auto auto 4px -10px; width: 18px; height: 18px; }
+.shine { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-reduced="false"] :is(.frame, .badge)::before { animation: star 1.6s steps(3) infinite; }
+  [data-reduced="false"] .frame::after { animation: star 2s steps(4) infinite reverse; }
+  [data-reduced="false"] .shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 42%, #ffffe448 42% 50%, transparent 50%);
+    animation: glint 3.3s steps(14) infinite;
+  }
+  [data-reduced="false"] .frame[data-runner="true"] .face {
+    filter: drop-shadow(-4px 1px #54fafa55) drop-shadow(-9px 1px #b16bff44);
+  }
+}
+@keyframes star { 50% { opacity: .3; transform: translateY(5px); } }
+@keyframes glint { 0% { transform: translateX(-100%); } 45%, 100% { transform: translateX(100%); } }
+@media (max-width: 850px) {
+  .look[data-compact="false"] .face { width: 96px; height: 96px; }
+}

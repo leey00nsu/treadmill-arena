@@ -68,6 +68,22 @@ export const playerProfile = pgTable(
   ],
 );
 
+export const collectionOwnership = pgTable(
+  "collection_ownership",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull(),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);
+
+export const collectionEquipment = pgTable("collection_equipment", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  avatar: text("avatar").default("default").notNull(),
+  title: text("title"),
+});
+
 export const pointLedger = pgTable(
   "point_ledger",
   {

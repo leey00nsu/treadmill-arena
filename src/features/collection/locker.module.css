@@ -1,0 +1,25 @@
+.locker { grid-column: 1 / -1; font-size: 14px; }
+.heading, .group, .group button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.heading { justify-content: space-between; }
+.heading h2 { font-size: 20px; }
+.heading small, .group h3 { font-size: 13px; color: var(--pixel-muted); }
+.heading a { color: var(--pixel-info); padding: 10px 4px; }
+.group { margin-top: 12px; }
+.group h3 { width: 100%; }
+.group button {
+  padding: 6px 9px;
+  min-height: 44px;
+  max-width: 100%;
+  background: var(--pixel-raised);
+  border: 2px solid var(--pixel-frame);
+  cursor: pointer;
+}
+.group button[aria-pressed="true"] {
+  border-color: var(--pixel-success);
+  color: var(--pixel-success);
+  background: #132a22;
+}
+.group button[aria-disabled="true"] { cursor: default; }
+.group button:hover { border-color: var(--pixel-ink); }
+.locker :focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
+.locker p:not(:empty) { color: var(--pixel-success); margin-top: 10px; }
