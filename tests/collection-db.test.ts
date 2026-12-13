@@ -277,3 +277,40 @@ test("sale closes at the deadline while the owner can continue to equip", async 
     item.endsAt = previous;
   }
 });
+
+test("only owned rewards can be equipped, none can be bought, stale private IDs stay invisible", async () => {
+  const owner = await account();
+  const other = await account();
+  const rewards = ["avatar-burning-dice", "title-prophet", "avatar-golden-dice", "title-regular",
+    "title-win-collector", "title-big-voice", "title-view-rookie"];
+  const stale = ["title-owner", "title-golden-voice", "title-sponsor", "title-broadcaster", "title-egg-rock"];
+  await oracle.query("insert into collection_ownership(user_id,item_id) select $1, unnest($2::text[])",
+    [owner.user.id, [...rewards, ...stale]]);
+  const { data } = await request(owner);
+  assert.deepEqual(data.owned.slice(free.length).sort(), [...rewards].sort());
+  assert.equal(data.extraItems, undefined);
+  const otherData = (await request(other)).data;
+  assert.deepEqual(otherData.owned, free);
+  assert.equal(otherData.extraItems, undefined);
+  for (const id of stale) {
+    assert.ok(!JSON.stringify(data).includes(id));
+    for (const body of [equip(id), { ...title, itemId: id }]) {
+      assert.deepEqual(await request(owner, { body, scope: data.scope }), { status: 400, data: { code: "INVALID_REQUEST" } });
+    }
+  }
+  const before = await snapshot(other);
+  for (const id of rewards) {
+    const buy = { ...title, itemId: id };
+    for (const [login, scope] of [[owner, data.scope], [other, otherData.scope]] as const) {
+      assert.deepEqual(await request(login, { scope, body: buy }), { status: 409, data: { code: "NOT_FOR_SALE" } });
+    }
+    assert.deepEqual(await request(other, { scope: otherData.scope, body: equip(id) }),
+      { status: 409, data: { code: "NOT_OWNED" } });
+    const result = await request(owner, { scope: data.scope, body: equip(id) });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.equipped[id.startsWith("avatar-") ? "avatar" : "title"], id);
+  }
+  assert.deepEqual(await snapshot(other), before);
+  assert.equal((await snapshot(owner)).points, 500);
+  assert.equal((await snapshot(owner)).entries, 0);
+});

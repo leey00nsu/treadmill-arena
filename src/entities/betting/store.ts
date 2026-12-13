@@ -1,12 +1,13 @@
 import "server-only";
 
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { betReceipts, bets, raceEntries, races, user } from "@/shared/db/schema";
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
+import { betReceipts, bets, collectionEquipment, collectionOwnership, raceEntries, races, user } from "@/shared/db/schema";
 import { DISPLAY_MS } from "@/shared/replay/timing";
 import {
   changePoints, HISTORY_PAGE_SIZE, lockWallet, parseWalletCursor, WalletError,
   type WalletDatabase, type WalletSession, type WalletTransaction,
 } from "../wallet/store";
+import { publicCatalog } from "../collection/catalog";
 import { canReserveBet, hitRate, maximumPayout } from "./rules";
 
 export type BetRequest = Pick<typeof betReceipts.$inferSelect, "raceId" | "racerId" | "requestId"> & { expectedBet?: number } & (
@@ -24,6 +25,24 @@ const receiptFields = {
   requestId: betReceipts.requestId, raceId: betReceipts.raceId, racerId: betReceipts.racerId,
   allIn: betReceipts.allIn, amount: betReceipts.amount, acceptedAt: betReceipts.acceptedAt,
 };
+
+// The account lock serializes this snapshot with purchases and equipment changes.
+// Unowned or stale reward IDs must never establish a fandom match.
+async function firstEquipment(tx: WalletTransaction, userId: string) {
+  const { avatar, title } = collectionEquipment;
+  const owned = await tx.select({ avatar, title, id: collectionOwnership.itemId }).from(collectionEquipment)
+    .leftJoin(collectionOwnership, and(
+      eq(collectionOwnership.userId, collectionEquipment.userId),
+      or(eq(collectionOwnership.itemId, avatar), eq(collectionOwnership.itemId, title)),
+    )).where(eq(collectionEquipment.userId, userId));
+  const [equipped] = owned;
+  if (!equipped) return { avatar: "default", title: null };
+  const free = publicCatalog.some(item => item.source === "free" && item.id === equipped.avatar);
+  return {
+    avatar: free || owned.some(item => item.id === equipped.avatar) ? equipped.avatar : "default",
+    title: owned.some(item => item.id === equipped.title) ? equipped.title : null,
+  };
+}
 
 // The caller commits the receipt and all its effects in the same transaction.
 export async function placeBet(tx: WalletTransaction, session: WalletSession, request: BetRequest) {
@@ -67,7 +86,9 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   if (bet) {
     await tx.update(bets).set({ amount: bet.amount + amount }).where(eq(bets.id, bet.id));
   } else {
-    await tx.insert(bets).values({ userId, raceId, entryId: entry.id, amount });
+    await tx.insert(bets).values({
+      userId, raceId, entryId: entry.id, amount, firstEquipment: await firstEquipment(tx, userId),
+    });
   }
   await tx.update(races).set({ totalBetPool: race.totalBetPool + amount }).where(eq(races.id, raceId));
   await tx.update(raceEntries).set({ userBetPool: entry.userBetPool + amount }).where(eq(raceEntries.id, entry.id));

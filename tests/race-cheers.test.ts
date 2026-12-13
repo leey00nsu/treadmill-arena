@@ -189,3 +189,41 @@ for (const invalid of ["disconnect", "revoke"]) {
     assert.deepEqual(f.sent.map(e => e.senderKey), ["other-seat"]);
   });
 }
+
+test("요청 키는 동시 재전송과 쿨타임 이후에도 수락·저장·방송을 반복하지 않는다", async () => {
+  const requestId = "00000000-0000-4000-8000-000000000002";
+  const body = { ...input, requestId };
+  const saved: string[] = [];
+  const sent: CheerEvent[] = [];
+  let time = start;
+  let fail = true;
+  const receive = createCheerReceiver({
+    async transact(_, request, decide) {
+      const result = decide({
+        raceId, status: "RACING", entered: true, nickname: "코드오랑우탄",
+        serverTime: new Date(time), sampledAt: 0, expiresAt: new Date(start + 100_000),
+        raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400, eliminations: [],
+      }, saved.includes(request.requestId) ? { raceId, racerId: "ball", kind: "cheer", acceptedAt: new Date(start) } : undefined);
+      if (result.fresh) {
+        if (fail) throw new Error("rollback");
+        saved.push(request.requestId);
+      }
+      return result;
+    },
+  }, () => "seat", event => sent.push(event), () => 0);
+  const send = (value: unknown) => receive({ userId: "u", token: "token" }, value);
+  assert.equal((await send({ ...body, requestId: "bad" })).status, 400);
+  assert.equal((await send(body)).status, 503);
+  assert.equal(saved.length + sent.length, 0);
+  fail = false;
+  const [a, b] = await Promise.all([send(body), send(body)]);
+  assert.equal(a.status, 200);
+  assert.deepEqual(b, a);
+  time += 3000;
+  assert.deepEqual(await send(body), a);
+  assert.equal((await send({ ...body, phrase: "BOO" })).status, 409);
+  assert.equal((await send({ ...body, racerId: "duck" })).status, 409);
+  assert.deepEqual(saved, [requestId]);
+  assert.equal(sent.length, 1);
+  assert.equal("requestId" in sent[0], false);
+});

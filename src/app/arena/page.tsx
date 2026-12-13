@@ -1,4 +1,4 @@
-import { publicCatalog } from "@/entities/collection/catalog";
+import { audienceCatalog } from "@/entities/collection/catalog";
 import { AudienceProvider } from "@/features/arena-playback/audience-layer";
 import { Arena } from "@/features/arena-playback/arena";
 import { WalletDialog, WalletTrigger } from "@/features/point-wallet/wallet-dialog";
@@ -11,7 +11,7 @@ export default function ArenaPage() {
   const login = <LoginDialog trigger={<PixelButton variant="default">로그인하고 받기</PixelButton>} />;
   return (
     <WalletDialog login={login}>
-      <AudienceProvider catalog={publicCatalog}>
+      <AudienceProvider catalog={audienceCatalog}>
         <Arena reward={<WalletTrigger />} />
       </AudienceProvider>
     </WalletDialog>

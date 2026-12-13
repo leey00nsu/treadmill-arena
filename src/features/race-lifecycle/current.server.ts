@@ -1,11 +1,16 @@
 import "server-only";
 
+import { and, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type Client, type PoolClient } from "pg";
+import { recordAchievementActivity } from "../../entities/achievements/store.server";
+import { lockWallet } from "../../entities/wallet/ledger";
+import { CHEER_COOLDOWN_MS } from "../../shared/cheers";
+import * as schema from "../../shared/db/schema";
 import { readProfile } from "../../entities/player-profile/store";
-import { publicCatalog } from "../../entities/collection/catalog";
+import { audienceItemId } from "../../entities/collection/catalog";
 import type { AudienceProfile } from "./audience";
-import { createCheerReceiver, type CheerLogin, type CheerState } from "./cheers";
+import { createCheerReceiver, type CheerLogin, type CheerState, type CheerStore } from "./cheers";
 import type { CurrentRace, RaceRead } from "./snapshot";
 import { createRaceFeed } from "./stream";
 
@@ -80,14 +85,41 @@ export async function readCheerState(client: Client | PoolClient, login: CheerLo
   return { ...state, expiresAt: session.rows[0]?.expiresAt ?? null };
 }
 
-async function currentCheerState(login: CheerLogin, racerId: string) {
-  // 접수 기준 시각에 연결 풀 대기 시간을 더하지 않는다.
-  const client = await getPool().connect();
-  try {
-    return await readCheerState(client, login, racerId);
-  } finally {
-    client.release();
-  }
+export function createCheerStore(pool: () => Pool): CheerStore {
+  const { achievementReaction: reactions, races, session } = schema;
+  return {
+    async transact(login, input, decide) {
+      const { userId, token } = login;
+      const { requestId, raceId, racerId } = input;
+      const client = await pool().connect();
+      try {
+        return await drizzle(client, { schema }).transaction(async tx => {
+          await lockWallet(tx, userId);
+          // finish() needs FOR UPDATE. Once FINISHED is visible, all accepted
+          // reactions for the race are committed and no new one can enter.
+          await tx.select({ id: races.id }).from(races).where(eq(races.id, raceId)).for("share");
+          await tx.select({ id: session.id }).from(session)
+            .where(and(eq(session.userId, userId), eq(session.token, token))).for("share");
+          const [previous] = await tx.select().from(reactions)
+            .where(and(eq(reactions.userId, userId), eq(reactions.requestId, requestId)));
+          const [latest] = await tx.select({ time: reactions.acceptedAt }).from(reactions)
+            .where(eq(reactions.userId, userId)).orderBy(desc(reactions.acceptedAt)).limit(1);
+          const state = await readCheerState(client, login, racerId);
+          const result = decide(state, previous, latest && latest.time.getTime() + CHEER_COOLDOWN_MS);
+          if (result.fresh) {
+            const { kind, viewingMs, acceptedAt } = result.fresh;
+            const saved = await tx.insert(reactions).values({ userId, requestId, raceId, racerId, kind, viewingMs, acceptedAt });
+            if (saved.rowCount !== 1 || !await recordAchievementActivity(
+              tx, userId, requestId, { type: "reaction", raceId, kind }, acceptedAt,
+            )) throw new Error("Incomplete audience reaction");
+          }
+          return result;
+        });
+      } finally {
+        client.release();
+      }
+    },
+  };
 }
 
 // Only the target connection supplies the account and session. Never use the viewer's cookies.
@@ -135,9 +167,8 @@ async function readAudience(tokens: string[]): Promise<AudienceProfile[]> {
   `, [tokens]);
   return rows.map(row => ({
     userId: row.userId, token: row.token, remainingMs: row.remainingMs,
-    avatar: publicCatalog.find(item => item.kind === "avatar" && item.id === row.avatar &&
-      (item.source === "free" || row.ownsAvatar))?.id ?? "default",
-    title: publicCatalog.find(item => item.kind === "title" && item.id === row.title && row.ownsTitle)?.id ?? null,
+    avatar: audienceItemId("avatar", row.avatar, row.ownsAvatar) ?? "default",
+    title: audienceItemId("title", row.title, row.ownsTitle),
   }));
 }
 
@@ -148,5 +179,5 @@ const runtime = globalThis as typeof globalThis & {
 };
 export const raceFeed = runtime.treadmillArenaRaceFeed ??= createRaceFeed(readCurrentRace, undefined, readAudience, currentAudienceName);
 export const receiveCheer = runtime.treadmillArenaCheer ??= createCheerReceiver(
-  currentCheerState, raceFeed.audienceKey, raceFeed.broadcastCheer,
+  createCheerStore(getPool), raceFeed.audienceKey, raceFeed.broadcastCheer,
 );

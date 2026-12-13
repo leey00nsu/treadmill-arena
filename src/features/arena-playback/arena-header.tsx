@@ -14,7 +14,7 @@ const pages = [
 ] as const;
 
 export function ArenaHeader({ page, feedback, children }: {
-  page: typeof pages[number]["label"] | "내 프로필";
+  page: typeof pages[number]["label"] | "내 프로필" | "내 업적";
   feedback: ReturnType<typeof usePixelFeedback>;
   children: ReactNode;
 }) {

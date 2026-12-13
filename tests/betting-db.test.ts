@@ -846,7 +846,7 @@ test("두 계정의 창별 응원 권한을 조회 중에도 검증하고 베팅
   let offset = 0;
   const cheer = createCheerReceiver(async (login, racerId) => {
     const state = await readCheerState(client, login, racerId);
-    return { ...state, sampledAt: state.sampledAt + offset };
+    return { ...state, serverTime: new Date(state.serverTime.getTime() + offset), sampledAt: state.sampledAt + offset };
   }, channel.audienceKey, event => {
     sent.push(event);
     channel.broadcastCheer(event);

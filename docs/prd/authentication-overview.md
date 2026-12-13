@@ -46,12 +46,21 @@ Google 가입 시 사용자와 계정 연결을 저장한 뒤 Better Auth의 `se
 - 요청 오류·필수 헤더 누락은 400(`INVALID_REQUEST`), 닉네임 형식·예약어·비속어 위반은 각각 400(`INVALID_NICKNAME`, `RESERVED_NICKNAME`, `PROHIBITED_NICKNAME`)이다. 미인증·만료는 401, 다른 출처의 저장은 403이다.
 - 세션 변경은 409(`SESSION_CHANGED`), 중복은 409(`NICKNAME_TAKEN`), 변경 기간 제한은 409(`NICKNAME_COOLDOWN`과 `nextChangeAt`)이다. 장애 시 503(`PROFILE_UNAVAILABLE`)을 반환한다. 다른 계정 정보와 내부 오류는 포함하지 않는다.
 
+## 본인 업적과 달성 알림
+
+- `GET /api/achievements`는 현재 DB 세션의 본인에게만 `scope`, `expiresAt`, 전체와 분류별 달성 수·총수(`overall`, `categories`), 업적 목록 `items`, 대표 ID 배열 `featured`를 반환한다. 각 항목에 현재 값 `current`, 목표 `target`, 조건과 보상, 최초 달성 시각 `completedAt`(미달성 시 `null`), 전체 가입 계정 대비 달성 비율 `earnedPercent`(0~100)를 담는다. 미달성 히든은 `{"category":"hidden","locked":true}`만 보낸다.
+- `POST /api/achievements`는 같은 출처에서 현재 세션의 `X-Wallet-Scope`와 JSON 본문이 필요하다. 성공 응답에는 조회와 같은 세션 구분값과 만료 시각을 포함한다. 읽기와 쓰기 모두 쿼리 매개변수, 계정 지정 및 임의 진행도·보상 입력을 받지 않는다. 관리자의 권한도 동일하다. 성공과 실패 모두 `Cache-Control: private, no-store`를 적용한다.
+- `{"action":"feature","ids":["prophet","intuition"]}`은 본인이 달성한 서로 다른 업적 0~3개로 대표 목록을 한 번에 교체한다. 빈 배열은 전체 해제다. 성공하면 저장 순서대로 `featured`를 반환한다. 중복·초과·미달성·알 수 없는 ID는 모두 400(`INVALID_REQUEST`)이며 이전 목록을 유지한다.
+- `{"action":"claim"}`은 가장 오래된 미확인 알림 하나를 30초간 선점한다. 대상이 없거나 이미 선점 중이면 `notification`은 `null`이다. 선점하면 `id`, `claimToken`, `claimExpiresAt`, 모든 보상이 포함된 `achievement`를 받는다. 표시한 뒤 `{"action":"ack","id":"…","claimToken":"…"}`으로 확인한다. 동일한 확인을 반복해도 `acknowledged`는 `true`이며 다시 알리지 않는다. 표시 확인 없이 기한이 지나면 재선점할 수 있다. 재선점 이전의 토큰이나 다른 계정의 알림은 409(`CLAIM_CHANGED`)로 거부한다.
+- 미인증·만료·세션 삭제는 401(`LOGIN_REQUIRED`), 다른 출처의 쓰기는 403(`INVALID_ORIGIN`), 세션 교체는 409(`SESSION_CHANGED`), 장애는 503(`ACHIEVEMENTS_UNAVAILABLE`)이다. 세션이 바뀌면 이전 계정의 목록과 알림, 선점 정보를 버린다.
+
 ## 상점과 본인 보관함
 
 - `GET /shop/account`는 계정 메뉴 전용으로 세션과 일치하는 X-Wallet-Scope가 필요하다. 본인 이름과 사진, scope와 만료 시각만 비공개·저장 금지 응답으로 돌려준다. 상점 진입 시 베팅 내역을 가져오지 않는다.
 
 - 상점은 서버에서 공개 상품 52종만 전달한다. 게스트도 조합을 미리 볼 수 있다. 구매나 장착을 시도하면 로그인 모달을 열고 로그인 후에는 사용자가 동작을 다시 선택한다. 상점 진입으로 경기 중계, 출석·구제, 베팅이나 다른 탭의 세션 갱신을 시작하지 않는다.
 - `GET /api/collection`은 DB 세션으로 확인한 본인에게만 `scope`, `expiresAt`(UTC ISO 8601), 잔액 `points`, 무료 4종을 포함한 보유 ID 배열 `owned`, 장착 ID 쌍 `equipped`를 반환한다. 기본값은 `{"avatar":"default","title":null}`이다. 잔액·보유·장착은 한 시점의 값이다. 관리자의 조회 범위도 같다.
+- 상점 목록 밖의 획득 보상은 보관함의 `owned`에 포함하고 본인 전용 `extraItems`로 외형과 조건을 제공한다. 추가 항목이 없으면 이 필드를 생략한다. 히든 보상은 본인 달성과 소유를 모두 확인한다. 미출시 상품과 미달성 히든은 비공개 ID로 처리한다. 공개 관중석에서는 히든 장착 외형을 불투명한 표시 ID와 중립적인 이름으로 표시한다. 실제 상품 ID·조건·표시 ID의 연결은 획득자에게만 제공한다.
 - `POST /api/collection`은 같은 출처에서 `X-Wallet-Scope`에 현재 세션 구분값을 담아 아래 JSON 형식 중 하나로 요청한다. 첫 조회 이후에는 GET에도 같은 헤더를 사용할 수 있다. 쿼리 매개변수, 계정 ID, 역할, 임의 차감액 등 추가 필드는 허용하지 않는다. 모든 응답은 `Cache-Control: private, no-store`를 사용한다.
 
 | 동작 | 요청 예시 | 성공 시 반영 |
@@ -60,7 +69,7 @@ Google 가입 시 사용자와 계정 연결을 저장한 뒤 Better Auth의 `se
 | 장착 | `{"action":"equip","itemId":"default"}` | 보유한 상품의 슬롯만 바꾼다. 판매가 끝나도 사용할 수 있다. |
 | 칭호 해제 | `{"action":"clearTitle"}` | 아바타를 유지하고 칭호만 지운다. |
 
-- POST 성공 응답은 조회 결과에 `purchased`를 추가한다. 신규 결제에만 `true`다. 이미 보유한 상품을 재구매하면 차감이나 재장착 없이 현재 상태를 반환한다. 응답을 잃으면 다시 조회한다.
+- POST 성공 응답은 조회 결과에 `purchased`를 추가한다. 신규 결제에만 `true`다. 업적 전용 보상은 보유 여부와 무관하게 판매하지 않는다. 이미 구매한 상점 상품을 재구매하면 차감이나 재장착 없이 현재 상태를 반환한다. 응답을 잃으면 다시 조회한다.
 - 잘못된 입력·비공개 ID·필수 헤더 누락은 400(`INVALID_REQUEST`), 미인증·세션 삭제·만료는 401(`LOGIN_REQUIRED`), 다른 출처의 쓰기는 403(`INVALID_ORIGIN`), 장애는 503(`COLLECTION_UNAVAILABLE`)이다. 쓰기를 확정하기 직전에 세션을 다시 잠가 확인하며 취소된 경우 거래 전체를 되돌린다.
 - 409는 세션 변경(`SESSION_CHANGED`), 가격 변경(`PRICE_CHANGED`), 판매 종료·업적 전용(`NOT_FOR_SALE`), 잔액 부족(`INSUFFICIENT_POINTS`), 미보유 장착(`NOT_OWNED`)을 구분한다. 가격이 바뀌면 목록을 갱신하고 다시 동의를 받는다. 로그아웃·만료·계정 교체 시 이전 계정의 상태와 늦게 도착한 응답을 버린다.
 

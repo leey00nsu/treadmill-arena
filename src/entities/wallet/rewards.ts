@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq, sql } from "drizzle-orm";
 import { races, user } from "@/shared/db/schema";
+import { recordAchievementActivity } from "../achievements/store.server";
 import { dailyStatus } from "./day";
 import { changePoints, lockWallet, type WalletSession, type WalletTransaction } from "./store";
 
@@ -34,6 +35,9 @@ export async function claimDaily(
   });
   if (result.applied) {
     await tx.update(user).set({ lastDailyClaimAt: now }).where(eq(user.id, userId));
+    await recordAchievementActivity(tx, userId, day.date, {
+      type: "daily", kstDate: day.date, balanceAfter: result.points,
+    }, now);
   }
   return {
     status: result.applied ? "claimed" : "already_claimed",
@@ -82,5 +86,8 @@ export async function grantRelief(
     userId, type: "RELIEF", referenceId: raceId, description: "파산 구제",
     direction: "credit", amount: 1, createdAt: now,
   });
+  if (result.applied) {
+    await recordAchievementActivity(tx, userId, raceId, { type: "relief", balanceAfter: result.points }, now);
+  }
   return result.applied;
 }

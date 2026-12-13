@@ -82,6 +82,11 @@ export function AccountMenu({ profile, points, onLogout }: {
                 내 프로필
               </Link>
             </Dialog.Close>
+            <Dialog.Close asChild>
+              <Link href="/me/achievements" prefetch={false} className={`${pixel.frame} ${pixel.button} ${pixel.steel}`}>
+                내 업적
+              </Link>
+            </Dialog.Close>
             <PixelButton busy={pending} onClick={logout}>{pending ? "로그아웃 중…" : "로그아웃"}</PixelButton>
             {failed && <p role="alert">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
           </PixelPanel>

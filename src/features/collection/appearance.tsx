@@ -1,15 +1,10 @@
-import type { CollectionItem, Equipment } from "@/entities/collection/types";
+import type { CollectionItem } from "@/entities/collection/types";
+import { avatarSymbol, outfit } from "./catalog";
 import styles from "./appearance.module.css";
 
-export type Catalog = readonly CollectionItem[];
+export { outfit, type Catalog } from "./catalog";
 export const grades = { basic: "기본", common: "일반", rare: "희귀", epic: "영웅", legendary: "전설" };
 export const kinds = { avatar: "아바타", title: "칭호" };
-
-export function outfit(catalog: Catalog, equipment: Equipment) {
-  const avatar = catalog.find(item => item.id === equipment.avatar) ?? catalog.find(item => item.id === "default")!;
-  const title = catalog.find(item => item.id === equipment.title);
-  return { avatar, title };
-}
 
 export function Medal() {
   return (
@@ -23,7 +18,7 @@ export function Avatar({ item, size, label }: { item: CollectionItem; size: numb
   return (
     <svg className={styles.face} width={size} height={size} viewBox="0 0 24 24" shapeRendering="crispEdges"
       aria-hidden={!label} role={label ? "img" : undefined} aria-label={label}>
-      <use href={"/pixel/collection.svg#" + item.id} />
+      <use href={"/pixel/collection.svg#" + avatarSymbol(item)} />
     </svg>
   );
 }

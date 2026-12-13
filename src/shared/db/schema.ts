@@ -16,6 +16,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AchievementActivity, AchievementProgress } from "../../entities/achievements/rules.server";
+import type { Equipment } from "../../entities/collection/types";
+import type { ReactionKind } from "../cheers";
 import type { TrackPreset, TrackSettings } from "../replay/track";
 import type { RaceSimulationResult } from "../replay/result";
 
@@ -267,6 +270,8 @@ export const races = pgTable(
     raceEndsAt: raceTime("race_ends_at"),
     replayUrl: text("replay_url"),
     fallsUrl: text("falls_url"),
+    // Private counts keyed by permanent racer ID. Null means there was no verified summary.
+    strongCollisions: jsonb("strong_collisions").$type<Record<string, number>>(),
     preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
     winnerRacerId: text("winner_racer_id").references(() => racers.id),
     finishedAt: raceTime("finished_at"),
@@ -357,6 +362,7 @@ export const bets = pgTable(
     amount: integer("amount").notNull(),
     status: text("status", { enum: ["PENDING", "WON", "DRAW", "LOST", "REFUNDED"] }).default("PENDING").notNull(),
     payout: integer("payout"),
+    firstEquipment: jsonb("first_equipment").$type<Equipment>(),
     settledAt: raceTime("settled_at"),
   },
   (t) => [
@@ -402,5 +408,124 @@ export const betReceipts = pgTable(
     check("bet_receipts_amount_check", sql`
       ${t.amount} between 1 and 2147483647 / 3 and (${t.allIn} or ${t.amount} in (1, 5, 10))
     `),
+  ],
+);
+
+const achievementUser = () => text("user_id").notNull().references(() => user.id, { onDelete: "cascade" });
+const achievementTime = (name: string) => raceTime(name).default(sql`clock_timestamp()`).notNull();
+
+// Once processed, retain the source key and version but discard the private inputs.
+export const achievementActivity = pgTable(
+  "achievement_activity",
+  {
+    id: bigserial("id", { mode: "bigint" }).primaryKey(),
+    userId: achievementUser(),
+    kind: text("kind").$type<AchievementActivity["type"]>().notNull(),
+    sourceId: text("source_id").notNull(),
+    version: integer("version").notNull(),
+    occurredAt: achievementTime("occurred_at"),
+    payload: jsonb("payload").$type<{ event: AchievementActivity; owned: string[] }>(),
+    attempts: integer("attempts").notNull().default(0),
+    retryAt: raceTime("retry_at"),
+    processedAt: raceTime("processed_at"),
+  },
+  (t) => [
+    uniqueIndex("achievement_activity_source_unique").on(t.userId, t.kind, t.sourceId),
+    index("achievement_activity_pending_idx").on(t.userId, t.id).where(sql`${t.processedAt} is null`),
+    check("achievement_activity_state_check", sql`
+      (${t.processedAt} is null) = (${t.payload} is not null)
+      and ${t.attempts} >= 0 and length(${t.sourceId}) > 0
+    `),
+  ],
+);
+
+export const achievementProgress = pgTable("achievement_progress", {
+  userId: achievementUser().primaryKey(),
+  version: integer("version").notNull(),
+  state: jsonb("state").$type<AchievementProgress>().notNull(),
+});
+
+export const achievementCompletion = pgTable(
+  "achievement_completion",
+  {
+    userId: achievementUser(),
+    achievementId: text("achievement_id").notNull(),
+    activityId: bigint("activity_id", { mode: "bigint" }).notNull().references(() => achievementActivity.id),
+    version: integer("version").notNull(),
+    completedAt: raceTime("completed_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.achievementId] }),
+    index("achievement_completion_achievement_idx").on(t.achievementId),
+  ],
+);
+
+export const achievementNotification = pgTable(
+  "achievement_notification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    achievementId: text("achievement_id").notNull(),
+    createdAt: achievementTime("created_at"),
+    claimToken: uuid("claim_token"),
+    claimedAt: raceTime("claimed_at"),
+    acknowledgedAt: raceTime("acknowledged_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "achievement_notification_completion_fk",
+      columns: [t.userId, t.achievementId],
+      foreignColumns: [achievementCompletion.userId, achievementCompletion.achievementId],
+    }).onDelete("cascade"),
+    uniqueIndex("achievement_notification_unique").on(t.userId, t.achievementId),
+    index("achievement_notification_pending_idx").on(t.userId, t.createdAt).where(sql`${t.acknowledgedAt} is null`),
+    check("achievement_notification_claim_check", sql`
+      (${t.claimToken} is null) = (${t.claimedAt} is null)
+      and (${t.acknowledgedAt} is null or ${t.claimedAt} is not null)
+    `),
+  ],
+);
+
+export const achievementFeatured = pgTable(
+  "achievement_featured",
+  {
+    userId: text("user_id").notNull(),
+    slot: integer("slot").notNull(),
+    achievementId: text("achievement_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.slot] }),
+    uniqueIndex("achievement_featured_unique").on(t.userId, t.achievementId),
+    check("achievement_featured_slot_check", sql`${t.slot} between 1 and 3`),
+    foreignKey({
+      name: "achievement_featured_completion_fk",
+      columns: [t.userId, t.achievementId],
+      foreignColumns: [achievementCompletion.userId, achievementCompletion.achievementId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const achievementReaction = pgTable(
+  "achievement_reaction",
+  {
+    userId: achievementUser(),
+    requestId: uuid("request_id").notNull(),
+    raceId: uuid("race_id").notNull(),
+    racerId: text("racer_id").notNull(),
+    kind: text("kind").$type<ReactionKind>().notNull(),
+    viewingMs: integer("viewing_ms").notNull(),
+    acceptedAt: achievementTime("accepted_at"),
+    processedAt: raceTime("processed_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.requestId] }),
+    foreignKey({
+      name: "achievement_reaction_entry_fk",
+      columns: [t.raceId, t.racerId],
+      foreignColumns: [raceEntries.raceId, raceEntries.racerId],
+    }),
+    index("achievement_reaction_cooldown_idx").on(t.userId, t.acceptedAt),
+    index("achievement_reaction_pending_idx").on(t.raceId, t.userId).where(sql`${t.processedAt} is null`),
+    check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 70000`),
   ],
 );

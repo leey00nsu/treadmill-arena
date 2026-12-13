@@ -232,7 +232,7 @@ export function createRaceFeed(
           }
         }
 
-        const self = audience.join(receive, identify);
+        const self = audience.join(receive, identify, onBetting ? Date.parse(initial.snapshot.serverTime) : undefined);
         unsubscribe = () => {
           // 연결이 끝날 때까지 원본 요청을 유지해 중단 신호를 받는다.
           request.signal.removeEventListener("abort", close);
@@ -258,5 +258,5 @@ export function createRaceFeed(
     return new Response(stream, { headers });
   }
 
-  return { current, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey };
+  return { current, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof };
 }

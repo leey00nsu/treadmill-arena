@@ -261,6 +261,16 @@ export class EffectAudio {
     }
   }
 
+  // Never activate audio for a background event. Only borrow an already
+  // running effects channel, and let the caller cancel just this voice.
+  playNotice() {
+    if (!this.settings || this.settings.muted || !this.settings.effects) return;
+    const voice = this.start("select");
+    if (voice) return () => {
+      if (this.voices.has(voice)) this.release(voice);
+    };
+  }
+
   play(cue: PixelSound) {
     this.start(typeof cue === "number" ? "countdown" : cue === "GO!" ? "go" : cue);
     // The live winner cue already runs once after the final landing.

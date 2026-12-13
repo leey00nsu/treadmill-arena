@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { AchievementAction } from "@/entities/achievements/types";
 import type { CollectionAction } from "@/entities/collection/types";
 import type { publicProfile } from "@/entities/player-profile/policy";
 import { signOut } from "../sign-in/auth-client";
@@ -30,7 +31,7 @@ const messages: Record<string, string> = {
 };
 
 export async function request<T>(
-  path: string, signal: AbortSignal, scope?: string, body?: CollectionAction | { nickname: string },
+  path: string, signal: AbortSignal, scope?: string, body?: AchievementAction | CollectionAction | { nickname: string },
 ): Promise<T> {
   const headers = new Headers();
   if (scope) headers.set("X-Wallet-Scope", scope);

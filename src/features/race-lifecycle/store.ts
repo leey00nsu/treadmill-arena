@@ -17,6 +17,7 @@ export type Publication = {
   replayUrl: string;
   fallsUrl: string;
   result: NonNullable<Race["preparedResult"]>;
+  strongCollisions?: Race["strongCollisions"];
 };
 
 const revision = sql`${races.revision} + 1`;
@@ -147,7 +148,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           await tx.update(races).set({
             revision, publishedAt: new Date(Math.ceil(now)), raceStartsAt: action.startsAt,
             raceEndsAt: new Date(action.startsAt.getTime() + viewingMs(result.endTick)),
-            replayUrl, fallsUrl, preparedResult: result,
+            replayUrl, fallsUrl, preparedResult: result, strongCollisions: publication.strongCollisions ?? null,
           }).where(eq(races.id, race.id));
           return true;
         }

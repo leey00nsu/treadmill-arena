@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { reactionKind, type ReactionKind } from "../../cheers";
 import {
   arenaSoundDefaults, EffectAudio, type ArenaSound, type AudioChannel, type AudioStatus, type PixelSound,
 } from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
+
+// A layout notice borrows the current page's feedback without opening another audio context.
+export type PixelFeedbackRef = RefObject<{ audio: EffectAudio; reduced: boolean } | null>;
+export const PixelFeedbackTarget = createContext<PixelFeedbackRef | null>(null);
 
 export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", initialReduced = false) {
   const [{ volume, audioStatus, arenaSound }, setAudio] = useState<{
@@ -19,6 +23,16 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
   const [systemReduced, setSystemReduced] = useState(false);
   const [manualReduced, setManual] = useState(initialReduced);
   const reduced = systemReduced || manualReduced;
+
+  const targetRef = useContext(PixelFeedbackTarget);
+  useEffect(() => {
+    if (!targetRef || mode === "showcase") return;
+    const feedback = { audio, reduced };
+    targetRef.current = feedback;
+    return () => {
+      if (targetRef.current === feedback) targetRef.current = null;
+    };
+  }, [audio, mode, reduced, targetRef]);
 
   function setManualReduced(value: boolean) {
     setManual(value);

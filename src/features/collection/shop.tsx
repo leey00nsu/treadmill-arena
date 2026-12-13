@@ -12,6 +12,7 @@ import { request, useAccountPage, type Profile } from "../player-profile/use-acc
 import { AccountButton, AccountMenu, type AccountProfile } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
 import { Appearance, Avatar, grades, kinds, Medal, outfit, type Catalog } from "./appearance";
+import { accountCatalog } from "./catalog";
 import { CatalogGrid, period } from "./catalog-grid";
 import { Locker } from "./locker";
 import { Purchase } from "./purchase";
@@ -46,7 +47,7 @@ export function Shop({ catalog }: { catalog: Catalog }) {
   );
 }
 
-function Storefront({ catalog, session, phase, refresh }: {
+function Storefront({ catalog: baseCatalog, session, phase, refresh }: {
   catalog: Catalog;
   session: CollectionSession | null;
   phase: "ready" | "guest" | "loading" | "error";
@@ -54,6 +55,7 @@ function Storefront({ catalog, session, phase, refresh }: {
 }) {
   const router = useRouter();
   const { state, busy, notice, change } = useCollection(session, refresh);
+  const catalog = accountCatalog(baseCatalog, state);
   const [preview, setPreview] = useState<Equipment>(state?.equipped ?? { avatar: "default", title: null });
   const [stalePrices, setStalePrices] = useState<Record<string, number>>({});
   const look = useRef<HTMLElement>(null);
@@ -135,7 +137,7 @@ function Storefront({ catalog, session, phase, refresh }: {
                   {item?.source === "shop" && <small>{period(item)}</small>}
                   {item?.source === "free" && <small>무료</small>}
                   {item?.source === "achievement" && <>
-                    <p>{item.condition}</p><small>업적 지급 준비 중</small>
+                    <p>{item.condition}</p><small>{state?.owned.includes(item.id) ? "업적 보상 보유" : "달성 시 자동 지급"}</small>
                   </>}
                 </div>
                 {actionFor(kind, item)}

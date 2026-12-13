@@ -1,26 +1,39 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
+import { processPendingAchievements } from "../../entities/achievements/store.server";
 import { settlePending } from "../../entities/betting/settlement";
 import * as schema from "../../shared/db/schema";
 import { runRaceLoop } from "./loop";
 import { createPublisher } from "./publication";
+import { processSpectatorActivity } from "./spectator-activity";
 import { createRaceStore } from "./store";
 
-async function runSettlements(connectionString: string, signal: AbortSignal) {
+async function runBatch(connectionString: string, signal: AbortSignal, job: "정산" | "업적") {
   const pool = new Pool({
     connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
   });
-  pool.on("error", () => console.error("정산 DB 연결이 끊어졌습니다."));
+  pool.on("error", () => console.error(job + " DB 연결이 끊어졌습니다."));
   const db = drizzle(pool, { schema });
   try {
     while (!signal.aborted) {
       try {
-        const failed = await settlePending(db, signal);
-        if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
+        if (job === "정산") {
+          const failed = await settlePending(db, signal);
+          if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
+        } else {
+          try {
+            const pending = await processSpectatorActivity(db, signal);
+            if (pending) console.error(`관중 활동 처리 실패 ${pending}건을 다시 시도합니다.`);
+          } catch {
+            console.error("관중 활동 조회를 다시 시도합니다.");
+          }
+          const { failed, remaining } = await processPendingAchievements(db, signal);
+          if (failed) console.error(`업적 처리 실패 ${failed}건, 미처리 활동 ${remaining}건을 다시 시도합니다.`);
+        }
       } catch {
-        if (!signal.aborted) console.error("정산 DB 조회를 다시 시도합니다.");
+        if (!signal.aborted) console.error(job + " DB 조회를 다시 시도합니다.");
       }
       await sleep(1000, undefined, { signal }).catch(() => {});
     }
@@ -37,7 +50,8 @@ async function main() {
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  const settlements = runSettlements(connectionString, shutdown.signal);
+  const settlements = runBatch(connectionString, shutdown.signal, "정산");
+  const achievements = runBatch(connectionString, shutdown.signal, "업적");
   try {
     while (!shutdown.signal.aborted) {
       // 순차 실행 전용 연결이다. 트랜잭션 응답이 불확실하면 연결을 버리고 DB에서 다시 읽는다.
@@ -60,7 +74,7 @@ async function main() {
   } finally {
     stop();
     publisher.close();
-    await settlements;
+    await Promise.all([settlements, achievements]);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

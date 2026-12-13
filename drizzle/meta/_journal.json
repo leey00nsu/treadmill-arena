@@ -64,6 +64,20 @@
       "when": 1797142109118,
       "tag": "0008_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797178739040,
+      "tag": "0009_achievement_rewards",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797183059443,
+      "tag": "0010_first_arena_view",
+      "breakpoints": true
     }
   ]
 }

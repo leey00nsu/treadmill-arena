@@ -4,6 +4,7 @@ import { isPublicNickname } from "../../shared/nickname/policy";
 import type { CheerLogin } from "./cheers";
 
 const guest: Pick<AudienceMember, "avatar" | "title"> = { avatar: "default", title: null };
+const VIEW_KEEPALIVE_MS = 4000;
 const REFRESH_MS = 4000;
 const MAX_CHANGES = 256;
 
@@ -22,6 +23,8 @@ type Connection<T> = {
   member: AudienceMember;
   login?: CheerLogin;
   retry?: AudienceLogin;
+  identifying?: ReturnType<AudienceLogin>;
+  arenaClockOffset?: number;
   validUntil: number;
   refreshAt: number;
 };
@@ -33,6 +36,10 @@ function frame(event: AudienceEvent) {
 // One registry owns the metrics count, admission order and proof lifetime.
 export function createAudience<T>(now: () => number, read?: ReadAudience) {
   const connections = new Map<string, Connection<T>>();
+  // A one-shot keepalive POST may follow EventSource.close(), even during authentication.
+  const departed = new Map<string, {
+    owner: CheerLogin | ReturnType<AudienceLogin>; closedAt: number; until: number;
+  }>();
   const proofs = new Map<string, string>();
   let order = 0;
   let sequence = 0;
@@ -47,7 +54,8 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
   async function identifyConnection(proof: string, connection: Connection<T>, identify: AudienceLogin) {
     connection.retry = undefined;
     try {
-      const login = await Promise.resolve().then(identify);
+      connection.identifying = Promise.resolve().then(identify);
+      const login = await connection.identifying;
       if (login && connections.get(proof) === connection) connection.login = login;
     } catch {
       // Only transient failures retry. A confirmed guest needs a new authenticated stream.
@@ -55,14 +63,17 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
         connection.retry = identify;
         connection.refreshAt = now() + REFRESH_MS;
       }
+    } finally {
+      connection.identifying = undefined;
     }
   }
 
-  function join(listener: T, identify?: AudienceLogin): AudienceSelf {
+  function join(listener: T, identify?: AudienceLogin, arenaOpenedAt?: number): AudienceSelf {
     const key = randomUUID();
     const proof = randomBytes(32).toString("base64url");
     const member = { key, order: ++order, ...guest };
-    const connection: Connection<T> = { member, listener, validUntil: 0, refreshAt: 0 };
+    const arenaClockOffset = arenaOpenedAt === undefined ? undefined : arenaOpenedAt - now();
+    const connection: Connection<T> = { member, listener, arenaClockOffset, validUntil: 0, refreshAt: 0 };
     connections.set(proof, connection);
     proofs.set(key, proof);
     record({ type: "join", sequence: ++sequence, member });
@@ -73,6 +84,16 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
   function leave(proof: string) {
     const connection = connections.get(proof);
     if (!connection) return;
+    const { arenaClockOffset, validUntil } = connection;
+    const owner = connection.login ?? connection.identifying;
+    const at = now();
+    if (arenaClockOffset !== undefined && owner && (!validUntil || at < validUntil)) {
+      departed.set(proof, {
+        owner, closedAt: Math.floor(at + arenaClockOffset),
+        until: Math.min(at + VIEW_KEEPALIVE_MS, validUntil || Infinity),
+      });
+      setTimeout(() => departed.delete(proof), VIEW_KEEPALIVE_MS).unref();
+    }
     connections.delete(proof);
     proofs.delete(connection.member.key);
     record({ type: "leave", sequence: ++sequence, key: connection.member.key });
@@ -151,6 +172,21 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
         connection.login.userId === login.userId && connection.login.token === login.token) return connection.member.key;
   }
 
+  async function viewProof(login: CheerLogin, proof: string) {
+    // The view transaction checks the DB session itself. It need not wait for
+    // the first batched avatar refresh, which may never run on immediate exit.
+    const connection = connections.get(proof);
+    const owner = await Promise.resolve(connection?.login ?? connection?.identifying ?? departed.get(proof)?.owner)
+      .catch(() => null);
+    if (!owner || owner.userId !== login.userId || owner.token !== login.token) return;
+    const prior = departed.get(proof);
+    if (prior && prior.until > now()) return { closedAt: prior.closedAt };
+    const active = connections.get(proof);
+    if (active?.arenaClockOffset !== undefined && active.login === owner && (!active.validUntil || active.validUntil > now())) {
+      return { closedAt: undefined };
+    }
+  }
+
   async function nickname(key: string, lookup: ReadAudienceName) {
     const proof = proofs.get(key);
     const login = proof && connections.get(proof)?.login;
@@ -159,5 +195,5 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
     return audienceKey(login, proof) === key && isPublicNickname(value) ? value : null;
   }
 
-  return { connections, join, leave, refresh, snapshot, changesAfter, nickname, audienceKey, get sequence() { return sequence; } };
+  return { connections, join, leave, refresh, snapshot, changesAfter, nickname, audienceKey, viewProof, get sequence() { return sequence; } };
 }

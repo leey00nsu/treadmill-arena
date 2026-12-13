@@ -27,5 +27,7 @@ export function reactionKind(phrase: Phrase): ReactionKind {
 }
 
 type Cheer = { raceId: string; racerId: string; phrase: Phrase };
-export type CheerRequest = Cheer & { proof: string };
+export type CheerRequest = Cheer & { proof: string; requestId?: string };
 export type CheerEvent = Cheer & { senderKey: string; nickname: string; sequence: number; serverTime: string };
+
+export type ViewReport = { raceId: string; proof: string };

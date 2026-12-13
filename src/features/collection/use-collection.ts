@@ -37,6 +37,31 @@ export function useCollection(session: CollectionSession | null, refresh: () => 
   const signal = session?.signal;
   const [checking, setChecking] = useState(() => scope && unresolved?.scope === scope ? unresolved : undefined);
   const busy = saving || !!checking;
+  const [rewardPending, setRewardPending] = useState(false);
+
+  useEffect(() => {
+    const invalidate = () => setRewardPending(true);
+    const channel = window.BroadcastChannel ? new BroadcastChannel("arena-reward") : null;
+    channel?.addEventListener("message", invalidate);
+    window.addEventListener("arena-reward", invalidate);
+    return () => {
+      channel?.close();
+      window.removeEventListener("arena-reward", invalidate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!rewardPending || busy || !scope || !signal || signal.aborted) return;
+    let stopped = false;
+    void request<CollectionState>("/api/collection", signal, scope).then(latest => {
+      if (stopped || signal.aborted || pending.current) return;
+      setState(latest);
+      setRewardPending(false);
+    }, () => {
+      if (!stopped && !signal.aborted && !pending.current) refresh();
+    });
+    return () => { stopped = true; };
+  }, [rewardPending, busy, scope, signal, refresh]);
 
   useEffect(() => {
     if (!checking || !signal || signal.aborted || checking.scope !== scope) return;

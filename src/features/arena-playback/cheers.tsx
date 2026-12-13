@@ -120,6 +120,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   const [message, report] = useState("");
   const [sending, setSending] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const retry = useRef<(CheerRequest & { scope: string }) | null>(null);
   const [until, setUntil] = useState(0);
   const [at, setAt] = useState(() => performance.now());
   const now = serverTimeAt(sync, Math.max(at, sync.receivedAt));
@@ -150,6 +151,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
     function reset() {
       request.current?.abort();
       request.current = null;
+      retry.current = null;
       setSending(false);
       setUntil(0);
       report("");
@@ -172,7 +174,13 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
     setSending(true);
     report("");
     try {
-      const body: CheerRequest = { raceId: race.raceId, racerId: selected, phrase, proof };
+      // An interrupted response can follow a successful commit. Repeat the same
+      // action with its original ID, even if the audience proof has rotated.
+      const pending = retry.current;
+      const requestId = pending?.scope === scope && pending.raceId === race.raceId &&
+        pending.racerId === selected && pending.phrase === phrase ? pending.requestId : crypto.randomUUID();
+      const body: CheerRequest = { raceId: race.raceId, racerId: selected, phrase, proof, requestId };
+      retry.current = { ...body, scope };
       const response = await fetch("/api/races/cheers", {
         method: "POST", headers: { "Content-Type": "application/json", "X-Wallet-Scope": scope },
         signal: AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]),
@@ -180,6 +188,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
       });
       const result = await response.json();
       if (attempt.signal.aborted) return;
+      if (response.status < 500 && result.code !== "INVALID_AUDIENCE") retry.current = null;
       if (((response.ok && result.accepted) || response.status === 429) && Number.isFinite(result.retryAtMs)) {
         const received = performance.now();
         setAt(received);

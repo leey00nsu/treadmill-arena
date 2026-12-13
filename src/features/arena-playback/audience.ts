@@ -70,12 +70,14 @@ export function createAudienceStore() {
       if (self || !next || typeof next.key !== "string" || !next.key ||
           typeof next.proof !== "string" || !next.proof) return false;
       self = next;
+      publish(state);
       return true;
     },
     receive,
     clear() {
+      if (!self && !state) return;
       self = null;
-      if (state) publish(null);
+      publish(null);
     },
   };
 }

@@ -22,6 +22,7 @@ import { trackNames } from "../race-preview/contract";
 import { ArenaAccount } from "./arena-account";
 import { ArenaHeader } from "./arena-header";
 import { ArenaStage } from "./arena-stage";
+import { createViewReporter } from "./view-reporter";
 import { watchArena, type ArenaState } from "./controller";
 import { RaceStatus } from "./race-status";
 import { serverTimeAt, type ArenaSync, type MetricsStore } from "./sync";
@@ -157,6 +158,15 @@ export function Arena({ reward }: { reward: ReactNode }) {
   useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd), [crowd, stopCrowd, retainCrowd]);
   const sync = state.status === "live" ? state.sync : null;
   const race = sync?.snapshot;
+  // Keep a successful view across Broadcast unmounts on hide and reconnect.
+  const [reportView] = useState(() => createViewReporter());
+  const scope = book.account?.scope;
+  const audience = state.status === "live" ? state.audience : null;
+  useLayoutEffect(() => {
+    if (sync && audience && scope) {
+      return reportView(scope, sync.snapshot, audience, () => serverTimeAt(sync, performance.now()));
+    }
+  }, [reportView, scope, sync, audience]);
   const { getMixer, audioStatus, arenaSound } = feedback;
   useLayoutEffect(() => {
     if (!sync || document.hidden || audioStatus !== "on" || arenaSound?.muted) return audio.pause();

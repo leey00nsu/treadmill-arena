@@ -4,9 +4,11 @@ import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
+import { ProfileAchievements } from "../achievements/profile-achievements";
 import { ArenaHeader } from "../arena-playback/arena-header";
 import arena from "../arena-playback/arena.module.css";
 import type { Catalog } from "../collection/appearance";
+import { accountCatalog } from "../collection/catalog";
 import { Locker } from "../collection/locker";
 import { useCollection } from "../collection/use-collection";
 import { HistoryPages } from "../point-wallet/history-pages";
@@ -62,8 +64,9 @@ function BetRow({ bet }: { bet: Bets["history"][number] }) {
   );
 }
 
-function Dashboard({ session, refresh, catalog }: { session: Ready; refresh: () => void; catalog: Catalog }) {
+function Dashboard({ session, refresh, catalog: baseCatalog }: { session: Ready; refresh: () => void; catalog: Catalog }) {
   const { state, busy, notice, change } = useCollection(session, refresh);
+  const catalog = accountCatalog(baseCatalog, state);
   // Keep both pages alive while Radix mounts only the selected tab panel.
   const wallet = useHistory("wallet", session, refresh);
   const bets = useHistory("bets", session, refresh);
@@ -75,6 +78,7 @@ function Dashboard({ session, refresh, catalog }: { session: Ready; refresh: () 
           initial={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
+      <ProfileAchievements session={session} refresh={refresh} />
       {state && <Locker profile catalog={catalog} state={state} busy={busy} notice={notice}
         onEquip={item => void change(item ? { action: "equip", itemId: item.id } : { action: "clearTitle" })} />}
       <PixelPanel className={styles.history}>

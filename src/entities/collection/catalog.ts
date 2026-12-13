@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hiddenGoalByItem, rewardById } from "../achievements/catalog.server";
 import type { CollectionItem, Grade } from "./types";
 
 type Kind = CollectionItem["kind"];
@@ -15,8 +16,10 @@ function shop(kind: Kind, id: string, name: string, grade: Grade, price: number,
 }
 
 function reward(kind: Kind, id: string, name: string, grade: Grade, condition: string): CollectionItem {
-  return { id: kind + "-" + id, name, kind, grade, source: "achievement", condition, status: "coming_soon" };
+  return { id: kind + "-" + id, name, kind, grade, source: "achievement", condition };
 }
+
+const liveRewards = [...rewardById.values()];
 
 // IDs are permanent ownership and ledger keys. Keep expired offers here for their owners.
 export const publicCatalog: readonly CollectionItem[] = [
@@ -38,9 +41,6 @@ export const publicCatalog: readonly CollectionItem[] = [
   shop("avatar", "diamond-crown", "다이아몬드 왕관", "legendary", 400),
   shop("avatar", "cyber-runner", "네온 사이버 러너", "legendary", 400),
   shop("avatar", "tycoon", "포인트 재벌", "legendary", 400),
-  reward("avatar", "life-jacket", "구명조끼", "rare", "파산 5회"),
-  reward("avatar", "burning-dice", "불타는 주사위", "epic", "5연승"),
-  reward("avatar", "broken-wallet", "부서진 지갑", "rare", "5연패"),
 
   shop("title", "beast", "야수의 심장", "common", 20),
   shop("title", "today", "오늘만 사는 자", "common", 20),
@@ -57,22 +57,7 @@ export const publicCatalog: readonly CollectionItem[] = [
   shop("title", "vip", "VIP 관전자", "legendary", 200),
   shop("title", "landlord", "경기장 건물주", "legendary", 200),
   shop("title", "ruler", "트레드밀의 지배자", "legendary", 200),
-  reward("title", "intuition", "감 좋은데?", "common", "첫 승리"),
-  reward("title", "prophet", "예언자", "epic", "5연승"),
-  reward("title", "future", "미래에서 온 자", "legendary", "10연승"),
-  reward("title", "underdog", "역배의 신", "epic", "최저 베팅액 레이서 우승 적중"),
-  reward("title", "all-in", "올인의 화신", "epic", "100P 이상 ALL-IN 승리"),
-  reward("title", "indicator", "인간 지표", "rare", "5연패"),
-  reward("title", "bankruptcy", "파산 전문가", "epic", "파산 구제 10회"),
-  reward("title", "phoenix", "불사조", "epic", "구제 후 잔액 100P 회복"),
-  reward("title", "melon-fan", "수박 팬", "common", "수박에 10회 베팅"),
-  reward("title", "melon-chair", "수박 협회장", "legendary", "수박 우승 30회 적중"),
-  reward("title", "cheer-captain", "응원단장", "epic", "응원 500회"),
-  reward("title", "mood-maker", "분위기 메이커", "rare", "응원·야유 합산 10회"),
-  reward("title", "attendance", "개근왕", "epic", "30일 연속 출석"),
-  reward("title", "collector", "수집가", "rare", "아바타 10종 보유"),
-  reward("title", "completionist", "도감 완성", "legendary", "기본 레이서 12종 각각 우승 적중"),
-  reward("title", "fashionista", "패셔니스타", "rare", "칭호 10종 보유"),
+  ...liveRewards.filter(item => !hiddenGoalByItem.has(item.id)),
 ];
 
 // Unreleased activities have no public lookup, including for a stale ownership row.
@@ -82,6 +67,32 @@ export const unreleasedRewards: readonly CollectionItem[] = [
   reward("title", "sponsor", "평생 스폰서", "legendary", "누적 후원 30일"),
   reward("title", "broadcaster", "방송국 사장", "epic", "전광판 광고 10회 노출"),
 ];
+
+export const extraRewards = liveRewards.filter(item => hiddenGoalByItem.has(item.id));
+export const inventoryCatalog: readonly CollectionItem[] = [...publicCatalog, ...extraRewards];
+
+// Never serialize the inventory or the private-to-public mapping into a page.
+const appearances = new Map<string, CollectionItem>();
+const publicIds = new Map<string, string>();
+for (const item of inventoryCatalog) {
+  if (item.source !== "achievement") {
+    appearances.set(item.id, item);
+    publicIds.set(item.id, item.id);
+    continue;
+  }
+  const { kind, grade, source } = item;
+  const id = item.appearanceId ?? item.id;
+  const name = item.appearanceId ? (kind === "avatar" ? "특별 아바타" : "특별 칭호") : item.name;
+  appearances.set(id, { id, name, kind, grade, source, condition: "" });
+  publicIds.set(item.id, id);
+}
+export const audienceCatalog: readonly CollectionItem[] = [...appearances.values()];
+
+export function audienceItemId(kind: Kind, itemId: string | null, owned: boolean) {
+  const id = itemId && publicIds.get(itemId);
+  const item = id && appearances.get(id);
+  return item && item.kind === kind && (owned || item.source === "free") ? item.id : null;
+}
 
 export function onSale(item: CollectionItem, now: Date) {
   return item.source === "shop" && (item.endsAt === null || now.getTime() < Date.parse(item.endsAt));
