@@ -1,0 +1,38 @@
+import { nextChangeAt, nicknameError, publicProfile } from "@/entities/player-profile/policy";
+import { readProfile, saveNickname } from "@/entities/player-profile/store";
+import { database, invalid, json, jsonBody, pointContext, pointSession } from "../points";
+
+export async function profileRequest(request: Request, api = { session: pointSession, database }) {
+  try {
+    const session = await api.session(request.headers);
+    const access = pointContext(request, session && session.session.expiresAt.getTime() > Date.now() ? session : null);
+    if (access instanceof Response) return access;
+    const { owner, context, post, cursor } = access;
+    if (cursor !== undefined || (post && !request.headers.has("x-wallet-scope"))) return invalid();
+
+    let profile;
+    if (post && session) {
+      const body = await jsonBody(request);
+      if (!body || Object.keys(body).length !== 1 || typeof body.nickname !== "string") return invalid();
+      const code = nicknameError(body.nickname);
+      if (code) return json(400, { code });
+      const result = await saveNickname(api.database(), owner, body.nickname, session.session);
+      if (result.status === "expired") return json(401, { code: "LOGIN_REQUIRED" });
+      if (result.status === "taken") return json(409, { code: "NICKNAME_TAKEN" });
+      if (result.status === "cooldown") {
+        return json(409, { code: "NICKNAME_COOLDOWN", nextChangeAt: nextChangeAt(result.profile.changedAt) });
+      }
+      profile = result.profile;
+    } else {
+      profile = await readProfile(api.database(), owner);
+    }
+    return json(200, {
+      ...context,
+      publicProfile: publicProfile(profile),
+      isDefault: profile.changedAt === null,
+      nextChangeAt: nextChangeAt(profile.changedAt),
+    });
+  } catch {
+    return json(503, { code: "PROFILE_UNAVAILABLE" });
+  }
+}

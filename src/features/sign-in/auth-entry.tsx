@@ -11,8 +11,12 @@ const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60";
 const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
 
-export function LoginDialog({ loginFailed = false, trigger }: { loginFailed?: boolean; trigger?: ReactElement }) {
-  const [open, setOpen] = useState(loginFailed);
+export function LoginDialog({ loginFailed = false, defaultOpen = false, trigger }: {
+  loginFailed?: boolean;
+  defaultOpen?: boolean;
+  trigger?: ReactElement;
+}) {
+  const [open, setOpen] = useState(loginFailed || defaultOpen);
   const [failed, setFailed] = useState(loginFailed);
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController | null>(null);

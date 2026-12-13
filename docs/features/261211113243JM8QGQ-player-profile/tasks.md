@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113243JM8QGQ-player-profile`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113243JM8QGQ-player-profile/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 로그아웃과 변경 경합 및 잔액 정합성
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 36784b957ddb8bd24ecc756d9d23239216a3ac52
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 0914de60f85e2b498272f162b39392735b18f404
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -49,7 +49,7 @@
   - Acceptance:
     - (검증 조건)
   - Checklist:
-    - [ ] (서브 태스크)
+    - [x] (서브 태스크)
   - Docs:
     - (`docs:<path>` 또는 `project:<path>` 대상을 사용하거나 이 섹션을 생략)
   - Review Evidence: -
@@ -75,6 +75,50 @@
 
 ---
 
+- [DONE][PRD-PUBLIC-PROFILE] T-261211113243JM8QGQ-player-profile-01 공개 별칭과 닉네임 저장 규칙·본인 전용 API
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1·2·4~6의 인증·공개 필드·동시 중복·168시간 경계와 잔액 불변이 인증·정책 6건과 두 격리 DB별 통합 3건으로 확인됐다.
+  - Checklist:
+    - [x] 프로필 스키마와 마이그레이션, 공개 필드 매핑, 검증과 세션 한정 조회·저장을 구현한다.
+    - [x] 계획된 정책·DB 테스트, 실패 후 재적용 및 API 검증을 실행하고 PRD와 인증 안내를 갱신한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-PROFILE] T-261211113243JM8QGQ-player-profile-02 계정 메뉴와 내 프로필·전적·포인트 및 베팅 내역
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~6 Chrome·격리 DB 검증 통과. 계정 변경 시 이전 내용 제거와 320px 내역 이동 확인.
+  - Checklist:
+    - [x] 공통 메뉴, 비로그인 모달, 픽셀 프로필 편집과 전적·내역 탭을 연결한다.
+    - [x] 세션 변경과 오류 복구, 키보드·모바일·회귀 검사를 실행하고 공통 UI·토큰·테마·개발 견본 영향을 확인하고 디자인 문서를 갱신한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-PROFILE] T-261211113243JM8QGQ-player-profile-03 닉네임 안내와 베팅 내역 금액 표기 간소화
+  - Date: 2026-12-13
+  - Acceptance:
+    - 입력 안내 끝에 (대소문자 구분)을 표시하고 별도 대소문자 안내 문장을 제거한다. 프로필과 경기장 베팅 내역에서 순손익 문구 없이 부호와 P 단위를 유지한다.
+  - Checklist:
+    - [x] 닉네임 정책과 금액 계산은 유지하고 표시 문구만 편집한다.
+    - [x] 두 화면의 양수·음수·0·정산 대기와 모바일 입력 안내를 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +131,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 구현 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +142,19 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-13 | PASS |
+| `pnpm typecheck` | 2026-12-13 | PASS |
+| `pnpm build` | 2026-12-13 | PASS |
+| `pnpm test:auth` | 2026-12-13 | PASS 6건 |
+| `pnpm test:props` | 2026-12-13 | PASS 20건 |
+| `pnpm test:race` | 2026-12-13 | PASS 123건 |
+| `pnpm test:wallet` | 2026-12-13 | PASS 4건 |
+| `pnpm test:betting` | 2026-12-13 | PASS 3건 |
+| `pnpm test:wallet:db` | 2026-12-13 | PASS 12건 |
+| `pnpm test:betting:db` | 2026-12-13 | PASS 23건 |
+| `pnpm test:profile:db` | 2026-12-13 | PASS 3건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-13 | PASS 9건 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:55cb3ad6ac4f026f00605219728115c6daac5e54dffb9ac7d1fe6f6e229fa995 -->

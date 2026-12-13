@@ -9,6 +9,8 @@ button.avatar { width: 44px; padding: 0; }
   top: calc(100% + 8px);
   right: 0;
   width: min(240px, 100vw - 40px);
+  max-height: calc(100dvh - 84px);
+  overflow-y: auto;
   display: grid;
   gap: 10px;
   padding: 16px;
@@ -26,3 +28,5 @@ button.avatar { width: 44px; padding: 0; }
   padding: 6px;
 }
 .menu p[role="alert"] { color: var(--pixel-warning); font-size: 14px; }
+.menu a:hover { --edge: var(--pixel-ink); }
+.menu a:active { transform: translateY(3px); }

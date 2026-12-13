@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { nicknameChange, nicknameError, publicProfile } from "../src/entities/player-profile/policy";
+
+test("nicknames accept only 2–10 unmodified Hangul syllables, ASCII letters and digits", () => {
+  for (const name of ["수박", "Racer12345", "가힣", "01", "AB가9"]) {
+    assert.equal(nicknameError(name), undefined, name);
+  }
+  for (const name of [
+    "", "가", "Racer123456", "ㄱㅏ", "K1", "가1", "Ａ1", "수 박", " 수박", "수박 ",
+    "R_1", "수박🍉", "수박\n", "R\t1", "R\u200b1", "관객#12345678",
+  ]) {
+    assert.equal(nicknameError(name), "INVALID_NICKNAME", name);
+  }
+});
+
+test("reserved names and prohibited words are blocked within a nickname in any case", () => {
+  for (const name of ["운영자", "관리자1", "운영진", "ADMIN", "aDmIn2", "Moderator"]) {
+    assert.equal(nicknameError(name), "RESERVED_NICKNAME", name);
+  }
+  for (const name of ["시발", "씨발", "개새끼", "병신", "FUck", "Shit1"]) {
+    assert.equal(nicknameError(name), "PROHIBITED_NICKNAME", name);
+  }
+});
+
+test("public profile copies only the display name and fixed avatar", () => {
+  const account = {
+    nickname: "Racer", avatar: "private", userId: "A", name: "Google", email: "a@example.invalid",
+    image: "google.png", points: 42, betWins: 1, history: [], changedAt: new Date(),
+  };
+  assert.deepEqual(publicProfile(account), { nickname: "Racer", avatar: "default" });
+});
+
+test("the 168-hour limit includes case-only changes and excludes exact retries", () => {
+  const current = { nickname: "Racer", changedAt: new Date("2026-01-01T00:00:00.000Z") };
+  const early = new Date("2026-01-07T23:59:59.000Z");
+  const boundary = new Date("2026-01-08T00:00:00.000Z");
+  for (const next of ["수박", "racer"]) {
+    assert.equal(nicknameChange(current, next, early), "cooldown");
+    assert.equal(nicknameChange(current, next, boundary), "allowed");
+  }
+  assert.equal(nicknameChange(current, "Racer", early), "unchanged");
+  assert.equal(nicknameChange(current, "Racer", boundary), "unchanged");
+});

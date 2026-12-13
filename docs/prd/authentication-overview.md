@@ -23,7 +23,7 @@ Better Auth가 Google OAuth와 PostgreSQL 세션을 처리한다. Google 계정�
 | `ADMIN_EMAILS` | 관리자 Google 이메일의 쉼표 구분 목록. 비워 두면 관리자 권한을 부여하지 않는다 |
 
 1. Google OAuth 웹 클라이언트에 `${BETTER_AUTH_URL}/api/auth/callback/google`을 승인된 리디렉션 URI로 등록한다. `BETTER_AUTH_URL`에는 경로 없이 origin을 설정한다. 기본 개발 콜백은 `http://localhost:3000/api/auth/callback/google`이며 스킴, 호스트, 포트가 브라우저 주소와 일치해야 한다. `/auth/return`은 앱 내부 복귀 경로다.
-2. 로컬 PostgreSQL을 시작하고 `pnpm db:migrate`를 실행한다. Drizzle이 `user`, `session`, `account`, `verification` 테이블을 생성한다. 같은 명령을 재실행하면 아직 적용되지 않은 마이그레이션만 실행한다.
+2. 로컬 PostgreSQL을 시작하고 `pnpm db:migrate`를 실행한다. Drizzle이 `user`, `session`, `account`, `verification` 인증 테이블과 게임 별칭을 분리해 저장하는 `player_profile` 등을 생성한다. 같은 명령을 재실행하면 아직 적용되지 않은 마이그레이션만 실행한다.
 3. `pnpm dev`로 앱을 실행하고 `BETTER_AUTH_URL`에 설정한 주소를 연다. Google 자격증명 없이도 공개 페이지를 열고 빌드할 수 있다. 인증 설정이 빠지면 인증 API는 고정된 503 응답을 돌려주고 모달은 일반 재시도 메시지를 보여 준다.
 
 ## 서버 권한 검사
@@ -33,6 +33,14 @@ Better Auth가 Google OAuth와 PostgreSQL 세션을 처리한다. Google 계정�
 배포 환경에서 변경한 `ADMIN_EMAILS`를 앱 프로세스에 반영하면, 목록에서 빠진 사용자의 첫 관리자 요청부터 `/admin`은 404를 반환한다. 같은 세션으로 일반 로그인 기능은 계속 이용할 수 있다. 기존 일반 사용자에게 관리자 역할을 부여하려면 목록 변경을 반영한 뒤 Google로 다시 로그인한다.
 
 서버에서 일반 인증이 필요한 요청에는 `getAuthenticatedSession`, 관리자 화면과 쓰기에는 `getAdminSession`을 사용한다. 두 함수 모두 요청 헤더에서 DB 세션을 확인한다. 호출 측에서 세션이 없으면 보호 동작을 중단한다. 관리자 화면은 게스트와 일반 유저에게 404를 반환한다.
+
+## 본인 프로필
+
+- `GET /api/profile`과 `POST /api/profile`은 매 요청에서 Better Auth DB 세션으로 소유자를 정한다. 관리자도 본인만 조회·변경할 수 있다. 쿼리 매개변수와 사용자 ID를 받지 않으며 성공·실패 응답 모두 `Cache-Control: private, no-store`를 사용한다.
+- 첫 조회 때 미설정 계정에 기본 별칭을 발급한다. 성공 응답의 `publicProfile`에는 `nickname`과 기본 픽셀 아바타를 뜻하는 `avatar` 값 `"default"`만 담는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
+- 저장은 `BETTER_AUTH_URL`과 같은 출처에서 현재 세션의 `scope`를 `X-Wallet-Scope` 헤더로 보내고 JSON 객체에 `nickname` 한 필드만 담는다. 지갑·베팅과 같은 세션 구분값을 사용한다. [닉네임 규칙](./treadmill-arena-prd.md#37-공개-프로필과-수집품-prd-public-profile-prd-collection)을 적용하고 저장 후 조회와 같은 형식으로 응답한다. 응답을 잃으면 다시 조회해 결과를 확인한다.
+- 요청 오류·필수 헤더 누락은 400(`INVALID_REQUEST`), 닉네임 형식·예약어·비속어 위반은 각각 400(`INVALID_NICKNAME`, `RESERVED_NICKNAME`, `PROHIBITED_NICKNAME`)이다. 미인증·만료는 401, 다른 출처의 저장은 403이다.
+- 세션 변경은 409(`SESSION_CHANGED`), 중복은 409(`NICKNAME_TAKEN`), 변경 기간 제한은 409(`NICKNAME_COOLDOWN`과 `nextChangeAt`)이다. 장애 시 503(`PROFILE_UNAVAILABLE`)을 반환한다. 다른 계정 정보와 내부 오류는 포함하지 않는다.
 
 ## 개발 검증
 

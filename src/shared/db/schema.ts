@@ -54,6 +54,20 @@ export const user = pgTable(
   ],
 );
 
+export const playerProfile = pgTable(
+  "player_profile",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    nickname: text("nickname").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true, precision: 3 }),
+  },
+  (table) => [
+    uniqueIndex("player_profile_nickname_unique").on(
+      sql`translate(${table.nickname}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')`,
+    ),
+  ],
+);
+
 export const pointLedger = pgTable(
   "point_ledger",
   {

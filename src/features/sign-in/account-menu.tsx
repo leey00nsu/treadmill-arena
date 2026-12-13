@@ -2,9 +2,11 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState, type ComponentProps } from "react";
 import { PixelArt } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import pixel from "@/shared/ui/pixel/pixel-ui.module.css";
 import styles from "./account-menu.module.css";
 
 function Avatar({ image }: { image?: string | null }) {
@@ -36,6 +38,7 @@ export function AccountMenu({ profile, points, onLogout }: {
   onLogout: () => Promise<void>;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
+  const profileLink = useRef<HTMLAnchorElement>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -58,7 +61,10 @@ export function AccountMenu({ profile, points, onLogout }: {
           <AccountButton ref={trigger} aria-label="계정 메뉴" image={profile.image} />
         </Dialog.Trigger>
         <Dialog.Overlay className={styles.outside} />
-        <Dialog.Content asChild onCloseAutoFocus={event => {
+        <Dialog.Content asChild onOpenAutoFocus={event => {
+          event.preventDefault();
+          profileLink.current?.focus();
+        }} onCloseAutoFocus={event => {
           event.preventDefault();
           trigger.current?.focus();
         }}>
@@ -71,6 +77,11 @@ export function AccountMenu({ profile, points, onLogout }: {
                 <PixelArt name="coin" size={20} />잔액 {points.toLocaleString("ko-KR")}P
               </Dialog.Description>
             )}
+            <Dialog.Close asChild>
+              <Link ref={profileLink} href="/me" prefetch={false} className={`${pixel.frame} ${pixel.button} ${pixel.gold}`}>
+                내 프로필
+              </Link>
+            </Dialog.Close>
             <PixelButton busy={pending} onClick={logout}>{pending ? "로그아웃 중…" : "로그아웃"}</PixelButton>
             {failed && <p role="alert">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
           </PixelPanel>

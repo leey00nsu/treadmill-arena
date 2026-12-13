@@ -81,7 +81,7 @@ function Result({ bet }: { bet: Bet }) {
         <span>베팅 {points(bet.amount)}</span>
         {bet.status !== "PENDING" && bet.payout !== null && bet.net !== null && <>
           <span>{bet.status === "REFUNDED" ? "환불" : "지급"} {points(bet.payout)}</span>
-          <span>순손익 {bet.net > 0 ? "+" : ""}{points(bet.net)}</span>
+          <span>{bet.net > 0 ? "+" : ""}{points(bet.net)}</span>
         </>}
       </div>
     </div>
