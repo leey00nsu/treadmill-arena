@@ -9,6 +9,7 @@ import styles from "./arena.module.css";
 const pages = [
   { href: "/", label: "홈" },
   { href: "/arena", label: "경기장" },
+  { href: "/racers", label: "레이서" },
 ] as const;
 
 export function ArenaHeader({ page, feedback, children }: {
@@ -16,12 +17,11 @@ export function ArenaHeader({ page, feedback, children }: {
   feedback: ReturnType<typeof usePixelFeedback>;
   children: ReactNode;
 }) {
-  const home = page === "홈";
-  const Logo = home ? "div" : "h1";
+  const Logo = page === "경기장" ? "h1" : "div";
   return (
     <PixelPanel className={styles.header} role="banner">
       <Logo className={styles.logo}>
-        <PixelArt name="header" label={home ? "" : "트레드밀 아레나 경기장"} size={216} />
+        <PixelArt name="header" label={page === "경기장" ? "트레드밀 아레나 경기장" : ""} size={216} />
       </Logo>
       <nav className={styles.navigation} aria-label="주 메뉴">
         {pages.map(({ href, label }) => (

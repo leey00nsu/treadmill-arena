@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113243JYSXL6-prop-gallery`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113243JYSXL6-prop-gallery/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 도감 진입 시 다른 탭의 접수 요청 보존
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: edb78517217ace4baef55fe99ee73444b50abc46
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: c887221329a9420c49c8e8c40051ee371bf99124
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,39 @@
 
 ---
 
+- [DONE][PRD-UI-GALLERY] T-261211113243JYSXL6-prop-gallery-01 공개 도감 데이터와 공개 차수·전적 정렬
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1·4·5의 공개 필드, 최신순·우승순·승률순 및 확정 전적을 검증했다. 공개 키 제한·정렬 및 최근 확정 순위가 일치했다.
+  - Checklist:
+    - [x] 기본 12종의 공개 차수, 공개 필드 매핑, 정렬 함수를 구현하고 기존 카탈로그 계약을 유지한다.
+    - [x] 계획된 회귀 테스트와 격리 PG17 검증 후 카탈로그 안내를 갱신한다.
+  - Docs:
+    - docs:prd/prop-catalog-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-GALLERY] T-261211113243JYSXL6-prop-gallery-02 공용 헤더와 레이서 도감·3D 비교 패널·상세 모달
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~5에 따라 공개 도감에서 선택·정렬·데스크톱 비교와 모바일 상세를 제공하고 모델 장애 시에도 전적을 확인했다. [실제 캡처와 검증](./decisions.md#도감-화면-검증)
+  - Checklist:
+    - [x] 공용 메뉴·설정·계정과 도감 라우트를 연결하고 선택·정렬·포커스 복귀를 구현한다.
+    - [x] 별도 관전 연결을 유지하고 새 탭에 도감을 직접 열기 전후 관전 수가 같은지 확인한다.
+    - [x] 3D 로드 경쟁과 해제, 동작 줄이기, 오류 대체 및 화면 회귀를 검증하고 문서를 갱신한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:designs/design-system.md
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +120,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +131,22 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-13 | PASS 통과 |
+| `pnpm typecheck` | 2026-12-13 | PASS 통과 |
+| `pnpm test:props` | 2026-12-13 | PASS 20건 |
+| `git diff --check` | 2026-12-13 | PASS 통과 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-13 | PASS 위반 없음 |
+| `pnpm db:migrate` | 2026-12-13 | PASS 격리 PG17 |
+| `pnpm db:seed:racers` | 2026-12-13 | PASS 재시드 포함 |
+| `pnpm build` | 2026-12-13 | PASS 통과 |
+| `pnpm test:auth` | 2026-12-13 | PASS 2건 |
+| `pnpm test:race` | 2026-12-13 | PASS 123건 |
+| `pnpm test:wallet` | 2026-12-13 | PASS 4건 |
+| `pnpm test:betting` | 2026-12-13 | PASS 3건 |
+| `pnpm test:wallet:db` | 2026-12-13 | PASS 12건 |
+| `pnpm test:betting:db` | 2026-12-13 | PASS 23건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-13 | PASS 9건 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:6e155c8825410ae3eaa83847857d5e2ac38a5f3e70b8c8ab2a9210d46ffdb717 -->

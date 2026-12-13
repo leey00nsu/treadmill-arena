@@ -1,0 +1,111 @@
+.toolbar, .toolbar h1, .summary, .recent h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.toolbar { margin: 4px 0 16px; }
+.toolbar h1 { font-size: clamp(22px, 2.2vw, 32px); }
+.toolbar h1 > :first-child { color: var(--pixel-action); }
+.toolbar h1 > :last-child { color: var(--pixel-success); font-size: .8em; }
+.toolbar .sort { gap: 18px; color: var(--pixel-action); padding-inline: 16px; font-size: 17px; }
+.layout, .cards, .panel, .stats, .body, .notice { display: grid; gap: 12px; min-width: 0; }
+.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cards .card { width: calc(100% - 6px); height: calc(100% - 6px); gap: 3px; padding-bottom: 13px; }
+.cards .card > :first-child {
+  height: clamp(100px, 64cqw, 137px);
+  overflow: hidden;
+  background: repeating-conic-gradient(#ffffff06 0 25%, transparent 0 50%) 0 / 6px 6px,
+    radial-gradient(ellipse at bottom, #ffffff12, transparent 85%);
+}
+.cards .card[aria-pressed="true"] { --edge: var(--pixel-selected); }
+.thumb {
+  display: block;
+  height: 97%;
+  aspect-ratio: 1;
+  min-height: 0;
+  filter: drop-shadow(0 4px 0 #0009);
+}
+.rate { color: var(--pixel-success); font-size: .86em; }
+.layout aside { min-width: 0; }
+.layout .panel {
+  position: sticky;
+  top: 12px;
+  padding: clamp(14px, 1.5vw, 24px);
+  gap: 16px;
+  font-size: clamp(16px, 1.35vw, 20px);
+}
+.panel h2, .dialog .title { font-size: clamp(24px, 2vw, 30px); text-align: center; font-weight: 700; }
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(180px, 28dvh, 268px);
+  background: repeating-conic-gradient(#ffffff08 0 25%, transparent 0 50%) 0 / 6px 6px,
+    radial-gradient(ellipse at bottom, var(--pixel-raised), var(--pixel-black));
+  box-shadow: inset 0 3px var(--pixel-shadow), inset 0 -3px var(--pixel-bevel);
+  overflow: hidden;
+}
+.portrait::before {
+  content: "";
+  position: absolute;
+  bottom: 7%;
+  height: 9%;
+  width: 52%;
+  background: #0009;
+  clip-path: polygon(0 34%, 12% 34%, 12% 14%, 28% 14%, 28% 0, 72% 0, 72% 14%, 88% 14%, 88% 34%, 100% 34%, 100% 66%, 88% 66%, 88% 86%, 72% 86%, 72% 100%, 28% 100%, 28% 86%, 12% 86%, 12% 66%, 0 66%);
+}
+.model { position: absolute; inset: 0; }
+.model canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+.model:not(:empty) + .thumb { display: none; }
+.portrait .thumb { height: 86%; }
+.failure {
+  position: absolute;
+  bottom: 6px;
+  padding: 2px 6px;
+  font-size: 13px;
+  color: var(--pixel-muted);
+  background: var(--pixel-black);
+}
+.stats { gap: 6px; }
+.stats [role="meter"] { grid-template-columns: 3.3em 1fr 2.7em; }
+.summary { border-top: 2px solid var(--pixel-bevel); padding-top: 12px; flex-wrap: wrap; gap: 4px; }
+.summary strong { color: var(--pixel-success); }
+.dialog[data-slot] {
+  max-width: 430px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 12px 16px 18px;
+  font-weight: 700;
+  gap: 10px;
+}
+.dialog .title { padding: 6px 40px; line-height: 1.2; }
+.body { overscroll-behavior: contain; padding: 3px 6px; }
+.body .portrait { height: clamp(128px, 24dvh, 218px); }
+.tags { text-align: center; color: var(--pixel-info); word-spacing: .4em; }
+.recent small, .recent p { color: var(--pixel-muted); }
+.recent ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.recent li, .recent p { margin-top: 6px; padding: 6px 0; text-align: center; background: var(--pixel-raised); }
+.recent [data-first="true"] { color: var(--pixel-action); box-shadow: inset 0 -3px var(--pixel-action); }
+.notice { justify-items: center; padding-block: 60px; }
+
+@media (min-width: 761px) {
+  .layout { grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr); gap: 20px; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1041px) {
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (width < 761px) {
+  .layout aside { display: none; }
+  .toolbar { margin-bottom: 10px; }
+  .toolbar h1 { gap: 6px; }
+  .toolbar .sort { font-size: 15px; padding-inline: 10px; gap: 10px; }
+  .cards { gap: 10px; }
+  .cards .card { font-size: 18px; }
+}
+@media (max-width: 360px), (max-height: 690px) {
+  .toolbar h1 { font-size: 18px; }
+  .dialog[data-slot] { padding: 10px 9px 12px; font-size: 14px; gap: 6px; }
+  .body { gap: 8px; }
+  .stats { gap: 4px; }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
+import thumbnail from "@/entities/racer/thumbnail.module.css";
 import { viewingSecondsAtTick } from "@/shared/replay/timing";
 import type { Elimination } from "@/shared/replay/result";
 import pixel from "@/shared/ui/pixel/pixel-ui.module.css";
@@ -140,7 +141,7 @@ export function Roster({ pool, selection, race, out, view, hidden, ready, choose
                           requestAnimationFrame(() => amounts.current?.scrollIntoView({ block: "nearest" }));
                         }
                       }}
-                      art={<span className={styles.art} data-racer={racerId}>
+                      art={<span className={`${thumbnail.art} ${styles.art}`} data-racer={racerId}>
                         {thumbnailUrl && <Image unoptimized width={80} height={80} src={thumbnailUrl} alt="" draggable={false} />}
                       </span>}>
                       <span className={styles.lane}>

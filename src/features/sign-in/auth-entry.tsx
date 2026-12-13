@@ -79,7 +79,11 @@ async function endSession() {
 // 첫 요청은 서버가 세션을 읽는다. 이후 같은 문서에서 돌아온 홈은 캐시된 결과일 수 있다.
 let homeVisited = false;
 
-export function AuthEntry({ profile, loginFailed }: { profile: AccountProfile | null; loginFailed: boolean }) {
+export function AuthEntry({ profile, loginFailed, notifySession = false }: {
+  profile: AccountProfile | null;
+  loginFailed: boolean;
+  notifySession?: boolean;
+}) {
   const signedIn = Boolean(profile);
   const router = useRouter();
   useEffect(() => {
@@ -94,13 +98,13 @@ export function AuthEntry({ profile, loginFailed }: { profile: AccountProfile | 
   }, [router]);
 
   useEffect(() => {
-    // Other tabs may still have the previous account open after an auth redirect.
     if (!window.BroadcastChannel) return;
     const channel = new BroadcastChannel("arena-session");
-    channel.postMessage("refresh");
+    // 인증 후 복귀하는 홈만 알린다. 도감 방문은 다른 탭의 베팅을 중단시키지 않는다.
+    if (notifySession) channel.postMessage("refresh");
     channel.onmessage = () => router.refresh();
     return () => channel.close();
-  }, [signedIn, router]);
+  }, [signedIn, router, notifySession]);
   return profile
     ? <AccountMenu profile={profile} onLogout={endSession} />
     : <LoginDialog loginFailed={loginFailed} />;

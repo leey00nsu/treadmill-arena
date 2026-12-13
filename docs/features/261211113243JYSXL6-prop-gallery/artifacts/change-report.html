@@ -1,0 +1,46 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>레이서 도감 · 화면 비교</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11-Bold.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#0b0a09;color:#fff4df;font:16px/1.6 system-ui;word-break:keep-all}main{max-width:1200px;margin:auto;padding:3vw}h1,h2,button,header,aside,.grid,.label,dialog{font-family:G,sans-serif}h1{margin:0;font-size:clamp(24px,4vw,42px)}h2{font-size:19px;margin:0 0 12px}p{color:#dbd5cc}small,.label{color:#61edb7}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{background:#24221f;padding:10px;margin-bottom:12px}header b{border-bottom:4px solid tomato}section,aside,header,dialog,button{border:2px solid #746e63;box-shadow:inset 0 2px #ffffff15,0 3px #000;background:#181715;color:inherit}section,aside,dialog{padding:14px}.compare{display:grid;grid-template-columns:1fr 3.25fr;gap:16px}.board{display:grid;grid-template-columns:2.2fr 1fr;gap:12px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}button{font-size:inherit;cursor:pointer;padding:8px 4px;background:#272421}button:focus-visible,button:hover{outline:2px solid #ff8659}button[aria-pressed=true]{border-color:#ffd74c;box-shadow:0 0 0 2px #b35a1c;background:#362911}img{width:100%;height:78px;display:block;object-fit:contain}button small{display:block;font-size:12px}aside,dialog{text-align:center;background:#201e1b}aside img,dialog img{height:155px;background:radial-gradient(ellipse at center 85%,#545047 0 25%,transparent 26%)}.gold{background:#ffce39;color:#100b00;width:100%;margin-top:12px;border-color:#ffe990}dialog{width:min(400px,92vw);color:#fff}dialog::backdrop{background:#000b}em{font-style:normal;color:#ffd848}.missing{text-align:center;background:#090908;padding:30px 5px;margin:20px auto;color:#a9a395}.stat{display:flex;justify-content:space-between;font-size:14px;margin:6px 0}.stat b{color:#ffd848}hr{border:1px solid #47433a}a{color:#ffdb5f}
+@media(max-width:1000px){.compare{grid-template-columns:1fr}.missing{padding:5px;margin:8px}.before p{margin:6px}}
+@media(max-width:690px){.board{display:block}aside{display:none}.grid{grid-template-columns:repeat(2,1fr)}section{padding:10px}header{font-size:13px}header strong{display:none}}
+</style>
+<main><span class=label>도감 · 최초 시안과 구현 검증</span><h1>다음 경기에 응원할 레이서 찾기</h1>
+<p>비로그인 방문자가 레이서를 비교하는 흐름입니다. 변경안은 실제 썸네일을 쓴 목업이며 수치와 순위는 예시입니다. 3D 회전은 정지 이미지로 대신했습니다.</p>
+<div class=compare><section class=before><h2>현재</h2><header>홈　경기장</header><div class=missing>/racers<br>전용 화면 없음</div><p>경기장 명단에서는 해당 경기의 출전자만 살펴볼 수 있습니다.</p><p>전체 명단과 공식 전적을 조회할 서버 코드는 이미 있습니다.</p></section>
+<section><h2>변경안 · 카드 선택 체험</h2><header><strong><em>TREADMILL ARENA</em></strong> 홈　경기장　<b>레이서</b>　⚙　●</header>
+<div class=row><h2>레이서 도감 <small>12</small></h2><select aria-label="정렬 기준" style="font:14px G;color:#ffd848;background:#211e1b;border:2px solid #746e63;padding:6px"><option>승률순</option><option>우승순</option><option>최신순</option></select></div>
+<div class=board><div class=grid></div><aside></aside></div></section></div>
+<dialog><div id=detail></div><button autofocus class=gold onclick="this.closest('dialog').close()">닫기</button></dialog>
+<h2 style="margin-top:26px">확인할 동작</h2>
+<p id=policy>데스크톱에서는 카드를 눌러 오른쪽에서 비교하고 상세 버튼으로 전적을 확인합니다. 모바일은 카드에서 전적을 바로 엽니다. 최신순을 선택하면 같은 시기에 공개된 12종이 가나다순으로 정렬됩니다.</p>
+<p>확정 결과만 반영합니다. 미출전은 ‘기록 없음’, 출전 후 무승은 ‘0%’로 구분합니다. 모델 오류 때는 썸네일과 능력치·전적을 유지합니다. 베팅·후원·제작과 유저 제작 필터는 제외합니다.</p>
+<p>FR-1~4 · AC-1~5 · 공용 메뉴와 모바일 이동, 모델 실패, 동률, 취소와 최근 다섯 경기 기준을 확인합니다. 현재 화면 근거는 src/app, arena-header.tsx, catalog.server.ts, career.ts입니다. <a href="../spec.md">스펙 보기</a></p>
+<h2>구현 검증 · 2026-12-13</h2>
+<p>위 목업과 아래 실제 Chrome 캡처를 구분합니다. 전적은 격리 DB의 테스트 데이터입니다. 카드 선택과 상세 열기, 정렬 후 선택 유지, 모델 지연·404 및 동작 줄이기를 검사했습니다.</p>
+<a href="desktop-gallery.png"><img style="width:100%;height:auto" src="desktop-gallery.png" alt="데스크톱의 12종과 비교 패널"></a>
+<p><a href="mobile-gallery.png">390px 목록</a> · <a href="narrow-cola.png">320px 상세 모달</a> · <a href="../decisions.md">검증 기록</a></p></main>
+<script>
+const racers=[['cola-can','콜라 캔',3,16],['watermelon','수박',3,18],['banana','바나나',3,19],['rubber-duck','러버덕',2,13],['brick','벽돌',2,14],['milk-carton','우유팩',2,15],['tennis-ball','테니스공',2,16],['blue-duct-tape','청테이프',2,18],['toy-car','미니카',1,10],['instant-noodle-cup','컵라면',1,11],['egg','달걀',0,10],['smartphone','스마트폰',0,0]];
+const grid=document.querySelector('.grid'),side=document.querySelector('aside'),dialog=document.querySelector('dialog');
+const tags={"cola-can": ["#잘구름", "#경량"], "blue-duct-tape": ["#접지력", "#잘구름"], "instant-noodle-cup": ["#경량", "#변수창출"], "watermelon": ["#중량", "#잘구름"], "tennis-ball": ["#고탄성", "#잘구름"], "egg": ["#경량", "#변수창출"], "brick": ["#초중량탱커", "#접지력"], "milk-carton": ["#중량", "#안정적"], "smartphone": ["#납작형", "#안정적"], "banana": ["#경량", "#변수창출"], "rubber-duck": ["#탄성", "#접지력"], "toy-car": ["#안정적", "#변수창출"]};
+let current=0;
+function select(i,open){
+current=i;
+const [id,name,w,n]=racers[i],photo='<img alt="" src="../../../../public/racers/base/'+id+'.png">',rate=n?Math.round(1000*w/n)/10+'%':'기록 없음';
+Array.from(grid.children).forEach((b,k)=>b.setAttribute('aria-pressed',Number(b.dataset.index)===i));
+const view='<h2>'+name+'</h2>'+photo+['무게','접지력','탄성','구름성','안정성'].map((s,j)=>{const x=(i+2*j+2)%5+1;return '<div class=stat>'+s+'<b>'+'■'.repeat(x)+'□'.repeat(5-x)+'</b></div>'}).join('')+'<hr><small>'+n+'전 '+w+'승 · '+rate+'</small>';
+side.innerHTML=view+'<button class=gold>상세 정보 보기</button>';side.querySelector('button').onclick=()=>select(i,true);
+if(open){document.querySelector('#detail').innerHTML=view+'<p>'+tags[id].join(' ')+'</p>최근 출전 · 최근 경기부터<br><em>'+(!n?'기록 없음':(w?'1':'3')+'위　2위　6위　4위　5위')+'</em>';dialog.showModal()}
+}
+const sort=document.querySelector('select');
+function render(){
+grid.replaceChildren();
+const mode=sort.selectedIndex;
+const score=([id,name,w,n])=>mode===0?(n?w/n:-1):mode===1?w:1;
+[...racers].sort((a,b)=>score(b)-score(a)||a[1].localeCompare(b[1],'ko')).forEach(item=>{
+const [id,name,w,n]=item,i=racers.indexOf(item);
+const b=document.createElement('button');b.dataset.index=i;b.innerHTML='<img alt="" src="../../../../public/racers/base/'+id+'.png">'+name+'<small>'+(n?Math.round(1000*w/n)/10+'%':'기록 없음')+'</small>';b.onclick=()=>select(i,getComputedStyle(side).display==='none');grid.appendChild(b)});select(current,false)}
+sort.onchange=render;render()
+</script></html>

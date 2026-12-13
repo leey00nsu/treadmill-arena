@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { disposeMeshes, loadRacer } from "../../entities/racer/model";
 import type { PixelSound } from "../../shared/ui/pixel/effect-audio";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { createCameras, nextView, type ArenaView } from "./camera";
@@ -9,7 +10,6 @@ import { createRenderer, type landingBounds } from "./renderer";
 import { createStadium } from "./stadium";
 
 export type ArenaRace = Exclude<RaceSnapshot, { status: "WAITING" | "CANCELLED" }>;
-type Entry = ArenaRace["entries"][number];
 
 export type RenderedFrame = {
   at: number;
@@ -19,47 +19,6 @@ export type RenderedFrame = {
   /** 장면과 같은 시점의 이름표 앵커. 왼쪽 위 기준 백분율, 화면 밖은 null. */
   labels: ({ x: number; y: number; left: number; right: number; bottom: number } | null)[];
 };
-
-function disposeMeshes(root: THREE.Object3D) {
-  const materials = new Set<THREE.Material>();
-  root.traverse(child => {
-    if (!(child instanceof THREE.Mesh)) return;
-    if (child instanceof THREE.InstancedMesh) child.dispose();
-    child.geometry.dispose();
-    if (Array.isArray(child.material)) child.material.forEach(m => materials.add(m));
-    else materials.add(child.material);
-  });
-  for (const material of materials) {
-    for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
-    material.dispose();
-  }
-}
-
-async function loadRacer(entry: Entry, loader: GLTFLoader, scene: THREE.Scene, signal: AbortSignal) {
-  const response = await fetch(entry.glbUrl, { signal });
-  if (!response.ok) throw new Error(entry.name);
-  const { scene: model } = await loader.parseAsync(await response.arrayBuffer(), "");
-  if (signal.aborted) {
-    disposeMeshes(model);
-    signal.throwIfAborted();
-  }
-  scene.add(model);
-  const color = new THREE.Color();
-  model.traverse(child => {
-    if (!(child instanceof THREE.Mesh)) return;
-    child.castShadow = child.receiveShadow = true;
-    // /dev/race와 동일하게 원본 GLB의 꼭짓점 색을 선형 공간으로 변환한다.
-    const colors = child.geometry.getAttribute("color");
-    if (!colors) return;
-    for (let i = 0; i < colors.count; i++) {
-      color.fromBufferAttribute(colors, i).convertSRGBToLinear();
-      colors.setXYZ(i, color.r, color.g, color.b);
-    }
-  });
-  const bounds = new THREE.Box3().setFromObject(model);
-  if (bounds.isEmpty()) throw new Error(entry.name);
-  return { model, bottom: bounds.min.y, bounds };
-}
 
 type Racer = Awaited<ReturnType<typeof loadRacer>>;
 

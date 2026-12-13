@@ -266,28 +266,6 @@
 .cards [data-out="true"] img { filter: grayscale(1); opacity: .68; }
 .cards [data-winner="true"] .card { --edge: var(--pixel-action); color: var(--pixel-action); }
 .art { width: 30px; height: 30px; filter: drop-shadow(0 1px 0 #000b); }
-.art img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-  transform: rotate(var(--turn, 0deg)) scale(var(--scale, 1.12));
-  filter: saturate(1.35) contrast(1.08);
-  clip-path: var(--cut);
-}
-/* Cut away the white studio backgrounds on the original catalog thumbnails. */
-.art[data-racer="cola-can"] { --turn: 15deg; --scale: 1; --cut: polygon(32% 11%,50% 8%,67% 11%,72% 24%,71% 84%,65% 91%,50% 93%,35% 91%,29% 84%,28% 24%); }
-.art[data-racer="blue-duct-tape"] { --scale: 1; --cut: polygon(evenodd, 10% 48%,13% 30%,24% 16%,37% 10%,60% 9%,72% 13%,84% 25%,90% 44%,89% 63%,81% 79%,70% 88%,46% 93%,32% 91%,18% 79%,11% 64%,10% 48%,34% 48%,36% 66%,44% 76%,54% 75%,62% 65%,65% 48%,62% 35%,54% 25%,46% 23%,39% 30%,34% 48%); }
-.art[data-racer="instant-noodle-cup"] { --cut: polygon(15% 26%,20% 21%,36% 17%,64% 17%,80% 21%,85% 26%,82% 32%,74% 78%,67% 84%,49% 86%,34% 84%,25% 78%,18% 32%); }
-.art[data-racer="watermelon"] { --scale: 1.35; --cut: ellipse(29% 29.5% at 50% 53%); }
-.art[data-racer="tennis-ball"] { --scale: 1.3; --cut: circle(32% at 50% 51%); }
-.art[data-racer="egg"] { --cut: ellipse(26% 34% at 50% 50%); }
-.art[data-racer="brick"] { --cut: polygon(8% 35%,28% 21%,91% 45%,92% 48%,91% 67%,73% 84%,10% 56%); }
-.art[data-racer="milk-carton"] { --cut: polygon(40% 14%,59% 16%,59% 21%,65% 27%,65% 84%,53% 89%,33% 86%,33% 28%,40% 20%); }
-.art[data-racer="smartphone"] { --turn: -12deg; --scale: 1; --cut: polygon(7% 45%,28% 34%,33% 34%,92% 55%,92% 60%,73% 72%,67% 73%,7% 48%); }
-.art[data-racer="banana"] { --scale: 1.3; --cut: polygon(64% 19%,69% 18%,76% 34%,84% 46%,83% 57%,79% 67%,63% 80%,41% 83%,22% 73%,16% 63%,19% 60%,45% 67%,61% 61%,66% 53%,70% 36%); }
-.art[data-racer="rubber-duck"] { --scale: 1.3; --cut: polygon(32% 38%,40% 23%,54% 18%,63% 26%,66% 34%,62% 50%,78% 46%,84% 56%,77% 78%,47% 85%,23% 73%,27% 57%,36% 52%,27% 48%,25% 40%); }
-.art[data-racer="toy-car"] { --scale: 1.2; --cut: polygon(12% 40%,32% 34%,53% 33%,58% 35%,76% 41%,89% 50%,88% 56%,82% 62%,64% 66%,60% 71%,54% 70%,42% 60%,24% 60%,16% 55%); }
 .history > div { display: flex; justify-content: space-between; padding: 8px; border-bottom: 2px solid var(--pixel-bevel); }
 .sections { display: contents; }
 .bottom { grid-column: 1 / -1; min-width: 0; }
@@ -340,6 +318,11 @@
   .roster .lineup { padding: 4px 9px 10px; gap: 3px; }
   .roster, .roster :focus, .bottom, .bottom :focus { scroll-margin-top: calc(40dvh + 232px); }
   .plates span { font-size: 12px; padding-inline: 3px; }
+}
+@media (max-width: 460px) {
+  .board .header { grid-template-columns: 1fr auto; padding-top: 4px; gap: 2px; }
+  .navigation { grid-area: 2 / 1 / 3 / -1; }
+  .navigation a { flex: 1; min-height: 44px; }
 }
 @media (min-width: 380px) and (max-width: 760px) and (min-height: 511px) {
   .lineupHead {

@@ -136,15 +136,19 @@ export function PixelRacerCard({
   );
 }
 
-export function PixelStat({ label, value }: { label: string; value: 0 | 1 | 2 | 3 | 4 | 5 }) {
+export function PixelStat({ label, value, amount }: {
+  label: string;
+  value: 0 | 1 | 2 | 3 | 4 | 5;
+  amount?: number;
+}) {
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={5}
-      aria-valuenow={value} aria-valuetext={`5칸 중 ${value}칸`} className={styles.stat}>
+      aria-valuenow={value} aria-valuetext={`${amount === undefined ? "" : amount + ", "}5칸 중 ${value}칸`} className={styles.stat}>
       <span>{label}</span>
       <span className={styles.cells} aria-hidden="true">
         {[1, 2, 3, 4, 5].map(n => <i key={n} data-filled={n <= value} />)}
       </span>
-      <b>{value}/5</b>
+      <b>{amount ?? `${value}/5`}</b>
     </div>
   );
 }
