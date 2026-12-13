@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
+import { configureAuth } from "../src/shared/auth/server";
 import { profileRequest } from "../src/app/api/profile/handler";
 import { createDatabaseConnection } from "../src/shared/db/connection";
 
@@ -50,7 +51,7 @@ async function account() {
   return { user: { id }, session };
 }
 
-type Login = Awaited<ReturnType<typeof account>>;
+type Login = { user: { id: string }; session: { token: string; expiresAt: Date } };
 
 async function privateState() {
   const { rows } = await oracle.query(`
@@ -61,7 +62,7 @@ async function privateState() {
   return rows;
 }
 
-async function stored(login: Login) {
+async function stored(login: Pick<Login, "user">) {
   const { rows } = await oracle.query<{ nickname: string; changed_at: Date | null }>(
     "select nickname,changed_at from player_profile where user_id=$1", [login.user.id],
   );
@@ -87,7 +88,7 @@ function save(login: Login, scope: string, nickname: string, connection = first)
 }
 
 // Hold writes until both independent backends reach PostgreSQL, including concurrent alias inserts.
-async function concurrent(start: () => ReturnType<typeof request>[]) {
+async function concurrent<T>(start: () => Promise<T>[]) {
   await oracle.query("begin");
   await oracle.query("lock table player_profile in share mode");
   const pending = Promise.all(start());
@@ -157,7 +158,7 @@ test("simultaneous first reads preserve one alias and competing owners can retry
   assert.notEqual(initialA.data.publicProfile.nickname, initialB.data.publicProfile.nickname);
   for (const [login, initial] of [[a, initialA], [b, initialB]] as const) {
     const alias = await stored(login);
-    assert.match(alias.nickname, /^관객#[0-9]{8}$/);
+    assert.match(alias.nickname, /^[가-힣]{4,6}#[0-9]{3}$/);
     assert.equal(alias.changed_at, null);
     assert.equal(initial.status, 200);
     assert.equal(typeof initial.data.scope, "string");
@@ -269,4 +270,82 @@ test("profile reads and nickname saves expose only the owned public appearance",
   // A stale appearance must never publish an unowned avatar or an unreleased reward.
   await oracle.query("update collection_equipment set avatar='avatar-trophy',title='title-owner' where user_id=$1", [id]);
   assert.deepEqual((await request(login)).data.publicProfile, { nickname, avatar: "default" });
+});
+
+const authSettings = {
+  baseURL: origin, secret: "local-profile-integration-session-signing-key",
+  clientId: "fixture-client", clientSecret: "fixture-secret",
+};
+
+test("Better Auth 첫 세션 전에 이름을 한 번 저장하고 재로그인과 첫 직접 설정을 보존한다", async () => {
+  const { internalAdapter: auth } = await configureAuth(first.db, authSettings).$context;
+  const id = randomUUID();
+  const { user } = await auth.createOAuthUser(
+    { name: "Private name", email: id + "@example.invalid", emailVerified: true },
+    { providerId: "google", accountId: id },
+  );
+  // A separate connection sees the committed OAuth owner before the session hook runs.
+  assert.equal((await oracle.query(`select 1 from "user" u join account a on a.user_id=u.id
+    where u.id=$1 and a.account_id=$2 and a.provider_id='google'`, [user.id, id])).rowCount, 1);
+  const sessions = await concurrent(() => [auth.createSession(user.id), auth.createSession(user.id)]);
+  assert.notEqual(sessions[0].token, sessions[1].token);
+  const alias = await stored({ user });
+  assert.match(alias.nickname, /^[가-힣]{4,6}#[0-9]{3}$/);
+  assert.doesNotMatch(alias.nickname, /운영자|관리자|운영진|시발|씨발|개새끼|병신/);
+  assert.equal(alias.changed_at, null);
+  const login = { user, session: await auth.createSession(user.id) };
+  assert.deepEqual(await stored(login), alias);
+  const { data } = await request(login);
+  assert.equal(data.publicProfile.nickname, alias.nickname);
+  assert.equal(data.isDefault, true);
+  assert.equal((await save(login, data.scope, alias.nickname)).status, 400);
+  const nickname = "N" + id.slice(0, 8);
+  assert.equal((await save(login, data.scope, nickname)).status, 200);
+  const changed = await stored(login);
+  assert.equal(changed.nickname, nickname);
+  assert.ok(changed.changed_at);
+  await auth.createSession(user.id);
+  assert.deepEqual(await stored(login), changed);
+  assert.deepEqual(await save(login, data.scope, "다음이름"), {
+    status: 409, data: { code: "NICKNAME_COOLDOWN", nextChangeAt: new Date(+changed.changed_at + 604800000).toISOString() },
+  });
+});
+
+test("기존 별칭은 유지하고 다른 계정의 후보와 다섯 번 충돌하면 세션 없이 실패한 뒤 복구한다", async t => {
+  const legacy = await account();
+  const taken = await account();
+  const target = await account();
+  const ids = [legacy, taken, target].map(login => login.user.id);
+  t.after(async () => {
+    await oracle.query("delete from player_profile where user_id=any($1::text[])", [ids]);
+  });
+  await oracle.query("delete from session where user_id=$1", [target.user.id]);
+  // Earlier random reads can already own any fixed candidate in this database.
+  const { rows } = await oracle.query<{ n: number; nickname: string }>(`
+    select n, '용감한수달#' || lpad(n::text, 3, '0') as nickname from generate_series(0,999) n
+    where not exists (select 1 from player_profile where nickname='용감한수달#' || lpad(n::text, 3, '0'))
+    order by n limit 2
+  `);
+  const [occupied, free] = rows;
+  await oracle.query(`insert into player_profile(user_id,nickname)
+    values ($1,'관객#01234567'),($2,$3)`, [legacy.user.id, taken.user.id, occupied.nickname]);
+  let attempts = 0;
+  const { internalAdapter: auth } = await configureAuth(first.db, authSettings, limit => {
+    if (limit !== 1000) return 0;
+    return ++attempts > 6 ? free.n : occupied.n;
+  }).$context;
+  await auth.createSession(legacy.user.id);
+  assert.equal((await stored(legacy)).nickname, "관객#01234567");
+  assert.equal((await request(legacy)).data.publicProfile.nickname, "관객#01234567");
+  assert.equal(attempts, 0);
+  await assert.rejects(auth.createSession(target.user.id), /Could not allocate a profile alias/);
+  assert.equal(attempts, 5);
+  for (const table of ["session", "player_profile"]) {
+    assert.equal((await oracle.query(`select 1 from ${table} where user_id=$1`, [target.user.id])).rowCount, 0);
+  }
+  const issued = await auth.createSession(target.user.id);
+  assert.equal(attempts, 7);
+  assert.deepEqual(await stored(target), { nickname: free.nickname, changed_at: null });
+  assert.equal((await auth.findSession(issued.token))?.user.id, target.user.id);
+  assert.equal((await stored(taken)).nickname, occupied.nickname);
 });

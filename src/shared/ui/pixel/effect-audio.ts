@@ -1,11 +1,18 @@
+import type { ReactionKind } from "../../cheers";
 import type { Cue } from "./effect-timeline";
 
 const IMPACT_GAIN = 0.65;
 const clips = [
-  "click", "select", "countdown", "go", "motor", "eliminated", "winner", "cheer",
+  "click", "select", "countdown", "go", "motor", "eliminated", "winner",
   "impact-light", "impact-medium", "impact-heavy", "impact-max",
 ] as const;
-type CrowdClip = "crowd-short" | "crowd-swell";
+const winnerClips = ["crowd-swell", "crowd-roar"] as const;
+const crowdClips = {
+  cheer: ["crowd-short", ...winnerClips],
+  boo: ["crowd-jeer", "crowd-whistle"],
+} as const;
+const CROWD_WINDOW_MS = 150;
+type CrowdClip = typeof crowdClips[ReactionKind][number];
 type Clip = typeof clips[number] | CrowdClip;
 export type PixelSound = Cue | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
@@ -19,8 +26,13 @@ export class EffectAudio {
   private impacts = new Set<AudioBufferSourceNode>();
   private impactMix?: GainNode;
   private motor?: AudioBufferSourceNode;
-  private crowdTimer?: ReturnType<typeof setTimeout>;
-  private group = false;
+  private reactions?: {
+    events: { kind: ReactionKind; sequence?: number }[];
+    until: number;
+    timer: ReturnType<typeof setTimeout>;
+  };
+  private lastCrowd: Partial<Record<ReactionKind, CrowdClip>> = {};
+  private contributors: number[] = [];
   private cheering?: AudioBufferSourceNode;
   private lastVolume = 50;
   private volume = 0;
@@ -66,9 +78,8 @@ export class EffectAudio {
       if (context.state !== "running") throw new Error("Audio suspended");
       this.notify(this.volume, "on");
       const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
-        : this.mode === "arena" ? [...clips, "crowd-short", "crowd-swell"] : clips;
+        : this.mode ? [...clips, ...Object.values(crowdClips).flat()] : clips;
       for (const clip of sounds) {
-        if (clip === "cheer" && this.mode !== "showcase") continue;
         if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
       }
     } catch {
@@ -92,24 +103,60 @@ export class EffectAudio {
 
   play(cue: PixelSound) {
     this.start(typeof cue === "number" ? "countdown" : cue === "GO!" ? "go" : cue);
+    // The live winner cue already runs once after the final landing.
+    if (cue === "winner" && this.mode === "arena" && !this.cheering && !this.reactions) {
+      this.playCrowd("winner");
+    }
   }
 
-  crowd() {
-    if (this.context?.state !== "running" || this.cheering) return;
-    if (this.crowdTimer !== undefined) {
-      this.group = true;
-      return;
+  crowd(kind: ReactionKind, sequence?: number) {
+    if (this.mode === "home" || this.context?.state !== "running" || this.cheering) return;
+    const now = performance.now();
+    if (!this.reactions) {
+      this.reactions = {
+        events: [], until: now + CROWD_WINDOW_MS,
+        timer: setTimeout(() => {
+          const batch = this.reactions!;
+          this.reactions = undefined;
+          const boos = batch.events.filter(event => event.kind === "boo");
+          const cheers = batch.events.length - boos.length;
+          const boo = boos.length > cheers || (boos.length === cheers && batch.events[0].kind === "boo");
+          const winners = boo ? boos : batch.events.filter(event => event.kind === "cheer");
+          this.playCrowd(boo ? "boo" : "cheer",
+            winners.flatMap(event => event.sequence === undefined ? [] : [event.sequence]));
+        }, CROWD_WINDOW_MS),
+      };
     }
-    this.group = false;
-    this.crowdTimer = setTimeout(() => {
-      this.crowdTimer = undefined;
-      this.cheering = this.start(this.group ? "crowd-swell" : "crowd-short");
-    }, 150);
+    // A late timer must not extend the half-open voting window.
+    if (now < this.reactions.until) this.reactions.events.push({ kind, sequence });
+  }
+
+  // Only reactions that actually contributed to a cue can keep it playing.
+  retainCrowd(active: ReadonlySet<number>) {
+    if (this.reactions) {
+      this.reactions.events = this.reactions.events.filter(e => e.sequence === undefined || active.has(e.sequence));
+      if (!this.reactions.events.length) this.stopCrowd();
+    }
+    if (this.cheering && this.contributors.length && !this.contributors.some(id => active.has(id))) {
+      this.stopCrowd();
+    }
+  }
+
+  private playCrowd(cue: ReactionKind | "winner", contributors: number[] = []) {
+    const kind = cue === "winner" ? "cheer" : cue;
+    const pool = cue === "winner" ? winnerClips : crowdClips[cue];
+    const candidates = pool.filter(clip =>
+      clip !== this.lastCrowd[kind] && this.buffers.has(clip));
+    if (!candidates.length) return;
+    const clip = candidates[Math.floor(Math.random() * candidates.length)];
+    this.contributors = contributors;
+    this.cheering = this.start(clip);
+    if (this.cheering) this.lastCrowd[kind] = clip;
   }
 
   stopCrowd() {
-    clearTimeout(this.crowdTimer);
-    this.crowdTimer = undefined;
+    clearTimeout(this.reactions?.timer);
+    this.reactions = undefined;
     if (this.cheering) this.release(this.cheering);
   }
 

@@ -1,3 +1,5 @@
+import type { Phrase } from "../../cheers";
+
 export const motion = {
   countdown: 3000,
   go: 850,
@@ -11,7 +13,7 @@ export type EffectEvent = { round: string; id: string } & (
   | { kind: "countdown"; startsAt: number | null }
   | { kind: "knockout"; players: { name: string; x: number; y: number; offscreen?: boolean }[] }
   | { kind: "winner"; name: string; reward?: number }
-  | { kind: "cheer"; name: string; message: string; combo: number }
+  | { kind: "cheer"; name: string; phrase: Phrase }
 );
 
 export type Cue = 3 | 2 | 1 | "GO!";
@@ -19,7 +21,7 @@ export type EffectFrame =
   | { kind: "countdown"; cue: Cue | null; remaining: number | null }
   | { kind: "knockout"; players: Extract<EffectEvent, { kind: "knockout" }>["players"] }
   | { kind: "winner"; name: string; points?: number }
-  | { kind: "cheer"; name: string; message: string; combo: number };
+  | { kind: "cheer"; name: string; phrase: Phrase };
 
 export function countdownAt(startsAt: number | null, joinedAt: number, now: number): Cue | null {
   if (startsAt === null || joinedAt > startsAt) return null;

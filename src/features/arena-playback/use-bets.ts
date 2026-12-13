@@ -59,8 +59,6 @@ export function useBets(sync: ArenaSync | null) {
       posting.current = null;
       setSubmission(undefined);
       window.dispatchEvent(new Event("arena-session-changed"));
-      // Only a new signed-in spectator needs a fresh relief check on the stream.
-      if (account) window.dispatchEvent(new Event("arena-session-started"));
     } else if (previous && account && previous.points !== account.points) {
       // An open wallet also needs to see spectator relief and settlement.
       pointsChanged("bet", false);

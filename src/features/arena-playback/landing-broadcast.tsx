@@ -2,23 +2,26 @@
 
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
+import { AudienceLayer } from "./audience-layer";
+import type { SeatedAudience } from "./seating";
 import type { ArenaView } from "./camera";
 import { watchLanding, type LandingState } from "./controller";
 import { nameplates } from "./labels";
 import type { ArenaPlayback } from "./playback";
 import { RaceStatus } from "./race-status";
 import type { ArenaRace } from "./scene";
-import type { MetricsStore } from "./sync";
+import type { ArenaSync, MetricsStore } from "./sync";
 import arena from "./arena.module.css";
 import styles from "./landing-broadcast.module.css";
 
-function Track({ race, playback, reduced, takeIntro }: {
-  race: ArenaRace; playback: ArenaPlayback; reduced: boolean; takeIntro: () => boolean;
+function Track({ audience, race, playback, reduced, takeIntro, sync }: {
+  sync: ArenaSync;
+  audience: SeatedAudience; race: ArenaRace; playback: ArenaPlayback; reduced: boolean; takeIntro: () => boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<{ playback: "idle" | "ready"; fade: boolean } | "error" | null>(null);
-  const read = useEffectEvent(() => ({ race, playback, reduced }));
+  const read = useEffectEvent(() => ({ audience, race, playback, reduced, sync }));
   const firstFrame = useEffectEvent(takeIntro);
 
   useEffect(() => {
@@ -63,6 +66,7 @@ function Track({ race, playback, reduced, takeIntro }: {
           {race.entries.map(entry => <div key={entry.racerId}><i /><span>{entry.name}</span></div>)}
         </div>
       </div>
+      <AudienceLayer home audience={audience} hidden={!visible} />
       {scene === "error" ? <p role="status">3D 장면을 표시할 수 없습니다.</p>
         : !visible && <p role="status" className="sr-only">경기장 준비 중…</p>}
     </div>
@@ -125,7 +129,7 @@ export function LandingBroadcast({ reduced }: { reduced: boolean }) {
   // 장면만 경기별로 교체하고 첫 등장 영역은 연결 상태와 관계없이 유지한다.
   return (
     <>
-      {showTrack && <Track key={race.raceId} race={race} playback={live.playback} reduced={reduced} takeIntro={takeIntro} />}
+      {showTrack && <Track sync={live.sync} audience={live.audience} key={race.raceId} race={race} playback={live.playback} reduced={reduced} takeIntro={takeIntro} />}
       <div className={styles.slot} role="status" data-reveal="status">
         {!showTrack && <Notice state={state} />}
       </div>

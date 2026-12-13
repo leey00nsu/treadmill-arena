@@ -23,7 +23,7 @@
 .board { display: grid; grid-template-columns: minmax(0, 1fr) 28%; gap: 12px; }
 .cabinet {
   display: grid;
-  grid-template-rows: 1fr auto auto;
+  grid-template-rows: 1fr auto auto auto;
   padding: 9px 9px 12px;
   gap: 12px;
 }
@@ -81,12 +81,11 @@
   background: inherit;
   box-shadow: 3px 3px black, -3px 3px black;
 }
-.pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pads button { min-height: 50px; font-size: clamp(15px, 1.45cqw, 19px); padding-inline: 4px; flex-wrap: wrap; gap: 2px 5px; white-space: nowrap; }
 .pads button[aria-current="true"] { text-decoration: underline; text-underline-offset: 4px; }
 .pads svg { color: var(--pixel-action); }
 .pads [data-sample="knockout"] svg { color: var(--pixel-warning); }
-.pads [data-sample="cheer"] svg { color: var(--pixel-success); }
 .pads button[aria-current="true"] svg { color: inherit; }
 .pads small { font-size: 14px; flex-basis: 100%; }
 .side { display: grid; gap: 12px; grid-template-rows: auto 1fr; min-width: 0; }
@@ -141,7 +140,7 @@
   .hud .signal { padding-inline: 4px; }
   .hud .track { font-size: 13px; }
   .hud > span > span[role="img"], .hud > span > span[aria-hidden] { max-width: 18px; }
-  .pads { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pads { gap: 8px; }
   .pads button { font-size: 15px; }
   .pads small { font-size: 13px; }
   .side { grid-template-columns: minmax(0, 1fr); }

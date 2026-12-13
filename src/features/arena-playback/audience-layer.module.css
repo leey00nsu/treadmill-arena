@@ -1,0 +1,131 @@
+.layer, .seats {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.layer button, .viewer { pointer-events: auto; }
+.layer button { cursor: pointer; touch-action: manipulation; }
+.layer button:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
+.seat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% 0;
+  visibility: hidden;
+}
+.seat[data-edge] { visibility: visible; }
+.seat:has(em) { z-index: 3; }
+.seat em {
+  position: absolute;
+  visibility: hidden;
+  width: max-content;
+  color: var(--pixel-ink);
+  pointer-events: none;
+  background: var(--pixel-black);
+  padding: 3px 6px;
+  font-size: 13px;
+  font-style: normal;
+  white-space: nowrap;
+  line-height: 16px;
+  box-shadow: 2px 0 var(--pixel-black), -2px 0 var(--pixel-black), 0 2px var(--pixel-black), 0 -2px var(--pixel-black);
+}
+.seat[data-self="true"] {
+  z-index: 4;
+  outline: 2px solid var(--pixel-action);
+  box-shadow: 0 0 0 4px var(--pixel-black);
+}
+/* The race clock selects each step. Camera changes never restart a CSS animation. */
+.seat[data-burst]::before, .seat[data-burst]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 4px;
+  height: 4px;
+  top: 55%;
+  background: var(--pixel-action);
+  box-shadow: 3px -9px var(--pixel-ink), 5px 9px var(--pixel-info);
+}
+.seat[data-burst]::before { right: calc(100% + 5px); scale: -1 1; }
+.seat[data-burst]::after { left: calc(100% + 5px); }
+.seat[data-burst="2"]::before, .seat[data-burst="2"]::after {
+  top: 35%;
+  box-shadow: 5px -10px var(--pixel-ink), 9px 4px var(--pixel-info), 4px 14px var(--pixel-action);
+}
+.seat[data-burst="3"]::before, .seat[data-burst="3"]::after {
+  top: 40%;
+  width: 3px;
+  height: 3px;
+  background: transparent;
+  box-shadow: 7px -8px var(--pixel-ink), 12px 6px var(--pixel-info), 7px 16px var(--pixel-action);
+}
+.seat b {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  translate: -50% 0;
+  background: var(--pixel-action);
+  color: var(--pixel-black);
+  padding: 1px 3px;
+  font-size: 11px;
+  line-height: 13px;
+}
+.seat svg, .seat i { display: none; }
+.seat[data-edge="true"] {
+  display: grid;
+  place-items: center;
+  background: var(--pixel-panel);
+}
+.seat[data-edge="true"] svg { display: block; }
+.seat[data-covered="true"]:not([data-edge="true"]) { background: var(--pixel-panel); }
+.seat[data-covered="true"]:not([data-edge="true"]) svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.seat[data-edge="true"] i {
+  display: block;
+  position: absolute;
+  width: 10px;
+  height: 14px;
+  rotate: var(--angle);
+  transform: translateX(25px);
+  background: var(--pixel-action);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.seat[data-inset="true"] b { top: auto; bottom: 0; }
+.seat[data-edge="true"] b { left: 0; }
+.home {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border: 2px solid var(--pixel-action);
+  color: var(--pixel-action);
+  background: var(--pixel-panel);
+  font-size: 13px;
+}
+.layer .home svg { width: 24px; height: 24px; }
+.viewer {
+  margin: auto;
+  background: var(--pixel-panel);
+  color: var(--pixel-ink);
+  border: 3px solid var(--pixel-frame);
+  padding: 16px;
+  font-size: 15px;
+  box-shadow: 0 4px var(--pixel-black);
+}
+.viewer::backdrop { background: #0009; }
+.viewer > div { display: grid; justify-items: center; gap: 12px; }
+.viewer strong { color: var(--pixel-action); }
+.layer .viewer svg { width: 72px; height: 72px; }
+.viewer footer { display: flex; gap: 8px; margin-top: 16px; }
+.viewer button { min-width: 60px; min-height: 44px; border: 2px solid var(--pixel-frame); }
+.viewer button:disabled { opacity: .5; }
+.viewer button:last-child { background: var(--pixel-action); color: var(--pixel-black); }
+
+.seat[data-docked="true"] i { transform: translateX(17px); }

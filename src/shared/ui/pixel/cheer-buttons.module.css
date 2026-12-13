@@ -1,0 +1,25 @@
+.phrases {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+}
+.group {
+  display: grid;
+  grid-template-columns: 3em repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+.group strong { color: var(--pixel-action); text-align: center; }
+.group button { padding-inline: 4px; font-size: clamp(15px, 1.8cqw, 18px); }
+.group svg { flex: none; }
+.group :disabled svg { opacity: .7; }
+.group[data-kind="boo"] strong { color: var(--pixel-warning); }
+.phrases .group[data-kind="boo"] button { --edge: var(--pixel-warning); }
+@container (width < 760px) {
+  .group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
+  .group strong { grid-column: 1 / -1; text-align: left; font-size: 14px; }
+  .group button { font-size: clamp(12px, 4cqw, 16px); gap: 4px; padding-inline: 1px; }
+}
+@container (width < 264px) {
+  .group { grid-template-columns: 1fr; }
+}

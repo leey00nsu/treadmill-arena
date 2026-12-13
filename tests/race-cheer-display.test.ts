@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { CheerBoard } from "../src/features/arena-playback/cheer-board";
+import { test, type TestContext } from "node:test";
+import { audienceTitles } from "../src/features/arena-playback/audience-titles";
+import { seatAudience } from "../src/features/arena-playback/audience";
+import { bubblePosition, CheerBoard } from "../src/features/arena-playback/cheer-board";
 import { nextCheerChoice, type CheerChoice } from "../src/features/arena-playback/cheer-selection";
+import { SpectatorMotion } from "../src/features/arena-playback/spectator-motion";
 import { createArenaSync } from "../src/features/arena-playback/sync";
 import { EffectAudio } from "../src/shared/ui/pixel/effect-audio";
 
@@ -13,8 +16,12 @@ const sync = createArenaSync().receive({
   entries: ["수박", "러버덕", "미니카", "콜라 캔"].map((name, laneIndex) => ({ name, racerId: name, laneIndex })),
 }, 0)!;
 
-function cheer(sequence: number, racerId: string, phrase: string, combo = 1) {
-  return { raceId: "race", sequence, racerId, phrase, combo, serverTime: new Date().toISOString() };
+const members = Array.from({ length: 40 }, (_, i) => ({
+  key: String(i + 1), order: i + 1, avatar: "default", title: null,
+}));
+
+function cheer(sequence: number, senderKey = String(sequence), accepted = 0) {
+  return { raceId: "race", sequence, racerId: "수박", phrase: "WIN", senderKey, serverTime: new Date(accepted).toISOString() };
 }
 
 test("이번 경기 내 접수만 기본 선택하고 늦은 조회와 추가 접수보다 직접 선택을 우선한다", () => {
@@ -48,51 +55,271 @@ test("탈락 후 재조회로 베팅 대상에 복귀하지 않고 새 계정과
   assert.equal(nextCheerChoice(next, "next", "A", "수박", new Set(["수박"]))?.kind, "lost");
 });
 
-for (const limit of [3, 4] as const) {
-  test(`${limit}자리에서 A 갱신 뒤 B 자리만 교체하고, 이전 만료 시각에 갱신된 두 자리 유지`, t => {
-    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
-    const board = new CheerBoard(limit, Date.now);
-    const slots = () => board.getSnapshot().slice().sort((a, b) => a.slot - b.slot)
-      .map(item => [item.slot, item.name, item.phrase, item.combo]);
-    const a = cheer(1, "수박", "WIN");
-    assert(board.receive(a, sync));
-    assert(board.receive(cheer(2, "러버덕", "HOLD_ON"), sync));
-    t.mock.timers.tick(100);
-    assert(board.receive(cheer(3, "수박", "PUSH"), sync));
-    if (limit === 4) assert(board.receive(cheer(4, "미니카", "ALL_IN"), sync));
-    const before = slots();
-    assert.equal(before.length, limit);
-    t.mock.timers.tick(400);
-    assert(board.receive(cheer(5, "수박", "WIN", 5), sync));
-    assert(board.receive(cheer(6, "콜라 캔", "WIN"), sync));
-    assert.equal(board.receive(a, sync), false);
-    assert.equal(board.receive({ ...a, sequence: 7, raceId: "old" }, sync), false);
-    t.mock.timers.tick(2000);
-    const changed = [[0, "수박", "WIN", 5], [1, "콜라 캔", "WIN", 1]];
-    assert.deepEqual(slots(), [...changed, ...before.slice(2)]);
-    assert.equal(board.receive({ ...a, sequence: 8 }, sync), false);
-    t.mock.timers.tick(499);
-    assert.deepEqual(slots(), changed);
-    t.mock.timers.tick(1);
-    assert.deepEqual(slots(), []);
-  });
-}
-
-test("축소하면 최근 세 조합만 남고 확장과 재연결로 과거 응원을 복원하지 않는다", t => {
+test("전송 지연에 따라 남은 시간만 표시하고 만료·중복·다른 경기에는 환호하지 않는다", t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
-  const board = new CheerBoard(4, Date.now);
-  for (const [index, name] of ["수박", "러버덕", "미니카", "콜라 캔", "수박"].entries()) {
-    board.receive(cheer(index + 1, name, "WIN"), sync);
+  const board = new CheerBoard(Date.now);
+  board.setAudience({ members, sequence: 40, selfKey: "1" });
+  let sounds = 0;
+  for (const [i, elapsed] of [0, 1000, 2499, 2500, 2501].entries()) {
+    t.mock.timers.tick(elapsed - Date.now());
+    const event = cheer(i + 1);
+    if (board.receive(event, sync)) sounds++;
+    if (board.receive(event, sync)) sounds++;
+    const remaining = [2500, 1500, 1, 0, 0][i];
+    assert.deepEqual(board.getSnapshot().map(b => b.until - Date.now()), Array(remaining ? i + 1 : 0).fill(remaining));
   }
-  board.resize(3);
-  board.resize(4);
-  assert.deepEqual(board.getSnapshot().map(item => [item.name, item.slot]), [["미니카", 2], ["콜라 캔", 1], ["수박", 0]]);
-  board.clear();
+  assert.equal(sounds, 3);
+  assert.equal(board.receive({ ...cheer(6), raceId: "other" }, sync), false);
+  t.mock.timers.tick(59_999 - Date.now());
+  assert.ok(board.receive(cheer(7, "7", 59999), sync));
+  t.mock.timers.tick(1);
+  assert.deepEqual(board.getSnapshot(), []);
+  assert.equal(board.receive(cheer(8, "8", 59999), sync), false);
+});
+
+test("같은 문구 10건·40건은 각각 두 정점과 중간 착지, 발신자별 입자와 독립 말풍선을 유지한다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  board.setAudience({ members, sequence: 40, selfKey: "40" });
+  for (let i = 1; i <= 40; i++) {
+    assert.ok(board.receive(cheer(i), sync));
+    if (i === 10 || i === 40) {
+      assert.deepEqual(board.getSnapshot().map(b => b.senderKey), members.slice(0, i).map(m => m.key));
+      assert.deepEqual(members.filter(m => board.motion(m.key, 0)).map(m => m.order),
+        Array.from({ length: i }, (_, j) => j + 1));
+    }
+  }
+  for (const [at, lift, burst] of [
+    [0, 0, 0], [124, 0, 0], [125, 0.465, 1], [250, 0.62, 2], [375, 0.465, 3],
+    [500, 0, 0], [625, 0.465, 1], [750, 0.62, 2], [875, 0.465, 3], [999, 0.465, 3],
+  ]) {
+    t.mock.timers.tick(at - Date.now());
+    for (const { key } of members) {
+      const pose = board.motion(key, at)!;
+      assert.ok(Math.abs(pose.lift - lift) < 1e-8);
+      assert.equal(pose.burst, burst);
+    }
+  }
+  t.mock.timers.tick(1);
+  for (const { key } of members) {
+    assert.equal(board.motion(key, 1000), undefined);
+    assert.equal(board.motion(key, 250), undefined);
+  }
+  assert.equal(board.receive(cheer(40), sync), false);
+  t.mock.timers.tick(1499);
+  assert.equal(board.getSnapshot().length, 40);
+  t.mock.timers.tick(1);
   assert.deepEqual(board.getSnapshot(), []);
 });
 
-test("150ms 안의 관중 환호는 한 번만 재생하고 무음은 대기와 재생을 즉시 취소한다", async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("충돌보다 큰 개인 점프와 입자를 우선하고 동작 줄이기는 진행·신규 응원 모두 말풍선만 남긴다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  const crowd = new SpectatorMotion();
+  const frame = { status: "RACING" as const, remaining: -2000, occupied: members, reduced: false,
+    sample: { complete: false, eliminations: [] }, impacts: [] };
+  board.setAudience({ members, sequence: 40, selfKey: "1" });
+  crowd.update({ ...frame, at: 0 });
+  assert.ok(board.receive(cheer(1), sync));
+  crowd.update({ ...frame, at: 50, impacts: [
+    { tick: 120, points: [{ level: "max", point: { x: 0, y: 1, z: 4 } }] },
+  ] });
+  t.mock.timers.tick(250);
+  crowd.update({ ...frame, at: 250 });
+  assert.deepEqual(crowd.pose("1", board), { lift: 0.62, pixels: 0, lean: 0, burst: 2 });
+  assert.ok(members.slice(1).every(m => !crowd.pose(m.key, board).burst && crowd.pose(m.key, board).lift <= 0.22));
+  board.setReduced(true);
+  crowd.update({ ...frame, at: 250, reduced: true });
+  for (const { key } of members) {
+    assert.deepEqual(crowd.pose(key, board), { lift: 0, pixels: 0, lean: 0, burst: 0 });
+  }
+  assert.ok(board.receive(cheer(2, "2", 250), sync));
+  board.setReduced(false);
+  crowd.update({ ...frame, at: 750 });
+  assert.equal(board.motion("1", 750), undefined);
+  assert.equal(board.motion("2", 750), undefined);
+  assert.deepEqual(board.getSnapshot().map(b => b.until), [2500, 2750]);
+  t.mock.timers.tick(500);
+  assert.ok(board.receive(cheer(3, "3", 750), sync));
+  assert.equal(board.motion("3", 1000)?.burst, 2);
+  crowd.update({ ...frame, at: 1500, impacts: [
+    { tick: 210, points: [{ level: "heavy", point: { x: -1.26, y: 1, z: 4 } }] },
+  ] });
+  assert.equal(crowd.pose("3", board).burst, 2);
+  crowd.update({ ...frame, at: 1875 });
+  assert.ok(crowd.pose("3", board).lift <= 0.16);
+  board.clear();
+  assert.equal(board.motion("3", 1000), undefined);
+});
+
+test("지연 도착한 응원은 두 번째 점프만 남고 퇴장·자리 재사용 후에는 바로 사라진다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 750 });
+  const board = new CheerBoard(Date.now);
+  board.setAudience({ members, sequence: 40, selfKey: "2" });
+  assert.ok(board.receive(cheer(1), sync));
+  assert.deepEqual(board.motion("1", 750), { lift: 0.62, burst: 2 });
+  board.setAudience({ members: members.slice(1), sequence: 41, selfKey: "2" });
+  assert.equal(board.motion("1", 750), undefined);
+  assert.equal(board.motion("2", 750), undefined);
+  assert.deepEqual(board.getSnapshot(), []);
+});
+
+test("10석 13명 세 창에서 11번 응원은 대기 방향 또는 본인 좌석만 반응하고 교체 후 수명을 유지한다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const initial = members.slice(0, 13);
+  const after = initial.slice(1);
+  const windows = [
+    ["2",  [1,2,3,4,5,6,7,8,9,10], [11,2,3,4,5,6,7,8,9,10]],
+    ["11", [1,2,3,4,5,6,7,8,9,11], [10,2,3,4,5,6,7,8,9,11]],
+    ["13", [1,2,3,4,5,6,7,8,9,13], [10,2,3,4,5,6,7,8,9,13]],
+  ] as const;
+  const views = windows.map(([selfKey, before, expected]) => {
+    const board = new CheerBoard(Date.now);
+    const placement = seatAudience(initial, selfKey, 10);
+    board.setAudience({ selfKey, members: initial, sequence: 13 });
+    assert.deepEqual(placement.seats.map(m => m?.order), before);
+    assert.ok(board.receive({ ...cheer(1, "11"), nickname: "관객#01234567" }, sync));
+    assert.equal(placement.waiting.get("11"), selfKey === "11" ? undefined : "left");
+    assert.deepEqual(placement.seats.filter(m => board.motion(m!.key, 250)?.burst).map(m => m?.key),
+      selfKey === "11" ? ["11"] : []);
+    assert.ok(board.receive(cheer(2, "1"), sync));
+    return { board, selfKey, placement, expected };
+  });
+  t.mock.timers.tick(1000);
+  for (const { board, selfKey, placement, expected } of views) {
+    board.setAudience({ selfKey, members: after, sequence: 14 });
+    const updated = seatAudience(after, selfKey, 10, placement);
+    assert.deepEqual(updated.seats.map(m => m?.order), expected);
+    assert.equal(updated.waiting.get("11"), selfKey === "13" ? "left" : undefined);
+    assert.equal(board.receive(cheer(3, "1"), sync), false);
+    assert.equal(board.receive(cheer(1, "11"), sync), false);
+    assert.equal(board.motion(updated.seats[0]!.key, 1000), undefined);
+    assert.deepEqual(board.getSnapshot().map(b => [b.senderKey, b.nickname, b.until - Date.now()]), [["11", "관객#01234567", 1500]]);
+  }
+  t.mock.timers.tick(1500);
+  for (const { board } of views) assert.deepEqual(board.getSnapshot(), []);
+});
+
+const beast = { id: "title-beast", name: "야수의 심장", kind: "title", grade: "common",
+  price: 20, source: "shop", endsAt: null } as const;
+const vip = { ...beast, id: "title-vip", name: "VIP 관전자", grade: "legendary", price: 400 } as const;
+const titled = [{ ...members[0], title: beast.id }, members[1], { ...members[2], title: vip.id }];
+
+test("두 발신자의 닉네임은 발행 시점에 고정하고 칭호만 현재 장착과 동기화한다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  const catalog = [vip, { ...beast, id: "title-duck", name: "러버덕 집사" }, { ...beast, id: "title-newton", name: "뉴턴의 후예" }];
+  let roster = [{ ...members[0], title: "title-duck" }, members[1], { ...members[2], title: "title-vip" }];
+  board.setAudience({ members: roster, selfKey: "1", sequence: 3 });
+  const shown = () => {
+    const live = board.getSnapshot();
+    const { seat, bubbles } = audienceTitles(catalog, roster, live, { key: "1", pointerType: "mouse" });
+    assert.equal(seat, undefined);
+    return live.map(e => [bubbles.get(e.sequence)?.name, e.nickname, e.name, e.phrase, e.until]);
+  };
+  for (const nickname of [null, {}, "private@example.invalid"]) {
+    assert.equal(board.receive({ ...cheer(1), nickname }, sync), false);
+  }
+  const first = { ...cheer(1), nickname: "코드오랑우탄" };
+  assert.equal(board.receive(first, sync), "cheer");
+  assert.equal(board.receive({ ...cheer(2), nickname: "가나다라마바사아자차", phrase: "BOO" }, sync), "boo");
+  assert.equal(board.receive(cheer(3), sync), "cheer"); // Legacy event without a nickname.
+  assert.deepEqual(shown(), [
+    ["러버덕 집사", "코드오랑우탄", "수박", "WIN", 2500],
+    [undefined, "가나다라마바사아자차", "수박", "BOO", 2500],
+    ["VIP 관전자", undefined, "수박", "WIN", 2500],
+  ]);
+  first.nickname = "빨간사과";
+  roster = [{ ...members[0], title: "title-newton" }, members[1], roster[2]];
+  board.setAudience({ members: roster, selfKey: "1", sequence: 4 });
+  assert.equal(board.receive(first, sync), false);
+  t.mock.timers.tick(2499);
+  assert.deepEqual(shown()[0], ["뉴턴의 후예", "코드오랑우탄", "수박", "WIN", 2500]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(board.getSnapshot(), []);
+  t.mock.timers.tick(500);
+  assert.equal(board.receive({ ...cheer(4, "1", 3000), nickname: first.nickname }, sync), "cheer");
+  assert.deepEqual(shown(), [["뉴턴의 후예", "빨간사과", "수박", "WIN", 5500]]);
+  board.clear();
+});
+
+test("본인도 평시와 터치 후에는 칭호가 없고 발신과 마우스 호버가 겹치면 마지막 조건까지 하나만 남는다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  board.setAudience({ members: titled, selfKey: "1", sequence: 3 });
+  function visible(key?: string, pointerType = "mouse") {
+    const { seat, bubbles } = audienceTitles([beast, vip], titled, board.getSnapshot(),
+      key ? { key, pointerType } : null, key === "2" ? null : "용감한수달#027");
+    return { seat, bubbles: [...bubbles] };
+  }
+  const none = { seat: undefined, bubbles: [] };
+  const mine = { key: "1", title: beast, nickname: "용감한수달#027" };
+  assert.deepEqual(visible(), none);
+  assert.deepEqual(visible("1", "touch"), none);
+  assert.deepEqual(visible("2"), none);
+  assert.deepEqual(visible("1"), { seat: mine, bubbles: [] });
+  assert.equal(board.receive(cheer(11, "1"), sync), "cheer");
+  assert.equal(board.receive({ ...cheer(12, "2"), phrase: "BOO" }, sync), "boo");
+  const active = [[11, beast]];
+  assert.deepEqual(visible("1"), { seat: undefined, bubbles: active });
+  assert.deepEqual(visible("2"), { seat: undefined, bubbles: active });
+  assert.deepEqual(visible("3"), { seat: { key: "3", title: vip, nickname: "용감한수달#027" }, bubbles: active });
+  board.setReduced(true);
+  t.mock.timers.tick(2499);
+  assert.deepEqual(visible(), { seat: undefined, bubbles: active });
+  assert.deepEqual(visible("1"), { seat: undefined, bubbles: active });
+  t.mock.timers.tick(1);
+  assert.deepEqual(visible("1"), { seat: mine, bubbles: [] });
+  assert.deepEqual(visible(), none);
+});
+
+test("대기자의 야유 칭호는 현재 장착을 따르고 퇴장·자리 재사용·경기 교체 뒤에는 남지 않는다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  let roster = titled;
+  const sender = { key: "3", pointerType: "mouse" };
+  const show = () => audienceTitles([beast, vip], roster, board.getSnapshot(), sender);
+  board.setAudience({ members: roster, selfKey: "1", sequence: 3 });
+  const initial = seatAudience(roster, "1", 2);
+  assert.ok(initial.waiting.has("3"));
+  assert.equal(board.receive({ ...cheer(8, "3"), phrase: "BOO" }, sync), "boo");
+  assert.deepEqual([...show().bubbles], [[8, vip]]);
+  t.mock.timers.tick(1000);
+  roster = [titled[0], { ...titled[2], title: beast.id }];
+  board.setAudience({ members: roster, selfKey: "1", sequence: 4 });
+  const seated = seatAudience(roster, "1", 2, initial);
+  assert.equal(seated.seats[1]?.key, "3");
+  assert.deepEqual([...show().bubbles], [[8, beast]]);
+  assert.equal(board.getSnapshot()[0].until, 2500);
+  roster = [titled[0], { ...titled[2], title: null }];
+  board.setAudience({ members: roster, selfKey: "1", sequence: 5 });
+  assert.deepEqual(show(), { seat: undefined, bubbles: new Map() });
+  assert.equal(board.getSnapshot().length, 1);
+  roster = [titled[0], { ...members[3], title: vip.id }];
+  board.setAudience({ members: roster, selfKey: "1", sequence: 6 });
+  assert.equal(seatAudience(roster, "1", 2, seated).seats[1]?.key, "4");
+  assert.deepEqual(show(), { seat: undefined, bubbles: new Map() });
+  assert.equal(board.receive(cheer(9, "3", 1000), sync), false);
+  assert.equal(board.receive(cheer(10, "4", 1000), sync), "cheer");
+  assert.deepEqual([...show().bubbles], [[10, vip]]);
+  board.clear();
+  assert.deepEqual(show(), { seat: undefined, bubbles: new Map() });
+});
+
+test("화면 가장자리와 대기 방향에 붙이고 돌아온 좌석의 머리에 꼬리를 맞춘다", () => {
+  const point = { x: 0, y: 100, angle: Math.PI, size: 0, edge: "waiting" } as const;
+  assert.equal(bubblePosition(point, 320, 200, 160, 32).left, 6);
+  assert.equal(bubblePosition({ ...point, x: 320, edge: "behind" }, 320, 200, 160, 32).left, 154);
+  assert.equal(bubblePosition({ ...point, x: 160, y: 0, edge: "outside" }, 320, 200, 160, 32).top, 6);
+  const visible = bubblePosition({ ...point, x: 264, edge: null }, 320, 200, 160, 32);
+  assert.equal(visible.left + visible.tail, 264);
+  assert.equal(visible.top, 58);
+});
+
+async function reactionFixture(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  t.mock.method(performance, "now", Date.now);
+  t.mock.method(Math, "random", () => 0);
   const started: string[] = [];
   const stopped: string[] = [];
   let ended: (() => void) | undefined;
@@ -120,28 +347,176 @@ test("150ms 안의 관중 환호는 한 번만 재생하고 무음은 대기와 
   const audio = new EffectAudio(() => {}, "arena");
   audio.toggle();
   await new Promise(resolve => setImmediate(resolve));
-  audio.crowd();
+  const board = new CheerBoard(Date.now);
+  board.setAudience({ members, sequence: 40, selfKey: "1" });
+  t.after(() => {
+    board.clear();
+    audio.dispose();
+  });
+  function receive(sequence: number, phrase: string) {
+    const event = { ...cheer(sequence, String(sequence), Date.now()), phrase };
+    const kind = board.receive(event, sync);
+    assert.ok(kind);
+    audio.crowd(kind, sequence);
+    assert.equal(board.receive(event, sync), false);
+  }
+  return { audio, board, receive, started, stopped, end: () => ended!() };
+}
+
+for (const delay of [149, 150, 151]) {
+  test(`첫 응원 뒤 ${delay}ms 응원과 재생 중 야유는 말풍선 세 개에 소리 하나만 남긴다`, async t => {
+    const { board, receive, started, end } = await reactionFixture(t);
+    receive(1, "WIN");
+    t.mock.timers.tick(delay);
+    assert.equal(started.length, delay < 150 ? 0 : 1);
+    receive(2, "PUSH");
+    t.mock.timers.tick(200 - delay);
+    receive(3, "GO_HOME");
+    assert.deepEqual(board.getSnapshot().map(b => [b.senderKey, b.phrase, b.until]),
+      [["1", "WIN", 2500], ["2", "PUSH", delay + 2500], ["3", "GO_HOME", 2700]]);
+    assert.deepEqual(started, ["/pixel/audio/crowd-short.mp3"]);
+    t.mock.timers.tick(1950);
+    end();
+    t.mock.timers.tick(3000);
+    assert.deepEqual(board.getSnapshot(), []);
+    assert.equal(started.length, 1);
+  });
+}
+
+for (const [delay, clip] of [[149, "jeer"], [150, "short"], [151, "short"]] as const) {
+  test(`응원 뒤 50ms와 ${delay}ms에 야유가 오면 ${clip}만 한 번 재생한다`, async t => {
+    const { board, receive, started, end } = await reactionFixture(t);
+    receive(1, "WIN");
+    t.mock.timers.tick(50);
+    receive(2, "BOO");
+    t.mock.timers.tick(delay - 50);
+    assert.equal(started.length, delay < 150 ? 0 : 1);
+    receive(3, "GO_HOME");
+    t.mock.timers.tick(200 - delay);
+    assert.deepEqual(board.getSnapshot().map(b => b.phrase), ["WIN", "BOO", "GO_HOME"]);
+    assert.deepEqual(started, [`/pixel/audio/crowd-${clip}.mp3`]);
+    end();
+    t.mock.timers.tick(3000);
+    assert.equal(started.length, 1);
+  });
+}
+
+for (const [phrases, clip] of [
+  [["WIN", "BOO"], "short"],
+  [["BOO", "WIN"], "jeer"],
+  [["SLIP", "WIN", "ALL_IN"], "short"],
+  [["HOLD_ON", "TIRED", "GO_HOME"], "jeer"],
+] as const) {
+  test(`같은 레이서의 ${phrases.join(" · ")}는 다수 또는 먼저 도착한 종류만 재생한다`, async t => {
+    const { board, receive, started, end } = await reactionFixture(t);
+    phrases.forEach((phrase, i) => {
+      if (i) t.mock.timers.tick(70);
+      receive(i + 1, phrase);
+    });
+    t.mock.timers.tick(150 - Date.now());
+    assert.deepEqual(started, [`/pixel/audio/crowd-${clip}.mp3`]);
+    assert.deepEqual(board.getSnapshot().map(b => [b.senderKey, b.name, b.phrase]),
+      phrases.map((phrase, i) => [String(i + 1), "수박", phrase]));
+    const sender = String(phrases.findIndex(p => ["BOO", "SLIP", "TIRED"].includes(p)) + 1);
+    assert.equal(board.motion(sender, (Number(sender) - 1) * 70 + 250)?.lift, 0.62);
+    board.setReduced(true);
+    assert.equal(board.motion(sender, 750), undefined);
+    assert.equal(board.getSnapshot().length, phrases.length);
+    end();
+    t.mock.timers.tick(3000);
+    assert.equal(started.length, 1);
+  });
+}
+
+test("150ms 안의 관중 환호는 한 번만 재생하고 무음은 대기와 재생을 즉시 취소한다", async t => {
+  const { audio, started, stopped, end } = await reactionFixture(t);
+  audio.crowd("cheer");
   t.mock.timers.tick(149);
   assert.deepEqual(started, []);
   t.mock.timers.tick(1);
   assert.deepEqual(started, ["/pixel/audio/crowd-short.mp3"]);
-  audio.crowd();
-  ended!();
+  audio.crowd("cheer");
+  end();
   t.mock.timers.tick(150);
   assert.equal(started.length, 1);
-  audio.crowd();
+  audio.crowd("cheer");
   t.mock.timers.tick(149);
-  audio.crowd();
-  audio.crowd();
+  audio.crowd("cheer");
+  audio.crowd("cheer");
   t.mock.timers.tick(1);
   assert.deepEqual(started, ["/pixel/audio/crowd-short.mp3", "/pixel/audio/crowd-swell.mp3"]);
   audio.toggle();
   assert.deepEqual(stopped, ["/pixel/audio/crowd-swell.mp3"]);
   audio.toggle();
-  audio.crowd();
+  audio.crowd("cheer");
   audio.setVolume(0);
   audio.toggle();
   t.mock.timers.tick(150);
   assert.equal(started.length, 2);
+  audio.play("winner");
+  assert.deepEqual(started.slice(2), ["/pixel/audio/winner.wav", "/pixel/audio/crowd-roar.mp3"]);
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  assert.equal(started.length, 4);
   audio.dispose();
+});
+
+test("시각이 앞당겨지면 기존 응원을 만료시키고 뒤로 보정해도 연장하지 않는다", () => {
+  let now = 0;
+  const board = new CheerBoard(() => now);
+  board.setAudience({ members, sequence: 40, selfKey: "1" });
+  assert.ok(board.receive(cheer(1), sync));
+  now = 2180;
+  board.reconcile({ ...sync, offsetMs: -200 });
+  assert.equal(board.getSnapshot()[0].until, 2500);
+  board.reconcile({ ...sync, offsetMs: 400 });
+  assert.equal(board.motion("1", now), undefined);
+  assert.equal(board.getSnapshot().length, 0);
+  assert.equal(board.receive(cheer(1), sync), false);
+});
+
+test("탑뷰에서 측면 여백보다 넓은 대기자 응원은 벨트 위아래 여백으로 보낸다", () => {
+  const point = { x: 0, y: 110, angle: Math.PI, size: 0, edge: "waiting" } as const;
+  assert.equal(bubblePosition(point, 288, 304, 160, 32, 69).top, 6);
+  assert.equal(bubblePosition({ ...point, y: 200 }, 288, 304, 160, 32, 69).top, 266);
+  assert.equal(bubblePosition(point, 942, 445, 160, 32, 130).top, 94);
+});
+
+for (const depart of [80, 200]) {
+  test(`야유 발신자가 ${depart}ms에 퇴장하면 다른 응원이 야유를 유지하지 않는다`, async t => {
+    const { audio, board, receive, started, stopped } = await reactionFixture(t);
+    const unsubscribe = board.subscribe(() => audio.retainCrowd(new Set(board.getSnapshot().map(b => b.sequence))));
+    t.after(unsubscribe);
+    receive(1, "BOO");
+    t.mock.timers.tick(50);
+    receive(2, "WIN");
+    t.mock.timers.tick(depart - 50);
+    board.setAudience({ members: members.filter(m => m.key !== "1"), sequence: 41, selfKey: "2" });
+    t.mock.timers.tick(200);
+    assert.deepEqual(board.getSnapshot().map(b => b.phrase), ["WIN"]);
+    assert.deepEqual(started, [depart < 150 ? "/pixel/audio/crowd-short.mp3" : "/pixel/audio/crowd-jeer.mp3"]);
+    assert.deepEqual(stopped, depart < 150 ? [] : started);
+  });
+}
+
+test("미장착자도 이름만 표시하고 응원·야유 만료 후 최신 장착과 호버 이름으로 복귀한다", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const board = new CheerBoard(Date.now);
+  const pointer = { key: "2", pointerType: "mouse" };
+  const updated = [titled[0], { ...members[1], title: vip.id }, titled[2]];
+  const nickname = "용감한수달#027";
+  const show = (roster = titled) => audienceTitles([beast, vip], roster, board.getSnapshot(), pointer, nickname);
+  board.setAudience({ members: titled, selfKey: "2", sequence: 3 });
+  assert.equal(audienceTitles([beast], titled, [], { key: "1", pointerType: "mouse" }, null).seat, undefined);
+  assert.deepEqual(show().seat, { key: "2", nickname, title: undefined });
+  assert.equal(board.receive({ ...cheer(1, "2"), phrase: "BOO", nickname: "졸린민들레#508" }, sync), "boo");
+  assert.equal(board.receive({ ...cheer(2, "1"), nickname: "관객#00000001" }, sync), "cheer");
+  assert.equal(show().seat, undefined);
+  board.setAudience({ members: updated, selfKey: "2", sequence: 4 });
+  t.mock.timers.tick(2499);
+  assert.deepEqual(show(updated), { seat: undefined, bubbles: new Map<number, typeof beast | typeof vip>([[2, beast], [1, vip]]) });
+  assert.deepEqual(board.getSnapshot().map(e => e.nickname), ["졸린민들레#508", "관객#00000001"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(show(updated).seat, { key: "2", nickname, title: vip });
+  assert.equal(show(updated.filter(m => m.key !== "2")).seat, undefined);
 });

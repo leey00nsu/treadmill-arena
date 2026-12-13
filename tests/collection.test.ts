@@ -51,6 +51,10 @@ test("free rights and each always-on shop price match the individual offers", ()
 test("achievement previews have the specified grades and conditions without a sale price", () => {
   const rewards = all.filter(i => i.source === "achievement");
   assert.equal(rewards.length, 23);
+  assert.deepEqual(publicCatalog.find(item => item.id === "title-mood-maker"), {
+    id: "title-mood-maker", kind: "title", name: "분위기 메이커", grade: "rare",
+    source: "achievement", status: "coming_soon", condition: "응원·야유 합산 10회",
+  });
   const expected = [
     ["avatar", "rare", "구명조끼", "파산 5회"], ["avatar", "epic", "불타는 주사위", "5연승"],
     ["avatar", "rare", "부서진 지갑", "5연패"], ["title", "common", "감 좋은데?", "첫 승리"],
@@ -59,7 +63,7 @@ test("achievement previews have the specified grades and conditions without a sa
     ["title", "epic", "올인의 화신", "100P 이상 ALL-IN 승리"], ["title", "rare", "인간 지표", "5연패"],
     ["title", "epic", "파산 전문가", "파산 구제 10회"], ["title", "epic", "불사조", "구제 후 잔액 100P 회복"],
     ["title", "common", "수박 팬", "수박에 10회 베팅"], ["title", "legendary", "수박 협회장", "수박 우승 30회 적중"],
-    ["title", "epic", "응원단장", "응원 500회"], ["title", "rare", "분위기 메이커", "×10 콤보 참여"],
+    ["title", "epic", "응원단장", "응원 500회"], ["title", "rare", "분위기 메이커", "응원·야유 합산 10회"],
     ["title", "epic", "황금 목소리", "황금 응원 10회"], ["title", "rare", "구단주", "첫 스폰서 계약"],
     ["title", "legendary", "평생 스폰서", "누적 후원 30일"], ["title", "epic", "방송국 사장", "전광판 광고 10회 노출"],
     ["title", "epic", "개근왕", "30일 연속 출석"], ["title", "rare", "수집가", "아바타 10종 보유"],

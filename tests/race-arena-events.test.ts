@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OrthographicCamera, Vector3 } from "three";
 import { createCameras } from "../src/features/arena-playback/camera";
+import { idleMotion, SpectatorMotion } from "../src/features/arena-playback/spectator-motion";
 import { impactAnchor } from "../src/features/arena-playback/impacts";
 import type { Collision } from "../src/shared/replay/collisions";
 import { getTrackSettings } from "../src/shared/replay/track";
@@ -168,5 +169,144 @@ test("정면·탑뷰·추적 충격은 광축과 반폭·반높이 절반의 지
       }
       assert.equal(impactAnchor(world(2), camera, width, height), null);
     }
+  }
+});
+
+const occupied = Array.from({ length: 46 }, (_, i) => ({
+  key: "seat-" + String(i + 1).padStart(2, "0"), order: i + 1, avatar: "default", title: null,
+}));
+const live = { status: "RACING", sample: racing.sample, reduced: false, remaining: -2000, occupied, impacts: [] } as const;
+const still = { pixels: 0, lean: 0, lift: 0, burst: 0 };
+
+test("46석의 첫 200구간마다 8Hz 행동을 관찰하면 선택 비중은 40·25·15·20% ±3%p다", t => {
+  const counts = { bob: 0, lean: 0, hop: 0, rest: 0 };
+  const phases = new Set<string>();
+  for (const { key } of occupied) {
+    const kinds = new Set<string>();
+    const phase = [];
+    let last = -1;
+    for (let at = 0; at < 800000 && last < 199; at += 125) {
+      const pose = idleMotion(key, at);
+      if (at < 1000) {
+        assert.deepEqual(idleMotion(key, at + 124), pose);
+        phase.push([pose.pixels, pose.lean, pose.lift]);
+      }
+      if (pose.kind === "bob") assert.ok([1, 2, 3].includes(pose.pixels));
+      if (pose.kind === "hop") assert.ok(pose.lift <= 0.16);
+      if (pose.kind === "rest") assert.equal(Math.abs(pose.lean) + pose.lift + pose.pixels, 0);
+      if (pose.window === last) continue;
+      assert.equal(pose.window, last + 1);
+      last = pose.window;
+      counts[pose.kind]++;
+      kinds.add(pose.kind);
+    }
+    assert.equal(last, 199);
+    assert.equal(kinds.size, 4);
+    phases.add(JSON.stringify(phase));
+  }
+  assert.ok(phases.size > 10);
+  t.diagnostic(JSON.stringify(counts));
+  for (const [kind, target] of Object.entries({ bob: 40, lean: 25, hop: 15, rest: 20 })) {
+    assert.ok(Math.abs(counts[kind as keyof typeof counts] / 92 - target) <= 3);
+  }
+});
+
+test("출발 3초 전부터 빠르게 들썩이고 전체가 차례로 한 번 뛰며 복귀와 되감기에는 반복하지 않는다", () => {
+  const crowd = new SpectatorMotion();
+  const draw = (at: number) => {
+    crowd.update({ ...live, at, remaining: 4000 - at, status: at < 4000 ? "LOCKED" : "RACING" });
+    return occupied.map(m => crowd.pose(m.key));
+  };
+  assert.ok(draw(999).some(p => !p.pixels));
+  const beats = [1000, 1125, 1250, 1375, 1500].map(at => draw(at).map(p => p.pixels));
+  assert.deepEqual(beats[0], beats[4]);
+  for (const i of occupied.keys()) assert.deepEqual([...new Set(beats.map(b => b[i]))].sort(), [1, 2, 3]);
+  assert.ok(draw(3999).every(p => p.pixels > 0));
+  assert.ok(draw(4000).every(p => !p.pixels && !p.lift));
+  const peaks = [4250, 4375, 4500].map(at => draw(at).flatMap((p, i) => p.lift === 0.32 ? [i] : []));
+  assert.ok(peaks.every(group => group.length > 0));
+  assert.equal(peaks.flat().length, 46);
+  assert.equal(new Set(peaks.flat()).size, 46);
+  assert.ok(draw(4750).every(p => p.lift <= 0.16));
+  draw(3999);
+  assert.ok(draw(4250).every(p => p.lift <= 0.16));
+  const joined = new SpectatorMotion();
+  joined.update({ ...live, at: 4250, remaining: -250 });
+  assert.ok(occupied.every(m => joined.pose(m.key).lift <= 0.16));
+});
+
+test("같은 위치의 약한 충격은 무반응이고 강한 충격은 가까운 왼쪽 좌석 일부만 반응한다", () => {
+  for (const strength of [149, 349, 350, 600]) {
+    const timeline = new ImpactTimeline();
+    const crowd = new SpectatorMotion();
+    const rows = [hit(120, strength, 2.4)];
+    for (const [at, tick] of [[0, 119], [100, 120], [475, 121]]) {
+      crowd.update({ ...live, at, impacts: timeline.read(sample(tick, rows), false, false) });
+    }
+    const reacting = occupied.flatMap(({ key }, i) => crowd.pose(key).lift > 0.16 ? [i] : []);
+    if (strength < 350) assert.deepEqual(reacting, []);
+    else {
+      // World +X is screen left. In the inner bank, indices 26 and 28 flank Z=1.
+      assert.ok(reacting.includes(26) && reacting.includes(28));
+      assert.ok(reacting.length <= 6 && reacting.every(i => i >= 22 && i % 2 === 0));
+    }
+    crowd.update({ ...live, at: 900, impacts: timeline.read(sample(120, rows), false, false) });
+    assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
+  }
+});
+
+test("탈락은 매번 다른 일부가 반응하고 결과와 마지막 착지가 모두 확인되면 전체가 세 번 뛴다", () => {
+  const crowd = new SpectatorMotion();
+  crowd.update({ ...live, at: 0 });
+  const out = (at: number, count: number) => {
+    const sample = { complete: false, eliminations: pair.slice(0, count).map((e, i) => ({ ...e, tick: 5200 + i * 200 })) };
+    crowd.update({ ...live, at, sample });
+    crowd.update({ ...live, at: at + 375, sample });
+    return occupied.filter(m => crowd.pose(m.key).lift > 0.16);
+  };
+  const first = out(100, 1);
+  const second = out(1100, 2);
+  assert.ok(first.length && first.length < 46 && second.length && second.length < 46);
+  assert.notDeepEqual(first, second);
+  assert.deepEqual(out(2100, 1), []);
+  assert.deepEqual(out(3100, 2), []);
+  const won = { ...live, status: "RESULT", sample: result.sample } as const;
+  crowd.update({ ...won, at: 4000, sample: falling.sample });
+  crowd.update({ ...won, at: 4375, sample: falling.sample });
+  assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
+  const peaks = occupied.map(() => 0);
+  for (let at = 5000; at <= 7000; at += 125) {
+    crowd.update({ ...won, at });
+    occupied.forEach(({ key }, i) => {
+      if (crowd.pose(key).lift === 0.38) peaks[i]++;
+    });
+  }
+  assert.deepEqual(peaks, Array(46).fill(3));
+  assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
+  const resumed = new SpectatorMotion();
+  resumed.update({ ...won, at: 5200 });
+  resumed.update({ ...won, at: 5575 });
+  assert.ok(occupied.every(m => resumed.pose(m.key).lift <= 0.16));
+});
+
+test("취소와 동작 줄이기는 진행 중인 반응까지 정지하고 지나간 탈락과 우승을 소비한다", () => {
+  const crowd = new SpectatorMotion();
+  crowd.update({ ...live, at: 0, remaining: 10 });
+  crowd.update({ ...live, at: 10, remaining: 0 });
+  crowd.update({ ...live, at: 385 });
+  assert.ok(occupied.every(m => crowd.pose(m.key).lift > 0.16));
+  crowd.update({ ...live, at: 386, reduced: true, sample: falling.sample });
+  for (const m of occupied) assert.deepEqual(crowd.pose(m.key), still);
+  crowd.update({ ...live, at: 400, sample: falling.sample });
+  assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
+  const won = { ...live, status: "RESULT", sample: result.sample } as const;
+  crowd.update({ ...won, at: 500, reduced: true });
+  crowd.update({ ...won, at: 875 });
+  assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
+  const cancelled = new SpectatorMotion();
+  cancelled.update({ ...live, at: 0 });
+  for (const at of [500, 875, 1500]) {
+    cancelled.update({ ...won, at, status: "CANCELLED" });
+    for (const m of occupied) assert.deepEqual(cancelled.pose(m.key), still);
   }
 });

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomInt } from "node:crypto";
+import { ensureProfile } from "@/shared/nickname/profile.server";
 import { and, DrizzleQueryError, eq, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
 import { playerProfile, session } from "@/shared/db/schema";
@@ -11,22 +11,8 @@ type Owner = { user: { id: string } };
 type Profile = Pick<typeof playerProfile.$inferSelect, "nickname" | "changedAt">;
 const fields = { nickname: playerProfile.nickname, changedAt: playerProfile.changedAt };
 
-export async function readProfile(db: Database, owner: Owner) {
-  const userId = owner.user.id;
-  const find = () => db.select(fields).from(playerProfile).where(eq(playerProfile.userId, userId));
-  const [existing] = await find();
-  if (existing) return existing;
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const nickname = "관객#" + String(randomInt(100_000_000)).padStart(8, "0");
-    const [created] = await db.insert(playerProfile).values({ userId, nickname })
-      .onConflictDoNothing().returning(fields);
-    if (created) return created;
-    // A concurrent first read may have won. Retry only if the alias itself collided.
-    const [winner] = await find();
-    if (winner) return winner;
-  }
-  throw new Error("Could not allocate a profile alias.");
+export async function readProfile(db: Pick<Database, "select" | "insert">, owner: Owner) {
+  return ensureProfile(db, owner.user.id);
 }
 
 class ExpiredSession extends Error {}

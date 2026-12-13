@@ -1,70 +1,95 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { CHEER_COOLDOWN_MS, CHEER_PHRASES, type CheerRequest } from "@/shared/cheers";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { CHEER_COOLDOWN_MS, CHEER_PHRASES, reactionKind, type CheerRequest, type Phrase } from "@/shared/cheers";
 import { simulationTickAtViewingTime, viewingSecondsAtTick } from "@/shared/replay/timing";
+import { CheerButtons, CheerIcon } from "@/shared/ui/pixel/cheer-buttons";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
+import type { CollectionItem } from "@/entities/collection/types";
+import { AudienceAuthor } from "./audience-author";
 import { LoginDialog } from "../sign-in/auth-entry";
-import type { CheerBoard } from "./cheer-board";
+import { bubblePosition, type CheerBoard } from "./cheer-board";
 import type { Rect } from "./labels";
-import type { ArenaRace } from "./scene";
+import { seatPosition, type SeatedAudience } from "./seating";
+import type { ArenaRace, RenderedFrame } from "./scene";
 import { serverTimeAt, type ArenaSync } from "./sync";
 import { nextCheerChoice, type CheerSelection } from "./cheer-selection";
 import type { Bet, BetBook } from "./use-bets";
 import styles from "./cheers.module.css";
 
-type Phrase = CheerRequest["phrase"];
-const icons = {
-  WIN: <><path fill="#e4402c" d="M5 0h2v2h2v3h1V3h1v3h1v4h-2v2H2v-2H0V6h2V4h1v2h1V3h1z"/>
-    <path fill="#ffb61c" d="M5 4h2v3h2v4H3V8h2z"/>
-    <path fill="#fff6ac" d="M5 8h2v3H5z"/></>,
-  HOLD_ON: <><path fill="#63dfee" d="M2 0h8v2h2v8h-2v2H2v-2H0V2h2z"/>
-    <path fill="#131313" d="M2 3h2v3H2zm6 0h2v3H8zM4 8h4v3H4z"/></>,
-  PUSH: <><path fill="#fb7153" d="M0 1l5 2L7 0l1 4 4-2-2 5 2 4-5-1-4 2V9H0l2-4z"/>
-    <path fill="#ffd43b" d="M4 4h4v4H4z"/></>,
-  ALL_IN: <><path fill="#6be9aa" d="M0 2h12v8H0z"/>
-    <path fill="#195438" d="M1 3h10v6H1z"/>
-    <path fill="#ffe456" d="M5 3h2v1h1v4H7v1H5V8H4V4h1z"/></>,
-};
+export type BubbleLayer = { draw: (frame: RenderedFrame) => Rect[] };
 
-function Icon({ phrase }: { phrase: Phrase }) {
-  return <svg aria-hidden="true" viewBox="0 0 12 12" shapeRendering="crispEdges">{icons[phrase]}</svg>;
-}
-
-export function CheerLayer({ board, reduced, signal, bounds }: {
-  board: CheerBoard;
-  reduced: boolean;
-  signal?: string;
-  bounds: RefObject<Rect[]>;
+export function CheerLayer({ items, titles, selfKey, ref, hidden }: {
+  items: ReturnType<CheerBoard["getSnapshot"]>;
+  titles: ReadonlyMap<number, CollectionItem>;
+  selfKey?: string;
+  ref: Ref<BubbleLayer>;
+  hidden: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const items = useSyncExternalStore(board.subscribe, board.getSnapshot);
-  // Reserve the final boxes for nameplates without reading layout on each frame.
+  const sizes = useRef(new WeakMap<Element, ResizeObserverSize>());
   useLayoutEffect(() => {
-    const root = layer.current!;
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-slot]"));
-    if (!nodes.length) return;
-    const observer = new ResizeObserver(() => {
-      bounds.current = nodes.map(node => ({
-        left: node.offsetLeft, top: node.offsetTop,
-        right: node.offsetLeft + node.offsetWidth, bottom: node.offsetTop + node.offsetHeight + 8,
-      }));
+    if (!items.length) return;
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) sizes.current.set(entry.target, entry.borderBoxSize[0]);
     });
-    observer.observe(root);
-    nodes.forEach(node => observer.observe(node));
-    return () => {
-      observer.disconnect();
-      bounds.current = [];
-    };
-  }, [bounds, items, signal]);
+    for (const node of layer.current!.children) observer.observe(node);
+    return () => observer.disconnect();
+  }, [items]);
+
+  useImperativeHandle(ref, () => ({
+    draw(frame) {
+      const { projectSeat, width, height, at, beltHalfWidth } = frame;
+      const reserved: Rect[] = [];
+      const root = layer.current;
+      if (!root || hidden || !items.length) return reserved;
+      if (root.dataset.view !== frame.view.mode) root.dataset.view = frame.view.mode;
+      const self = selfKey && projectSeat(selfKey);
+      const localSeat = self ? seatPosition(self, frame) : undefined;
+      items.forEach(({ senderKey, until }, i) => {
+        const node = root.children[i] as HTMLElement;
+        const point = projectSeat(senderKey);
+        const size = sizes.current.get(node);
+        if (!point || !size || at >= until) {
+          node.style.visibility = "hidden";
+          return;
+        }
+        const { inlineSize: w, blockSize: h } = size;
+        const { left, top, below, tail, maxWidth, sideTail } = bubblePosition(point, width, height, w, h, beltHalfWidth, localSeat, frame.view.mode);
+        const limit = maxWidth ? maxWidth + "px" : "";
+        if (node.style.maxWidth !== limit) {
+          node.style.maxWidth = limit;
+          // A moving camera can change the available width on every frame.
+          // Keep the indicator visible while ResizeObserver measures the new height.
+        }
+        node.style.visibility = "visible";
+        node.style.transform = `translate(${left}px, ${top}px)`;
+        node.style.setProperty("--tail", tail + "px");
+        node.style.setProperty("--angle", point.angle + "rad");
+        if (node.dataset.edge !== (point.edge ?? "")) node.dataset.edge = point.edge ?? "";
+        if (node.dataset.sideTail !== (sideTail ?? "")) node.dataset.sideTail = sideTail ?? "";
+        if (node.dataset.below !== String(below)) node.dataset.below = String(below);
+        reserved.push({ left, top, right: left + w, bottom: top + h });
+      });
+      return reserved;
+    },
+  }));
   return (
-    <div ref={layer} className={styles.layer} data-reduced={reduced} data-signal={signal} role="log" aria-label="실시간 응원">
-      {items.map(({ slot, racerId, phrase, name, combo }) => (
-        <div key={racerId + ":" + phrase} data-slot={slot} data-phrase={phrase} className={styles.bubble}>
-          <Icon phrase={phrase} />
-          <span>{name} {CHEER_PHRASES[phrase]}</span>
-          <b key={combo}>×{combo}</b>
-        </div>
-      ))}
+    <div ref={layer} hidden={hidden} className={styles.layer} role="log" aria-label="실시간 응원과 야유">
+      {items.map(({ sequence, senderKey, nickname, phrase, name }) => {
+        const title = titles.get(sequence);
+        return (
+          <div key={sequence} data-sender={senderKey} data-phrase={phrase} data-kind={reactionKind(phrase)} className={styles.bubble}>
+            <i aria-hidden="true" />
+            <div className={styles.lines}>
+              <AudienceAuthor nickname={nickname} title={title} />
+              <div className={styles.reaction}>
+                <CheerIcon phrase={phrase} />
+                <span>{name} {CHEER_PHRASES[phrase]}</span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -82,29 +107,15 @@ function targets(race: ArenaRace, now: number) {
   };
 }
 
-function PhraseButton({ phrase, guest, sending, disabled, onSend }: {
-  phrase: Phrase;
-  guest: boolean;
-  sending: boolean;
-  disabled: boolean;
-  onSend: (phrase: Phrase) => void;
-}) {
-  const button = (
-    <PixelButton variant={phrase === "WIN" ? "default" : "secondary"}
-      busy={sending} disabled={disabled} onClick={guest ? undefined : () => onSend(phrase)}>
-      <Icon phrase={phrase} />{CHEER_PHRASES[phrase]}
-    </PixelButton>
-  );
-  return guest ? <LoginDialog trigger={button} /> : button;
-}
-
-export function CheerControls({ race, book, bet, selection, sync }: {
+export function CheerControls({ audience, race, book, bet, selection, sync }: {
+  audience: SeatedAudience;
   race: ArenaRace;
   book: BetBook;
   bet: Bet | null;
   selection: CheerSelection;
   sync: ArenaSync;
 }) {
+  const connected = useSyncExternalStore(audience.subscribe, audience.getProof);
   const [previous, select] = selection;
   const [message, report] = useState("");
   const [sending, setSending] = useState(false);
@@ -151,6 +162,8 @@ export function CheerControls({ race, book, bet, selection, sync }: {
   }, []);
 
   async function send(phrase: Phrase) {
+    const proof = audience.getProof();
+    if (!proof || proof !== connected) return;
     const time = performance.now();
     const current = targets(race, serverTimeAt(sync, time));
     if (!scope || !selected || request.current || time < until || !current || current.out.has(selected)) return;
@@ -159,7 +172,7 @@ export function CheerControls({ race, book, bet, selection, sync }: {
     setSending(true);
     report("");
     try {
-      const body: CheerRequest = { raceId: race.raceId, racerId: selected, phrase };
+      const body: CheerRequest = { raceId: race.raceId, racerId: selected, phrase, proof };
       const response = await fetch("/api/races/cheers", {
         method: "POST", headers: { "Content-Type": "application/json", "X-Wallet-Scope": scope },
         signal: AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]),
@@ -175,10 +188,12 @@ export function CheerControls({ race, book, bet, selection, sync }: {
         setUntil(received + Math.max(0, Math.min(CHEER_COOLDOWN_MS, left)));
       } else if (response.status === 401 || result.code === "SESSION_CHANGED") {
         book.refresh();
+      } else if (result.code === "INVALID_AUDIENCE") {
+        report("좌석 확인 중 · 잠시 후 다시 눌러 주세요");
       } else if (result.code === "RACER_UNAVAILABLE") {
         select({ raceId: race.raceId, scope, kind: "lost", racerId: null });
       } else if (result.code === "CHEERING_CLOSED") {
-        report("응원이 마감됐습니다");
+        report("전송이 마감됐습니다");
       } else throw new Error();
     } catch {
       if (!attempt.signal.aborted) report("전송 실패 · 다시 눌러 주세요");
@@ -190,11 +205,11 @@ export function CheerControls({ race, book, bet, selection, sync }: {
     }
   }
 
-  const status = !live ? race.status === "RESULT" || race.status === "RACING" ? "응원 마감" : "경주 중 응원 가능"
-    : sending ? "응원 전송 중…" : visible?.kind === "lost" ? "탈락 · 다시 선택하세요"
-    : message || (guest ? "로그인 후 응원" : !scope ? "계정 확인 중…"
-    : remaining ? "다시 응원 " + (Math.ceil(remaining / 100) / 10).toFixed(1) + "초"
-    : selected ? "응원 가능" : "대상을 선택하세요");
+  const status = !live ? race.status === "RESULT" || race.status === "RACING" ? "응원·야유 마감" : "경주 중 응원·야유 가능"
+    : sending ? "전송 중…" : visible?.kind === "lost" ? "탈락 · 다시 선택하세요"
+    : message || (guest ? "로그인 후 전송" : !scope ? "계정 확인 중…" : !connected ? "좌석 확인 중…"
+    : remaining ? "다시 전송 " + (Math.ceil(remaining / 100) / 10).toFixed(1) + "초"
+    : selected ? "응원·야유 가능" : "대상을 선택하세요");
   return (
     <PixelPanel className={styles.panel}>
       <div className={styles.row}>
@@ -210,14 +225,10 @@ export function CheerControls({ race, book, bet, selection, sync }: {
             report("");
           }} />
         {book.phase === "error" ? <PixelButton size="sm" onClick={book.refresh}>계정 다시 조회</PixelButton> :
-          <span role="status" data-ready={!!live && !message && !remaining && !!selected && !!scope}>{status}</span>}
+          <span role="status" data-ready={!!live && !message && !remaining && !!selected && !!scope && !!connected}>{status}</span>}
       </div>
-      <div className={styles.phrases}>
-        {(Object.keys(CHEER_PHRASES) as Phrase[]).map(phrase => (
-          <PhraseButton key={phrase} phrase={phrase} guest={guest} sending={sending} onSend={send}
-            disabled={!live || (!guest && (!scope || !selected || remaining > 0))} />
-        ))}
-      </div>
+      <CheerButtons Trigger={guest ? LoginDialog : undefined} sending={sending} onSend={send}
+        disabled={!live || (!guest && (!connected || !scope || !selected || remaining > 0))} />
       <div className={styles.meter} aria-hidden="true">
         <div style={{ width: live && !sending ? (1 - remaining / CHEER_COOLDOWN_MS) * 100 + "%" : "0%" }} />
       </div>

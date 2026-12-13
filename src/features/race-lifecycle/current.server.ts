@@ -1,6 +1,10 @@
 import "server-only";
 
-import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool, type Client, type PoolClient } from "pg";
+import { readProfile } from "../../entities/player-profile/store";
+import { publicCatalog } from "../../entities/collection/catalog";
+import type { AudienceProfile } from "./audience";
 import { createCheerReceiver, type CheerLogin, type CheerState } from "./cheers";
 import type { CurrentRace, RaceRead } from "./snapshot";
 import { createRaceFeed } from "./stream";
@@ -44,19 +48,36 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
 }
 
 // 인증 이후에도 로그아웃·만료가 가능하므로 경기와 같은 스냅샷에서 세션을 다시 확인한다.
-export async function readCheerState(client: Pick<Pool, "query">, login: CheerLogin, racerId: string): Promise<CheerState> {
+async function cheerSnapshot(client: Client | PoolClient, login: CheerLogin, racerId: string): Promise<CheerState> {
   const sampledAt = performance.now();
   const { rows } = await client.query<Omit<CheerState, "sampledAt">>(`
     select statement_timestamp() as "serverTime",
-      (select expires_at at time zone 'UTC' from session where user_id=$1 and token=$2) as "expiresAt",
+      s.expires_at at time zone 'UTC' as "expiresAt", p.nickname,
       r.id as "raceId", r.status, r.race_starts_at as "raceStartsAt", r.race_ends_at as "raceEndsAt",
       (r.prepared_result ->> 'endTick')::integer as "endTick",
       r.prepared_result -> 'eliminations' as eliminations,
       exists(select 1 from race_entries where race_id=r.id and racer_id=$3) as entered
     from (values (1)) as anchor(n)
+    left join session s on s.user_id=$1 and s.token=$2
+    left join player_profile p on p.user_id=s.user_id
     left join (select * from races order by round_number desc limit 1) r on true
   `, [login.userId, login.token, racerId]);
   return { ...rows[0], sampledAt };
+}
+
+export async function readCheerState(client: Client | PoolClient, login: CheerLogin, racerId: string): Promise<CheerState> {
+  let state = await cheerSnapshot(client, login, racerId);
+  if (!state.expiresAt || state.expiresAt <= state.serverTime) return state;
+  if (state.nickname === null) {
+    // The first profile read commits independently. Recheck the race and session after any insert wait.
+    await readProfile(drizzle(client), { user: { id: login.userId } });
+    state = await cheerSnapshot(client, login, racerId);
+  }
+  // A logout may have committed while the race snapshot was being read.
+  const session = await client.query<{ expiresAt: Date }>(`
+    select expires_at at time zone 'UTC' as "expiresAt" from session where user_id=$1 and token=$2
+  `, [login.userId, login.token]);
+  return { ...state, expiresAt: session.rows[0]?.expiresAt ?? null };
 }
 
 async function currentCheerState(login: CheerLogin, racerId: string) {
@@ -69,10 +90,63 @@ async function currentCheerState(login: CheerLogin, racerId: string) {
   }
 }
 
+// Only the target connection supplies the account and session. Never use the viewer's cookies.
+export async function readAudienceName(client: Client | PoolClient, login: CheerLogin) {
+  const current = async () => {
+    const start = performance.now();
+    const { rows: [row] } = await client.query<{ nickname: string | null; remaining: number }>(`
+      select p.nickname,
+        extract(epoch from ((s.expires_at at time zone 'UTC') - statement_timestamp()))::float8 * 1000 as remaining
+      from session s left join player_profile p on p.user_id=s.user_id
+      where s.user_id=$1 and s.token=$2 and s.expires_at > (statement_timestamp() at time zone 'UTC')
+    `, [login.userId, login.token]);
+    return row && row.remaining > performance.now() - start ? row : undefined;
+  };
+  const row = await current();
+  if (!row) return null;
+  if (row.nickname === null) {
+    // Sessions issued before automatic naming may still have no profile.
+    await readProfile(drizzle(client), { user: { id: login.userId } });
+  }
+  // Recheck revocation and name changes after any wait on the profile.
+  return (await current())?.nickname ?? null;
+}
+
+async function currentAudienceName(login: CheerLogin) {
+  const client = await getPool().connect();
+  try {
+    return await readAudienceName(client, login);
+  } finally {
+    client.release();
+  }
+}
+
+// The home stream needs only the session and the two equipped items.
+async function readAudience(tokens: string[]): Promise<AudienceProfile[]> {
+  const { rows } = await getPool().query<AudienceProfile & { ownsAvatar: boolean; ownsTitle: boolean }>(`
+    select s.token, s.user_id as "userId",
+      extract(epoch from ((s.expires_at at time zone 'UTC') - statement_timestamp()))::float8 * 1000 as "remainingMs",
+      e.avatar, e.title, a.item_id is not null as "ownsAvatar", t.item_id is not null as "ownsTitle"
+    from session s
+    left join collection_equipment e on e.user_id=s.user_id
+    left join collection_ownership a on a.user_id=s.user_id and a.item_id=e.avatar
+    left join collection_ownership t on t.user_id=s.user_id and t.item_id=e.title
+    where s.token=any($1::text[]) and s.expires_at > (statement_timestamp() at time zone 'UTC')
+  `, [tokens]);
+  return rows.map(row => ({
+    userId: row.userId, token: row.token, remainingMs: row.remainingMs,
+    avatar: publicCatalog.find(item => item.kind === "avatar" && item.id === row.avatar &&
+      (item.source === "free" || row.ownsAvatar))?.id ?? "default",
+    title: publicCatalog.find(item => item.kind === "title" && item.id === row.title && row.ownsTitle)?.id ?? null,
+  }));
+}
+
 // Next.js 경로별 번들이 같은 Node 프로세스의 구독 집합과 응원 제한 상태를 공유한다.
 const runtime = globalThis as typeof globalThis & {
   treadmillArenaRaceFeed?: ReturnType<typeof createRaceFeed>;
   treadmillArenaCheer?: ReturnType<typeof createCheerReceiver>;
 };
-export const raceFeed = runtime.treadmillArenaRaceFeed ??= createRaceFeed(readCurrentRace);
-export const receiveCheer = runtime.treadmillArenaCheer ??= createCheerReceiver(currentCheerState, raceFeed.broadcastCheer);
+export const raceFeed = runtime.treadmillArenaRaceFeed ??= createRaceFeed(readCurrentRace, undefined, readAudience, currentAudienceName);
+export const receiveCheer = runtime.treadmillArenaCheer ??= createCheerReceiver(
+  currentCheerState, raceFeed.audienceKey, raceFeed.broadcastCheer,
+);

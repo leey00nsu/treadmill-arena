@@ -154,7 +154,7 @@ test("단절과 pagehide 때 LIVE와 인원을 지우고 복구 후 이전 연�
   assert.equal(sources.length, 3);
 });
 
-test("홈은 응원과 계정 이벤트를 구독하지 않고 경기장 전환 뒤에만 콤보와 환호음을 처리한다", t => {
+test("홈은 응원을 구독하지 않고 경기장 전환 뒤에만 개별 응원과 환호음을 처리한다", t => {
   const { active, sources, requests, states, live, stop, window } = browser(t);
   const home = sources[0];
   home.emit("race", racing);
@@ -164,7 +164,7 @@ test("홈은 응원과 계정 이벤트를 구독하지 않고 경기장 전환 
   function cheer(source: typeof home) {
     for (const [i, racerId] of ["a", "a", "b"].entries()) {
       source.emit("cheer", { raceId: "r43", racerId, phrase: "WIN", sequence: i + 1,
-        combo: i === 1 ? 2 : 1, serverTime: racing.serverTime });
+        senderKey: String(i + 1), nickname: ["코드오랑우탄", "관객#00012345", "빨간사과"][i], serverTime: racing.serverTime });
     }
   }
   assert.equal(getEventListeners(home, "cheer").length, 0);
@@ -186,16 +186,122 @@ test("홈은 응원과 계정 이벤트를 구독하지 않고 경기장 전환 
   assert.equal(active(), 1);
   const next = sources[1];
   next.emit("race", racing);
+  const members = ["1", "2", "3"].map((key, i) => ({ key, order: i + 1, avatar: "default", title: null }));
+  next.emit("audience-self", { key: "1", proof: "private" });
+  next.emit("audience", { type: "snapshot", sequence: 3, members });
+  cheer(next);
   cheer(next);
   const state = arena.at(-1)!;
   assert.equal(state.status, "live");
   assert.equal(serverTimeAt(state.sync, 100), 124_000);
-  assert.deepEqual(state.cheers.getSnapshot().map(e => [e.racerId, e.combo]), [["a", 2], ["b", 1]]);
+  assert.deepEqual(state.cheers.getSnapshot().map(e => [e.racerId, e.senderKey, e.nickname]), [
+    ["a", "1", "코드오랑우탄"], ["a", "2", "관객#00012345"], ["b", "3", "빨간사과"],
+  ]);
+  assert.equal(crowd, 3);
+  next.emit("audience", { type: "leave", sequence: 4, key: "2" });
+  assert.deepEqual(state.cheers.getSnapshot().map(e => e.senderKey), ["1", "3"]);
+  next.emit("cheer", { raceId: "r43", racerId: "a", phrase: "WIN", sequence: 4,
+    senderKey: "2", serverTime: racing.serverTime });
   assert.equal(crowd, 3);
   next.onerror!();
   assert.deepEqual(state.cheers.getSnapshot(), []);
   t.mock.timers.tick(1000);
+  const fresh = sources.at(-1)!;
+  fresh.emit("race", { ...racing, serverTime: iso(125_000) });
+  fresh.emit("audience-self", { key: "3", proof: "fresh" });
+  fresh.emit("audience", { type: "snapshot", sequence: 5, members });
+  cheer(next);
+  assert.equal(crowd, 3);
+  cheer(fresh);
+  assert.deepEqual(state.cheers.getSnapshot(), []);
+  assert.equal(crowd, 3);
+  fresh.emit("cheer", { raceId: "r43", racerId: "a", phrase: "WIN", sequence: 5,
+    senderKey: "3", serverTime: iso(125_000) });
+  assert.equal(crowd, 4);
+  fresh.emit("race", { ...betting, roundNumber: 44, raceId: "r44", serverTime: iso(140_000) });
+  cheer(fresh);
+  assert.deepEqual(state.cheers.getSnapshot(), []);
+  assert.equal(crowd, 4);
   assert.equal(active(), 1);
+  leave();
+  assert.equal(active(), 0);
+});
+
+test("홈의 한 연결에서 만석·장착·라운드 교체·세션 변경과 순번 유실을 처리한다", t => {
+  const { active, sources, window, requests, live, stop, visible } = browser(t);
+  const home = sources[0];
+  const members = Array.from({ length: 49 }, (_, i) => ({
+    key: String(i + 1), order: i + 1, avatar: "default", title: null,
+  }));
+  home.emit("race", betting);
+  const { audience } = live();
+  home.emit("audience-self", { key: "49", proof: "private" });
+  home.emit("audience", { type: "snapshot", sequence: 80, members });
+  home.emit("metrics", { ...counts, viewerCount: 49 });
+  const keys = () => audience.getPlacement()?.seats.map(m => m?.key);
+  const initial = [...members.slice(0, 45), members[48]].map(m => m.key);
+  assert.deepEqual(keys(), initial);
+  assert.equal(live().metrics.getSnapshot()?.viewerCount, 49);
+  assert.equal(audience.getProof(), "private");
+  home.emit("audience", { type: "leave", sequence: 81, key: "1" });
+  home.emit("audience", { type: "appearance", sequence: 82,
+    member: { ...members[48], avatar: "avatar-cap", title: "title-brick" } });
+  home.emit("race", { ...betting, roundNumber: 44, raceId: "r44", serverTime: iso(10_000) });
+  assert.equal(live().audience, audience);
+  assert.deepEqual(keys(), ["46", ...initial.slice(1)]);
+  assert.equal(audience.getPlacement()?.seats[45]?.title, "title-brick");
+  assert.equal(sources.length, 1);
+  window.dispatchEvent(new Event("arena-session-changed"));
+  assert.equal(active(), 1);
+  assert.equal(home.closed, true);
+  assert.equal(audience.getProof(), undefined);
+  assert.equal(keys(), undefined);
+  home.emit("audience-self", { key: "1", proof: "stale" });
+  assert.equal(audience.getProof(), undefined);
+  const next = sources[1];
+  next.emit("audience-self", { key: "2", proof: "fresh" });
+  next.emit("audience", { type: "snapshot", sequence: 90, members });
+  assert.deepEqual(keys(), members.slice(0, 46).map(m => m.key));
+  next.emit("audience", { type: "leave", sequence: 91, key: "1" });
+  assert.deepEqual(keys(), ["47", ...members.slice(1, 46).map(m => m.key)]);
+  next.emit("audience", { type: "leave", sequence: 93, key: "3" });
+  assert.equal(active(), 0);
+  assert.equal(audience.getSnapshot(), null);
+  t.mock.timers.tick(1000);
+  assert.equal(active(), 1);
+  visible(false);
+  assert.equal(active(), 0);
+  visible(true);
+  assert.equal(active(), 1);
+  assert.ok(requests.every(r => r.url === "/api/races/current"));
+  assert.ok(sources.every(s => getEventListeners(s, "cheer").length === 0));
+  stop();
+  assert.equal(getEventListeners(window, "arena-session-changed").length, 0);
+  assert.equal(active(), 0);
+});
+
+test("경기장 로그인과 로그아웃은 이전 좌석을 지우고 같은 채널에서 새 본인을 보장한다", t => {
+  const { active, sources, window, stop } = browser(t);
+  stop();
+  const states: ArenaState[] = [];
+  const leave = watchArena(state => states.push(state), () => assert.fail(), () => {});
+  for (const key of ["47", "1", "49"]) {
+    const source = sources.at(-1)!;
+    source.emit("race", betting);
+    source.emit("audience-self", { key, proof: "proof-" + key });
+    source.emit("audience", { type: "snapshot", sequence: 1, members: Array.from({ length: 49 }, (_, i) =>
+      ({ key: String(i + 1), order: i + 1, avatar: "default", title: null })) });
+    const current = states.at(-1)!;
+    assert.equal(current.status, "live");
+    const { audience } = current;
+    assert.equal(audience.getPlacement()?.seats.filter(m => m?.key === key).length, 1);
+    assert.equal(active(), 1);
+    window.dispatchEvent(new Event("arena-session-changed"));
+    assert.equal(source.closed, true);
+    assert.equal(audience.getSnapshot(), null);
+    assert.equal(audience.getProof(), undefined);
+    assert.equal(active(), 1);
+  }
   leave();
   assert.equal(active(), 0);
 });

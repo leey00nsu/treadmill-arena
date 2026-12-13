@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { seats } from "./seating";
 import { FLOOR_Y_METERS, LIP_DEPTH_METERS, LIP_HEIGHT_METERS, RAIL_HEIGHT_METERS, RAIL_WIDTH_METERS } from "../race-simulation/track";
 import type { TrackSettings } from "../../shared/replay/track";
 
@@ -33,60 +34,32 @@ function hazard(ctx: Paint, x: number, y: number, width: number, height: number)
   }
 }
 
-// 같은 경기와 시점에서는 관중과 전광판도 같은 위치에 보인다.
-function stands(ctx: Paint) {
-  ctx.fillStyle = "#19171a";
+// The wall contains only a lighting rig and track markings. All seats are solid geometry.
+function wall(ctx: Paint) {
+  ctx.fillStyle = "#19171e";
   ctx.fillRect(0, 0, 1024, 320);
-  let seed = 37;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const shirts = ["#52454a", "#715047", "#356063", "#88523e", "#383137", "#35343b"];
-  for (let row = 0; row < 5; row++) {
-    const y = 49 + row * 24;
-    ctx.fillStyle = "#403939";
-    ctx.fillRect(0, y + 15, 1024, 3);
-    for (let x = row % 2 * 6; x < 1024; x += 14) {
-      const top = y - Math.floor(random() * 5);
-      ctx.fillStyle = random() < 0.3 ? "#ad7352" : "#624d48";
-      ctx.fillRect(x + 3, top, 7, 7);
-      ctx.fillStyle = shirts[Math.floor(random() * shirts.length)];
-      ctx.fillRect(x + 1, top + 7, 11, 8);
-      if (random() < 0.4) ctx.fillRect(x + 1, top - 2, 10, 3);
-      if (random() < 0.13) {
-        ctx.fillStyle = random() < 0.5 ? "#ffd76e" : "#75d1bc";
-        ctx.fillRect(x, top + 1, 2, 9);
-      }
+  for (let x = 0; x < 1024; x += 128) {
+    ctx.fillStyle = "#28252c";
+    ctx.fillRect(x + 1, 0, 124, 320);
+    ctx.fillStyle = "#423d42";
+    ctx.fillRect(x + 1, 0, 5, 320);
+    ctx.fillRect(x + 12, 35, 104, 30);
+    ctx.fillStyle = "#100f14";
+    ctx.fillRect(x + 14, 37, 100, 26);
+    ctx.fillStyle = "#ffe8ba";
+    for (let i = 0; i < 8; i++) {
+      ctx.fillRect(x + 17 + i * 12, 40, 9, 8);
+      ctx.fillRect(x + 17 + i * 12, 51, 9, 8);
     }
-  }
-  ctx.fillStyle = "#b23e31";
-  ctx.fillRect(0, 170, 1024, 22);
-  ctx.fillStyle = "#ff8864";
-  ctx.fillRect(0, 170, 1024, 3);
-  ctx.fillStyle = "#ffdeb3";
-  for (let i = 0; i < 1024; i += 128) checks(ctx, i, 175, 7, 12);
-  hazard(ctx, 0, 248, 1024, 12);
-  for (let x = 64; x < 1024; x += 128) {
-    ctx.save();
-    ctx.translate(0, 64);
-    ctx.fillStyle = "#776b5c";
-    ctx.fillRect(x - 33, 12, 66, 32);
-    ctx.fillStyle = "#141214";
-    ctx.fillRect(x - 31, 14, 62, 28);
-    ctx.fillStyle = "#fff5cb";
-    for (let i = -28; i < 28; i += 12) {
-      ctx.fillRect(x + i, 17, 9, 9);
-      ctx.fillRect(x + i, 29, 9, 9);
-    }
-    const beam = ctx.createLinearGradient(0, 39, 0, 165);
-    beam.addColorStop(0, "#fff1b645");
-    beam.addColorStop(1, "#fff1b600");
+    const beam = ctx.createLinearGradient(0, 59, 0, 175);
+    beam.addColorStop(0, "#ffdd9740");
+    beam.addColorStop(1, "#ffdd9700");
     ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(x - 29, 39);
-    ctx.lineTo(x + 29, 39);
-    ctx.lineTo(x + 75, 165);
-    ctx.lineTo(x - 75, 165);
-    ctx.fill();
-    ctx.restore();
+    ctx.fillRect(x + 16, 59, 96, 116);
+    ctx.fillStyle = "#ae3c32";
+    ctx.fillRect(x, 105, 128, 23);
+    ctx.fillStyle = "#ffdcb0";
+    checks(ctx, x + 4, 109, 7, 17);
   }
 }
 
@@ -151,23 +124,24 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   const deck = new THREE.Group();
   const half = length / 2;
   scene.add(deck);
-  const crowd = new THREE.MeshBasicMaterial({ map: texture(1024, 320, stands) });
-  crowd.map!.minFilter = THREE.NearestMipmapNearestFilter;
+  const stands = new THREE.Group();
+  scene.add(stands);
+  const backdrop = new THREE.MeshBasicMaterial({ map: texture(1024, 320, wall) });
   for (const side of [-1, 1]) {
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(24, 6.2), crowd);
-    wall.position.set(6.25 * side, 0.1, 0);
-    wall.rotation.y = -side * Math.PI / 2;
-    scene.add(wall);
-    const end = new THREE.Mesh(new THREE.PlaneGeometry(24, 5), crowd);
-    end.position.set(0, -0.5, side * 12);
-    end.rotation.y = side < 0 ? 0 : Math.PI;
-    scene.add(end);
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), backdrop);
+    wing.position.set(10 * side, 1.5, 0);
+    wing.rotation.y = -side * Math.PI / 2;
+    stands.add(wing);
   }
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), backdrop);
+  end.position.set(0, 1.5, 12);
+  end.rotation.y = Math.PI;
+  stands.add(end);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3),
     new THREE.MeshBasicMaterial({ map: texture(256, 64, marquee) }));
-  board.position.set(0, 0.94, 8.4);
+  board.position.set(0, 4.35, 11.6);
   board.rotation.y = Math.PI;
-  scene.add(board);
+  stands.add(board);
 
   const tiles = texture(128, 128, ctx => {
     ctx.fillStyle = "#100e10";
@@ -200,16 +174,56 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
     blocks.push({ matrix, color: new THREE.Color(color) });
     return blocks.length - 1;
   }
-  function batch(material: THREE.Material) {
+  function batch(material: THREE.Material, parent = deck) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, blocks.length);
     blocks.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, color);
     });
     blocks.length = 0;
-    deck.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
+  // Local axes run across the bank and away from the track. The cushion top
+  // is the exact foot of the billboard, with a stepped riser down to the floor.
+  for (const { x, y, z, side, row, pitch } of seats) {
+    function block(w: number, h: number, d: number, u: number, v: number, back: number, color: number) {
+      if (side) box(d, h, w, x + side * back, y + v, z + u, color);
+      else box(w, h, d, x + u, y + v, z + back, color);
+    }
+    const depth = side ? 1.6 : 1.45;
+    const rise = y - FLOOR_Y_METERS - 0.23;
+    block(pitch, rise, depth, 0, -0.23 - rise / 2, 0.1, 0x14131a);
+    block(pitch, 0.13, depth, 0, -0.29, 0.1, 0x37343e);
+    block(1.02, 0.23, 0.82, 0, -0.115, 0, 0x451c23);
+    block(1.02, 0.12, 0.82, 0, -0.06, 0, 0x983133);
+    block(0.94, 0.52, 0.16, 0, 0.17, 0.46, 0x702630);
+    block(0.82, 0.09, 0.16, 0, 0.475, 0.46, 0xbf493a);
+    for (const sign of [-1, 1]) block(0.1, 0.26, 0.66, sign * 0.51, -0.06, 0, 0x312f38);
+    const face = 0.09 - depth / 2;
+    block(pitch - 0.05, 0.38, 0.05, 0, -0.59, face, 0x37313a);
+    block(pitch - 0.08, 0.065, 0.07, 0, -0.43, face, row ? 0xd86445 : 0xffb75a);
+    if (!row) {
+      block(pitch - 0.12, 0.1, 0.07, 0, -0.72, face, 0x1b1920);
+      for (let i = -1; i <= 1; i++) block(0.13, 0.1, 0.08, i * 0.21, -0.59, face, 0xe6cfa6);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    // Access stairs between the two banks, with amber tread edges.
+    for (let i = 0; i < 11; i++) {
+      const h = 0.75 + i * 0.43;
+      const z = 7.95 + i * 0.34;
+      box(1.32, h, 0.34, sign * 7.65, FLOOR_Y_METERS + h / 2, z, 0x36303a);
+      box(1.16, 0.055, 0.1, sign * 7.65, FLOOR_Y_METERS + h, z - 0.13, 0xe09e58);
+    }
+    box(0.2, 3, 0.24, sign * 2.21, 2.62, 11.75, 0x52454b);
+    box(0.08, 0.14, 11.7, sign * 6.37, -2.4, 1.75, 0xd64c33);
+  }
+  box(13.8, 0.14, 0.08, 0, -2.4, 8.28, 0xd64c33);
+  batch(new THREE.MeshLambertMaterial(), stands);
+  // Omit the banks in the rear inset and when a follow camera crosses a stand.
+  stands.traverse(object => object.layers.set(1));
+
   box(width, 0.25, length, 0, -0.13, 0, 0x29272c);
   box(width, LIP_HEIGHT_METERS, LIP_DEPTH_METERS, 0, LIP_HEIGHT_METERS / 2, -half - LIP_DEPTH_METERS / 2, 0xffae38);
   box(width, 0.58, length - 0.4, 0, -0.56, 0, 0x4c494a);

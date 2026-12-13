@@ -10,7 +10,7 @@ async function Account({ searchParams, notifySession }: AccountProps) {
   const [requestHeaders, query] = await Promise.all([headers(), searchParams]);
   const session = await getAuthenticatedSession(requestHeaders).catch(() => null);
   const profile = session ? { name: session.user.name, image: session.user.image } : null;
-  return <AuthEntry key={session?.session.createdAt.getTime()} profile={profile} notifySession={notifySession}
+  return <AuthEntry sessionVersion={session?.session.createdAt.getTime()} profile={profile} notifySession={notifySession}
     loginFailed={query.login === "failed"} />;
 }
 

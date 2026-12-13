@@ -8,7 +8,7 @@ import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import {
   PixelBadge, PixelPanel, PixelRacerCard, PixelTab, PixelTabContent, PixelTabList, PixelTabs,
 } from "@/shared/ui/pixel/pixel-ui";
-import { COMPACT_ARENA } from "./cheer-board";
+import type { SeatedAudience } from "./seating";
 import type { CheerSelection } from "./cheer-selection";
 import { CheerControls } from "./cheers";
 import { BetHistory, Betting, useBettingOpen } from "./betting";
@@ -18,6 +18,8 @@ import type { ArenaSync } from "./sync";
 import type { ArenaRace } from "./scene";
 import type { ArenaView } from "./camera";
 import styles from "./arena.module.css";
+
+const COMPACT_ARENA = "(max-width: 760px), (max-height: 510px)";
 
 type BoardProps = {
   race: ArenaRace;
@@ -41,7 +43,8 @@ export function Feed({ race, out }: BoardProps) {
   );
 }
 
-export function Roster({ pool, selection, race, out, view, hidden, ready, choose, sound, reward, book, bet, sync, tab, setTab }: BoardProps & {
+export function Roster({ audience, pool, selection, race, out, view, hidden, ready, choose, sound, reward, book, bet, sync, tab, setTab }: BoardProps & {
+  audience: SeatedAudience;
   pool: PoolStore;
   selection: CheerSelection;
   book: BetBook;
@@ -181,7 +184,7 @@ export function Roster({ pool, selection, race, out, view, hidden, ready, choose
       </div>
       <PixelTabContent ref={cheerPanel} forceMount value="cheer" className={styles.bottom} hidden={compact && tab !== "cheer"}
         {...(!compact && { role: "region", "aria-labelledby": undefined, "aria-label": "응원", tabIndex: -1 })}>
-        <CheerControls selection={selection} bet={bet} race={race} book={book} sync={sync} />
+        <CheerControls audience={audience} selection={selection} bet={bet} race={race} book={book} sync={sync} />
       </PixelTabContent>
     </PixelTabs>
   );

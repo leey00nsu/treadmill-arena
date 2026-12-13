@@ -33,11 +33,15 @@ test("Google signup and re-login sync from the current profile and ignore client
 
   const origin = "http://localhost:3000";
   const db = { user: [], account: [], session: [], verification: [] };
+  const prepared: string[] = [];
   const auth = betterAuth({
     baseURL: origin,
     secret: "local-auth-unit-test-session-signing-key",
     database: memoryAdapter(db),
-    ...googleRoleSync("fixture-client", "fixture-client-secret"),
+    ...googleRoleSync("fixture-client", "fixture-client-secret", async userId => {
+      assert.equal(db.session.length, prepared.length);
+      prepared.push(userId);
+    }),
     account: { accountLinking: { enabled: false } },
   });
   const context = await auth.$context;
@@ -92,6 +96,8 @@ test("Google signup and re-login sync from the current profile and ignore client
     const cookie = cookieHeader(response);
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
     assert.ok(session);
+    assert.equal(prepared.at(-1), session.user.id);
+    assert.equal(prepared.length, db.session.length);
     return { user: session.user, cookie };
   }
 
@@ -131,6 +137,7 @@ test("Google signup and re-login sync from the current profile and ignore client
 
   profile = { ...profile, sub: "unverified-subject", email: "other@example.test", email_verified: false };
   const unverifiedSignup = await signIn();
+  assert.deepEqual(prepared, [...Array(4).fill(signup.user.id), unverifiedSignup.user.id]);
   assert.notEqual(unverifiedSignup.user.id, signup.user.id);
   assert.equal(unverifiedSignup.user.emailVerified, false);
   assert.equal(unverifiedSignup.user.role, "user");

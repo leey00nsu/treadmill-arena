@@ -1,15 +1,6 @@
 import type { Equipment } from "../collection/types";
 
-const reserved = ["운영자", "관리자", "운영진", "admin", "moderator"];
-const prohibited = ["시발", "씨발", "개새끼", "병신", "fuck", "shit"];
-
-export function nicknameError(nickname: string) {
-  // Check the raw input before case conversion (e.g. K lowercases to ASCII k).
-  if (!/^[가-힣A-Za-z0-9]{2,10}$/.test(nickname)) return "INVALID_NICKNAME";
-  const lower = nickname.toLowerCase();
-  if (reserved.some(word => lower.includes(word))) return "RESERVED_NICKNAME";
-  if (prohibited.some(word => lower.includes(word))) return "PROHIBITED_NICKNAME";
-}
+export { nicknameError, isPublicNickname } from "../../shared/nickname/policy";
 
 export function publicProfile({ nickname }: { nickname: string }, equipment?: Equipment) {
   const avatar = equipment?.avatar ?? "default";

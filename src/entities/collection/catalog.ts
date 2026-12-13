@@ -68,7 +68,7 @@ export const publicCatalog: readonly CollectionItem[] = [
   reward("title", "melon-fan", "수박 팬", "common", "수박에 10회 베팅"),
   reward("title", "melon-chair", "수박 협회장", "legendary", "수박 우승 30회 적중"),
   reward("title", "cheer-captain", "응원단장", "epic", "응원 500회"),
-  reward("title", "mood-maker", "분위기 메이커", "rare", "×10 콤보 참여"),
+  reward("title", "mood-maker", "분위기 메이커", "rare", "응원·야유 합산 10회"),
   reward("title", "attendance", "개근왕", "epic", "30일 연속 출석"),
   reward("title", "collector", "수집가", "rare", "아바타 10종 보유"),
   reward("title", "completionist", "도감 완성", "legendary", "기본 레이서 12종 각각 우승 적중"),

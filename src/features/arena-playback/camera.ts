@@ -23,6 +23,8 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
   const slope = MathUtils.degToRad(startInclineDegrees);
   const edge = half * Math.cos(slope);
   const rise = half * Math.sin(slope);
+  front.layers.enable(1);
+  top.layers.enable(1);
   top.up.set(0, 0, 1);
   top.position.set(0, 15, 0);
   top.lookAt(0, 0, 0);
@@ -34,8 +36,10 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
   let sideSpan = 0;
   let lastTime = 0;
 
-  function resize(aspect: number) {
-    const span = Math.max(length + 0.95, (width + 1.2) / aspect);
+  function resize(aspect: number, viewportHeight = Infinity) {
+    // Allow for a one-line edge cheer with its pixel stroke above and below the belt.
+    const visibleFraction = Math.max(0.5, 1 - 96 / viewportHeight);
+    const span = Math.max(length + 0.95, length / visibleFraction, (width + 1.2) / aspect);
     top.top = span / 2;
     top.bottom = -top.top;
     top.right = top.top * aspect;
@@ -53,7 +57,8 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
     const vertical = Math.tan((floor - far) * (0.472 + narrow * 0.14));
     const horizontal = (width / 2 + 0.47) / (nearDepth * aspect);
     const halfFov = Math.atan(Math.max(vertical, horizontal));
-    upper = pitch - halfFov;
+    // Leave headroom above the second tier and the overhead scoreboard.
+    upper = Math.min(pitch - halfFov, Math.atan2(height - 5.45, edge + setback + 11.6));
     lower = bottom = pitch + halfFov;
     front.aspect = close.aspect = aspect;
     front.position.set(0, height, -edge - setback);
@@ -100,9 +105,12 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
     const side = MathUtils.smoothstep(Math.abs(position.x), width / 2 - 0.65, width / 2);
     const rear = MathUtils.smoothstep(position.z, edge - 2.6, edge - 0.3);
     const angle = (position.x < 0 ? -1 : 1) * side * 0.98 * (1 - 2 * rear) + rear * Math.PI;
-    if (winner) close.position.set(0.48, 0.68, -1.65);
+    // Keep the winner centered at close range with the cheering front row behind it.
+    if (winner) close.position.set(0.24, 0.1, -1.84);
     else close.position.set(2.15 * Math.sin(angle), 1.48, -2.15 * Math.cos(angle));
     close.position.add(position);
+    if (Math.abs(close.position.x) < 6.3 && close.position.z < 8.2) close.layers.enable(1);
+    else close.layers.disable(1);
     close.lookAt(position);
     close.updateMatrixWorld();
     return close;

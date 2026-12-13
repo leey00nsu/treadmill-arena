@@ -1,13 +1,15 @@
-import { CheerBoard, COMPACT_ARENA } from "./cheer-board";
+import type { ReactionKind } from "../../shared/cheers";
+import { CheerBoard } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
+import { createSeatedAudience, type SeatedAudience } from "./seating";
 import { createArenaSync, type ArenaSync, type MetricsStore } from "./sync";
 
 type ConnectionState =
   | { status: "connecting" | "paused" | "offline" }
   | { status: "retrying"; delaySeconds: number; retry: () => void };
 
-type LiveState = { status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore };
+type LiveState = { status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore; audience: SeatedAudience };
 export type LandingState = ConnectionState | LiveState;
 export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheers: CheerBoard });
 
@@ -18,30 +20,35 @@ export function watchLanding(publish: (state: LandingState) => void) {
   return watchBroadcast({ connection: publish, live: publish });
 }
 
-export function watchArena(publish: (state: ArenaState) => void, crowd: () => void, stopCrowd: () => void) {
-  const compact = window.matchMedia(COMPACT_ARENA);
-  const cheers = new CheerBoard(compact.matches ? 3 : 4);
-  const resize = () => cheers.resize(compact.matches ? 3 : 4);
-  compact.addEventListener("change", resize);
+export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: ReactionKind, sequence: number) => void,
+  stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void) {
+  const cheers = new CheerBoard();
+  cheers.subscribe(() => {
+    const live = cheers.getSnapshot();
+    if (!live.length) stopCrowd();
+    else retainCrowd?.(new Set(live.map(item => item.sequence)));
+  });
   let current: ArenaSync | undefined;
   function clearCheers() {
     current = undefined;
     cheers.clear();
-    stopCrowd();
   }
   return watchBroadcast({
     connection: publish,
     live(state, pool) {
-      if (current && current.snapshot.raceId !== state.sync.snapshot.raceId) clearCheers();
+      if (current && (current.snapshot.raceId !== state.sync.snapshot.raceId ||
+          state.sync.snapshot.status !== "RACING")) clearCheers();
+      cheers.reconcile(state.sync);
       current = state.sync;
       publish({ ...state, pool, cheers });
     },
     arena: {
-      cheer(value) {
-        if (current && cheers.receive(value, current)) crowd();
+      cheer(value, openedAt) {
+        const kind = current && cheers.receive(value, current, openedAt);
+        if (kind) crowd(kind, cheers.getSnapshot().at(-1)!.sequence);
       },
       clear: clearCheers,
-      dispose: () => compact.removeEventListener("change", resize),
+      audience: store => cheers.setAudience(store.getSnapshot()),
     },
   });
 }
@@ -52,12 +59,18 @@ let stopWatching: (() => void) | undefined;
 function watchBroadcast({ connection: publish, live, arena }: {
   connection: (state: ConnectionState) => void;
   live: (state: LiveState, pool: PoolStore) => void;
-  arena?: { cheer: (value: unknown) => void; clear: () => void; dispose: () => void };
+  arena?: {
+    cheer: (value: unknown, openedAt: number) => void;
+    clear: () => void;
+    audience: (store: SeatedAudience) => void;
+  };
 }) {
   stopWatching?.();
+  const audience = createSeatedAudience();
+  const unsubscribe = arena && audience.subscribe(() => arena.audience(audience));
   const clock = createArenaSync();
   const playback = createArenaPlayback((sync, playback) => {
-    live({ status: "live", sync, playback, metrics: clock.metrics }, clock.pool);
+    live({ status: "live", sync, playback, metrics: clock.metrics, audience }, clock.pool);
   });
   let generation = 0;
   let source: EventSource | undefined;
@@ -72,6 +85,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
   function disconnect() {
     generation++;
     arena?.clear();
+    audience.clear();
     clock.pause(performance.now());
     if (disposed) playback.clear();
     else playback.pause();
@@ -93,6 +107,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
     const controller = new AbortController();
     request = controller;
     let streaming = false;
+    let openedAt = Infinity;
     let pending: ArenaSync | null = null;
     let measured = false;
     publish({ status: "connecting" });
@@ -140,7 +155,10 @@ function watchBroadcast({ connection: publish, live, arena }: {
       source.addEventListener("race", event => {
         if (session !== generation) return;
         try {
-          const sync = clock.receive(JSON.parse(event.data), performance.now()) ?? pending;
+          const snapshot = JSON.parse(event.data);
+          // Use the first SSE timestamp even if a faster GET advanced the race clock.
+          if (!streaming) openedAt = Date.parse(snapshot.serverTime);
+          const sync = clock.receive(snapshot, performance.now()) ?? pending;
           pending = null;
           window.clearTimeout(streamTimer);
           streaming = true;
@@ -150,6 +168,18 @@ function watchBroadcast({ connection: publish, live, arena }: {
           retry();
         }
       });
+      function receiveAudience(event: MessageEvent) {
+        if (session !== generation) return;
+        const receive = event.type === "audience-self" ? audience.receiveSelf : audience.receive;
+        try {
+          if (receive(JSON.parse(event.data))) return;
+        } catch {
+          // Recover malformed frames and sequence gaps with a fresh private key and roster.
+        }
+        retry();
+      }
+      source.addEventListener("audience-self", receiveAudience);
+      source.addEventListener("audience", receiveAudience);
       if (arena) source.addEventListener("pool", event => {
         if (session !== generation) return;
         try {
@@ -169,7 +199,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
       if (arena) source.addEventListener("cheer", event => {
         if (session !== generation || document.hidden) return;
         try {
-          arena.cheer(JSON.parse(event.data));
+          arena.cheer(JSON.parse(event.data), openedAt);
         } catch {
           // 응원 프레임 하나가 손상돼도 경기 피드는 유지한다.
         }
@@ -197,19 +227,19 @@ function watchBroadcast({ connection: publish, live, arena }: {
   window.addEventListener("pageshow", show);
   window.addEventListener("offline", connect);
   window.addEventListener("online", connect);
-  if (arena) window.addEventListener("arena-session-started", connect);
+  window.addEventListener("arena-session-changed", connect);
   document.addEventListener("visibilitychange", connect);
   function stop() {
     if (disposed) return;
     disposed = true;
     stopWatching = undefined;
-    arena?.dispose();
     disconnect();
+    unsubscribe?.();
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);
     window.removeEventListener("offline", connect);
     window.removeEventListener("online", connect);
-    if (arena) window.removeEventListener("arena-session-started", connect);
+    window.removeEventListener("arena-session-changed", connect);
     document.removeEventListener("visibilitychange", connect);
   }
   stopWatching = stop;

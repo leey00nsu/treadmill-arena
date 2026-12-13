@@ -3,6 +3,7 @@ import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { createDatabaseConnection } from "@/shared/db/connection";
+import { ensureProfile } from "@/shared/nickname/profile.server";
 import { googleRoleSync } from "./google-role-sync";
 import { AUTH_RETURN_PATH } from "./paths";
 import { strictSignOut } from "./sign-out";
@@ -30,11 +31,20 @@ function createAuth() {
 
   const { db } = createDatabaseConnection(databaseURL);
 
+  return configureAuth(db, { baseURL: url.origin, secret, clientId, clientSecret });
+}
+
+export function configureAuth(db: ReturnType<typeof createDatabaseConnection>["db"],
+  { baseURL, secret, clientId, clientSecret }: {
+    baseURL: string; secret: string; clientId: string; clientSecret: string;
+  },
+  random?: (limit: number) => number,
+) {
   return betterAuth({
-    baseURL: url.origin,
+    baseURL,
     secret,
     database: drizzleAdapter(db, { provider: "pg", transaction: true }),
-    ...googleRoleSync(clientId, clientSecret),
+    ...googleRoleSync(clientId, clientSecret, userId => ensureProfile(db, userId, random)),
     plugins: [strictSignOut],
     account: {
       accountLinking: { enabled: false },
@@ -47,7 +57,7 @@ function createAuth() {
       },
     },
     onAPIError: {
-      errorURL: new URL(AUTH_RETURN_PATH, url.origin).href,
+      errorURL: new URL(AUTH_RETURN_PATH, baseURL).href,
       onError() {
         console.error("Authentication request failed.");
       },

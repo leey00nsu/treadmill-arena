@@ -1,7 +1,7 @@
 import type { BetterAuthOptions } from "better-auth";
 import { roleForGoogleEmail } from "./policy";
 
-export function googleRoleSync(clientId: string, clientSecret: string) {
+export function googleRoleSync(clientId: string, clientSecret: string, prepareProfile: (userId: string) => Promise<unknown>) {
   // Better Auth gives validation and database hooks the same endpoint context.
   const googleEmails = new WeakMap<object, { email: string; emailVerified: boolean }>();
 
@@ -39,6 +39,14 @@ export function googleRoleSync(clientId: string, clientSecret: string) {
       },
     },
     databaseHooks: {
+      // Google commits user + account before createSession. Await the profile before any session insert.
+      session: {
+        create: {
+          async before({ userId }) {
+            await prepareProfile(userId);
+          },
+        },
+      },
       user: {
         // The role travels with the original insert in the user/account transaction.
         create: {

@@ -78,20 +78,22 @@ test("winner shows supplied positive points only and plays one fanfare", () => {
   assert.equal(points(3000, true), 32);
 });
 
-test("cheer uses the supplied combo and expires 2.5s from the latest unique update", () => {
+test("a single cheer lasts 2.5s and duplicate signals never renew it", () => {
   const fx = new EffectTimeline();
-  const cheer = { round: "a", kind: "cheer", name: "귤", message: "힘내!" } as const;
-  const first = { ...cheer, id: "1", combo: 1 };
-  const last = { ...cheer, id: "2", combo: 5 };
+  const cheer = { round: "a", kind: "cheer", name: "귤", phrase: "WIN" } as const;
+  const first = { ...cheer, id: "1" };
+  const last = { ...cheer, id: "2", phrase: "SLIP" } as const;
   fx.receive(first, 0);
   assert.deepEqual(fx.sample(0).frame, first);
+  assert.equal(fx.receive(first, 1000), false);
+  assert.equal(fx.sample(1499, true).nextMs, 1001);
   fx.receive(last, 1500);
   assert.equal(fx.receive(first, 2000), false);
   assert.deepEqual(fx.sample(3999).frame, last);
   assert.equal(fx.sample(4000).frame, null);
 });
 
-function audioFixture(t: TestContext, decode = async (clip: string) => clip) {
+function audioFixture(t: TestContext, decode = async (clip: string) => clip, mode?: "arena" | "showcase" | "home") {
   const starts: string[] = [];
   const stops: string[] = [];
   const requests: string[] = [];
@@ -127,7 +129,7 @@ function audioFixture(t: TestContext, decode = async (clip: string) => clip) {
     requests.push(path);
     return new Response(path.replace("/pixel/audio/", "").replace(".wav", ""));
   });
-  const audio = new EffectAudio((volume, status) => states.push([volume, status]));
+  const audio = new EffectAudio((volume, status) => states.push([volume, status]), mode);
   t.after(() => audio.dispose());
   return { audio, starts, stops, gains, states, requests };
 }
@@ -222,4 +224,130 @@ test("음소거 전에 요청한 디코딩이 새 오디오의 버퍼를 덮어�
   await settle();
   audio.setMotor(true);
   assert.deepEqual(starts, ["motor:loop"]);
+});
+
+for (const mode of ["arena", "showcase"] as const) {
+  test(`${mode}에서 관중 음원 다섯 개만 한 번씩 불러온다`, async t => {
+    const { audio, requests } = audioFixture(t, undefined, mode);
+    audio.toggle();
+    await settle();
+    audio.toggle();
+    audio.toggle();
+    await settle();
+    assert.deepEqual(requests.filter(path => path.endsWith(".mp3")).sort(), [
+      "/pixel/audio/crowd-jeer.mp3", "/pixel/audio/crowd-roar.mp3", "/pixel/audio/crowd-short.mp3",
+      "/pixel/audio/crowd-swell.mp3", "/pixel/audio/crowd-whistle.mp3",
+    ]);
+  });
+}
+
+for (const [draw, clip] of [[0, "short"], [0.5, "swell"], [0.99, "roar"]] as const) {
+  for (const count of [1, 3]) {
+    test(`응원 ${count}건은 난수 ${draw}에서 ${clip}을 한 번 재생한다`, async t => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      t.mock.method(Math, "random", () => draw);
+      const { audio, starts } = audioFixture(t, undefined, "arena");
+      audio.toggle();
+      await settle();
+      for (let i = 0; i < count; i++) audio.crowd("cheer");
+      t.mock.timers.tick(150);
+      assert.deepEqual(starts, [`crowd-${clip}.mp3`]);
+    });
+  }
+}
+
+for (const [draw, first, second] of [[0, "jeer", "whistle"], [0.99, "whistle", "jeer"]] as const) {
+  test(`야유는 ${first}부터 시작해 환호와 별개로 번갈아 재생한다`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.method(Math, "random", () => draw);
+    const { audio, starts } = audioFixture(t, undefined, "arena");
+    audio.toggle();
+    await settle();
+    for (const kind of ["boo", "cheer", "boo", "boo"] as const) {
+      audio.crowd(kind);
+      t.mock.timers.tick(150);
+      audio.stopCrowd();
+    }
+    assert.deepEqual(starts, [
+      `crowd-${first}.mp3`, draw === 0 ? "crowd-short.mp3" : "crowd-roar.mp3",
+      `crowd-${second}.mp3`, `crowd-${first}.mp3`,
+    ]);
+  });
+}
+
+test("응원과 우승은 마지막 환호를 공유하고 우승은 단체 환호만 쓴다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let draw = 0.5;
+  t.mock.method(Math, "random", () => draw);
+  const { audio, starts } = audioFixture(t, undefined, "arena");
+  audio.toggle();
+  await settle();
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  audio.stopCrowd();
+  draw = 0;
+  audio.play("winner");
+  audio.stopCrowd();
+  draw = 0.99;
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  audio.stopCrowd();
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  assert.deepEqual(starts, [
+    "crowd-swell.mp3", "winner", "crowd-roar.mp3", "crowd-swell.mp3", "crowd-roar.mp3",
+  ]);
+});
+
+test("무음과 숨김·종료 시 예약을 비우고 디코딩 실패를 다른 종류로 대체하지 않는다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { audio, starts, stops } = audioFixture(t, async clip => {
+    if (clip.startsWith("crowd-") && clip !== "crowd-short.mp3") throw new Error("decode");
+    return clip;
+  }, "arena");
+  audio.crowd("boo");
+  audio.toggle();
+  await settle();
+  audio.crowd("boo");
+  t.mock.timers.tick(150);
+  audio.crowd("cheer");
+  audio.stop();
+  t.mock.timers.tick(150);
+  assert.deepEqual(starts, []);
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  audio.stopCrowd();
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  assert.deepEqual(starts, ["crowd-short.mp3"]);
+  assert.deepEqual(stops, starts);
+});
+
+test("관중 음원이 모두 손상되면 응원·야유는 무음이고 우승 신호만 남는다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { audio, starts } = audioFixture(t, async clip => {
+    if (clip.startsWith("crowd-")) throw new Error("decode");
+    return clip;
+  }, "arena");
+  audio.toggle();
+  await settle();
+  audio.crowd("cheer");
+  t.mock.timers.tick(150);
+  audio.crowd("boo");
+  t.mock.timers.tick(150);
+  audio.play("winner");
+  assert.deepEqual(starts, ["winner"]);
+});
+
+test("홈은 소리를 켜도 관중 음원을 요청하거나 재생하지 않는다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { audio, requests, starts } = audioFixture(t, undefined, "home");
+  audio.toggle();
+  await settle();
+  audio.crowd("cheer");
+  audio.crowd("boo");
+  audio.play("winner");
+  t.mock.timers.tick(150);
+  assert.deepEqual(requests, ["/pixel/audio/click.wav"]);
+  assert.deepEqual(starts, []);
 });

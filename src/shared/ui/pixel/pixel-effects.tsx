@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CHEER_PHRASES, reactionKind } from "../../cheers";
+import { CheerIcon } from "./cheer-buttons";
 import { PixelArt } from "./pixel-assets";
 import { motion, type EffectFrame } from "./effect-timeline";
 import styles from "./pixel-effects.module.css";
@@ -49,8 +51,15 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
       );
     case "cheer":
       return (
-        <div className={styles.bubble} key={JSON.stringify([frame.name, frame.message])}>
-          {frame.name} {frame.message} <strong>×{frame.combo}</strong>
+        <div className={styles.bubble} data-kind={reactionKind(frame.phrase)}>
+          <span className={styles.sender} aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" shapeRendering="crispEdges">
+              <use href="/pixel/collection.svg#default" />
+            </svg>
+            {!reduced && <i />}
+          </span>
+          <CheerIcon phrase={frame.phrase} />
+          <span>{frame.name} {CHEER_PHRASES[frame.phrase]}</span>
         </div>
       );
   }

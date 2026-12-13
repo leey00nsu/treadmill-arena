@@ -14,6 +14,7 @@ import type { CheerChoice, CheerSelection } from "./cheer-selection";
 import type { CheerBoard } from "./cheer-board";
 import { Feed, Roster } from "./roster";
 import type { ArenaRace, RenderedFrame } from "./scene";
+import type { SeatedAudience } from "./seating";
 import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
 import { trackNames } from "../race-preview/contract";
@@ -38,7 +39,8 @@ function LiveMetrics({ metrics, raceId }: { metrics: MetricsStore; raceId: strin
   );
 }
 
-function Broadcast({ race, selection, sync, pool, metrics, cheers, playback, events, feedback, reward, book, tab, setTab }: {
+function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, playback, events, feedback, reward, book, tab, setTab }: {
+  audience: SeatedAudience;
   book: BetBook;
   selection: CheerSelection;
   tab: string;
@@ -98,7 +100,7 @@ function Broadcast({ race, selection, sync, pool, metrics, cheers, playback, eve
               <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
             </PixelPanel>
           ) : (
-            <ArenaStage cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
+            <ArenaStage audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events}
               reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopAudio={feedback.stopAudio}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
@@ -108,7 +110,7 @@ function Broadcast({ race, selection, sync, pool, metrics, cheers, playback, eve
           </div>
         </div>
       </div>
-      <Roster selection={selection} pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
+      <Roster audience={audience} selection={selection} pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
         view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
     </div>
   );
@@ -148,15 +150,15 @@ export function Arena({ reward }: { reward: ReactNode }) {
   // 탭을 숨기면 Broadcast가 해제되므로 직접 선택과 재선택 대기는 중계 밖에 둔다.
   const selection = useState<CheerChoice | null>(null);
   const book = useBets(state.status === "live" ? state.sync : null);
-  const { crowd, stopCrowd } = feedback;
-  useEffect(() => watchArena(setState, crowd, stopCrowd), [crowd, stopCrowd]);
+  const { crowd, stopCrowd, retainCrowd } = feedback;
+  useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd), [crowd, stopCrowd, retainCrowd]);
   const race = state.status === "live" ? state.sync.snapshot : null;
   return (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
-          <Broadcast key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
+          <Broadcast audience={state.audience} key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
             metrics={state.metrics} cheers={state.cheers} events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
         ) : (
           <>

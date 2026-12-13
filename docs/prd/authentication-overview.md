@@ -10,6 +10,10 @@
 
 Better Auth가 Google OAuth와 PostgreSQL 세션을 처리한다. Google 계정은 승인 코드 콜백에서 `sub`로 식별하며 이메일이 같아도 계정을 자동 연결하지 않는다. 직접 ID 토큰 로그인과 이메일·비밀번호 로그인은 비활성화되어 있다. 로그아웃은 DB 세션을 삭제한 뒤 쿠키를 만료시킨다. 삭제에 실패하면 쿠키를 유지하고 재시도 안내를 표시한다.
 
+Google 가입 시 사용자와 계정 연결을 저장한 뒤 Better Auth의 `session.create.before`에서 [게임 닉네임](../../src/shared/nickname/profile.server.ts)을 확인한다. 프로필이 없는 신규·기존 계정에만 검수된 형용사와 동물 또는 식물 이름, `#`과 세 자리 번호로 된 고유 별칭을 저장한다. 자동 발급 시 `changed_at`은 비워 두며 첫 직접 설정은 즉시 가능하다. 직접 설정한 이름과 기존 `관객#12345678` 형식도 재로그인 때 그대로 사용한다.
+
+동시 생성 시 같은 계정에 먼저 저장된 이름을 사용한다. 다른 계정이 선점한 후보는 다시 뽑는다. 다섯 번 안에 발급하지 못하거나 DB 오류가 나면 새 세션을 만들지 않는다. 이미 저장된 계정과 닉네임은 다음 로그인 시 재사용한다.
+
 ## 로컬 개발 설정
 
 `.env.example`을 참고해 `.env.local`에 아래 값을 설정한다. DB URL, 인증 서명 비밀, Google 클라이언트 비밀은 서버에서만 사용한다.
@@ -37,7 +41,7 @@ Better Auth가 Google OAuth와 PostgreSQL 세션을 처리한다. Google 계정�
 ## 본인 프로필
 
 - `GET /api/profile`과 `POST /api/profile`은 매 요청에서 Better Auth DB 세션으로 소유자를 정한다. 관리자도 본인만 조회·변경할 수 있다. 쿼리 매개변수와 사용자 ID를 받지 않으며 성공·실패 응답 모두 `Cache-Control: private, no-store`를 사용한다.
-- 첫 조회 때 미설정 계정에 기본 별칭을 발급한다. 조회와 저장 응답의 `publicProfile`에는 `nickname`, 장착 아바타 ID `avatar`와 착용 중일 때만 칭호 ID `title`을 담는다. 기본 헬멧은 `"default"`다. 닉네임 변경은 장착 상태에 영향을 주지 않는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
+- 로그인 시 발급한 이름을 읽는다. 이전 세션에 프로필이 없는 경우에만 같은 발급 규칙으로 보완한다. 조회와 저장 응답의 `publicProfile`에는 `nickname`, 장착 아바타 ID `avatar`와 착용 중일 때만 칭호 ID `title`을 담는다. 기본 헬멧은 `"default"`다. 닉네임 변경은 장착 상태에 영향을 주지 않는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
 - 저장은 `BETTER_AUTH_URL`과 같은 출처에서 현재 세션의 `scope`를 `X-Wallet-Scope` 헤더로 보내고 JSON 객체에 `nickname` 한 필드만 담는다. 지갑·베팅과 같은 세션 구분값을 사용한다. [닉네임 규칙](./treadmill-arena-prd.md#37-공개-프로필과-수집품-prd-public-profile-prd-collection)을 적용하고 저장 후 조회와 같은 형식으로 응답한다. 응답을 잃으면 다시 조회해 결과를 확인한다.
 - 요청 오류·필수 헤더 누락은 400(`INVALID_REQUEST`), 닉네임 형식·예약어·비속어 위반은 각각 400(`INVALID_NICKNAME`, `RESERVED_NICKNAME`, `PROHIBITED_NICKNAME`)이다. 미인증·만료는 401, 다른 출처의 저장은 403이다.
 - 세션 변경은 409(`SESSION_CHANGED`), 중복은 409(`NICKNAME_TAKEN`), 변경 기간 제한은 409(`NICKNAME_COOLDOWN`과 `nextChangeAt`)이다. 장애 시 503(`PROFILE_UNAVAILABLE`)을 반환한다. 다른 계정 정보와 내부 오류는 포함하지 않는다.

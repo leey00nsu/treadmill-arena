@@ -1,12 +1,13 @@
 import { Vector3, type Camera } from "three";
 import type { PixelSound } from "../../shared/ui/pixel/effect-audio";
 import { motion } from "../../shared/ui/pixel/effect-timeline";
-import { ImpactTimeline, type ImpactPoint } from "./events";
+import type { ImpactTimeline, ImpactPoint } from "./events";
 import type { ArenaFrame } from "./playback";
 import type { RenderedFrame } from "./scene";
 
 type ImpactFrame = Pick<RenderedFrame, "at" | "rear"> & {
   sample: ArenaFrame;
+  batches: ReturnType<ImpactTimeline["read"]>;
   camera: Camera;
   width: number;
   height: number;
@@ -26,8 +27,8 @@ export function impactAnchor(point: ImpactPoint["point"], camera: Camera, width:
   return { x: Math.round((1 + x) * width / 2), y: Math.round((1 - y) * height / 2) };
 }
 
-// The overlay and WebGL canvas share a CSS origin and displacement. HUD and
-// nameplates sit outside both. No timers or React updates per contact.
+// The overlay and WebGL canvas share a CSS origin and displacement. HUD stays fixed and
+// seat labels move with both. No timers or React updates per contact.
 export function createImpactLayer(host: HTMLElement) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -39,7 +40,6 @@ export function createImpactLayer(host: HTMLElement) {
   const coral = color("warning");
   const black = color("black");
   const font = "700 12px " + color("font");
-  const timeline = new ImpactTimeline();
   let sparks: Spark[] = [];
   let pulses: number[] = [];
   let eliminations: number | undefined;
@@ -87,8 +87,7 @@ export function createImpactLayer(host: HTMLElement) {
     }
   }
 
-  function draw({ sample, camera, width, height, at, rear, podium, reduced, sound }: ImpactFrame) {
-    const batches = timeline.read(sample, reduced, podium);
+  function draw({ sample, batches, camera, width, height, at, rear, podium, reduced, sound }: ImpactFrame) {
     if (eliminations !== undefined && sample.eliminations.length > eliminations) quietUntil = at + motion.shake;
     eliminations = sample.eliminations.length;
     if (podium || reduced) pulses.length = 0;

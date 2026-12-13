@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reactionKind, type ReactionKind } from "../../cheers";
 import { EffectAudio, type AudioStatus, type PixelSound } from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
 
@@ -20,7 +21,10 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
     }
   }
 
-  const crowd = useCallback(() => audio.crowd(), [audio]);
+  const crowd = useCallback((kind: ReactionKind, sequence?: number) => {
+    if (!document.hidden) audio.crowd(kind, sequence);
+  }, [audio]);
+  const retainCrowd = useCallback((active: ReadonlySet<number>) => audio.retainCrowd(active), [audio]);
   const stopCrowd = useCallback(() => audio.stopCrowd(), [audio]);
   const stopAudio = useCallback(() => audio.stop(), [audio]);
   const sound = useCallback((cue: PixelSound) => {
@@ -53,7 +57,7 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
 
   return {
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
-    sound, crowd, stopCrowd, setMotor, stopAudio, reduced, systemReduced, setManualReduced,
+    sound, crowd, stopCrowd, retainCrowd, setMotor, stopAudio, reduced, systemReduced, setManualReduced,
   };
 }
 
@@ -62,7 +66,7 @@ export function usePixelEffects(now: () => number = Date.now) {
   const [frame, setFrame] = useState<EffectFrame | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const feedback = usePixelFeedback("showcase");
-  const { sound, stopAudio, reduced } = feedback;
+  const { sound, crowd, stopAudio, reduced } = feedback;
   const reduceMotion = useRef(false);
   useEffect(() => {
     // In-flight counters pick this up on the next tick, without rescheduling cues.
@@ -90,10 +94,10 @@ export function usePixelEffects(now: () => number = Date.now) {
   const play = useCallback((event: EffectEvent) => {
     if (document.hidden || !timeline.receive(event, now())) return;
     stopAudio();
-    if (event.kind === "cheer") sound("cheer");
+    if (event.kind === "cheer") crowd(reactionKind(event.phrase));
     if (event.kind === "knockout") sound("eliminated");
     refresh();
-  }, [timeline, now, refresh, stopAudio, sound]);
+  }, [timeline, now, refresh, stopAudio, sound, crowd]);
 
   useEffect(() => {
     function onVisibility() {

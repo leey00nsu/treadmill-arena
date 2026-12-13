@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { createAudienceStore } from "../src/features/arena-playback/audience";
+import { createAudience, type AudienceProfile, type ReadAudience, type ReadAudienceName } from "../src/features/race-lifecycle/audience";
+import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
+import type { AudienceEvent, AudienceSelf } from "../src/shared/audience";
 import { raceSnapshot, type CurrentRace, type RaceRead } from "../src/features/race-lifecycle/snapshot";
 import { createRaceFeed } from "../src/features/race-lifecycle/stream";
 import { simulationTickAtViewingTime } from "../src/shared/replay/timing";
@@ -91,7 +95,7 @@ function request(signal?: AbortSignal) {
   return new Request("http://localhost/api/races/events", { signal, headers: { "Last-Event-ID": "1.1" } });
 }
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, readAudience?: ReadAudience, readName?: ReadAudienceName) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let count = 0;
   let clock = 0;
@@ -100,7 +104,7 @@ function fixture(t: TestContext) {
     count++;
     if (data instanceof Error) throw data;
     return data;
-  }, () => clock);
+  }, () => clock, readAudience, readName);
   return {
     ...feed,
     reads: () => count,
@@ -159,19 +163,19 @@ test("활성 연결만 세고 폴링마다 바뀐 지표만 전송한다", async
   const b = (await feed.events(request(abort.signal))).body!.getReader();
   assert.ok((await bytes(b)).endsWith(metrics(2, 0)));
   await feed.poll(at(-90));
-  assert.equal(await bytes(a), metrics(2, 0));
+  assert.ok((await bytes(a)).endsWith(metrics(2, 0)));
   await feed.current();
   await feed.events(new Request(request(), { method: "HEAD" }));
   await feed.poll(at(-80));
   await b.cancel();
   abort.abort();
   await feed.poll(at(-70));
-  assert.equal(await bytes(a), metrics(1, 0));
+  assert.ok((await bytes(a)).endsWith(metrics(1, 0)));
 
   const c = (await feed.events(request())).body!.getReader();
   assert.ok((await bytes(c)).endsWith(metrics(2, 0)));
   await feed.poll(at(-60));
-  assert.equal(await bytes(a), metrics(2, 0));
+  assert.ok((await bytes(a)).endsWith(metrics(2, 0)));
   const bet = { ...betting, totalBetPool: 1, participantCount: 1,
     entries: entries.map((entry, i) => ({ ...entry, userBetPool: i === 0 ? 1 : 0 })) };
   await feed.poll(at(-50, bet));
@@ -200,7 +204,9 @@ test("막힌 구독과 조회 오류를 정리한 뒤 이전 관전·참여 수�
   await bytes(reader);
   await feed.poll(at(-80));
   await feed.poll(at(-70));
-  assert.equal(await bytes(reader), metrics(1, 0));
+  const left = await bytes(reader);
+  assert.ok(left.endsWith(metrics(1, 0)));
+  assert.deepEqual(updates(left).map(e => e.type), ["leave"]);
   await bytes(stalled);
   assert.equal((await stalled.read()).done, true);
   await feed.poll(new Error(secret));
@@ -229,7 +235,7 @@ test("HTTP와 두 구독이 같은 조회를 공유하고 역행과 중복 없�
   }
   assert.deepEqual(await both("1.1"), await http.json());
   await feed.poll(at(-1));
-  assert.equal(await bytes(a), metrics(2, 0));
+  assert.ok((await bytes(a)).endsWith(metrics(2, 0)));
   await feed.poll(at(0));
   assert.equal((await both("1.2")).bettingOpen, false);
   assert.equal(feed.reads(), 3);
@@ -378,6 +384,7 @@ test("같은 접수 단계는 실제 금액 증가만 중계하고 구제는 입
     assert.deepEqual(await event(reconnect, "1.1"), current);
     await reconnect.cancel();
     await feed.poll(at(-50, { ...betting, ...amounts }));
+    assert.deepEqual(updates(await bytes(reader)).map(e => e.type), ["join", "leave"]);
     await feed.poll(at(-100));
   }
   // 마지막 접수 직후 폴링에서 마감까지 지났다면 전환 프레임 자체가 최종값을 담는다.
@@ -399,4 +406,365 @@ test("같은 접수 단계는 실제 금액 증가만 중계하고 구제는 입
   assert.deepEqual(calls, ["r1 ENTER", "r2 NEW_ROUND"]);
   assert.equal(entered(), false);
   assert.equal(active(), true);
+});
+
+function frames<T>(chunk: string, event: string): T[] {
+  const prefix = `event: ${event}\ndata: `;
+  return chunk.split("\n\n").filter(part => part.startsWith(prefix)).map(part => JSON.parse(part.slice(prefix.length)));
+}
+
+function updates(chunk: string) {
+  return frames<AudienceEvent>(chunk, "audience");
+}
+
+function opening(chunk: string) {
+  const personal = frames<AudienceSelf>(chunk, "audience-self");
+  assert.equal(personal.length, 1);
+  const [self] = personal;
+  assert.deepEqual(Object.keys(self).sort(), ["key", "proof"]);
+  assert.ok(self.proof.length >= 32);
+  assert.equal(chunk.split(self.proof).length, 2);
+  assert.doesNotMatch(chunk, /private-marker|nickname/);
+  const [snapshot] = updates(chunk);
+  assert.equal(snapshot.type, "snapshot");
+  return { self, snapshot };
+}
+
+test("초기 명단, 입퇴장 순서와 각 연결의 비공개 증표를 분리하고 순번 누락을 감지한다", async t => {
+  const feed = fixture(t);
+  const store = createAudienceStore();
+  const abort = new AbortController();
+  const [ra, rb] = await Promise.all([feed.events(request()), feed.events(request(abort.signal))]);
+  const a = ra.body!.getReader();
+  const b = rb.body!.getReader();
+  t.after(() => a.cancel());
+  const first = await bytes(a);
+  const second = await bytes(b);
+  const x = opening(first);
+  const y = opening(second);
+  assert.notEqual(x.self.key, y.self.key);
+  assert.ok(!first.includes(y.self.proof) && !second.includes(x.self.proof));
+  const one = { key: x.self.key, order: 1, avatar: "default", title: null };
+  const two = { ...one, key: y.self.key, order: 2 };
+  assert.deepEqual(x.snapshot, { type: "snapshot", sequence: 1, members: [one] });
+  assert.deepEqual(y.snapshot, { type: "snapshot", sequence: 2, members: [one, two] });
+  assert.ok(store.receiveSelf(x.self));
+  assert.ok(store.receive(x.snapshot));
+  await feed.poll(at(-95));
+  const joined = await bytes(a);
+  assert.deepEqual(updates(joined), [{ type: "join", sequence: 2, member: two }]);
+  assert.ok(!joined.includes(y.self.proof));
+  assert.ok(store.receive(updates(joined)[0]));
+  assert.deepEqual(store.getSnapshot()?.members, [one, two]);
+  assert.equal(store.getProof(), x.self.proof);
+
+  abort.abort();
+  await b.cancel();
+  const c = (await feed.events(request())).body!.getReader();
+  const fresh = opening(await bytes(c));
+  const three = { ...one, order: 3, key: fresh.self.key };
+  assert.notEqual(fresh.self.key, y.self.key);
+  assert.notEqual(fresh.self.proof, y.self.proof);
+  assert.deepEqual(fresh.snapshot.members, [one, three]);
+  await feed.poll(at(-90));
+  const replacement = await bytes(a);
+  assert.deepEqual(updates(replacement), [
+    { type: "leave", sequence: 3, key: y.self.key },
+    { type: "join", sequence: 4, member: three },
+  ]);
+  assert.ok(!replacement.includes("metrics"));
+  assert.equal(store.receive(updates(replacement)[1]), false);
+  assert.ok(store.receive(fresh.snapshot));
+  assert.deepEqual(store.getSnapshot()?.members, [one, three]);
+  store.clear();
+  assert.equal(store.getProof(), undefined);
+  assert.equal(store.getSnapshot(), null);
+  await c.cancel();
+});
+
+test("장착 변경과 세션 만료를 묶어 확인하며 계정과 세션을 공개하지 않는다", async t => {
+  const login = { userId: secret + "-user", token: secret + "-login" };
+  const calls: string[][] = [];
+  let profile = { ...login, avatar: "avatar-cap", title: "title-duck", remainingMs: 10_000 };
+  const feed = fixture(t, async tokens => {
+    calls.push(tokens);
+    return [profile];
+  });
+  async function enter() {
+    const reader = (await feed.events(request(), undefined, async () => login)).body!.getReader();
+    t.after(() => reader.cancel());
+    const { self } = opening(await bytes(reader));
+    return { reader, self };
+  }
+  const a = await enter();
+  const b = await enter();
+  await feed.poll(at(-90));
+  assert.deepEqual(calls, [[login.token]]);
+  const expected = [a, b].map(({ self }, i) => ({
+    type: "appearance", sequence: 3 + i, member: { key: self.key, order: i + 1, avatar: "avatar-cap", title: "title-duck" },
+  }));
+  for (const { reader, self } of [a, b]) {
+    const raw = await bytes(reader);
+    assert.doesNotMatch(raw, /private-marker|proof|audience-self/);
+    assert.deepEqual(updates(raw).filter(e => e.type === "appearance"), expected);
+    assert.equal(feed.audienceKey(login, self.proof), self.key);
+    assert.equal(feed.audienceKey({ ...login, token: "other" }, self.proof), undefined);
+    assert.equal(feed.audienceKey({ ...login, userId: "other" }, self.proof), undefined);
+    assert.equal(feed.audienceKey(login, self.key), undefined);
+  }
+  await b.reader.cancel();
+  assert.equal(feed.audienceKey(login, b.self.proof), undefined);
+  profile = { ...profile, avatar: "avatar-hoodie", remainingMs: 500 };
+  await feed.poll(at(-80), 4000);
+  const member = { ...expected[0].member, avatar: "avatar-hoodie" };
+  assert.deepEqual(updates(await bytes(a.reader)), [
+    { type: "leave", sequence: 5, key: b.self.key },
+    { type: "appearance", sequence: 6, member },
+  ]);
+  await feed.poll(at(-70), 500);
+  assert.equal(feed.audienceKey(login, a.self.proof), undefined);
+  assert.deepEqual(updates(await bytes(a.reader)), [
+    { type: "appearance", sequence: 7, member: { ...member, avatar: "default", title: null } },
+  ]);
+});
+
+test("한 계정의 세션 A 만료 후 늦은 장착 응답은 A를 복원하거나 B의 응원을 막지 않는다", async t => {
+  const raceId = "00000000-0000-4000-8000-000000000001";
+  const race = { ...published, id: raceId, status: "RACING" } as const;
+  const loginA = { userId: secret, token: "session-a" };
+  const loginB = { userId: secret, token: "session-b" };
+  const equipment = { avatar: "avatar-cap", title: "title-duck" };
+  const late = Promise.withResolvers<AudienceProfile[]>();
+  const calls: string[][] = [];
+  const feed = fixture(t, async tokens => {
+    calls.push(tokens);
+    if (calls.length === 1) return [{ ...loginA, ...equipment, remainingMs: 5000 }];
+    if (calls.length === 3) return late.promise;
+    return [{ ...loginB, ...equipment, remainingMs: 60_000 }];
+  });
+  feed.set(at(3000, race));
+  async function enter(login?: typeof loginA) {
+    const reader = (await feed.events(request(), undefined, async () => login ?? null)).body!.getReader();
+    t.after(() => reader.cancel());
+    const info = opening(await bytes(reader));
+    await setImmediate();
+    return { reader, ...info };
+  }
+  const a = await enter(loginA);
+  const equippedA = { key: a.self.key, order: 1, ...equipment };
+  await feed.poll(at(3200, race));
+  assert.deepEqual(updates(await bytes(a.reader)), [{ type: "appearance", sequence: 2, member: equippedA }]);
+  const b = await enter(loginB);
+  const equippedB = { key: b.self.key, order: 2, ...equipment };
+  await feed.poll(at(3400, race));
+  for (const { reader } of [a, b]) {
+    assert.deepEqual(updates(await bytes(reader)).at(-1), { type: "appearance", sequence: 4, member: equippedB });
+  }
+  // A joined one poll earlier, so only its equipment is due for refresh.
+  await feed.poll(at(7200, race), 3800);
+  assert.deepEqual(calls, [[loginA.token], [loginB.token], [loginA.token]]);
+  await feed.poll(at(8200, race), 1000);
+  const guestA = { key: a.self.key, order: 1, avatar: "default", title: null };
+  for (const { reader } of [a, b]) {
+    assert.deepEqual(updates(await bytes(reader)), [{ type: "appearance", sequence: 5, member: guestA }]);
+  }
+  late.resolve([{ ...loginA, ...equipment, remainingMs: 60_000 }]);
+  await setImmediate();
+  const observer = await enter();
+  assert.deepEqual(observer.snapshot.members.slice(0, 2), [guestA, equippedB]);
+  const send = createCheerReceiver(async () => ({
+    ...race, raceId, nickname: "코드오랑우탄", serverTime: new Date(8200), sampledAt: 0, expiresAt: new Date(60_000), entered: true,
+  }), feed.audienceKey, feed.broadcastCheer, () => 0);
+  const target = { raceId, racerId: "p1" };
+  const rejected = await send(loginA, { ...target, proof: a.self.proof, phrase: "BOO" });
+  assert.deepEqual(rejected, { status: 403, body: { code: "INVALID_AUDIENCE" } });
+  assert.equal((await send(loginB, { ...target, proof: b.self.proof, phrase: "WIN" })).status, 200);
+  for (const { reader } of [a, b, observer]) {
+    const raw = await bytes(reader);
+    assert.deepEqual(frames(raw, "cheer"), [{
+      ...target, phrase: "WIN", senderKey: b.self.key, nickname: "코드오랑우탄", sequence: 1, serverTime: new Date(8200).toISOString(),
+    }]);
+    assert.doesNotMatch(raw, /BOO|proof|private-marker|session-[ab]/);
+  }
+});
+
+test("등록 전 중단과 외형 조회 중 퇴장은 유령 관중이나 권한을 남기지 않는다", async t => {
+  const login = { userId: secret, token: secret };
+  let finish!: (rows: AudienceProfile[]) => void;
+  const feed = fixture(t, () => new Promise(resolve => { finish = resolve; }));
+  const abort = new AbortController();
+  const pending = feed.events(request(abort.signal));
+  abort.abort();
+  assert.equal((await pending).status, 204);
+  const a = (await feed.events(request(), undefined, async () => login)).body!.getReader();
+  const { self, snapshot } = opening(await bytes(a));
+  assert.equal(snapshot.members.length, 1);
+  assert.equal(snapshot.members[0].order, 1);
+  await setImmediate(); // Finish authentication before starting the delayed equipment query.
+  await feed.poll(at(-90));
+  assert.equal(typeof finish, "function");
+  await a.cancel();
+  const b = (await feed.events(request(), undefined, async () => { throw new Error(secret); })).body!.getReader();
+  t.after(() => b.cancel());
+  const fresh = opening(await bytes(b));
+  finish([{ ...login, avatar: "avatar-cap", title: null, remainingMs: 10_000 }]);
+  await feed.poll(at(0));
+  assert.equal(feed.audienceKey(login, self.proof), undefined);
+  assert.equal(feed.audienceKey(login, fresh.self.proof), undefined);
+  assert.deepEqual(fresh.snapshot.members, [{ key: fresh.self.key, order: 2, avatar: "default", title: null }]);
+  const locked = await bytes(b);
+  assert.match(locked, /^id: 1.2/);
+  assert.doesNotMatch(locked, /private-marker|audience|avatar-cap/);
+});
+
+test("장착 조회 장애는 게스트로 복구하고 로그아웃된 세션은 다시 사용하지 않는다", async t => {
+  const login = { userId: secret, token: secret };
+  const profile = { ...login, avatar: "avatar-cap", title: null, remainingMs: 60_000 };
+  let reads = 0;
+  const feed = fixture(t, async () => {
+    reads++;
+    if (reads === 2) throw new Error(secret);
+    return reads === 4 ? [] : [profile];
+  });
+  const reader = (await feed.events(request(), undefined, async () => login)).body!.getReader();
+  t.after(() => reader.cancel());
+  const { self } = opening(await bytes(reader));
+  await setImmediate();
+  for (const avatar of ["avatar-cap", "default", "avatar-cap", "default"]) {
+    await feed.poll(at(-80), 4000);
+    const raw = await bytes(reader);
+    assert.doesNotMatch(raw, /private-marker|proof|unavailable/);
+    assert.deepEqual(updates(raw), [
+      { type: "appearance", sequence: reads + 1, member: { key: self.key, order: 1, avatar, title: null } },
+    ]);
+    assert.equal(feed.audienceKey(login, self.proof), avatar === "default" ? undefined : self.key);
+  }
+  await feed.poll(at(0), 4000);
+  await event(reader, "1.2");
+  assert.equal(reads, 4);
+});
+
+test("출발 직전 구독도 명단과 출발 뒤에 40건을 순서대로 받고 재접속 시 재생하지 않는다", async t => {
+  const feed = fixture(t);
+  feed.set(at(2999, published));
+  async function enter() {
+    const reader = (await feed.events(request())).body!.getReader();
+    t.after(() => reader.cancel());
+    const chunk = await bytes(reader);
+    assert.doesNotMatch(chunk, /event: cheer/);
+    return { reader, ...opening(chunk) };
+  }
+  const first = await enter();
+  const senders = [];
+  for (let i = 0; i < 40; i++) senders.push(await enter());
+  const expected = senders.map(({ self }, i) => ({
+    raceId: "r1", racerId: "p1", phrase: "WIN", senderKey: self.key, nickname: i === 0 ? "관객#12345678" : "관중" + i,
+    sequence: i + 1, serverTime: new Date(3000).toISOString(),
+  } as const));
+  expected.forEach(feed.broadcastCheer);
+  await feed.poll(at(3100, published));
+  for (const viewer of [first, ...senders]) {
+    const raw = await bytes(viewer.reader);
+    assert.ok(raw.startsWith("id: 1.4"));
+    assert.doesNotMatch(raw, /proof|combo|audience-self/);
+    assert.deepEqual(frames(raw, "cheer"), expected);
+    if (viewer === first) {
+      assert.ok(raw.indexOf("event: audience") < raw.indexOf("event: cheer"));
+      assert.equal(updates(raw).length, 40);
+      assert.doesNotMatch(JSON.stringify(updates(raw)), /nickname|관객#|관중/);
+    }
+  }
+  const late = await enter();
+  const burst = expected.map(e => ({ ...e, sequence: e.sequence + 40 }));
+  burst.forEach(feed.broadcastCheer);
+  for (const viewer of [first, late]) {
+    const raw = await bytes(viewer.reader) + await bytes(viewer.reader);
+    assert.deepEqual(frames(raw, "cheer"), burst);
+  }
+  await feed.poll(at(5800, published), 2600);
+  const slow = senders[0].reader;
+  await bytes(slow);
+  assert.equal((await slow.read()).done, true);
+  await enter();
+});
+
+test("인증 예외 후 같은 좌석에서 다시 확인하고 떠난 관중은 재시도하지 않는다", async () => {
+  let now = 0, attempts = 0;
+  const login = { userId: "test", token: secret };
+  const registry = createAudience(() => now, async () => [
+    { ...login, remainingMs: 30_000, avatar: "avatar-cap", title: null },
+  ]);
+  const self = registry.join(null, async () => {
+    if (++attempts === 1) throw new Error("temporary");
+    return login;
+  });
+  const gone = registry.join(null, async () => { attempts++; throw new Error("temporary"); });
+  await setImmediate();
+  registry.leave(gone.proof);
+  const order = registry.connections.get(self.proof)?.member.order;
+  assert.equal(registry.audienceKey(login, self.proof), undefined);
+  now = 4000;
+  await registry.refresh();
+  await setImmediate();
+  await registry.refresh();
+  assert.equal(attempts, 3);
+  assert.equal(registry.audienceKey(login, self.proof), self.key);
+  assert.equal(registry.connections.get(self.proof)?.member.order, order);
+  assert.equal(registry.connections.get(self.proof)?.member.avatar, "avatar-cap");
+});
+
+test("단일 관중 키로만 이름을 확인하며 퇴장과 만료 전에 시작한 조회도 다시 검증한다", async t => {
+  const a = { userId: "private-marker-A", token: "token-A" };
+  const b = { userId: "private-marker-B", token: "token-B" };
+  const lookups: string[] = [];
+  const pending = Promise.withResolvers<string>();
+  let delay = false;
+  const feed = fixture(t, async () => [a, b].map(login => ({
+    ...login, remainingMs: 500, avatar: "avatar-cap", title: null,
+  })), async login => {
+    lookups.push(login.token);
+    if (delay) return pending.promise;
+    return login.userId === a.userId ? "용감한수달#027" : "관객#12345678";
+  });
+  async function enter(login: typeof a | null) {
+    const reader = (await feed.events(request(), undefined, async () => login)).body!.getReader();
+    t.after(() => reader.cancel());
+    return { reader, ...opening(await bytes(reader)) };
+  }
+  const first = await enter(a);
+  const second = await enter(b);
+  const guest = await enter(null);
+  const get = async (key: string, status = 200) => {
+    const response = await feed.audienceName(new Request("http://localhost/api/races/audience?key=" + key));
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.status, status);
+    if (status === 200) return response.json();
+    assert.equal(await response.text(), "");
+  };
+  await setImmediate();
+  await get(first.self.key, 204);
+  await feed.poll(at(-90));
+  const change = await bytes(guest.reader);
+  assert.equal(updates(change).length, 2);
+  assert.doesNotMatch(change, /nickname|용감한|관객#|private-marker|token-/);
+  await get(first.self.proof, 204);
+  await get(guest.self.key, 204);
+  await get(first.self.key + "&key=" + second.self.key, 400);
+  assert.deepEqual(lookups, []);
+  assert.deepEqual(await get(first.self.key), { nickname: "용감한수달#027" });
+  assert.deepEqual(await get(second.self.key), { nickname: "관객#12345678" });
+  assert.deepEqual(lookups, [a.token, b.token]);
+  const late = await enter(null);
+  assert.ok(late.snapshot.members.every(m => Object.keys(m).sort().join() === "avatar,key,order,title"));
+  delay = true;
+  const leaving = get(first.self.key, 204);
+  const expiring = get(second.self.key, 204);
+  assert.deepEqual(lookups.slice(2), [a.token, b.token]);
+  await first.reader.cancel();
+  await feed.poll(at(-80), 500);
+  pending.resolve("떠난이름");
+  await Promise.all([leaving, expiring]);
+  await get(first.self.key, 204);
+  await get(second.self.key, 204);
+  assert.equal(lookups.length, 4);
 });

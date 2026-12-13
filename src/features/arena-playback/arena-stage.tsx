@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import { audienceTitles, watchSeatName, type SeatPointer } from "./audience-titles";
+import { AudienceCatalog, AudienceLayer, type SeatLayer } from "./audience-layer";
+import type { SeatedAudience } from "./seating";
 import type { CheerBoard } from "./cheer-board";
-import { CheerLayer } from "./cheers";
+import { CheerLayer, type BubbleLayer } from "./cheers";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
-import { nameplates, type Rect } from "./labels";
+import { nameplates } from "./labels";
 import type { ArenaPlayback } from "./playback";
 import type { ArenaRace, RenderedFrame } from "./scene";
 import { serverTimeAt, type ArenaSync } from "./sync";
 import styles from "./arena.module.css";
 
 type StageProps = {
+  audience: SeatedAudience;
   cheers: CheerBoard;
   betRacerId?: string;
   race: ArenaRace;
@@ -35,19 +39,56 @@ type StageProps = {
   stopAudio: () => void;
 };
 
+function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
+  audience: SeatedAudience; cheers: CheerBoard; seats: Ref<SeatLayer>; bubbles: Ref<BubbleLayer>; hidden: boolean;
+}) {
+  const catalog = useContext(AudienceCatalog);
+  const roster = useSyncExternalStore(audience.subscribe, audience.getSnapshot);
+  const items = useSyncExternalStore(cheers.subscribe, cheers.getSnapshot);
+  const [pointer, setPointer] = useState<SeatPointer | null>(null);
+  const [name, setName] = useState<{ target: SeatPointer; nickname: string | null }>();
+  const target = !hidden && pointer?.pointerType === "mouse" &&
+    audience.getPlacement()?.seats.some(member => member?.key === pointer.key) ? pointer : null;
+  useLayoutEffect(() => {
+    if (!target) return;
+    const cancel = () => setPointer(null);
+    const switchInput = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") cancel();
+    };
+    window.addEventListener("pointerdown", switchInput, true);
+    window.addEventListener("keydown", cancel);
+    window.addEventListener("blur", cancel);
+    const stop = watchSeatName(target.key, nickname => setName({ target, nickname }));
+    return () => {
+      stop();
+      window.removeEventListener("pointerdown", switchInput, true);
+      window.removeEventListener("keydown", cancel);
+      window.removeEventListener("blur", cancel);
+    };
+  }, [target]);
+  const titles = audienceTitles(catalog, roster?.members ?? [], items, target,
+    name?.target === target ? name.nickname : null);
+  return <>
+    <AudienceLayer ref={seats} audience={audience} hidden={hidden} hover={titles.seat} onHover={setPointer} />
+    <CheerLayer ref={bubbles} items={items} titles={titles.bubbles} selfKey={roster?.selfKey} hidden={hidden} />
+  </>;
+}
+
 export function ArenaStage({
-  cheers, betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
+  audience, cheers, betRacerId, race, playback, sync, events, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopAudio,
 }: StageProps) {
+  const seats = useRef<SeatLayer>(null);
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
-  const bubbles = useRef<Rect[]>([]);
+  const bubbles = useRef<BubbleLayer>(null);
   const front = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [podium, setPodium] = useState(false);
   const [effect, setEffect] = useState<BroadcastEffect | null>(null);
 
-  const read = useEffectEvent(() => ({ race, playback, view, reduced, sound }));
+  useLayoutEffect(() => cheers.setReduced(reduced), [cheers, reduced]);
+  const read = useEffectEvent(() => ({ audience, cheers, race, playback, view, reduced, sound, sync }));
   const drawn = useEffectEvent((frame: RenderedFrame, first: boolean) => {
     if (first) onStatus("ready");
     if (frame.view !== view) choose(frame.view);
@@ -83,7 +124,9 @@ export function ArenaStage({
       if (disposed || !host.current) return;
       stop = mountScene(host.current, () => read(), frame => {
         const current = drawn(frame, first);
-        plates.draw(frame, current?.frame, bubbles.current);
+        const popups = bubbles.current?.draw(frame) ?? [];
+        const occupied = seats.current?.draw(frame, popups) ?? [];
+        plates.draw(frame, current?.frame, popups, occupied);
         first = false;
       }, fail);
     }).catch(fail);
@@ -107,8 +150,11 @@ export function ArenaStage({
       <div className={styles.viewport}>
         <PixelEffects broadcast frame={unavailable ? null : effect?.frame ?? null}
           reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
-          <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
-            style={{ visibility: unavailable ? "hidden" : "visible" }} />
+          <div className={styles.screen} data-race-motion>
+            <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
+              style={{ visibility: unavailable ? "hidden" : "visible" }} />
+            <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable || failed} />
+          </div>
         </PixelEffects>
         <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
           {race.entries.map(({ racerId, name }) => (
@@ -117,7 +163,6 @@ export function ArenaStage({
             </div>
           ))}
         </div>
-        <CheerLayer bounds={bubbles} board={cheers} reduced={reduced} signal={effect?.frame.kind} />
         {failed ? (
           <div className={styles.notice} role="alert">
             <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>

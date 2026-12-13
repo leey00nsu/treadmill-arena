@@ -6,12 +6,13 @@ import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { betsRequest } from "../src/app/api/bets/handler";
 import { cheersRequest } from "../src/app/api/races/cheers/handler";
-import { arenaObserver } from "../src/app/api/races/events/observer";
+import type { CheerEvent } from "../src/shared/cheers";
+import { arenaObserver, audienceLogin } from "../src/app/api/races/events/observer";
 import { settlePending } from "../src/entities/betting/settlement";
 import { placeBet, readBets, type BetRequest } from "../src/entities/betting/store";
 import { claimDaily } from "../src/entities/wallet/rewards";
 import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
-import { readCheerState, readCurrentRace } from "../src/features/race-lifecycle/current.server";
+import { readAudienceName, readCheerState, readCurrentRace } from "../src/features/race-lifecycle/current.server";
 import { createRaceFeed } from "../src/features/race-lifecycle/stream";
 import { createDatabaseConnection } from "../src/shared/db/connection";
 
@@ -702,46 +703,253 @@ async function viewer(t: TestContext, points = 0) {
   return { owner, api, token, request, watch };
 }
 
-test("응원 권한과 세션을 재확인하고 성공·거절 모두 베팅과 원장을 보존한다", async t => {
-  const { owner, api, token } = await viewer(t, 10);
+// Run the real queries on one connection and observe committed effects from another.
+async function cheerClient(t: TestContext, afterQuery: (command: string) => Promise<void>) {
+  const client = new Client({ connectionString: url!.href });
+  await client.connect();
+  t.after(() => client.end());
+  const query = client.query.bind(client);
+  client.query = (async (statement: string, values: unknown[]) => {
+    const result = await query(statement, values);
+    await afterQuery(result.command);
+    return result;
+  }) as typeof client.query;
+  return client;
+}
+
+async function profileNames(owner: Owner) {
+  const { rows } = await oracle.query<{ nickname: string }>(
+    "select nickname from player_profile where user_id=$1", [owner.user.id],
+  );
+  return rows.map(row => row.nickname);
+}
+
+test("첫 별칭 저장 직후 세션 만료와 경기 종료는 각각 거절하고 같은 별칭으로 즉시 재시도한다", async t => {
+  const a = await viewer(t, 10);
+  const b = await viewer(t, 10);
+  const first = await race(t);
+  await publish(first, "RACING");
+  const sent: CheerEvent[] = [];
+  let interrupt: (() => Promise<unknown>) | undefined;
+  const client = await cheerClient(t, async command => {
+    if (command === "INSERT" && interrupt) {
+      const action = interrupt;
+      interrupt = undefined;
+      await action();
+    }
+  });
+  const receive = createCheerReceiver((login, id) => readCheerState(client, login, id),
+    (_, proof) => proof === "valid" ? "current-seat" : undefined, event => sent.push(event));
+  const send = (viewer: typeof a, round: Round, token = viewer.token) =>
+    receive({ userId: viewer.owner.user.id, token }, {
+      raceId: round.raceId, racerId: round.racers[0], phrase: "BOO", proof: "valid",
+    });
+  const balances = async () => [await state(a.owner, first.raceId), await state(b.owner, first.raceId)];
+  const before = await balances();
+  interrupt = () => oracle.query("update session set expires_at='2001-01-01' where token=$1", [a.token]);
+  assert.equal((await send(a, first)).status, 401);
+  assert.equal(interrupt, undefined);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await balances(), before);
+  interrupt = () => publish(first, "FINISHED");
+  assert.equal((await send(b, first)).status, 409);
+  assert.equal(interrupt, undefined);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await balances(), before);
+
+  const [nameA, nameB] = await Promise.all([profileNames(a.owner), profileNames(b.owner)]);
+  for (const names of [nameA, nameB]) {
+    assert.equal(names.length, 1);
+    assert.match(names[0], /^[가-힣]{4,6}#[0-9]{3}$/);
+  }
+  assert.notEqual(nameA[0], nameB[0]);
+  assert.equal(await readAudienceName(oracle, { userId: a.owner.user.id, token: a.token }), null);
+  assert.equal(await readAudienceName(oracle, { userId: b.owner.user.id, token: b.token }), nameB[0]);
+  const fresh = randomUUID();
+  await oracle.query(`insert into session(id, user_id, token, expires_at, updated_at)
+    values ($1, $2, $3, (now() at time zone 'UTC') + interval '1 hour', now())`, [randomUUID(), a.owner.user.id, fresh]);
+  const next = await race(t);
+  await publish(next, "RACING");
+  assert.equal((await send(a, next, fresh)).status, 200);
+  assert.equal((await send(b, next)).status, 200);
+  assert.deepEqual(sent.map(e => [e.sequence, e.nickname]), [[1, nameA[0]], [2, nameB[0]]]);
+  assert.deepEqual(await profileNames(a.owner), nameA);
+  assert.deepEqual(await profileNames(b.owner), nameB);
+  assert.deepEqual(await balances(), before);
+  await publish(next, "FINISHED");
+});
+
+test("두 계정의 창별 응원 권한을 조회 중에도 검증하고 베팅과 원장을 보존한다", async t => {
+  const a = await viewer(t, 10);
+  const b = await viewer(t, 10);
   const round = await race(t);
-  await place(owner, round.request());
-  const { scope } = await (await betsRequest(new Request(arenaOrigin + "/api/bets"), api)).json();
-  const sent: unknown[] = [];
-  const cheer = createCheerReceiver((login, racerId) => readCheerState(oracle, login, racerId), e => sent.push(e));
+  await place(a.owner, round.request());
+  await oracle.query("insert into player_profile(user_id, nickname) values ($1, '코드오랑우탄')", [a.owner.user.id]);
+  const sent: CheerEvent[] = [];
+  const channel = createRaceFeed(() => readCurrentRace(oracle), undefined, async tokens => {
+    const { rows } = await oracle.query(`
+      select token, user_id as "userId", 'default' as avatar, null as title, 60000 as "remainingMs"
+      from session where token=any($1::text[]) and expires_at > now() at time zone 'UTC'
+    `, [tokens]);
+    return rows;
+  }, login => readAudienceName(oracle, login));
+
+  async function enter(viewer: typeof a, token = viewer.token) {
+    const session = async () => ({ ...viewer.owner, session: { token, expiresAt: new Date(Date.now() + 60000) } });
+    const { scope } = await (await betsRequest(new Request(arenaOrigin + "/api/bets"), { ...viewer.api, session })).json();
+    const req = viewer.request();
+    const stream = await channel.events(req, undefined, audienceLogin(req, session));
+    const reader = stream.body!.getReader();
+    t.after(() => reader.cancel());
+    const initial = new TextDecoder().decode((await reader.read()).value);
+    assert.doesNotMatch(initial, /nickname|관객#|코드오랑우탄|빨간사과|event: cheer/);
+    const { key, proof } = JSON.parse(initial.split("event: audience-self\ndata: ")[1].split("\n")[0]);
+    const events: CheerEvent[] = [];
+    const racing = Promise.withResolvers<void>();
+    async function listen() {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) return;
+        const text = new TextDecoder().decode(chunk.value);
+        if (text.includes('"status":"RACING"')) racing.resolve();
+        for (const data of text.split("event: cheer\ndata: ").slice(1)) {
+          events.push(JSON.parse(data.split("\n")[0]));
+        }
+      }
+    }
+    const done = listen();
+    t.after(() => done);
+    return { key, proof, scope, session, events, racing: racing.promise, close: () => reader.cancel(),
+      ready: () => channel.audienceKey({ userId: viewer.owner.user.id, token }, proof) === key };
+  }
+
+  const token = randomUUID();
+  await oracle.query(`insert into session(id, user_id, token, expires_at, updated_at)
+    values ($1, $2, $3, (now() at time zone 'UTC') + interval '1 hour', now())`, [randomUUID(), b.owner.user.id, token]);
+  const first = await enter(a);
+  const second = await enter(a);
+  const third = await enter(a);
+  const revoked = await enter(b);
+  const valid = await enter(b, token);
+  const tabs = [first, second, third, revoked, valid];
+  for (let i = 0; i < 100 && !tabs.every(tab => tab.ready()); i++) await delay(20);
+  assert.ok(tabs.every(tab => tab.ready()));
+  assert.equal(new Set(tabs.map(tab => tab.key)).size, 5);
+
+  // Pause after PostgreSQL returned the first snapshot, before the final session check.
+  let barrier: (() => Promise<void>) | undefined;
+  const client = await cheerClient(t, async () => {
+    const wait = barrier;
+    barrier = undefined;
+    await wait?.();
+  });
+  let offset = 0;
+  const cheer = createCheerReceiver(async (login, racerId) => {
+    const state = await readCheerState(client, login, racerId);
+    return { ...state, sampledAt: state.sampledAt + offset };
+  }, channel.audienceKey, event => {
+    sent.push(event);
+    channel.broadcastCheer(event);
+  }, () => performance.now() + offset);
   const input = { raceId: round.raceId, racerId: round.racers[1], phrase: "WIN" };
-  async function send(status: number, body: unknown = input, headers = {}, anonymous = false) {
+  async function send(tab: typeof first, changes = {}, headers = {}, anonymous = false) {
     const response = await cheersRequest(new Request(arenaOrigin + "/api/races/cheers", {
-      method: "POST", body: JSON.stringify(body),
-      headers: { origin: arenaOrigin, "content-type": "application/json", "x-wallet-scope": scope, ...headers },
-    }), { session: anonymous ? async () => null : api.session, cheer });
-    assert.equal(response.status, status);
+      method: "POST", body: JSON.stringify({ ...input, proof: tab.proof, ...changes }),
+      headers: { origin: arenaOrigin, "content-type": "application/json", "x-wallet-scope": tab.scope, ...headers },
+    }), { session: anonymous ? async () => null : tab.session, cheer });
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     const data = await response.json();
-    if (status === 200) {
-      assert.deepEqual(data, { accepted: true, retryAtMs: Date.parse((sent.at(-1) as { serverTime: string }).serverTime) + 3000 });
+    if (response.status === 200) {
+      assert.deepEqual(data, { accepted: true, retryAtMs: Date.parse(sent.at(-1)!.serverTime) + 3000 });
     }
-    assert.doesNotMatch(JSON.stringify(data), /userId|token|scope|points|ledger/);
+    assert.doesNotMatch(JSON.stringify(data), /userId|token|scope|points|ledger|proof|nickname/);
+    return response.status;
   }
-  const before = await state(owner, round.raceId);
-  await send(409);
+  const balances = async () => [await state(a.owner, round.raceId), await state(b.owner, round.raceId)];
+  const before = await balances();
+  assert.equal(await send(first), 409);
   await publish(round, "LOCKED");
-  await send(409);
+  assert.equal(await send(first), 409);
   await publish(round, "RACING");
-  await send(401, input, {}, true);
-  await send(403, input, { origin: "https://other.invalid" });
-  await send(403, input, { "x-wallet-scope": "wrong" });
-  await send(400, { ...input, phrase: "hello" });
-  await send(409, { ...input, racerId: "unknown" });
-  assert.deepEqual(sent, []);
-  assert.deepEqual(await state(owner, round.raceId), before);
-  await send(200);
-  await send(429);
-  await oracle.query("delete from session where token=$1", [token]);
-  await send(401);
-  await publish(round, "FINISHED");
+  await Promise.race([
+    Promise.all(tabs.map(tab => tab.racing)),
+    delay(2000, null, { ref: false }).then(() => assert.fail("missing racing frame")),
+  ]);
+  assert.equal(await send(first, {}, {}, true), 401);
+  assert.equal(await send(first, {}, { origin: "https://other.invalid" }), 403);
+  assert.equal(await send(first, {}, { "x-wallet-scope": "wrong" }), 403);
+  assert.equal(await send(first, { phrase: "hello" }), 400);
+  assert.equal(await send(first, { racerId: "unknown" }), 409);
+  assert.equal(await send(first, { proof: undefined }), 400);
+  assert.equal(await send(first, { senderKey: second.key }), 400);
+  assert.equal(await send(first, { nickname: "위조닉네임" }), 400);
+  assert.equal(await send(first, { proof: second.key }), 403);
+  assert.equal(await send(first, { proof: revoked.proof }), 403);
+  assert.equal(await send(valid, { proof: revoked.proof }), 403);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await balances(), before);
+
+  async function interrupt(tab: typeof first, action: () => Promise<unknown>, status: number) {
+    const paused = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    barrier = () => { paused.resolve(); return resume.promise; };
+    const pending = send(tab);
+    await Promise.race([paused.promise, pending.then(() => assert.fail("missing authority read"))]);
+    await action();
+    resume.resolve();
+    assert.equal(await pending, status);
+    assert.deepEqual(valid.events, sent);
+    assert.deepEqual(await balances(), before);
+  }
+  await interrupt(first, first.close, 403);
+  assert.equal(sent.length, 0);
+  assert.equal(await send(first), 403);
+  const results = await Promise.all([send(second), send(third)]);
+  assert.deepEqual([...results].sort(), [200, 429]);
+  assert.deepEqual(sent.map(e => e.senderKey), [results[0] === 200 ? second.key : third.key]);
+  await interrupt(revoked, () => oracle.query("delete from session where token=$1", [b.token]), 401);
   assert.equal(sent.length, 1);
-  assert.deepEqual(await state(owner, round.raceId), before);
+  assert.equal(await send(valid), 200);
+  assert.equal(sent.at(-1)?.senderKey, valid.key);
+  assert.equal(await send(valid), 429);
+  assert.deepEqual(valid.events, sent);
+  assert.deepEqual(second.events, sent);
+  const [alias] = await profileNames(b.owner);
+  assert.match(alias, /^[가-힣]{4,6}#[0-9]{3}$/);
+  assert.deepEqual(second.events.map(e => e.nickname), ["코드오랑우탄", alias]);
+  const hover = (key: string) => channel.audienceName(new Request(arenaOrigin + "/api/races/audience?key=" + key));
+  assert.deepEqual(await (await hover(second.key)).json(), { nickname: "코드오랑우탄" });
+  assert.deepEqual(await (await hover(valid.key)).json(), { nickname: alias });
+  assert.equal((await hover(revoked.key)).status, 204);
+  await oracle.query("update player_profile set nickname='빨간사과', changed_at=now() where user_id=$1", [a.owner.user.id]);
+  await valid.close();
+  const reconnected = await enter(b, token);
+  for (let i = 0; i < 100 && !reconnected.ready(); i++) await delay(20);
+  assert.ok(reconnected.ready());
+  assert.notEqual(reconnected.key, valid.key);
+  assert.equal((await hover(valid.key)).status, 204);
+  assert.deepEqual(await (await hover(second.key)).json(), { nickname: "빨간사과" });
+  assert.deepEqual(await (await hover(reconnected.key)).json(), { nickname: alias });
+  offset = 3000;
+  assert.equal(await send(second, { phrase: "BOO" }), 200);
+  assert.equal(await send(reconnected), 200);
+  assert.deepEqual(second.events.map(e => [e.sequence, e.senderKey, e.nickname]), [
+    [1, results[0] === 200 ? second.key : third.key, "코드오랑우탄"], [2, valid.key, alias],
+    [3, second.key, "빨간사과"], [4, reconnected.key, alias],
+  ]);
+  assert.deepEqual(reconnected.events, second.events.slice(2));
+  for (const event of second.events) {
+    assert.deepEqual(Object.keys(event).sort(), ["nickname", "phrase", "raceId", "racerId", "senderKey", "sequence", "serverTime"]);
+    const raw = JSON.stringify(event);
+    assert.doesNotMatch(raw, /Bet test|@example.invalid|points|ledger/);
+    for (const secret of [a.owner.user.id, b.owner.user.id, a.token, b.token, token, second.proof, reconnected.proof]) {
+      assert.ok(!raw.includes(secret));
+    }
+  }
+  await publish(round, "FINISHED");
+  assert.equal(await send(second), 409);
+  assert.equal(sent.length, 4);
+  assert.deepEqual(await balances(), before);
 });
 
 test("arena EventSource without Origin grants once on entry and once for a new round after a loss", async t => {

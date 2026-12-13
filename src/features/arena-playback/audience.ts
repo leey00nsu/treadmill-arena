@@ -1,0 +1,140 @@
+import type { AudienceEvent, AudienceMember, AudienceSelf } from "../../shared/audience";
+
+export type AudienceState = {
+  selfKey: string;
+  sequence: number;
+  members: readonly AudienceMember[];
+};
+
+function validMember(member: AudienceMember) {
+  return member && typeof member.key === "string" && !!member.key &&
+    Number.isSafeInteger(member.order) && member.order > 0 &&
+    typeof member.avatar === "string" && (member.title === null || typeof member.title === "string");
+}
+
+// Feed both events from the existing EventSource. A false result needs a fresh subscription.
+export function createAudienceStore() {
+  const listeners = new Set<() => void>();
+  let self: AudienceSelf | null = null;
+  let state: AudienceState | null = null;
+
+  function publish(next: AudienceState | null) {
+    state = next;
+    for (const listener of listeners) listener();
+  }
+
+  function receive(value: unknown) {
+    const event = value as AudienceEvent;
+    if (!self || !event || !Number.isSafeInteger(event.sequence) || event.sequence < 1) return false;
+    const { sequence } = event;
+    if (state && sequence <= state.sequence) return true;
+    let members: AudienceMember[];
+    if (event.type === "snapshot") {
+      members = event.members;
+      if (!Array.isArray(members) || !members.every((m, i) => validMember(m) && (!i || m.order > members[i - 1].order))) {
+        return false;
+      }
+      const keys = new Set(members.map(m => m.key));
+      if (keys.size !== members.length || !keys.has(self.key)) return false;
+    } else {
+      if (!state || sequence !== state.sequence + 1) return false;
+      members = [...state.members];
+      if (event.type === "leave") {
+        const index = members.findIndex(m => m.key === event.key);
+        if (index < 0 || event.key === self.key) return false;
+        members.splice(index, 1);
+      } else {
+        if (!validMember(event.member)) return false;
+        const index = members.findIndex(m => m.key === event.member.key);
+        if (event.type === "join") {
+          if (index !== -1 || event.member.order <= members[members.length - 1].order) return false;
+          members.push(event.member);
+        } else if (event.type === "appearance" && members[index]?.order === event.member.order) {
+          members[index] = event.member;
+        } else return false;
+      }
+    }
+    publish({ selfKey: self.key, sequence, members });
+    return true;
+  }
+
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    getSnapshot: () => state,
+    getProof: () => self?.proof,
+    receiveSelf(value: unknown) {
+      const next = value as AudienceSelf;
+      if (self || !next || typeof next.key !== "string" || !next.key ||
+          typeof next.proof !== "string" || !next.proof) return false;
+      self = next;
+      return true;
+    },
+    receive,
+    clear() {
+      self = null;
+      if (state) publish(null);
+    },
+  };
+}
+
+export type AudienceStore = ReturnType<typeof createAudienceStore>;
+
+type Side = "left" | "right";
+export type AudienceSeat = { section: "front" | Side; row: number; column: number };
+
+// Each row supplies its actual column count. Side columns run from the scoreboard toward the camera.
+export function audienceSeats(frontRows: readonly number[], sideRows: readonly number[]) {
+  const seats: AudienceSeat[] = [];
+  frontRows.forEach((width, row) => {
+    const center = Math.floor(width / 2);
+    for (let i = 0; i < width; i++) {
+      const column = i % 2 ? center - Math.ceil(i / 2) : center + i / 2;
+      seats.push({ section: "front", row, column });
+    }
+  });
+  sideRows.forEach((width, row) => {
+    for (let column = 0; column < width; column++) {
+      seats.push({ section: "left", row, column }, { section: "right", row, column });
+    }
+  });
+  return seats;
+}
+
+export type AudiencePlacement = {
+  seats: (AudienceMember | null)[];
+  waiting: Map<string, Side>;
+};
+
+// Seat indices reference audienceSeats(). The roster always arrives in admission order.
+export function seatAudience(
+  members: readonly AudienceMember[], selfKey: string, capacity: number, previous?: AudiencePlacement,
+): AudiencePlacement {
+  const selected = new Map(members.slice(0, capacity).map(member => [member.key, member]));
+  if (capacity > 0 && !selected.has(selfKey)) {
+    const self = members.find(member => member.key === selfKey);
+    if (self) {
+      selected.delete(members[capacity - 1].key);
+      selected.set(selfKey, self);
+    }
+  }
+  const waiting = new Map<string, Side>();
+  for (const { key, order } of members) {
+    if (!selected.has(key)) waiting.set(key, order % 2 ? "left" : "right");
+  }
+  const seats = Array<AudienceMember | null>(capacity).fill(null);
+  previous?.seats.forEach((old, index) => {
+    if (old && index < capacity && selected.has(old.key)) {
+      seats[index] = selected.get(old.key)!;
+      selected.delete(old.key);
+    }
+  });
+  let index = 0;
+  for (const member of selected.values()) {
+    while (seats[index]) index++;
+    seats[index++] = member;
+  }
+  return { seats, waiting };
+}

@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { CHEER_PHRASES, isPhrase } from "@/shared/cheers";
+import { CheerButtons } from "@/shared/ui/pixel/cheer-buttons";
 import type { EffectEvent } from "@/shared/ui/pixel/effect-timeline";
 import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
 import { usePixelEffects } from "@/shared/ui/pixel/use-pixel-effects";
@@ -14,7 +16,7 @@ const samples = {
   countdown: "카운트다운",
   knockout: "탈락",
   winner: "우승",
-  cheer: "응원",
+  ...CHEER_PHRASES,
   pending: "예약 전",
   short: "0.8초 출발",
   delay: "지연 출발",
@@ -29,12 +31,12 @@ const buttons = [
   ["countdown", "3 · 2 · 1", "M6 0h4v2H6zM4 3h8v2h2v2h2v5h-2v2h-2v2H4v-2H2v-2H0V7h2V5h2zm0 2v2H2v5h2v2h8v-2h2V7h-2V5zm3 1h2v3h2v2H7z"],
   ["knockout", "KO!", "M4 1h8v2h2v2h2v7h-3v3H3v-3H0V5h2V3h2zm0 5v3h3V6zm5 0v3h3V6zm-3 6v3h1v-3zm3 0v3h1v-3z"],
   ["winner", "+32P", "M3 1h10v2h3v5h-2v2h-3v1H9v2h4v2H3v-2h4v-2H5v-1H2V8H0V3h3zm-1 4v2h2V5zm10 0v2h2V5z"],
-  ["cheer", "×1 → ×5", "M2 1h12v2h2v9H8l-4 4v-4H0V3h2zm2 3v3l4 3 4-3V4H9v1H7V4z"],
 ] as const;
 const extras: Sample[] = ["pending", "short", "delay", "late", "pair", "unpaid"];
 
 function example(sample: Sample, round: string, time: number): EffectEvent {
   const base = { id: sample, round };
+  if (isPhrase(sample)) return { ...base, kind: "cheer", name: roster[0].name, phrase: sample };
   switch (sample) {
     case "knockout":
     case "pair": {
@@ -46,8 +48,6 @@ function example(sample: Sample, round: string, time: number): EffectEvent {
     case "winner":
     case "unpaid":
       return { ...base, kind: "winner", name: roster[0].name, reward: sample === "winner" ? 32 : undefined };
-    case "cheer":
-      return { ...base, kind: "cheer", name: roster[0].name, message: "힘내!", combo: 1 };
     default: {
       const offset = { countdown: 3000, short: 800, delay: 3000, late: -100, pending: null }[sample];
       return { ...base, kind: "countdown", startsAt: offset === null ? null : time + offset };
@@ -85,14 +85,6 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
     setLast(event);
     play(event);
   }
-
-  useEffect(() => {
-    if (frame?.kind !== "cheer" || frame.combo !== 1 || last?.kind !== "cheer") return;
-    const id = window.setTimeout(() => {
-      play({ ...last, id: "combo", combo: 5 });
-    }, 1000);
-    return () => window.clearTimeout(id);
-  }, [frame, last, play]);
 
   function reset() {
     stop();
@@ -134,6 +126,7 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
               </PixelButton>
             ))}
           </div>
+          <CheerButtons onSend={run} />
           <div className={styles.transport}>
             <PixelButton variant="default" onClick={() => run(selected)}><PixelIcon name="play" />재시작</PixelButton>
             <PixelButton onClick={stop} disabled={!frame}>정지</PixelButton>
@@ -178,7 +171,7 @@ export function EffectsShowcase({ selected: racer, onSelect }: Selection) {
         ))}
         <PixelButton size="sm" onClick={() => last && play(last)} disabled={!last}>중복 신호</PixelButton>
       </div>
-      <p className={styles.note}>개발용 예시 · 경기, 응원, 포인트는 실제 서비스에 반영되지 않습니다.</p>
+      <p className={styles.note}>개발용 예시 · 경기, 응원·야유, 포인트는 실제 서비스에 반영되지 않습니다.</p>
     </section>
   );
 }

@@ -27,7 +27,7 @@ export function nameplates(root: HTMLElement) {
   observer.observe(root);
   tags.forEach(tag => observer.observe(tag));
 
-  function draw({ labels, view, rear }: RenderedFrame, effect?: EffectFrame, bubbles: readonly Rect[] = []) {
+  function draw({ labels, view, rear }: RenderedFrame, effect?: EffectFrame, bubbles: readonly Rect[] = [], seats: readonly Rect[] = []) {
     if (!width || !height) return;
     const hide = effect?.kind === "countdown" || view.mode === "winner";
     if (hide) {
@@ -36,6 +36,7 @@ export function nameplates(root: HTMLElement) {
     }
     const screen = { left: 0, top: 0, right: width, bottom: height };
     const main: Rect[] = rear ? [rear.bounds, ...bubbles] : [...bubbles];
+    main.push(...seats);
     const inset: Rect[] = rear ? [...bubbles] : [];
     if (effect?.kind === "knockout") {
       main.push({ left: 0, top: 0, right: width, bottom: 52 + 20 * Math.floor(effect.players.length / 3) });

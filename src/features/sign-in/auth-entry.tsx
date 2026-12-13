@@ -83,12 +83,21 @@ async function endSession() {
 // 첫 요청은 서버가 세션을 읽는다. 이후 같은 문서에서 돌아온 홈은 캐시된 결과일 수 있다.
 let homeVisited = false;
 
-export function AuthEntry({ profile, loginFailed, notifySession = false }: {
+export function AuthEntry({ profile, sessionVersion, loginFailed, notifySession = false }: {
   profile: AccountProfile | null;
+  sessionVersion?: number;
   loginFailed: boolean;
   notifySession?: boolean;
 }) {
-  const signedIn = Boolean(profile);
+  // Another home tab also announces its initial load. Only a verified
+  // change of session should give this tab a new place in admission order.
+  const previous = useRef(sessionVersion);
+  useEffect(() => {
+    if (notifySession && previous.current !== sessionVersion) {
+      window.dispatchEvent(new Event("arena-session-changed"));
+    }
+    previous.current = sessionVersion;
+  }, [notifySession, sessionVersion]);
   const router = useRouter();
   useEffect(() => {
     if (homeVisited) router.refresh();
@@ -108,8 +117,8 @@ export function AuthEntry({ profile, loginFailed, notifySession = false }: {
     if (notifySession) channel.postMessage("refresh");
     channel.onmessage = () => router.refresh();
     return () => channel.close();
-  }, [signedIn, router, notifySession]);
+  }, [sessionVersion, router, notifySession]);
   return profile
-    ? <AccountMenu profile={profile} onLogout={endSession} />
+    ? <AccountMenu key={sessionVersion} profile={profile} onLogout={endSession} />
     : <LoginDialog loginFailed={loginFailed} />;
 }

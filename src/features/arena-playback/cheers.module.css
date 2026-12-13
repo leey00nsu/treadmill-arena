@@ -10,21 +10,12 @@
 .row > :last-child { margin-left: auto; }
 .row [role="status"] { color: var(--pixel-muted); font-size: 14px; }
 .row [data-ready="true"] { color: var(--pixel-success); }
-.phrases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.phrases button { padding-inline: 4px; font-size: clamp(15px, 2cqw, 18px); }
-.phrases svg, .bubble svg { width: 1.3em; height: 1.3em; flex: none; }
-.phrases :disabled svg { opacity: .7; }
 .meter { height: 4px; background: var(--pixel-black); }
 .meter div { height: 100%; background: var(--pixel-success); }
 @container (width < 700px) {
   .row strong { font-size: 16px; }
   .row .target { min-width: 86px; font-size: 14px; }
   .row [role="status"] { font-size: 13px; }
-  .phrases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .phrases button { font-size: clamp(12px, 4cqw, 16px); gap: 4px; padding-inline: 1px; }
-}
-@container (width < 275px) {
-  .phrases { grid-template-columns: 1fr; }
 }
 
 .layer {
@@ -39,44 +30,70 @@
   display: flex;
   align-items: center;
   width: max-content;
-  max-width: 45%;
-  gap: 8px;
-  padding: 8px 12px 11px;
-  font-size: clamp(14px, 2.3cqw, 20px);
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  max-width: calc(100% - 16px);
+  gap: 5px;
+  padding: 4px 8px 7px;
+  font-size: clamp(13px, 1.6cqw, 17px);
   line-height: 1.35;
   background: var(--pixel-ink);
   color: var(--pixel-on-accent);
   --accent: #fa5a41;
   --stroke: 4px;
-  box-shadow: var(--stroke) 0 var(--pixel-black), calc(-1 * var(--stroke)) 0 var(--pixel-black),
-    0 var(--stroke) var(--pixel-black), 0 calc(-1 * var(--stroke)) var(--pixel-black),
+  --outline: var(--pixel-black);
+  box-shadow: var(--stroke) 0 var(--outline), calc(-1 * var(--stroke)) 0 var(--outline),
+    0 var(--stroke) var(--outline), 0 calc(-1 * var(--stroke)) var(--outline),
     inset 0 calc(-1 * var(--stroke)) var(--accent);
 }
 .bubble[data-phrase="HOLD_ON"] { --accent: #33b3de; }
 .bubble[data-phrase="PUSH"] { --accent: #f3a20a; }
 .bubble[data-phrase="ALL_IN"] { --accent: #13ad70; }
+.bubble[data-kind="boo"] { --outline: var(--pixel-warning); --accent: var(--pixel-warning); }
+.bubble svg { flex: none; width: 1.1em; height: 1.1em; }
 .bubble::after {
   content: "";
   position: absolute;
-  left: var(--tail, 28%);
+  left: var(--tail);
+  translate: -50% 0;
   bottom: -8px;
   width: 10px;
   height: 10px;
   background: var(--accent);
-  box-shadow: 4px 4px var(--pixel-black), -4px 4px var(--pixel-black);
+  box-shadow: 4px 4px var(--outline), -4px 4px var(--outline);
 }
-.bubble b { white-space: nowrap; color: #9e2940; font-size: 1.2em; }
-.bubble span { text-wrap: balance; }
-.bubble[data-slot="0"] { left: 4%; top: 6%; }
-.bubble[data-slot="1"] { right: 4%; top: 15%; --tail: 75%; }
-.bubble[data-slot="2"] { left: 9%; bottom: 5%; max-width: 39%; }
-.bubble[data-slot="3"] { right: 3%; bottom: 8%; --tail: 68%; }
-.layer[data-reduced="false"] :is(.bubble, b) { animation: pop var(--pixel-pop); }
-@keyframes pop { from { scale: .8; } 65% { scale: 1.02; } to { scale: 1; } }
-@media (max-width: 760px), (max-height: 510px) {
-  .bubble[data-slot="0"] { left: 3%; top: 5%; }
-  .bubble[data-slot="1"] { right: 3%; top: 10%; }
-  .bubble[data-slot="2"] { inset-inline: 0; margin-inline: auto; bottom: 6%; max-width: 90%; }
+.lines { min-width: 0; white-space: nowrap; }
+.author, .reaction { display: flex; align-items: center; gap: 0.25em; }
+.author {
+  /* When the pair cannot fit, keep the name on top and clip the entire title below it. */
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  height: 1lh;
+  overflow: clip;
+}
+.author strong {
+  flex: none;
+  max-width: 100%;
+  padding: 0 2px;
+  background: var(--pixel-black);
+}
+.author strong, .nickname, .reaction span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bubble[data-below="true"]::after { top: -8px; bottom: auto; scale: 1 -1; }
+.bubble:not([data-edge=""])::after { display: none; }
+.bubble i { display: none; }
+.bubble:not([data-edge=""]) i {
+  display: block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  rotate: var(--angle);
+  background: var(--pixel-on-accent);
+  clip-path: polygon(0 35%, 46% 35%, 46% 0, 100% 50%, 46% 100%, 46% 65%, 0 65%);
 }
 @container (width < 700px) or (height < 300px) {
   .bubble {
@@ -86,12 +103,29 @@
     padding: 4px 6px 7px;
     line-height: 1.25;
   }
-  .bubble::after { bottom: -6px; width: 7px; height: 7px; box-shadow: 3px 3px var(--pixel-black), -3px 3px var(--pixel-black); }
+  .bubble::after { bottom: -6px; width: 7px; height: 7px; box-shadow: 3px 3px var(--outline), -3px 3px var(--outline); }
 }
 @container (height < 230px) or (width < 335px) {
   .bubble { font-size: 12px; padding: 3px 4px 5px; gap: 3px; }
-  .bubble svg { display: none; }
+  .bubble svg { width: 1em; height: 1em; }
+  .layer[data-view="front"] .bubble[data-edge=""]:has(.author) {
+    padding-block: 2px 4px;
+    line-height: 13px;
+  }
+  .layer[data-view="front"] .bubble[data-edge=""] .author { font-size: 11px; line-height: 12px; }
 }
-.layer:is([data-signal="knockout"], [data-signal="winner"]) .bubble:is([data-slot="0"], [data-slot="1"]) {
-  top: min(24%, clamp(54px, 15%, 72px));
+
+/* Keep both lines and the outline inside the 48px overhead margin. */
+.bubble:not([data-edge=""]):has(.author) {
+  padding: 2px 5px 5px;
+  font-size: 13px;
+  line-height: 15px;
 }
+
+.bubble[data-side-tail="left"]::after, .bubble[data-side-tail="right"]::after {
+  top: 50%;
+  bottom: auto;
+  translate: -50% -50%;
+}
+.bubble[data-side-tail="left"]::after { left: -4px; rotate: 90deg; }
+.bubble[data-side-tail="right"]::after { left: calc(100% + 4px); rotate: -90deg; }
