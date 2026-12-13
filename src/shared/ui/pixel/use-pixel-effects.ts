@@ -4,14 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EffectAudio, type AudioStatus, type PixelSound } from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
 
-export function usePixelFeedback(showcase = false) {
+export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", initialReduced = false) {
   const [{ volume, audioStatus }, setAudio] = useState<{ volume: number; audioStatus: AudioStatus }>({
     volume: 0, audioStatus: "off",
   });
-  const [audio] = useState(() => new EffectAudio((volume, audioStatus) => setAudio({ volume, audioStatus }), showcase ? "showcase" : "arena"));
+  const [audio] = useState(() => new EffectAudio((volume, audioStatus) => setAudio({ volume, audioStatus }), mode));
   const [systemReduced, setSystemReduced] = useState(false);
-  const [manualReduced, setManualReduced] = useState(false);
+  const [manualReduced, setManual] = useState(initialReduced);
   const reduced = systemReduced || manualReduced;
+
+  function setManualReduced(value: boolean) {
+    setManual(value);
+    if (mode !== "showcase") {
+      document.cookie = `arena-reduced-motion=${value ? "1" : "0; Max-Age=0"}; Path=/; SameSite=Lax`;
+    }
+  }
 
   const crowd = useCallback(() => audio.crowd(), [audio]);
   const stopCrowd = useCallback(() => audio.stopCrowd(), [audio]);
@@ -27,6 +34,7 @@ export function usePixelFeedback(showcase = false) {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     function updateMotion() {
       setSystemReduced(media.matches);
+      if (mode !== "showcase") setManual(document.cookie.split("; ").includes("arena-reduced-motion=1"));
     }
     updateMotion();
     media.addEventListener("change", updateMotion);
@@ -41,7 +49,7 @@ export function usePixelFeedback(showcase = false) {
       window.removeEventListener("pagehide", stopAudio);
       audio.dispose();
     };
-  }, [audio, stopAudio]);
+  }, [audio, mode, stopAudio]);
 
   return {
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
@@ -53,7 +61,7 @@ export function usePixelEffects(now: () => number = Date.now) {
   const [timeline] = useState(() => new EffectTimeline());
   const [frame, setFrame] = useState<EffectFrame | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const feedback = usePixelFeedback(true);
+  const feedback = usePixelFeedback("showcase");
   const { sound, stopAudio, reduced } = feedback;
   const reduceMotion = useRef(false);
   useEffect(() => {

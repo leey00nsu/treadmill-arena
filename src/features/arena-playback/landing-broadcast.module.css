@@ -1,0 +1,81 @@
+.slot {
+  flex: 1;
+  min-height: 48px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding-inline: 16px;
+  font-size: clamp(16px, 1.65vw, 22px);
+}
+.slot[role="status"] { min-height: min-content; }
+.slot:empty { flex: none; }
+.slot > span { color: var(--pixel-action); }
+
+.scene {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  /* 블러 반경의 세 배만큼 넓게 그려 프레임 가장자리까지 채운다. */
+  inset: -15px;
+  filter: blur(5px);
+  opacity: 0;
+}
+.scene[data-visible="true"] { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .scene[data-fade="true"] { transition: opacity 600ms ease-out; }
+}
+
+.metrics, .phase {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+}
+.metrics {
+  font-size: clamp(16px, 1.6vw, 23px);
+  /* 수신 전에도 배지 한 줄과 단계 한 줄의 높이를 확보한다. */
+  min-height: max(2.4em, calc(1lh + .7em + 4px));
+}
+.metrics > span {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  padding: .35em .7em;
+  border: 2px solid var(--pixel-frame);
+  background: var(--pixel-panel);
+  box-shadow: inset 0 2px #ffffff14, 0 3px var(--pixel-shadow);
+  color: var(--pixel-success);
+}
+.metrics > span + span { color: #ff99c1; }
+.metrics b { margin-left: .3em; white-space: nowrap; }
+
+.phase {
+  min-height: calc(1lh + 6px);
+  margin-top: 12px;
+  padding: 3px 12px;
+  background: var(--pixel-black);
+  color: var(--pixel-success);
+  font-size: clamp(14px, 1.36vw, 20px);
+  gap: 0 10px;
+}
+.phase strong { display: inline-flex; align-items: center; gap: 6px; }
+.phase strong::before { content: ""; background: currentColor; width: .68em; height: .68em; }
+.phase b { color: var(--pixel-action); }
+
+@media (max-width: 760px) {
+  /* 세로 화면에서도 관중석과 벨트가 패널을 채우도록 양옆을 더 그린다. */
+  .scene { inset-inline: clamp(-25%, 50% - 32svh, -15px); }
+  .metrics {
+    font-size: clamp(12px, 3.5vw, 16px);
+    /* 20px 아이콘과 한 줄 중 큰 쪽에 테두리와 여백 16px을 더한다. */
+    min-height: max(36px, round(up, 1lh + 16px, 1px));
+  }
+  .metrics > span { gap: 4px; padding: 6px; }
+  .metrics b { margin: 0; }
+  .phase { font-size: 13px; gap: 0 6px; padding-inline: 6px; }
+  .scene span { font-size: 12px; padding-inline: 3px; }
+}

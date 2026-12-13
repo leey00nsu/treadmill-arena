@@ -3,13 +3,20 @@ import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
 import { createArenaSync, type ArenaSync, type MetricsStore } from "./sync";
 
-export type ArenaState =
+type ConnectionState =
   | { status: "connecting" | "paused" | "offline" }
-  | { status: "retrying"; delaySeconds: number; retry: () => void }
-  | { status: "live"; sync: ArenaSync; playback: ArenaPlayback; pool: PoolStore; metrics: MetricsStore; cheers: CheerBoard };
+  | { status: "retrying"; delaySeconds: number; retry: () => void };
+
+type LiveState = { status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore };
+export type LandingState = ConnectionState | LiveState;
+export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheers: CheerBoard });
 
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
+
+export function watchLanding(publish: (state: LandingState) => void) {
+  return watchBroadcast({ connection: publish, live: publish });
+}
 
 export function watchArena(publish: (state: ArenaState) => void, crowd: () => void, stopCrowd: () => void) {
   const compact = window.matchMedia(COMPACT_ARENA);
@@ -22,11 +29,35 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
     cheers.clear();
     stopCrowd();
   }
+  return watchBroadcast({
+    connection: publish,
+    live(state, pool) {
+      if (current && current.snapshot.raceId !== state.sync.snapshot.raceId) clearCheers();
+      current = state.sync;
+      publish({ ...state, pool, cheers });
+    },
+    arena: {
+      cheer(value) {
+        if (current && cheers.receive(value, current)) crowd();
+      },
+      clear: clearCheers,
+      dispose: () => compact.removeEventListener("change", resize),
+    },
+  });
+}
+
+// 같은 탭에서 경로 전환 중 두 화면의 마운트가 겹쳐도 이전 구독부터 닫는다.
+let stopWatching: (() => void) | undefined;
+
+function watchBroadcast({ connection: publish, live, arena }: {
+  connection: (state: ConnectionState) => void;
+  live: (state: LiveState, pool: PoolStore) => void;
+  arena?: { cheer: (value: unknown) => void; clear: () => void; dispose: () => void };
+}) {
+  stopWatching?.();
   const clock = createArenaSync();
   const playback = createArenaPlayback((sync, playback) => {
-    if (current && current.snapshot.raceId !== sync.snapshot.raceId) clearCheers();
-    current = sync;
-    publish({ status: "live", sync, playback, pool: clock.pool, metrics: clock.metrics, cheers });
+    live({ status: "live", sync, playback, metrics: clock.metrics }, clock.pool);
   });
   let generation = 0;
   let source: EventSource | undefined;
@@ -40,7 +71,7 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
 
   function disconnect() {
     generation++;
-    clearCheers();
+    arena?.clear();
     clock.pause(performance.now());
     if (disposed) playback.clear();
     else playback.pause();
@@ -62,6 +93,7 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
     const controller = new AbortController();
     request = controller;
     let streaming = false;
+    let pending: ArenaSync | null = null;
     let measured = false;
     publish({ status: "connecting" });
 
@@ -94,7 +126,9 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
         }
         measured = true;
         if (streaming) delaySeconds = 1;
-        playback.update(sync);
+        // 홈은 현재 조회만 성공한 동안 LIVE를 표시하지 않는다.
+        if (streaming || arena) playback.update(sync);
+        else pending = sync;
       } catch {
         retry();
       }
@@ -106,7 +140,8 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
       source.addEventListener("race", event => {
         if (session !== generation) return;
         try {
-          const sync = clock.receive(JSON.parse(event.data), performance.now());
+          const sync = clock.receive(JSON.parse(event.data), performance.now()) ?? pending;
+          pending = null;
           window.clearTimeout(streamTimer);
           streaming = true;
           if (measured) delaySeconds = 1;
@@ -115,7 +150,7 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
           retry();
         }
       });
-      source.addEventListener("pool", event => {
+      if (arena) source.addEventListener("pool", event => {
         if (session !== generation) return;
         try {
           clock.receivePool(JSON.parse(event.data));
@@ -131,10 +166,10 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
           // 손상된 지표는 건너뛰고 중계를 유지한다.
         }
       });
-      source.addEventListener("cheer", event => {
-        if (session !== generation || !current || document.hidden) return;
+      if (arena) source.addEventListener("cheer", event => {
+        if (session !== generation || document.hidden) return;
         try {
-          if (cheers.receive(JSON.parse(event.data), current)) crowd();
+          arena.cheer(JSON.parse(event.data));
         } catch {
           // 응원 프레임 하나가 손상돼도 경기 피드는 유지한다.
         }
@@ -162,18 +197,22 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: () => vo
   window.addEventListener("pageshow", show);
   window.addEventListener("offline", connect);
   window.addEventListener("online", connect);
-  window.addEventListener("arena-session-started", connect);
+  if (arena) window.addEventListener("arena-session-started", connect);
   document.addEventListener("visibilitychange", connect);
-  connect();
-  return () => {
+  function stop() {
+    if (disposed) return;
     disposed = true;
-    compact.removeEventListener("change", resize);
+    stopWatching = undefined;
+    arena?.dispose();
     disconnect();
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);
     window.removeEventListener("offline", connect);
     window.removeEventListener("online", connect);
-    window.removeEventListener("arena-session-started", connect);
+    if (arena) window.removeEventListener("arena-session-started", connect);
     document.removeEventListener("visibilitychange", connect);
-  };
+  }
+  stopWatching = stop;
+  connect();
+  return stop;
 }

@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113242FYEM5P-live-landing`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113242FYEM5P-live-landing/artifacts/review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 홈 복귀 인증 재확인과 장애 대응 문서
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: f97ffcf9e7057f014eb96e159c6c30baf518c04a
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 977ec8d1de69abf3feb59fcefd63b57014c7caa0
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,86 @@
 
 ---
 
+- [DONE][PRD-ARCH-REPLAY] T-261211113242FYEM5P-live-landing-01 홈과 경기장의 관전 연결·시계 공유 및 응원 분리
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-2~5·7의 중계 수명과 구제 경계를 보장한다.
+  - Checklist:
+    - [x] 중복 연결과 응원 처리를 분리하고 기존 경기장 동작을 유지한다.
+    - [x] 계획 01의 중계·격리 DB·공통 검사를 실행하고 운영 문서에 반영한다.
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261211113242FYEM5P-live-landing-02 실시간 3D 랜딩과 로그인·경기장 입장 연결
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-1~7의 실제 중계와 공개 입장, 로그인 복귀 및 장애 대응을 양쪽 화면에서 확인한다.
+  - Checklist:
+    - [x] 승인한 시안과 픽셀 디자인 규칙에 맞춰 홈·단계별 배경·지표·게임 방법과 인증 동작을 연결한다.
+    - [x] 계획 02의 브라우저 및 공통 검증을 수행하고 PRD·인증·디자인 문서를 갱신한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261211113242FYEM5P-live-landing-03 경기장 헤더·픽셀 패널 통일과 홈 배경 블러·왕관 로고 확대
+  - Date: 2026-12-13
+  - Acceptance:
+    - [실측 및 화면 검증](./decisions.md#홈-ui-수정-검증-ac-810) 완료. AC-8~10에 따라 헤더·패널을 통일하고 기존 하단 지표 순서를 유지하며 배경 전체 블러와 중앙 로고 확대를 적용한다.
+  - Checklist:
+    - [x] 공용 헤더를 재사용하고 홈 상단 중계 바 없이 입장 버튼 위에 지표를 유지한다. 상하 감광을 제거하고 배경만 흐리며 확대된 로고와 조작부를 선명하게 유지한다.
+    - [x] 설정·계정·공개 입장과 모바일 배치, 기존 경기장 회귀를 검증하고 디자인 시스템·PRD·인증 안내를 동기화한다.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/authentication-overview.md
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261211113242FYEM5P-live-landing-04 홈·경기장 공용 메뉴와 랜딩 순차 등장 애니메이션
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-11·12에 따라 양쪽 헤더에서 이동할 수 있고 홈의 로고·인원·LIVE·입장 버튼이 순서대로 등장한다.
+  - Checklist:
+    - [x] 공용 메뉴와 현재 위치 표시, 모바일 배치, 키보드 이동을 확인한다.
+    - [x] 첫 등장, 동작 줄이기, 실시간 갱신과 재연결에서의 동작을 검증하고 문서를 맞춘다.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261211113242FYEM5P-live-landing-05 홈 새로고침 시 준비 문구 깜빡임 제거와 첫 프레임 페이드인
+  - Date: 2026-12-13
+  - Acceptance:
+    - AC-13에 따라 새로고침 중 준비 문구가 번쩍이지 않고 첫 유효 프레임부터 배경만 한 번 부드럽게 나타난다.
+  - Checklist:
+    - [x] 초기 연결·장면 준비 중 임시 문구와 레이아웃 이동을 제거하고 대기·오류 안내는 유지한다.
+    - [x] 빠른 새로고침, 지연된 중계·모델, 동작 줄이기, 기존 전경과 입장 동작을 브라우저에서 확인한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +167,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +178,20 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-13 | PASS 통과 |
+| `pnpm typecheck` | 2026-12-13 | PASS 통과 |
+| `pnpm build` | 2026-12-13 | PASS 통과 |
+| `pnpm test:auth` | 2026-12-13 | PASS 2건 |
+| `pnpm test:props` | 2026-12-13 | PASS 17건 |
+| `pnpm test:race` | 2026-12-13 | PASS 123건 |
+| `pnpm test:wallet` | 2026-12-13 | PASS 4건 |
+| `pnpm test:betting` | 2026-12-13 | PASS 3건 |
+| `pnpm test:wallet:db` | 2026-12-13 | PASS 12건 |
+| `pnpm test:betting:db` | 2026-12-13 | PASS 23건 |
+| `pnpm exec tsx --test tests/pixel-effects.test.ts` | 2026-12-13 | PASS 9건 |
+| `git diff --check` | 2026-12-13 | PASS 통과 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-13 | PASS 위반 없음 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:f7ff3b997a54cad439786242412deb33e036f352757adca62ec56560210e9073 -->

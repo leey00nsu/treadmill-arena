@@ -27,7 +27,7 @@ export class EffectAudio {
 
   constructor(
     private notify: (volume: number, status: AudioStatus) => void,
-    private mode?: "showcase" | "arena",
+    private mode?: "showcase" | "arena" | "home",
   ) {}
 
   toggle() {
@@ -65,7 +65,8 @@ export class EffectAudio {
       if (pending.signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
       this.notify(this.volume, "on");
-      const sounds: readonly Clip[] = this.mode === "arena" ? [...clips, "crowd-short", "crowd-swell"] : clips;
+      const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
+        : this.mode === "arena" ? [...clips, "crowd-short", "crowd-swell"] : clips;
       for (const clip of sounds) {
         if (clip === "cheer" && this.mode !== "showcase") continue;
         if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);

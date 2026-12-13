@@ -1,13 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
 import { googleAuthorizationURL, signOut } from "./auth-client";
 
 const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60";
-const secondaryButtonClass = cn(buttonClass, "border border-border hover:bg-accent");
 const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
 
 export function LoginDialog({ loginFailed = false, trigger }: { loginFailed?: boolean; trigger?: ReactElement }) {
@@ -49,7 +50,7 @@ export function LoginDialog({ loginFailed = false, trigger }: { loginFailed?: bo
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        {trigger ?? <button type="button" className={secondaryButtonClass}>로그인</button>}
+        {trigger ?? <AccountButton aria-label="계정 로그인" />}
       </DialogTrigger>
       <DialogContent>
         <header className="grid gap-2 pr-10">
@@ -70,43 +71,37 @@ export function LoginDialog({ loginFailed = false, trigger }: { loginFailed?: bo
   );
 }
 
-function SignedIn() {
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function endSession() {
-    setPending(true);
-    setFailed(false);
-
-    try {
-      await signOut();
-      window.location.replace("/");
-    } catch {
-      setFailed(true);
-      setPending(false);
-    }
-  }
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm">로그인됨</span>
-        <button type="button" className={secondaryButtonClass} onClick={endSession} disabled={pending}>
-          {pending ? "로그아웃 중…" : "로그아웃"}
-        </button>
-      </div>
-      {failed && <p role="alert" className="mt-2 text-sm text-destructive">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
-    </>
-  );
+async function endSession() {
+  await signOut();
+  window.location.replace("/");
 }
 
-export function AuthEntry({ signedIn, loginFailed }: { signedIn: boolean; loginFailed: boolean }) {
+// 첫 요청은 서버가 세션을 읽는다. 이후 같은 문서에서 돌아온 홈은 캐시된 결과일 수 있다.
+let homeVisited = false;
+
+export function AuthEntry({ profile, loginFailed }: { profile: AccountProfile | null; loginFailed: boolean }) {
+  const signedIn = Boolean(profile);
+  const router = useRouter();
+  useEffect(() => {
+    if (homeVisited) router.refresh();
+    homeVisited = true;
+
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) router.refresh();
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [router]);
+
   useEffect(() => {
     // Other tabs may still have the previous account open after an auth redirect.
     if (!window.BroadcastChannel) return;
     const channel = new BroadcastChannel("arena-session");
     channel.postMessage("refresh");
-    channel.close();
-  }, [signedIn]);
-  return <div className="mt-6">{signedIn ? <SignedIn /> : <LoginDialog loginFailed={loginFailed} />}</div>;
+    channel.onmessage = () => router.refresh();
+    return () => channel.close();
+  }, [signedIn, router]);
+  return profile
+    ? <AccountMenu profile={profile} onLogout={endSession} />
+    : <LoginDialog loginFailed={loginFailed} />;
 }

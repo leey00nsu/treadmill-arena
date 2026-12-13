@@ -1,0 +1,30 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "reviewer": {
+    "agent_id": "01a26d44-45f9-7c93-9252-f58c01918e58",
+    "nickname": "Carver",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P2",
+      "blocking": true,
+      "summary": "경기장 로그아웃 뒤 홈 복귀 시 로그인 상태 재검증"
+    },
+    {
+      "id": "F02",
+      "severity": "P3",
+      "blocking": true,
+      "summary": "홈과 경기장의 그래픽 장애 안내 구분"
+    }
+  ],
+  "report": "**결정: `changes_requested` — 수정 필요 2건**\n\n| 검수 항목 | 확인 결과 |\n|---|---|\n| Feature | `261211113242FYEM5P-live-landing` |\n| Review Round | 1/1 |\n| Reviewer | Codex · `feature_reviewer` · model `inherit` · reasoning `high` |\n| Base SHA | `fba203e1e2e875758fd8f4b0a9d460763622b622` |\n| Pre-PR Reviewed Head | `f97ffcf9e7057f014eb96e159c6c30baf518c04a` |\n| Pre-PR Reviewed Tree | `977ec8d1de69abf3feb59fcefd63b57014c7caa0` |\n\n### 지적 사항\n\n1. **[P2] 경기장 로그아웃 후 뒤로가기 시 홈 인증 표시가 이전 상태로 복원될 수 있음.**  \n   `src/features/sign-in/auth-entry.tsx:104–114`, `src/features/arena-playback/use-bets.ts:180–198`, `src/app/page.tsx:11–14`  \n   홈 구독이 해제된 동안 경기장에서 로그아웃하면 홈은 세션 변경 메시지를 받지 못한다. 뒤로가기에서 Next.js가 캐시한 `signedIn`을 복원하면 로그인 버튼 대신 로그아웃 버튼이 남을 수 있다. 홈 복귀 시 세션 재검증과 해당 이동 경로의 검증이 필요하다. 정적 분석으로 확인했으며 브라우저 재현은 미실시했다.\n\n2. **[P3] 중계 운영 문서의 장애 대응 설명이 홈 구현과 불일치함.**  \n   `docs/prd/race-lifecycle-overview.md:59,119–127`, `src/features/arena-playback/landing-broadcast.tsx:69–77,119–127`  \n   문서는 그래픽 없이 출전 명단을 읽고 중계 자료 재시도를 안내한다고 설명한다. 홈은 그래픽 장애 시 명단을 숨기고 리플레이 오류 시 안내 문구만 제공한다. 승인된 Plan에 맞춰 경기장 전용 동작과 홈의 대체 화면을 구분해 문서를 수정해야 한다. 관련 보류 기록이나 후속 추적도 확인되지 않았다.\n\n### 검증 근거\n\n- 지정 Head·Tree·Base 일치, 변경 파일 25개와 필수 문서 8개 대조 완료.\n- 랜딩·재생·시계·응원·인증 테스트 **31건 전부 통과**, `git diff --check` 통과.\n- 데스크톱·모바일·320px·연장전 캡처 4개와 승인 비교 HTML 확인.\n- 전체 193건 및 PostgreSQL·브라우저 검증은 기존 기록을 검토했으며 직접 재실행하지 않았다.\n\n파일 변경·커밋·재위임·workflow-stage 실행 없이 검수를 종료했다. 기존 `tasks.md`의 리뷰 진행 표시 변경만 유지되어 있다.",
+  "baseSha": "fba203e1e2e875758fd8f4b0a9d460763622b622",
+  "targetSha": "f97ffcf9e7057f014eb96e159c6c30baf518c04a",
+  "targetTree": "977ec8d1de69abf3feb59fcefd63b57014c7caa0"
+}

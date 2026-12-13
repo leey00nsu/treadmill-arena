@@ -785,8 +785,8 @@ test("zero balance with an unsettled bet remains ineligible across rounds", asyn
   assert.equal(row.bets[0].status, "PENDING");
 });
 
-test("HEAD, current, anonymous and non-arena requests cannot grant relief", async t => {
-  const { owner, request, api } = await viewer(t);
+test("HEAD, current, anonymous and home cannot grant relief, only arena credits the same viewer once", async t => {
+  const { owner, request, api, watch } = await viewer(t);
   const round = await race(t);
   const head = request({}, "HEAD");
   const get = request();
@@ -796,7 +796,7 @@ test("HEAD, current, anonymous and non-arena requests cannot grant relief", asyn
   assert.equal((await feed.events(head, observe)).body, null);
   assert.equal((await feed.current(get)).status, 200);
   for (const invalid of [
-    { "sec-fetch-site": "cross-site" }, { referer: arenaOrigin + "/" },
+    { "sec-fetch-site": "cross-site" },
     { referer: "https://other.invalid/arena" }, { origin: "https://other.invalid" }, { accept: "*/*" },
   ]) assert.equal(arenaObserver(request(invalid), api), undefined);
   const anonymous = arenaObserver(get, { ...api, session: async () => null });
@@ -805,6 +805,35 @@ test("HEAD, current, anonymous and non-arena requests cannot grant relief", asyn
   get.headers.delete("cookie");
   assert.equal(arenaObserver(get, api), undefined);
   assert.equal((await state(owner, round.raceId)).ledger, null);
+
+  const home = request({ referer: arenaOrigin + "/" });
+  const homeObserver = arenaObserver(home, api);
+  assert.equal(homeObserver, undefined);
+  const reader = (await feed.events(home, homeObserver)).body!.getReader();
+  t.after(() => reader.cancel());
+  const entry = await frame(reader);
+  assert.equal(entry.status, "BETTING");
+  assert.equal(entry.raceId, round.raceId);
+  await round.close();
+  assert.equal((await frame(reader)).status, "CANCELLED");
+  const next = await race(t);
+  const opened = await frame(reader);
+  assert.equal(opened.status, "BETTING");
+  assert.equal(opened.raceId, next.raceId);
+  const before = await state(owner, next.raceId);
+  assert.equal(before.points, 0);
+  assert.equal(before.bets, null);
+  assert.equal(before.ledger, null);
+  await reader.cancel();
+
+  await (await watch()).betting(next.raceId);
+  await (await watch()).betting(next.raceId);
+  const after = await state(owner, next.raceId);
+  assert.equal(after.points, 1);
+  assert.equal(after.ledger.length, 1);
+  assert.equal(after.ledger[0].type, "RELIEF");
+  assert.equal(after.ledger[0].amount, 1);
+  assert.equal(after.ledger[0].reference_id, next.raceId);
 });
 
 for (const action of ["abort", "cancel", "expire", "revoke", "close"]) {

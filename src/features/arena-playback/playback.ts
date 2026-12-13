@@ -145,6 +145,7 @@ type Session = {
   race: PublishedRace;
   request: AbortController;
   files?: Files;
+  loading: boolean;
 };
 
 export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPlayback) => void) {
@@ -211,12 +212,13 @@ export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPl
       // 충돌 파일만 유실되거나 손상돼도 이미 재생 중인 경기는 유지한다.
     } finally {
       clearTimeout(timeout);
+      session.loading = false;
     }
   }
 
   function start(sync: ArenaSync, race: PublishedRace) {
     clear();
-    const session = { sync, race, request: new AbortController() };
+    const session = { sync, race, request: new AbortController(), loading: true };
     active = session;
     void load(session);
     notify(session);
@@ -242,7 +244,7 @@ export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPl
     update, clear,
     pause() {
       // 재접속 때 새 스냅샷과 다시 대조할 수 있는 완성된 자료만 보존한다.
-      if (!active?.files) clear();
+      if (active?.loading || !active?.files) clear();
     },
   };
 }

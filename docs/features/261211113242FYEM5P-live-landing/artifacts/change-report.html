@@ -1,0 +1,276 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>실시간 랜딩 · 변경 전후</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11-Bold.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#0c0b0a;color:#fff3d7;font:16px/1.65 system-ui;word-break:keep-all}main{max-width:1040px;padding:20px;margin:auto}h1{font-size:clamp(24px,4vw,36px);margin:4px 0}h2{font-size:18px;margin:24px 0 10px}small,h2{color:#ffd343}p{margin:8px 0}.old{padding:20px;background:white;color:#111}.old b{display:block;font-size:26px}.old span{font-size:13px;background:#eee;padding:6px 10px;border-radius:6px}.new{font:16px/1.45 G,monospace;border:3px solid #625e55;background:#040404;text-align:center}header{display:flex;align-items:center;justify-content:space-between;padding:10px 3%;border-bottom:3px solid #6e6759}header svg{width:22%;max-width:164px}header b{color:#ffd343}.stage{position:relative;overflow:hidden;isolation:isolate;padding:2% 0 3%;background:linear-gradient(#090909,transparent 26%,transparent 62%,#080706 83%)}.track{position:absolute;z-index:-2;width:153%;left:-3.8%;top:50%;transform:translateY(-48%);opacity:.8;mask-image:linear-gradient(transparent 21%,black 29%,black 65%,transparent 74%)}.logo{width:min(43%,350px);display:block;margin:auto;filter:drop-shadow(0 4px #000)}.space{height:clamp(105px,21vw,213px)}.metrics{display:flex;justify-content:center;gap:6px;font-size:clamp(12px,1.8vw,17px)}.metrics span{padding:6px 12px;border:2px solid #928975;background:#151412;color:#74f1ba}.metrics span+span{color:#ff96bd}.go{display:inline-block;background:#ffda3d;border:3px solid black;box-shadow:0 4px #b35d18,inset 0 3px #fff4ac;padding:9px 24px;color:black;font-size:clamp(18px,3vw,27px)}.phase{width:fit-content;background:#111;padding:2px 10px;color:#79efb0;font-size:14px;margin:7px auto;text-shadow:1px 1px black}footer{border-top:2px solid #50483d;padding:16px;display:flex;justify-content:space-around;gap:10px}em{color:#ffcf37;font-style:normal}svg{height:auto}details{margin:20px 0}summary{cursor:pointer;color:#ffda3d}
+@media(max-width:580px){main{padding:10px}.new{font-size:12px}.logo{width:62%}.track{width:205%;left:-22%;top:45%}.stage{padding:18px 0}.metrics span{padding:5px}.space{height:30vw}footer{flex-wrap:wrap}header svg{width:28%}}
+</style>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+  <defs>
+    <!-- The two lockups share a 22-unit cap height and stepped counters. -->
+    <path id="T" d="M0 0h20v6h-7v16H6V6H0Z"/>
+    <path id="R" fill-rule="evenodd" d="M0 0h14v2h2v2h2v7h-2v2h-3v2h2v3h2v4h-6v-3H9v-3H8v-2H6v8H0ZM6 5v5h6V5Z"/>
+    <path id="E" d="M0 0h16v5H6v3h8v5H6v4h10v5H0Z"/>
+    <path id="A" fill-rule="evenodd" d="M0 22v-7h1v-4h1V7h1V4h1V2h2V0h9v2h2v4h1v5h1v5h1v6h-6v-5H6v5ZM7 12h6V9h-1V5H9v3H8v2H7Z"/>
+    <path id="D" fill-rule="evenodd" d="M0 0h13v2h3v2h2v14h-2v2h-3v2H0ZM6 5v12h4v-2h2V7h-2V5Z"/>
+    <path id="M" d="M0 0h7v3h2v3h2v3h2V6h2V3h2V0h7v22h-6V10h-1v3h-2v3h-2v2h-2v-2H9v-3H7v-3H6v12H0Z"/>
+    <path id="I" d="M0 0h7v22H0Z"/>
+    <path id="L" d="M0 0h7v16h9v6H0Z"/>
+    <path id="N" d="M0 0h7v3h2v3h2v3h2v2h1V0h6v22h-7v-3h-2v-3H9v-3H7v-2H6v11H0Z"/>
+    <g id="treadmill" transform="skewX(-10)">
+      <use href="#T" x="-1"/><use href="#R" x="21"/><use href="#E" x="41"/>
+      <use href="#A" x="59"/><use href="#D" x="81"/><use href="#M" x="101"/>
+      <use href="#I" x="127"/><use href="#L" x="136"/><use href="#L" x="154"/>
+    </g>
+    <g id="arena" transform="skewX(-10)">
+      <use href="#A"/><use href="#R" x="22"/><use href="#E" x="42"/>
+      <use href="#N" x="60"/><use href="#A" x="82"/>
+    </g>
+    <g id="curve">
+      <use href="#T" transform="translate(0 8) rotate(-9) skewX(-10)"/>
+      <use href="#R" transform="translate(22 5) rotate(-7) skewX(-10)"/>
+      <use href="#E" transform="translate(42 3) rotate(-5) skewX(-10)"/>
+      <use href="#A" transform="translate(60 1) rotate(-3) skewX(-10)"/>
+      <use href="#D" x="82" transform="skewX(-9)"/>
+      <use href="#M" transform="translate(102 0) rotate(3) skewX(-9)"/>
+      <use href="#I" transform="translate(128 2) rotate(5) skewX(-8)"/>
+      <use href="#L" transform="translate(137 3) rotate(7) skewX(-8)"/>
+      <use href="#L" transform="translate(155 5) rotate(9) skewX(-8)"/>
+    </g>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".1" stop-color="#ffffff"/>
+      <stop offset=".1" stop-color="#fff8d8"/><stop offset=".52" stop-color="#fff4cc"/>
+      <stop offset=".52" stop-color="#ffd781"/><stop offset=".9" stop-color="#ffc45d"/>
+      <stop offset=".9" stop-color="#ffac38"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff9b0"/><stop offset=".1" stop-color="#fff9b0"/>
+      <stop offset=".1" stop-color="#ffef60"/><stop offset=".48" stop-color="#ffe543"/>
+      <stop offset=".48" stop-color="#ffd431"/><stop offset=".86" stop-color="#ffbf24"/>
+      <stop offset=".86" stop-color="#ffa21a"/>
+    </linearGradient>
+
+    <!-- Four rows of checks, stepped at both folds in the fabric. -->
+    <g id="flag">
+      <path fill="#242327" stroke="#040404" stroke-width="4" d="M3 5h7V3h12v2h6v3h6v3h6v2h10v-2h5l11 31h-8v2H48v-2h-6v-3h-6v-3h-6v-2H18v2h-7Z"/>
+      <g transform="skewX(16)">
+        <path fill="#fff9ed" d="M2 6h7V4h5v8H2zM46 12h4v7h-4zm0 14h4v7h-4zM14 12h6v2h5v7h-5v-2h-6zm11-6h2v3h5v2h4v8h-4v-2h-5v-3h-2zm11 13h10v7H36zM2 20h12v7H9v2H2zm12 7h6v2h5v7h-5v-3h-6zm11-6h2v3h5v2h4v7h-4v-2h-5v-2h-2zm11 12h10v8H36z"/>
+        <path fill="#b4afba" d="M19 12h1v2h5v7h-5v-2h-1zm6 9h2v3h4v7h-4v-2h-2zm-6 6h1v2h5v6h-5v-2h-1zm17 6h10v2H36z"/>
+        <path fill="#5e5963" d="M14 4h6v2h5v2h-5V6h-6zM2 12h7v2H2zm34 1h10v2H36zm-22 6h5v2h-5z"/>
+      </g>
+    </g>
+    <g id="spark">
+      <path fill="#ffbf24" d="M-1-6h2v4h2v1h2v2H3v1H1v4h-2V2h-2V1h-2v-2h2v-1h2Z"/>
+      <path fill="#fff9d8" d="M-1-3h2v2h2v2H1v2h-2V1h-2v-2h2Z"/>
+    </g>
+  </defs>
+  <symbol id="crown" viewBox="0 0 32 24">
+    <path fill="#060506" d="M14 0h4v3h2v3h2v2h2V6h2V4h6v7h-2v6h-1v5h-2v2H5v-2H3v-5H2v-6H0V4h6v2h2v2h2V6h2V3h2Z"/>
+    <path fill="#e57813" d="M15 2h2v3h2v3h2v2h4V8h2V6h3v4h-2v6h-1v5H5v-5H4v-6H2V6h3v2h2v2h4V8h2V5h2Z"/>
+    <path fill="#ffdc33" d="M15 2h2v3h2v3h2v2h4V8h2V6h3v3h-3v4h-2v3H6v-4H5V9H2V6h3v2h2v2h4V8h2V5h2ZM6 18h20v2H6Z"/>
+    <path fill="#fff5ab" d="M15 2h2v3h-2zm-2 3h2v3h-2zM2 6h3v2H2zm25 0h3v2h-3zM8 12h4v2H8zm0 6h5v2H8z"/>
+    <path fill="#ad2b23" d="M14 10h4v5h-4Z"/><path fill="#ff5241" d="M14 10h3v3h-3Z"/>
+  </symbol>
+  <symbol id="header" viewBox="0 0 256 68">
+    <use href="#flag" y="8"/><use href="#flag" transform="translate(256 8) scale(-1 1)"/>
+    <g transform="translate(45 4)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#treadmill" y="5"/><use href="#treadmill"/>
+      </g>
+      <use href="#treadmill" y="3" fill="#923015"/>
+      <use href="#treadmill" fill="url(#cream)"/>
+    </g>
+    <g transform="translate(67 33) scale(1.25 1.2)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="4"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </symbol>
+  <symbol id="hero" viewBox="0 0 256 100">
+    <use href="#flag" transform="translate(10 60) scale(.8 .87) skewY(-6)"/>
+    <use href="#flag" transform="translate(246 60) scale(-.8 .87) skewY(-6)"/>
+    <use href="#spark" x="24" y="39"/><use href="#spark" x="230" y="44"/>
+    <use href="#spark" transform="translate(37 23) scale(.7)"/>
+    <use href="#spark" transform="translate(214 20) scale(.7)"/>
+    <use href="#crown" x="112" width="32" height="24"/>
+    <g transform="translate(42 26) scale(1 1.05)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#curve" y="5"/><use href="#curve"/>
+      </g>
+      <use href="#curve" y="3" fill="#a03511"/>
+      <use href="#curve" fill="url(#gold)"/>
+    </g>
+    <g transform="translate(67 57) scale(1.25 1.4)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="5"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </symbol>
+  <symbol id="trophy" viewBox="0 0 24 24">
+    <path fill="#080808" d="M4 0h16v2h4v8h-2v2h-4v2h-2v2h-1v2h4v3h2v3H3v-3h2v-3h4v-2H8v-2H6v-2H2v-2H0V2h4z" />
+    <path fill="#ec8022" d="M1 3h22v6h-2v2H3V9H1zm2 2v3h2v1h14V8h2V5z" fill-rule="evenodd" />
+    <path fill="#ffd43b" d="M5 1h14v3h-1v7h-2v2h-2v2h-1v4h5v2H6v-2h5v-4h-1v-2H8v-2H6V4H5z" />
+    <path fill="#fff4aa" d="M5 1h14v1H5zm2 3h2v6H7zm1 15h5v1H8z" />
+    <path fill="#eb8316" d="M16 3h2v8h-2v2h-2v2h-4v-2h3v-1h2v-2h1zm-5 2h2v2h2v1h-1v2h-1V9h-2v1h-1V8H9V7h2z" />
+    <path fill="#b45723" d="M4 21h16v2H4z" />
+  </symbol>
+  <symbol id="coin" viewBox="0 0 24 24">
+    <path fill="#090909" d="M7 3h10v1h3v2h2v2h2v9h-2v2h-3v2H5v-2H2v-2H0V8h2V6h2V4h3Z"/>
+    <path fill="#a74710" d="M1 9h22v7h-2v2h-3v2H6v-2H3v-2H1Z"/>
+    <path fill="#f28617" d="M2 11h19v5h-3v2h-3v1H8v-1H5v-2H2Z"/>
+    <path fill="#ffbe24" d="M7 4h10v1h3v2h2v2h1v2h-2v2h-3v2H6v-2H3v-2H1V9h1V7h2V5h3Zm0 11h2v4H7zm4 0h3v4h-3ZM3 13h1v3H3Z"/>
+    <path fill="#ffed78" d="M7 4h10v2h3v1h2v4h-2v2h-3v1H7v-1H4v-2H2V8h2V6h3Z"/>
+    <path fill="#ec8a1b" d="M8 6h8v1h3v3H5V7h3Z"/>
+    <path fill="#ffce2a" d="M8 7h8v1h2v1h1v2h-3v1H8v-1H5V9h3Z"/>
+    <path fill="#fff9ce" d="M7 4h5v2H7zM4 6h3v2H4zm5 7h6v1H9zM2 8h2v3H2z"/>
+  </symbol>
+</svg>
+
+<main>
+<style>
+.fadeDemo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:16px}
+.fadeFrame{isolation:isolate;position:relative;background:#080808;text-align:center;overflow:hidden;aspect-ratio:2/1;display:grid;place-content:center;font:14px G;gap:9px}
+.fadeFrame:before{content:"";position:absolute;inset:0;background:center/cover url(track-preview.png);filter:blur(5px);z-index:-1;animation:newFade 600ms ease-out 850ms both}
+.fadeFrame.oldFade:before{animation:oldFade 850ms step-end both}
+.fadeFrame svg{width:42%;display:block;margin:auto}.fadeFrame b{margin-top:20px;color:black;background:#ffce33;padding:6px 12px;justify-self:center}
+.oldFade span{position:absolute;top:58%;font-size:12px;left:0;right:0;animation:oldFade 850ms step-start reverse forwards}
+@keyframes oldFade{from{opacity:0}to{opacity:1}}@keyframes newFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.fadeFrame:before{animation:none}.oldFade span{display:none}}
+</style>
+<h1>새로고침 시 배경 전환</h1><p>제안 시안 · 준비 시간을 0.85초로 가정한 비교입니다. 실제 화면에서는 첫 장면이 그려질 때까지 기다립니다. 비교를 위해 전경은 고정했습니다.</p>
+<button type="button" style="font:16px G;padding:10px;background:#ffcf43;color:black" onclick="document.querySelector('.fadeDemo').getAnimations({subtree:true}).forEach(a=>{a.currentTime=0;a.play()})">전환 다시 보기</button>
+<div class="fadeDemo"><section><h2>현재 · 준비 문구 후 즉시 표시</h2><div class="fadeFrame oldFade"><div><svg viewBox="0 0 256 100" width="100%" shape-rendering="crispEdges">
+    <use href="#flag" transform="translate(10 60) scale(.8 .87) skewY(-6)"/>
+    <use href="#flag" transform="translate(246 60) scale(-.8 .87) skewY(-6)"/>
+    <use href="#spark" x="24" y="39"/><use href="#spark" x="230" y="44"/>
+    <use href="#spark" transform="translate(37 23) scale(.7)"/>
+    <use href="#spark" transform="translate(214 20) scale(.7)"/>
+    <use href="#crown" x="112" width="32" height="24"/>
+    <g transform="translate(42 26) scale(1 1.05)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#curve" y="5"/><use href="#curve"/>
+      </g>
+      <use href="#curve" y="3" fill="#a03511"/>
+      <use href="#curve" fill="url(#gold)"/>
+    </g>
+    <g transform="translate(67 57) scale(1.25 1.4)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="5"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </svg></div><span>경기장 준비 중…</span><b>▶ 경기장 입장하기</b></div></section>
+<section><h2>제안 · 배경만 0.6초간 페이드인</h2><div class="fadeFrame"><div><svg viewBox="0 0 256 100" width="100%" shape-rendering="crispEdges">
+    <use href="#flag" transform="translate(10 60) scale(.8 .87) skewY(-6)"/>
+    <use href="#flag" transform="translate(246 60) scale(-.8 .87) skewY(-6)"/>
+    <use href="#spark" x="24" y="39"/><use href="#spark" x="230" y="44"/>
+    <use href="#spark" transform="translate(37 23) scale(.7)"/>
+    <use href="#spark" transform="translate(214 20) scale(.7)"/>
+    <use href="#crown" x="112" width="32" height="24"/>
+    <g transform="translate(42 26) scale(1 1.05)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#curve" y="5"/><use href="#curve"/>
+      </g>
+      <use href="#curve" y="3" fill="#a03511"/>
+      <use href="#curve" fill="url(#gold)"/>
+    </g>
+    <g transform="translate(67 57) scale(1.25 1.4)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="5"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </svg></div><b>▶ 경기장 입장하기</b></div></section></div>
+<p>연결 지연 중에도 입장할 수 있습니다. 동작 줄이기가 켜져 있으면 준비된 장면을 즉시 표시합니다.</p>
+<details><summary>이전 홈 메뉴 및 전경 연출 시안</summary>
+<style>
+.introDemo{position:relative;aspect-ratio:1.6;background:url(home-1440.png) center/cover;container-type:inline-size;isolation:isolate;font:clamp(10px,2vw,24px) G,sans-serif}
+.introDemo:before{content:"";position:absolute;inset:12% 12% 13%;background:radial-gradient(ellipse,#332c26,#231e1a 45%,transparent 75%),#1d1917;z-index:-1}
+.introDemo>div{position:absolute;left:50%;translate:-50% 0;white-space:nowrap;font:1.6cqw G,sans-serif}
+.introDemo .links{top:1%;height:8.6%;display:flex;background:#211f1e}
+.links span{padding:.9cqw 3cqw}.links span:first-child{border-bottom:3px solid tomato;background:#67322b}
+.introDemo .rise{animation:floatUp .45s ease-out both}
+.introDemo .crown{top:20%;width:47%;animation-duration:.95s;--lift:28px}
+.introDemo .counts{top:56%;color:#79fac4;animation-delay:.35s;background:#111;padding:.5cqw}
+.introDemo .phase{top:63%;color:#79fac4;animation-delay:.5s;background:#111}
+.introDemo .join{top:70%;color:black;background:#ffce33;padding:1cqw 5cqw;box-shadow:0 4px #a84310;animation-delay:.65s}
+@keyframes floatUp{from{opacity:0;transform:translateY(var(--lift,12px))}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.introDemo .rise{animation:none}}
+</style>
+<h1>홈과 경기장 이동 · 홈 등장 효과</h1>
+<p>제안 시안입니다. 검은 무대는 움직임 확인용이며 실제 배경은 기존 블러 중계를 유지합니다. 인원과 시간은 예시입니다.</p>
+<button type="button" style="font:16px G;padding:10px;background:#ffcf43;color:black" onclick="document.querySelectorAll('.introDemo .rise').forEach(el=>el.getAnimations().forEach(a=>{a.currentTime=0;a.play()}))">등장 효과 다시 보기</button>
+<div class="introDemo"><div class="links"><span>홈</span><span>경기장</span></div>
+<div class="rise crown"><svg viewBox="0 0 256 100" width="100%" shape-rendering="crispEdges">
+    <use href="#flag" transform="translate(10 60) scale(.8 .87) skewY(-6)"/>
+    <use href="#flag" transform="translate(246 60) scale(-.8 .87) skewY(-6)"/>
+    <use href="#spark" x="24" y="39"/><use href="#spark" x="230" y="44"/>
+    <use href="#spark" transform="translate(37 23) scale(.7)"/>
+    <use href="#spark" transform="translate(214 20) scale(.7)"/>
+    <use href="#crown" x="112" width="32" height="24"/>
+    <g transform="translate(42 26) scale(1 1.05)">
+      <g stroke="#040304" stroke-width="6">
+        <use href="#curve" y="5"/><use href="#curve"/>
+      </g>
+      <use href="#curve" y="3" fill="#a03511"/>
+      <use href="#curve" fill="url(#gold)"/>
+    </g>
+    <g transform="translate(67 57) scale(1.25 1.4)">
+      <g stroke="#040304" stroke-width="5">
+        <use href="#arena" y="5"/><use href="#arena"/>
+      </g>
+      <use href="#arena" y="3" fill="#a03511"/>
+      <use href="#arena" fill="url(#gold)"/>
+    </g>
+  </svg></div>
+<div class="rise counts">실시간 관전 12명　<span style="color:#ff9ebd">베팅 참여 5명</span></div>
+<div class="rise phase">LIVE 1라운드 베팅 마감까지 49초</div>
+<div class="rise join">▶ 경기장 입장하기</div></div>
+<p>로고가 0.95초 동안 올라오고 인원, LIVE, 입장 버튼은 각각 0.35초, 0.5초, 0.65초에 시작합니다. 동작 줄이기를 사용하면 바로 표시합니다.</p>
+<h2>수정 전 · 현재 구현 화면</h2><img src="home-1440.png" style="width:100%" alt="홈 한 항목만 있는 공용 헤더와 정적인 중앙 로고">
+<details><summary>이전 시안과 최초 화면</summary>
+<style>
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}.compare img,.mock img{width:100%;display:block}.mock{font:16px/1.4 G,monospace;background:#050505;padding-bottom:1.5%;text-align:center;container-type:inline-size}
+.topshot{position:relative;overflow:hidden;aspect-ratio:1440/87}.topshot span{position:absolute;left:43%;right:43%;top:13%;height:80%;font-size:1.65cqw;display:grid;place-items:center;background:linear-gradient(#262421,#612e2e);border-bottom:.35cqw solid #ff7664}
+.field,.steps{margin:1% 1.8%;border:.25cqw solid #afaa98;box-shadow:inset 0 0 0 .35cqw #312f2a;background:#1e1d1b;padding:.7%}
+.field>div{isolation:isolate;position:relative;overflow:hidden;aspect-ratio:2.05;display:flex;align-items:center;justify-content:space-evenly;flex-direction:column}
+.field>div:before{content:"";position:absolute;inset:-3%;background:url(track-preview.png) center/cover;filter:blur(.49cqw);z-index:-1}
+.crown{width:47cqw;filter:drop-shadow(0 .5cqw #000)}.stat{display:flex;gap:.6cqw;font-size:1.55cqw}.stat span,.time{background:#1c1b19;color:#74efb5;border:.2cqw solid #928975;padding:.55cqw 1cqw;display:flex;align-items:center;gap:.55cqw;box-shadow:0 .3cqw #080808}.stat svg{width:1.65cqw;height:auto}.stat span+span{color:#ff99c1}.time{background:#060606;border:none;font-size:1.32cqw;padding:.32cqw .8cqw;margin:1cqw auto 1.4cqw;width:fit-content}
+.cta{display:inline-block;font-size:2.25cqw;padding:.9cqw 3cqw;background:#ffda3b;color:#20190a;box-shadow:inset 0 .33cqw #fff3aa,0 .5cqw #b55d21;border:.22cqw solid #111}
+.steps{font-size:1.5cqw;display:flex;justify-content:space-around;padding:1.2%}.steps span{color:#fff4db}.steps em{margin-right:1cqw}.previous{margin-top:32px}@media(max-width:640px){.compare{grid-template-columns:1fr}.field>div{aspect-ratio: .9}.crown{width:85cqw}.stat{font-size:3.4cqw}.stat span{padding:1.5cqw}.stat svg{width:4cqw}.time{font-size:3.1cqw;margin:2cqw auto 4cqw}.cta{font-size:5.5cqw;padding:2cqw 6cqw}.steps{font-size:3cqw}.steps em{display:block}.topshot{aspect-ratio:5.7;background:#201e1c}.topshot img{display:none}.topshot:before{content:"TREADMILL ARENA";position:absolute;left:4%;top:25%;color:gold;font-size:4cqw}.topshot:after{content:"설정　계정";position:absolute;right:4%;top:25%;font-size:4cqw}.topshot span{display:none}}
+</style>
+<small>홈 변경안 · 구현 전</small><h1>경기장 헤더와 더 큰 왕관 로고</h1>
+<div class="mock"><div class="topshot"><img src="arena-reference.png" alt="설정과 계정 버튼을 갖춘 경기장 헤더"><span>홈</span></div>
+<div class="field"><div><svg class="crown" viewBox="0 0 256 100" aria-label="Treadmill Arena"><use href="#hero"/></svg>
+<div><div class="stat"><span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+  <path d="M16 20H8v-2h8v2Zm-8-2H4v-2h4v2Zm12 0h-4v-2h4v2ZM4 16H2v-2h2v2Zm10-6h-2v2h2v-2h2v4h-2v2h-4v-2H8v-4h2V8h4v2Zm8 6h-2v-2h2v2ZM2 14H0v-4h2v4Zm22 0h-2v-4h2v4ZM4 10H2V8h2v2Zm18 0h-2V8h2v2ZM8 8H4V6h4v2Zm12 0h-4V6h4v2Zm-4-2H8V4h8v2Z"/>
+</svg>
+ 실시간 관전　2명</span><span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+  <path d="M5 2h6v2H5zm10 0h4v2h-4zM5 10h6v2H5zm10 0h4v2h-4zm4-6h2v6h-2zm-8 0h2v6h-2zM3 4h2v6H3zM0 18h2v4H0zm14 0h2v4h-2zm8 0h2v4h-2zM4 14h8v2H4zm12 0h4v2h-4zM2 16h2v2H2zm10 0h2v2h-2zm8 0h2v2h-2z"/>
+</svg>
+ 베팅 참여　0명</span></div><div class="time">■ LIVE　1라운드　베팅 마감까지 35초</div><div class="cta">▷ 경기장 입장하기</div></div></div></div>
+<div class="steps"><span><em>01</em>레이서 살펴보기</span><span><em>02</em>무료 포인트 베팅</span><span><em>03</em>관전과 응원</span></div></div>
+<p>경기장 캡처와 예시 수치를 조합한 시안입니다. 장면은 위아래 감광 없이 전체를 흐리고, 왕관 로고와 입장 버튼 위의 기존 정보는 선명하게 유지합니다. 상단에는 헤더만 둡니다.</p>
+<div class="compare"><div><h2>현재 랜딩</h2><img src="desktop.png" alt="상하 감광과 하단 인원 배지가 있는 현재 랜딩"></div>
+<div><h2>헤더와 패널 기준 · 기존 경기장</h2><img src="arena-reference.png" alt="기존 경기장"></div></div>
+<details class="previous"><summary>최초 랜딩 도입 전과 기존 승인 시안 보기</summary><small>TREADMILL ARENA　/　홈</small><h1>첫 화면에서 현재 경기 보기</h1>
+<p>스펙 검토용 비교입니다. 아래 화면은 구현 전 예시로, 기존 경기 캡처와 예시 인원을 사용했습니다.</p>
+<h2>현재 · 개발용 홈</h2><div class="old"><b>Treadmill Arena</b><span>개발 환경</span>　<span>로그인</span></div>
+<h2>변경안 · 비로그인 방문자</h2>
+<div class="new"><header><svg viewBox="0 0 256 68" aria-label="Treadmill Arena"><use href="#header"/></svg><b>홈　 경기장</b><span>Google 로그인</span></header>
+<div class="stage"><img class="track" src="../../261211113244T9L4XE-arena-playback/artifacts/screens/front-1280.png" alt="기존 경기의 정면 중계 예시">
+<svg class="logo" viewBox="0 0 256 100" aria-label="Treadmill Arena"><use href="#hero"/></svg>
+<div class="space"></div><div class="metrics"><span>실시간 관전　32명</span><span>베팅 참여　8명</span></div>
+<div class="phase">● LIVE　42라운드 · 경주 중</div><div class="go">▶ 경기장 입장하기</div></div>
+<footer><span><em>01</em> 레이서 살펴보기</span><span><em>02</em> 무료 포인트 베팅</span><span><em>03</em> 관전과 응원</span></footer></div>
+<h2>방문자가 보는 정보</h2>
+<p>실제 홈에서는 현재 경기와 참여 인원을 중계합니다. 큰 수박·콜라 캔 장식은 모든 화면에서 제외합니다. 출전한 레이서는 트랙에서 그대로 보입니다. 응원 말풍선과 환호음은 경기장에서만 나옵니다.</p>
+<p>미편성 시 다음 경기를 기다리는 안내를 표시합니다. 연결이 끊기면 이전 수치와 LIVE 표시를 숨깁니다. 중계가 복구되기 전에도 로그인 없이 경기장에 입장할 수 있습니다.</p>
+<details><summary>검증할 동작</summary><p>중간 입장과 재연결 시 경기 시점 일치, 중복 연결 해제, 로그인 실패 후 재시도, 모바일·키보드 입장, 홈 방문 중 포인트 불변을 확인합니다.</p></details></details></details></details></main></body></html>

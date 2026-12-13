@@ -63,7 +63,7 @@ function SettingsTabs({ feedback }: SettingsProps) {
           <h3>일반 설정</h3>
           <Choice label="동작 줄이기" enabled={reduced} disabled={systemReduced}
             onChange={value => { sound("click"); setManualReduced(value); }} />
-          <p>{systemReduced ? "시스템 설정에 따라 동작을 줄이고 있습니다." : "화면 흔들림, 파편, 폭죽 효과를 끕니다."}</p>
+          <p>{systemReduced ? "시스템 설정에 따라 동작을 줄이고 있습니다." : "홈 등장 애니메이션, 화면 흔들림, 파편, 폭죽 효과를 끕니다."}</p>
         </PixelTabContent>
         <PixelTabContent value="sound">
           <h3>사운드 설정</h3>

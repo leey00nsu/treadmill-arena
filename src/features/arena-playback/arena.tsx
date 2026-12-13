@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
+import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
@@ -18,54 +18,14 @@ import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
 import { trackNames } from "../race-preview/contract";
 import { ArenaAccount } from "./arena-account";
-import { ArenaSettings } from "./arena-settings";
+import { ArenaHeader } from "./arena-header";
 import { ArenaStage } from "./arena-stage";
 import { watchArena, type ArenaState } from "./controller";
-import { raceStatus, serverTimeAt, type ArenaSync, type MetricsStore } from "./sync";
+import { RaceStatus } from "./race-status";
+import { serverTimeAt, type ArenaSync, type MetricsStore } from "./sync";
 import styles from "./arena.module.css";
 
-function RaceStatus({ sync }: { sync: ArenaSync }) {
-  const { snapshot: race } = sync;
-  const [at, setAt] = useState(sync.receivedAt);
-  useEffect(() => {
-    // Only the text clock needs a timer. Wake on the next displayed second
-    // or the exact deadline, even for races that end on a fractional second.
-    let timer: number;
-    function update() {
-      const at = performance.now();
-      const now = serverTimeAt(sync, at);
-      setAt(at);
-      let remaining = 0;
-      if (race.status === "BETTING") remaining = Date.parse(race.bettingEndsAt) - now;
-      if (race.sequence === 3) remaining = Date.parse(race.raceStartsAt) - now;
-      let delay = remaining > 0 ? remaining % 1000 || 1000 : 0;
-      if (race.status === "RACING") {
-        const start = Date.parse(race.raceStartsAt);
-        delay = Math.min(Date.parse(race.raceEndsAt) - now, 1000 - (now - start) % 1000);
-      }
-      if (delay > 0) timer = window.setTimeout(update, Math.ceil(delay));
-    }
-    update();
-    return () => window.clearTimeout(timer);
-  }, [race, sync]);
-
-  return <h2>{raceStatus(race, serverTimeAt(sync, Math.max(sync.receivedAt, at)))}</h2>;
-}
-
 type Feedback = ReturnType<typeof usePixelFeedback>;
-
-function Header({ feedback, book }: { feedback: Feedback; book: BetBook }) {
-  return (
-    <PixelPanel className={styles.header}>
-      <h1><PixelArt name="header" label="트레드밀 아레나 경기장" size={216} /></h1>
-      <strong><PixelIcon name="flag" />경기장</strong>
-      <div className={styles.actions}>
-        <ArenaSettings feedback={feedback} />
-        <ArenaAccount book={book} />
-      </div>
-    </PixelPanel>
-  );
-}
 
 function LiveMetrics({ metrics, raceId }: { metrics: MetricsStore; raceId: string | null }) {
   const counts = useSyncExternalStore(metrics.subscribe, metrics.getSnapshot);
@@ -194,7 +154,7 @@ export function Arena({ reward }: { reward: ReactNode }) {
   return (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
-        <Header feedback={feedback} book={book} />
+        <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
         {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
           <Broadcast key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
             metrics={state.metrics} cheers={state.cheers} events={events} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />

@@ -6,7 +6,7 @@
 }
 .arena[data-reduced="true"] { --pixel-press: 0ms; }
 .board { max-width: 1392px; margin: auto; --gap: 12px; }
-.board .header, .board .hud, .header strong, .cameras, .cameras > span,
+.board .header, .board .hud, .cameras, .cameras > span,
 .hud span, .lineup h2, .history h2, .ticker, .feed, .feed ol, .feed li {
   display: flex;
   align-items: center;
@@ -23,12 +23,22 @@
 }
 .actions { display: flex; justify-self: end; gap: 8px; }
 .header svg { max-width: 100%; height: auto; }
-.header strong {
-  align-self: stretch;
+.navigation { display: flex; align-self: stretch; }
+.navigation a {
+  display: grid;
+  place-items: center;
+  min-width: clamp(100px, 12vw, 160px);
+  font-size: 22px;
+  color: var(--pixel-muted);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.navigation a:hover { color: var(--pixel-ink); background-color: var(--pixel-raised); }
+.navigation a:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: -5px; }
+.navigation a[aria-current="page"] {
+  color: var(--pixel-ink);
   background: linear-gradient(transparent 20%, #572929 88%, #933738 88%);
   box-shadow: inset 0 -5px var(--pixel-warning);
-  padding: 0 30px;
-  font-size: 22px;
 }
 .grid {
   display: grid;
@@ -288,14 +298,13 @@
   .cameras button { min-width: 0; flex: 1; font-size: 15px; }
   .cameras .target { flex: 1.8; width: auto; }
   .board .hud { padding-inline: 8px; font-size: 14px; }
-  .header strong { padding-inline: 12px; }
 }
 @media (max-width: 760px) {
   .arena { padding: 5px 7px 18px; }
   .board { --gap: 8px; }
-  .board .header { min-height: 58px; padding: 4px 7px; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
-  .header h1 { max-width: 165px; }
-  .header strong { display: none; }
+  .board .header { min-height: 58px; padding: 0 7px; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); gap: 4px; }
+  .header .logo { max-width: 165px; }
+  .navigation a { min-width: clamp(44px, 14vw, 96px); padding-inline: 6px; font-size: 16px; }
   .grid { grid-template-columns: minmax(0,1fr); }
   .broadcast {
     display: grid;
