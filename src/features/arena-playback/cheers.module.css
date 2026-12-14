@@ -34,14 +34,14 @@
   left: 0;
   visibility: hidden;
   max-width: calc(100% - 16px);
-  gap: 5px;
-  padding: 4px 8px 7px;
-  font-size: clamp(13px, 1.6cqw, 17px);
+  gap: 4px;
+  padding: 3px 6px 5px;
+  font-size: clamp(11px, 1.35cqw, 14px);
   line-height: 1.35;
   background: var(--pixel-ink);
   color: var(--pixel-on-accent);
   --accent: #fa5a41;
-  --stroke: 4px;
+  --stroke: 3px;
   --outline: var(--pixel-black);
   box-shadow: var(--stroke) 0 var(--outline), calc(-1 * var(--stroke)) 0 var(--outline),
     0 var(--stroke) var(--outline), 0 calc(-1 * var(--stroke)) var(--outline),
@@ -57,11 +57,11 @@
   position: absolute;
   left: var(--tail);
   translate: -50% 0;
-  bottom: -8px;
-  width: 10px;
-  height: 10px;
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
   background: var(--accent);
-  box-shadow: 4px 4px var(--outline), -4px 4px var(--outline);
+  box-shadow: 3px 3px var(--outline), -3px 3px var(--outline);
 }
 .lines { min-width: 0; white-space: nowrap; }
 .author, .reaction { display: flex; align-items: center; gap: 0.25em; }
@@ -83,7 +83,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bubble[data-below="true"]::after { top: -8px; bottom: auto; scale: 1 -1; }
+.bubble[data-below="true"]::after { top: -6px; bottom: auto; scale: 1 -1; }
 .bubble:not([data-edge=""])::after { display: none; }
 .bubble i { display: none; }
 .bubble:not([data-edge=""]) i {
@@ -97,29 +97,26 @@
 }
 @container (width < 700px) or (height < 300px) {
   .bubble {
-    --stroke: 3px;
-    font-size: clamp(12px, 3.6cqw, 16px);
-    gap: 4px;
-    padding: 4px 6px 7px;
+    --stroke: 2px;
+    font-size: clamp(11px, 3cqw, 13px);
+    gap: 3px;
+    padding: 3px 5px 4px;
     line-height: 1.25;
   }
-  .bubble::after { bottom: -6px; width: 7px; height: 7px; box-shadow: 3px 3px var(--outline), -3px 3px var(--outline); }
+  .bubble::after { bottom: -5px; width: 6px; height: 6px; box-shadow: 2px 2px var(--outline), -2px 2px var(--outline); }
+  .bubble[data-below="true"]::after { top: -5px; }
 }
 @container (height < 230px) or (width < 335px) {
-  .bubble { font-size: 12px; padding: 3px 4px 5px; gap: 3px; }
+  .bubble { font-size: 11px; padding: 2px 4px 3px; }
   .bubble svg { width: 1em; height: 1em; }
-  .layer[data-view="front"] .bubble[data-edge=""]:has(.author) {
-    padding-block: 2px 4px;
-    line-height: 13px;
-  }
-  .layer[data-view="front"] .bubble[data-edge=""] .author { font-size: 11px; line-height: 12px; }
+  .layer[data-view="front"] .bubble[data-edge=""]:has(.author) { line-height: 13px; }
 }
 
-/* Keep both lines and the outline inside the 48px overhead margin. */
-.bubble:not([data-edge=""]):has(.author) {
-  padding: 2px 5px 5px;
-  font-size: 13px;
-  line-height: 15px;
+/* Direction takes precedence even for older events without an author. */
+.bubble:not([data-edge=""]) {
+  padding: 2px 4px 3px;
+  font-size: 11px;
+  line-height: 13px;
 }
 
 .bubble[data-side-tail="left"]::after, .bubble[data-side-tail="right"]::after {
@@ -127,5 +124,53 @@
   bottom: auto;
   translate: -50% -50%;
 }
-.bubble[data-side-tail="left"]::after { left: -4px; rotate: 90deg; }
-.bubble[data-side-tail="right"]::after { left: calc(100% + 4px); rotate: -90deg; }
+.bubble[data-side-tail="left"]::after { left: -3px; rotate: 90deg; }
+.bubble[data-side-tail="right"]::after { left: calc(100% + 3px); rotate: -90deg; }
+
+.goldenRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font-size: 14px;
+  color: var(--pixel-muted);
+}
+.goldenRow > span { display: flex; gap: 2px 12px; flex-wrap: wrap; }
+.goldenRow b, .dialog strong, .dialog h2 { color: var(--pixel-action); }
+.goldenRow[data-golden-phase="rejected"] > span { color: var(--pixel-warning); }
+.dialog {
+  width: min(390px, 100vw - 24px);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  padding: 0;
+  margin: auto;
+  background: var(--pixel-panel);
+  color: var(--pixel-ink);
+  border: 3px solid var(--pixel-action);
+  font-size: 16px;
+}
+.dialog::backdrop { background: #000a; }
+.dialog > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(10px, 4vw, 18px);
+}
+.dialog h2 { font-size: 22px; }
+.dialog p { overflow-wrap: anywhere; line-height: 1.65; }
+.dialog [role="status"] { color: var(--pixel-warning); }
+.options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.options button {
+  justify-content: flex-start;
+  padding-inline: 10px;
+  font-size: clamp(14px, 4vw, 16px);
+  line-height: 1.4;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+@container (width < 470px) {
+  .goldenRow { font-size: 12px; gap: 4px; }
+  .goldenRow > span { flex: 1 1 96px; flex-direction: column; overflow-wrap: anywhere; }
+  .goldenRow > button { padding-inline: 5px; font-size: 13px; }
+}

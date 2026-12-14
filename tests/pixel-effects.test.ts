@@ -227,7 +227,7 @@ test("음소거 전에 요청한 디코딩이 새 오디오의 버퍼를 덮어�
 });
 
 for (const mode of ["arena", "showcase"] as const) {
-  test(`${mode}에서 관중 음원 다섯 개만 한 번씩 불러온다`, async t => {
+  test(`${mode}에서 일반 관중 음원을 한 번씩 불러오고 경기장만 황금 음원을 추가한다`, async t => {
     const { audio, requests } = audioFixture(t, undefined, mode);
     audio.toggle();
     await settle();
@@ -235,6 +235,9 @@ for (const mode of ["arena", "showcase"] as const) {
     audio.toggle();
     await settle();
     assert.deepEqual(requests.filter(path => path.endsWith(".mp3")).sort(), [
+      ...(mode === "arena" ? [
+        "/pixel/audio/crowd-golden-airhorn.mp3", "/pixel/audio/crowd-golden-drum.mp3", "/pixel/audio/crowd-golden-fanfare.mp3",
+      ] : []),
       "/pixel/audio/crowd-jeer.mp3", "/pixel/audio/crowd-roar.mp3", "/pixel/audio/crowd-short.mp3",
       "/pixel/audio/crowd-swell.mp3", "/pixel/audio/crowd-whistle.mp3",
     ]);
@@ -350,4 +353,53 @@ test("홈은 소리를 켜도 관중 음원을 요청하거나 재생하지 않�
   t.mock.timers.tick(150);
   assert.deepEqual(requests, ["/pixel/audio/click.wav"]);
   assert.deepEqual(starts, []);
+});
+
+for (const [draw, first, gain, next] of [
+  [0, "fanfare", 0.5754399373371568, "airhorn"],
+  [0.5, "airhorn", 0.5248074602497725, "drum"],
+  [0.99, "drum", 1.0115794542598986, "airhorn"],
+] as const) {
+  test(`황금 동시 세 건은 ${first} 한 번만 울리고 음소거 해제 후에도 직전 음원을 제외한다`, async t => {
+    t.mock.method(Math, "random", () => draw);
+    const { audio, starts, stops, gains } = audioFixture(t, undefined, "arena");
+    audio.toggle();
+    await settle();
+    audio.setChannel("effects", 0);
+    const ids = ["left", "front", "right"];
+    audio.mixer!.goldenCrowd(ids, ids);
+    assert.deepEqual(starts, [`crowd-golden-${first}.mp3`]);
+    assert.equal(gains.at(-1)!.value, gain);
+    audio.mixer!.goldenCrowd(["other"], ["front", "other"]);
+    assert.equal(starts.length, 1);
+    assert.equal(stops.length, 0);
+    audio.toggle();
+    assert.deepEqual(stops, starts);
+    audio.toggle();
+    await settle();
+    audio.mixer!.goldenCrowd([], ids);
+    assert.equal(starts.length, 1);
+    audio.mixer!.goldenCrowd(["next"], ["next"]);
+    assert.equal(starts[1], `crowd-golden-${next}.mp3`);
+  });
+}
+
+test("황금 음원은 늦게 준비되거나 직전 성공만 남아 있으면 예약하거나 대체 재생하지 않는다", async t => {
+  const delayed = Promise.withResolvers<string>();
+  const { audio, starts } = audioFixture(t, async clip => {
+    if (clip === "crowd-golden-drum.mp3") return delayed.promise;
+    if (clip.startsWith("crowd-golden-")) throw new Error("decode");
+    return clip;
+  }, "arena");
+  audio.toggle();
+  await settle();
+  audio.mixer!.goldenCrowd(["a"], ["a"]);
+  delayed.resolve("crowd-golden-drum.mp3");
+  await settle();
+  audio.mixer!.goldenCrowd([], ["a"]);
+  assert.deepEqual(starts, []);
+  audio.mixer!.goldenCrowd(["b"], ["b"]);
+  audio.mixer!.goldenCrowd([], []);
+  audio.mixer!.goldenCrowd(["c"], ["c"]);
+  assert.deepEqual(starts, ["crowd-golden-drum.mp3"]);
 });

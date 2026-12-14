@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { after, before, test } from "node:test";
+import { createHash, randomUUID } from "node:crypto";
+import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { Client, Pool } from "pg";
 import { achievementsRequest } from "../src/app/api/achievements/handler";
+import { cheerStatusRequest, cheersRequest } from "../src/app/api/races/cheers/handler";
+import { createAudience } from "../src/features/race-lifecycle/audience";
+import { createRaceFeed } from "../src/features/race-lifecycle/stream";
 import { collectionRequest } from "../src/app/api/collection/handler";
 import type { AchievementList } from "../src/entities/achievements/types";
 import type { SettledPrediction } from "../src/entities/achievements/rules.server";
@@ -121,7 +124,7 @@ test("private achievement progress, global rates, hidden ownership and ordered f
     assert.ok(item && "id" in item);
     return item;
   };
-  assert.deepEqual(initial.data.overall, { completed: 0, total: 110 });
+  assert.deepEqual(initial.data.overall, { completed: 0, total: 111 });
   assert.equal(find(initial.data, "collector").current, 4);
   assert.equal(find(initial.data, "intuition").earnedPercent, 0);
   const date = new Date("2026-12-13T02:00:00Z");
@@ -133,13 +136,13 @@ test("private achievement progress, global rates, hidden ownership and ordered f
   });
   assert.equal((await processPendingAchievements(first.db)).processed, 5);
   const list: AchievementList = (await apiRequest(a, scope)).data;
-  assert.equal(list.items.length, 110);
-  assert.deepEqual(list.overall, { completed: 4, total: 110 });
+  assert.equal(list.items.length, 111);
+  assert.deepEqual(list.overall, { completed: 4, total: 111 });
   assert.equal(Object.keys(list.categories).length, 8);
   assert.deepEqual(list.categories.hidden, { completed: 1, total: 10 });
   assert.deepEqual(list.categories.prediction, { completed: 2, total: 15 });
   assert.ok(list.items.every(goal => "locked" in goal || goal.rewards.length === 1));
-  assert.deepEqual(Object.values(list.categories).map(c => c.total), [15, 36, 10, 10, 12, 8, 9, 10]);
+  assert.deepEqual(Object.values(list.categories).map(c => c.total), [15, 36, 10, 10, 13, 8, 9, 10]);
   assert.equal(find(list, "future").current, 5);
   assert.equal(find(list, "burning-dice").current, 5);
   assert.equal(find(list, "burning-dice").completedAt, null);
@@ -352,7 +355,7 @@ test("failure on the second simultaneous achievement rolls back the whole fact, 
   const { rows } = await oracle.query(`
     select c.completed_at, a.source_id, a.version from achievement_completion c
       join achievement_activity a on a.id=c.activity_id where c.user_id=$1`, [id]);
-  assert.deepEqual(rows, Array(2).fill({ completed_at: at, source_id: "five", version: 2 }));
+  assert.deepEqual(rows, Array(2).fill({ completed_at: at, source_id: "five", version: 3 }));
   assert.equal((await oracle.query(`
     select 1 from achievement_activity where user_id=$1 and (payload is not null or retry_at is not null)`, [id])).rowCount, 0);
   assert.deepEqual(await walletAndEquipment(id), original);
@@ -604,6 +607,16 @@ test("five wins and losses grant titles, seven grant avatars, only a real equipm
   assert.equal((await originals(loser)).activities.length, 9);
 });
 
+async function checkNotifications(owner: Player, scope: string, rewards: string[]) {
+  for (const itemId of rewards) {
+    const { notification } = (await apiRequest(owner, scope, { action: "claim" })).data;
+    assert.deepEqual(notification.achievement.rewards.map((item: { id: string }) => item.id), [itemId]);
+    const ack = { action: "ack", id: notification.id, claimToken: notification.claimToken };
+    assert.equal((await apiRequest(owner, scope, ack)).status, 200);
+  }
+  assert.equal((await apiRequest(owner, scope, { action: "claim" })).data.notification, null);
+}
+
 test("v1 equipment, ownership dates, featured slot and pending activity survive the split", async () => {
   const owner = await player(50);
   const id = owner.user.id;
@@ -631,7 +644,7 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   assert.equal((await feature(["burning-dice"])).status, 400);
   const legacy: AchievementList = (await apiRequest(owner)).data;
   assert.deepEqual(legacy.featured, ["prophet"]);
-  assert.deepEqual(legacy.overall, { completed: 2, total: 110 });
+  assert.deepEqual(legacy.overall, { completed: 2, total: 111 });
   for (const goal of ["burning-dice", "golden-dice", "win-collector"]) {
     assert.ok(legacy.items.some(item => "id" in item && item.id === goal && item.current === 5 && !item.completedAt));
   }
@@ -639,7 +652,7 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   const six = await snapshot(id);
   assert.equal(six.state.values.collector, 5);
   assert.equal(six.state.values["burning-dice"], 6);
-  assert.equal((await oracle.query("select version from achievement_progress where user_id=$1", [id])).rows[0].version, 2);
+  assert.equal((await oracle.query("select version from achievement_progress where user_id=$1", [id])).rows[0].version, 3);
   assert.equal((await oracle.query(
     "select version from achievement_activity where user_id=$1 and source_id='6'", [id],
   )).rows[0].version, 1);
@@ -656,21 +669,78 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   assert.deepEqual((await feature(featured)).data.featured, featured);
   const list: AchievementList = (await apiRequest(owner)).data;
   assert.deepEqual(list.featured, featured);
-  assert.deepEqual(list.overall, { completed: 3, total: 110 });
+  assert.deepEqual(list.overall, { completed: 3, total: 111 });
   const { rows } = await oracle.query(`select achievement_id, version, completed_at from achievement_completion
     where user_id=$1 order by completed_at`, [id]);
   assert.deepEqual(rows, [
     { achievement_id: "intuition", version: 1, completed_at: new Date(+at + 1000) },
     { achievement_id: "prophet", version: 1, completed_at: new Date(+at + 5000) },
-    { achievement_id: "burning-dice", version: 2, completed_at: new Date(+at + 7000) },
+    { achievement_id: "burning-dice", version: 3, completed_at: new Date(+at + 7000) },
   ]);
-  for (const itemId of ["title-intuition", "title-prophet", "avatar-burning-dice"]) {
-    const { notification } = (await apiRequest(owner, scope, { action: "claim" })).data;
-    assert.deepEqual(notification.achievement.rewards.map((item: { id: string }) => item.id), [itemId]);
-    const ack = { action: "ack", id: notification.id, claimToken: notification.claimToken };
-    assert.equal((await apiRequest(owner, scope, ack)).status, 200);
+  await checkNotifications(owner, scope, ["title-intuition", "title-prophet", "avatar-burning-dice"]);
+});
+
+test("v2 free cheers and pending facts survive, only the tenth golden cheer grants and notifies", async () => {
+  const owner = await player(50);
+  const id = owner.user.id;
+  const free = { type: "reaction", kind: "cheer", raceId: randomUUID() } as const;
+  await first.db.transaction(tx => recordAchievementActivity(tx, id, randomUUID(), free));
+  await drain();
+  await first.db.transaction(tx => recordAchievementActivity(tx, id, randomUUID(), free));
+  await oracle.query("update achievement_activity set version=2 where user_id=$1", [id]);
+  await oracle.query("update achievement_completion set version=2 where user_id=$1", [id]);
+  await oracle.query("update achievement_progress set version=2 where user_id=$1", [id]);
+  await oracle.query(`insert into collection_equipment(user_id,avatar,title)
+    values ($1,'avatar-cap','title-first-cheer')`, [id]);
+  const before = await walletAndEquipment(id);
+  const { scope } = (await apiRequest(owner)).data;
+  async function goal() {
+    const list: AchievementList = (await apiRequest(owner, scope)).data;
+    const item = list.items.find(item => "id" in item && item.id === "golden-voice");
+    assert.ok(item && "id" in item);
+    return item;
   }
-  assert.equal((await apiRequest(owner, scope, { action: "claim" })).data.notification, null);
+  assert.equal((await goal()).current, 0);
+  const golden = (raceId = randomUUID(), requestId = randomUUID(), at?: Date) =>
+    first.db.transaction(tx => recordAchievementActivity(tx, id, requestId, { ...free, raceId, golden: true }, at));
+  for (let i = 0; i < 9; i++) await golden();
+  await processPendingAchievements(first.db);
+  await drain();
+  const nine = await snapshot(id);
+  assert.equal(nine.state.values.megaphone, 11);
+  assert.equal((await goal()).current, 9);
+  assert.deepEqual(nine.completed, ["first-cheer", "mood-maker"]);
+  assert.deepEqual(nine.alerts, nine.completed);
+  assert.ok(!nine.owned.includes("title-golden-voice"));
+
+  const race = randomUUID();
+  const request = randomUUID();
+  const at = new Date();
+  assert.equal(await golden(race, request, at), true);
+  assert.equal(await golden(race, request, at), false);
+  await drain();
+  const ten = await goal();
+  assert.equal(ten.current, 10);
+  assert.equal(ten.completedAt, at.toISOString());
+  const granted = await snapshot(id);
+  assert.deepEqual(granted.completed, ["first-cheer", "golden-voice", "mood-maker"]);
+  assert.deepEqual(granted.alerts, granted.completed);
+  assert.deepEqual(granted.owned, ["title-first-cheer", "title-golden-voice", "title-mood-maker"]);
+  assert.deepEqual(await walletAndEquipment(id), before);
+  assert.equal(await golden(race, request, at), false);
+  await golden();
+  await drain();
+  assert.deepEqual(await goal(), ten);
+  const eleven = await snapshot(id);
+  assert.equal(eleven.state.values.megaphone, 13);
+  assert.deepEqual(eleven.completed, granted.completed);
+  assert.deepEqual(eleven.alerts, granted.alerts);
+  assert.deepEqual(eleven.owned, granted.owned);
+  assert.deepEqual(await walletAndEquipment(id), before);
+  const locker = (await apiRequest(owner, scope, undefined, true)).data;
+  assert.ok(locker.owned.includes("title-golden-voice"));
+  assert.deepEqual(locker.equipped, { avatar: "avatar-cap", title: "title-first-cheer" });
+  await checkNotifications(owner, scope, ["title-first-cheer", "title-mood-maker", "title-golden-voice"]);
 });
 
 test("a failed settlement fact restores reservations and the original pending bet, retry pays only once", async () => {
@@ -972,3 +1042,206 @@ test("pending stake lowers current savings and cancellation can restore 100P wit
   assert.ok((await snapshot(owner.user.id)).completed.includes("saver"));
   assert.equal((await originals(owner)).bet_wins, 0);
 });
+
+async function goldenRound(t: TestContext, points: number) {
+  const round = await openRound(5400);
+  await round.publish();
+  const { raceId } = round;
+  await atPosition(raceId, 1000);
+  const pool = new Pool({ connectionString: url!.href });
+  t.after(() => pool.end());
+  const sent: CheerEvent[] = [];
+  const origin = "http://localhost:3000";
+  process.env.BETTER_AUTH_URL = origin;
+  const scopeOf = (actor: Player) => createHash("sha256").update("wallet:" + actor.session.token).digest("base64url");
+  const actor = await player(points);
+  const login = { userId: actor.user.id, token: actor.session.token };
+  const audience = createAudience(() => 0, async () => [{ ...login, avatar: "default", title: null, remainingMs: 60000 }]);
+  const home = audience.join(null, async () => login);
+  const tabs = [1, 2].map(() => audience.join(null, async () => login, Date.now()));
+  await Promise.all(tabs.map(tab => audience.viewProof(login, tab.proof)));
+  await audience.refresh();
+  const action = (actor: Player) => ({
+    raceId, racerId: "tennis-ball", requestId: randomUUID(), phrase: "PUSH", proof: tabs[0].proof,
+    golden: true, expectedPrice: 10, scope: scopeOf(actor),
+  });
+  async function post(actor: Player, body: unknown, query = false, scope = scopeOf(actor)) {
+    const session = async () => actor;
+    const request = new Request(origin + "/api/races/cheers" + (query ? "/status" : ""), {
+      method: "POST", headers: { origin, "content-type": "application/json", "x-wallet-scope": scope },
+      body: JSON.stringify(body),
+    });
+    // No in-memory receipt or cooldown is shared across receivers.
+    const cheer = createCheerReceiver(createCheerStore(() => pool), audience.audienceKey, event => sent.push(event));
+    const response = query
+      ? await cheerStatusRequest(request, { session, database: () => first.db })
+      : await cheersRequest(request, { session, cheer });
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    return { status: response.status, data: await response.json() };
+  }
+  function status(actor: Player, request: ReturnType<typeof action>) {
+    const { requestId, racerId, phrase, scope } = request;
+    return post(actor, { raceId, scope, requestId, racerId, phrase }, true);
+  }
+  async function reactions(actor: Player) {
+    return (await oracle.query(`select request_id, race_id, racer_id, golden, kind, phrase, accepted_at
+      from achievement_reaction where user_id=$1 order by accepted_at`, [actor.user.id])).rows;
+  }
+  return { round, actor, home, tabs, action, post, status, sent, reactions };
+}
+
+test("golden cheer serializes two tabs, keeps private confirmation across finish and publishes one public snapshot", async t => {
+  const { round, actor, home, tabs, action, post, status, sent, reactions } = await goldenRound(t, 10);
+  const id = actor.user.id;
+  const other = await player(30);
+  const first = action(actor);
+  const { raceId, racerId, phrase, scope } = first;
+  await oracle.query("insert into collection_equipment(user_id,avatar,title) values($1,'avatar-cap','title-first-cheer')", [id]);
+  await oracle.query("insert into collection_ownership(user_id,item_id) values($1,'title-first-cheer')", [id]);
+  assert.deepEqual(await post(actor, { raceId, scope }, true),
+    { status: 200, data: { goldenUsed: false, retryAtMs: 0, requestStatus: null } });
+  assert.equal((await post(actor, { raceId, scope, requestId: first.requestId }, true)).status, 400);
+  assert.equal((await status(actor, first)).data.requestStatus, "missing");
+  assert.equal((await post(actor, { ...first, proof: home.proof })).status, 403);
+  assert.equal((await post(actor, { ...first, racerId: "absent" })).status, 409);
+  assert.equal((await post(actor, { ...first, phrase: "BOO" })).status, 400);
+  assert.equal((await post(actor, { ...first, expectedPrice: 11 })).data.code, "PRICE_CHANGED");
+  const revoked = { ...actor, session: { ...actor.session, token: randomUUID() } };
+  const expired = action(revoked);
+  assert.equal((await post(revoked, expired)).status, 401);
+  assert.equal((await status(revoked, expired)).status, 401);
+  assert.deepEqual(await reactions(actor), []);
+  assert.equal(sent.length, 0);
+  const second = { ...action(actor), proof: tabs[1].proof };
+  const results = await Promise.all([post(actor, first), post(actor, second)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 429]);
+  const index = results.findIndex(r => r.status === 200);
+  const winner = [first, second][index];
+  const { requestId } = winner;
+  const receipt = results[index];
+  const { retryAtMs } = receipt.data;
+  const accepted = new Date(retryAtMs - 3000);
+  assert.deepEqual(await reactions(actor), [
+    { request_id: requestId, race_id: raceId, racer_id: racerId, golden: true, kind: "cheer", phrase, accepted_at: accepted },
+  ]);
+  const saved = await originals(actor);
+  assert.equal(saved.points, 0);
+  assert.equal(saved.ledger.length, 1);
+  const [entry] = saved.ledger;
+  assert.deepEqual([entry.type, entry.amount, entry.balance_after, entry.reference_id], ["GOLDEN_CHEER", -10, 0, raceId]);
+  assert.equal(saved.activities.length, 1);
+  assert.equal(saved.activities[0].source_id, requestId);
+  assert.deepEqual(saved.activities[0].payload.event, { type: "reaction", kind: "cheer", raceId, golden: true });
+  const { rows: [{ nickname }] } = await oracle.query("select nickname from player_profile where user_id=$1", [id]);
+  assert.deepEqual(sent, [{
+    raceId, racerId, phrase, golden: true, senderKey: tabs[index].key, nickname,
+    avatar: "avatar-cap", title: "title-first-cheer", sequence: 1, serverTime: accepted.toISOString(),
+    publicId: createHash("sha256").update(requestId).digest("hex"),
+  }]);
+  assert.deepEqual(await status(actor, winner), { status: 200, data: { goldenUsed: true, retryAtMs, requestStatus: "accepted" } });
+  const conflict = { ...winner, phrase: "WIN" };
+  assert.equal((await status(actor, conflict)).data.requestStatus, "conflict");
+  assert.equal((await post(actor, conflict)).data.code, "KEY_CONFLICT");
+  assert.equal((await post(actor, { raceId, racerId, requestId, phrase, proof: tabs[1].proof })).data.code, "KEY_CONFLICT");
+  assert.equal((await status(other, winner)).status, 403);
+  assert.equal((await post(other, winner, false, scope)).status, 403);
+  assert.equal((await post(other, { ...winner, proof: tabs[1].proof })).data.code, "SESSION_CHANGED");
+  assert.equal((await originals(other)).points, 30);
+  assert.deepEqual(await reactions(other), []);
+  assert.deepEqual(await originals(actor), saved);
+  await oracle.query("update achievement_reaction set accepted_at=accepted_at-interval '3 seconds' where user_id=$1", [id]);
+  assert.equal((await post(actor, action(actor))).data.code, "GOLDEN_ALREADY_USED");
+  assert.equal((await status(actor, winner)).data.retryAtMs, retryAtMs - 3000);
+  await oracle.query("update achievement_reaction set accepted_at=$1 where user_id=$2", [accepted, id]);
+  await round.finish();
+  assert.equal((await post(actor, action(actor))).data.code, "CHEERING_CLOSED");
+  assert.equal((await status(actor, winner)).data.requestStatus, "accepted");
+  assert.deepEqual(await post(actor, { ...winner, proof: "closed" }), receipt);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(await originals(actor), saved);
+
+  // The result frame can win the race against the post-commit broadcast.
+  const feed = createRaceFeed(() => readCurrentRace(oracle));
+  const subscribe = async () => {
+    const request = new Request("http://localhost/api/races/events", { signal: AbortSignal.timeout(3000) });
+    const reader = (await feed.events(request)).body!.getReader();
+    t.after(() => reader.cancel());
+    const opening = new TextDecoder().decode((await reader.read()).value);
+    assert.match(opening, /"status":"RESULT"/);
+    assert.doesNotMatch(opening, /event: cheer/);
+    return reader;
+  };
+  const reader = await subscribe();
+  feed.broadcastCheer(sent[0]);
+  const frame = new TextDecoder().decode((await reader.read()).value);
+  assert.equal(frame, "event: cheer\ndata: " + JSON.stringify(sent[0]) + "\n\n");
+  await subscribe();
+  await reader.cancel();
+});
+
+test("golden and free requests compete under one lock, 9P is rejected without a cooldown", async t => {
+  const { round, actor, tabs, action, post, status, sent, reactions } = await goldenRound(t, 9);
+  const request = action(actor);
+  const { raceId, racerId } = request;
+  const original = await originals(actor);
+  assert.equal((await post(actor, request)).data.code, "INSUFFICIENT_POINTS");
+  assert.deepEqual(await originals(actor), original);
+  assert.deepEqual(await reactions(actor), []);
+  assert.deepEqual((await status(actor, request)).data, { requestStatus: "missing", goldenUsed: false, retryAtMs: 0 });
+  assert.equal(sent.length, 0);
+  await oracle.query('update "user" set points=30 where id=$1', [actor.user.id]);
+  const free = { raceId, racerId, proof: tabs[1].proof, requestId: randomUUID(), phrase: "BOO" };
+  const results = await Promise.all([post(actor, request), post(actor, free)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 429]);
+  const paid = results[0].status === 200;
+  const saved = await originals(actor);
+  assert.equal(saved.points, paid ? 20 : 30);
+  assert.equal(saved.ledger.length, paid ? 1 : 0);
+  assert.equal(saved.activities.length, 1);
+  assert.equal(sent.length, 1);
+  assert.deepEqual((await reactions(actor)).map(r => r.request_id), [paid ? request.requestId : free.requestId]);
+  assert.equal((await status(actor, request)).data.retryAtMs, results[0].data.retryAtMs);
+  await round.finish();
+});
+
+for (const [table, timing] of [
+  ['"user"', "after update of points"], ["point_ledger", "after insert"], ["achievement_activity", "before insert"],
+]) {
+  test("golden transaction rolls back at " + table + " and same-key retries commit once", async t => {
+    const { round, actor, tabs, action, post, status, sent, reactions } = await goldenRound(t, 30);
+    const request = action(actor);
+    const { raceId, racerId } = request;
+    const free = { raceId, racerId, proof: tabs[1].proof, requestId: randomUUID(), phrase: "WIN" };
+    assert.equal((await post(actor, free)).status, 200);
+    await oracle.query("update achievement_reaction set accepted_at=accepted_at-interval '4 seconds' where user_id=$1",
+      [actor.user.id]);
+    const original = await originals(actor);
+    const previous = await reactions(actor);
+    const before = await status(actor, request);
+    assert.equal(before.data.retryAtMs, previous[0].accepted_at.getTime() + 3000);
+    assert.equal((await post(actor, { ...request, requestId: free.requestId })).data.code, "KEY_CONFLICT");
+    sent.length = 0;
+    await oracle.query(`create function fail_golden() returns trigger language plpgsql as $$
+      begin raise exception 'rollback'; end $$;
+      create trigger fail_golden ${timing} on ${table} for each row execute function fail_golden()`);
+    try {
+      assert.deepEqual(await post(actor, request), { status: 503, data: { code: "CHEER_UNAVAILABLE" } });
+      assert.deepEqual(await originals(actor), original);
+      assert.deepEqual(await reactions(actor), previous);
+      assert.deepEqual(await status(actor, request), before);
+      assert.equal(sent.length, 0);
+    } finally {
+      await oracle.query(`drop trigger fail_golden on ${table}; drop function fail_golden()`);
+    }
+    const [a, b] = await Promise.all([post(actor, request), post(actor, request)]);
+    assert.equal(a.status, 200);
+    assert.deepEqual(b, a);
+    assert.equal(sent.length, 1);
+    const committed = await originals(actor);
+    assert.equal(committed.points, 20);
+    assert.equal(committed.ledger.length, 1);
+    assert.equal(committed.activities.length, 2);
+    assert.equal((await reactions(actor)).length, 2);
+    await round.finish();
+  });
+}

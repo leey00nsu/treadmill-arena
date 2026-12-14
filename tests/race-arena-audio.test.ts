@@ -104,7 +104,10 @@ function fixture(t: TestContext) {
   });
   t.mock.method(Math, "random", () => 0);
   const mixer = new ArenaMixer(context as unknown as AudioContext, new Gain() as unknown as GainNode,
-    arenaSoundDefaults(50));
+    arenaSoundDefaults(50), {
+      getBuffer: id => ({ id } as unknown as AudioBuffer),
+      interruptCrowd: () => true,
+    });
   const audio = new ArenaAudio();
   t.after(audio.pause);
   function sync(race: RaceSnapshot, now: number) {
@@ -127,12 +130,13 @@ function fixture(t: TestContext) {
       goVisible: visible === "go",
     });
   }
+  const golden = () => starts.filter(s => s.buffer.id.startsWith("crowd-golden-"));
   const voices = () => starts.filter(s => s.input === (mixer.inputs.announcer as unknown as Gain));
   const victories = () => starts.filter(s => s.buffer.id === "gold-cartridge");
   const ids = () => voices().map(s => s.buffer.id);
   const loops = () => starts.filter(s => s.loop);
   return {
-    audio, mixer, context, sync, draw, requests, voices, ids, loops, victories, duck: gains[0], delayed, badDecode, badStart,
+    audio, mixer, context, sync, draw, golden, requests, voices, ids, loops, victories, duck: gains[0], delayed, badDecode, badStart,
   };
 }
 
@@ -474,4 +478,48 @@ test("승리곡 디코딩 실패에도 우승 중계와 다음 대기곡은 정�
   assert.equal(victories().length, 0);
   sync(waiting, 85_000);
   assert.deepEqual(loops().map(s => s.buffer.id), ["coin-flip-club"]);
+});
+
+test("황금 응원은 표시 시작에 관중 채널 한 번만 쓰고 중단·무음·다음 경기에는 즉시 멈춘다", t => {
+  const { audio, sync, mixer, golden } = fixture(t);
+  audio.goldenCrowd(["muted"], ["muted"]);
+  sync(racing, 0);
+  mixer.setLevel("crowd", 0);
+  audio.goldenCrowd(["zero"], ["zero"]);
+  mixer.setLevel("crowd", 50);
+  audio.goldenCrowd([], ["zero"]);
+  assert.equal(golden().length, 0);
+  audio.goldenCrowd(["a", "b"], ["a", "b"]);
+  audio.goldenCrowd(["c"], ["a", "c"]);
+  assert.equal(golden().length, 1);
+  assert.equal(golden()[0].input?.output, mixer.inputs.crowd);
+  assert.equal(golden()[0].loop, false);
+  sync(result, 70_000);
+  assert.deepEqual(golden()[0].stops, []);
+  audio.goldenCrowd([], ["c"]);
+  assert.deepEqual(golden()[0].stops, [undefined]);
+  audio.goldenCrowd(["d"], ["d"]);
+  mixer.setLevel("crowd", 0);
+  assert.deepEqual(golden()[1].stops, [undefined]);
+  mixer.setLevel("crowd", 50);
+  audio.goldenCrowd(["e"], ["e"]);
+  sync({ ...betting, raceId: "next", roundNumber: 2 }, 71_000);
+  assert.deepEqual(golden()[2].stops, [undefined]);
+  audio.goldenCrowd(["f"], ["f"]);
+  audio.pause();
+  assert.deepEqual(golden()[3].stops, [undefined]);
+});
+
+test("황금 음원 시작 실패는 직전 성공을 바꾸지 않고 다음 표시부터 다시 선택한다", t => {
+  const { audio, sync, golden, badStart } = fixture(t);
+  sync(racing, 0);
+  audio.goldenCrowd(["a"], ["a"]);
+  golden()[0].onended!();
+  badStart.add("crowd-golden-airhorn");
+  audio.goldenCrowd(["b"], ["b"]);
+  badStart.clear();
+  audio.goldenCrowd([], ["b"]);
+  assert.equal(golden().length, 1);
+  audio.goldenCrowd(["c"], ["c"]);
+  assert.deepEqual(golden().map(s => s.buffer.id), ["crowd-golden-fanfare", "crowd-golden-airhorn"]);
 });

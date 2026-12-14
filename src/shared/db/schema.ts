@@ -18,7 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AchievementActivity, AchievementProgress } from "../../entities/achievements/rules.server";
 import type { Equipment } from "../../entities/collection/types";
-import type { ReactionKind } from "../cheers";
+import type { Phrase, ReactionKind } from "../cheers";
 import type { TrackPreset, TrackSettings } from "../replay/track";
 import type { RaceSimulationResult } from "../replay/result";
 
@@ -513,6 +513,8 @@ export const achievementReaction = pgTable(
     raceId: uuid("race_id").notNull(),
     racerId: text("racer_id").notNull(),
     kind: text("kind").$type<ReactionKind>().notNull(),
+    golden: boolean("golden").default(false).notNull(),
+    phrase: text("phrase").$type<Phrase>(),
     viewingMs: integer("viewing_ms").notNull(),
     acceptedAt: achievementTime("accepted_at"),
     processedAt: raceTime("processed_at"),
@@ -524,6 +526,12 @@ export const achievementReaction = pgTable(
       columns: [t.raceId, t.racerId],
       foreignColumns: [raceEntries.raceId, raceEntries.racerId],
     }),
+    uniqueIndex("achievement_reaction_golden_unique").on(t.userId, t.raceId).where(sql`${t.golden}`),
+    check("achievement_reaction_golden_check", sql`
+      (not ${t.golden} and ${t.phrase} is null) or
+      (${t.golden} and ${t.kind} = 'cheer' and ${t.phrase} is not null
+        and ${t.phrase} in ('WIN', 'HOLD_ON', 'PUSH', 'ALL_IN'))
+    `),
     index("achievement_reaction_cooldown_idx").on(t.userId, t.acceptedAt),
     index("achievement_reaction_pending_idx").on(t.raceId, t.userId).where(sql`${t.processedAt} is null`),
     check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 70000`),

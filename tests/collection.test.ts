@@ -2,23 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inventoryCatalog, onSale, publicCatalog, unreleasedRewards } from "../src/entities/collection/catalog";
 
-test("133 public items, 110 live rewards and four unreleased items", () => {
-  assert.equal(inventoryCatalog.length, 143);
-  assert.equal(new Set(inventoryCatalog.map(i => i.id)).size, 143);
-  assert.equal(inventoryCatalog.filter(i => i.source === "achievement").length, 110);
-  assert.equal(new Set(publicCatalog.map(item => item.id)).size, 133);
+test("134 public items, 111 live rewards and three unreleased items", () => {
+  assert.equal(inventoryCatalog.length, 144);
+  assert.equal(new Set(inventoryCatalog.map(i => i.id)).size, 144);
+  assert.equal(inventoryCatalog.filter(i => i.source === "achievement").length, 111);
+  assert.equal(new Set(publicCatalog.map(item => item.id)).size, 134);
   assert.equal(publicCatalog.filter(i => i.kind === "avatar").length, 39);
-  assert.equal(publicCatalog.filter(i => i.kind === "title").length, 94);
+  assert.equal(publicCatalog.filter(i => i.kind === "title").length, 95);
   assert.deepEqual(unreleasedRewards.filter(item => item.source === "achievement")
     .map(item => [item.name, item.grade, item.condition]).sort(), [
-    ["황금 목소리", "epic", "황금 응원 10회"], ["구단주", "rare", "첫 스폰서 계약"],
+    ["구단주", "rare", "첫 스폰서 계약"],
     ["평생 스폰서", "legendary", "누적 후원 30일"], ["방송국 사장", "epic", "전광판 광고 10회 노출"],
   ].sort());
   for (const item of unreleasedRewards) {
     assert.equal(item.kind, "title");
     assert.ok(!inventoryCatalog.some(i => i.id === item.id || i.name === item.name));
   }
-  for (const [kind, counts] of [["avatar", [4, 4, 5, 19, 7]], ["title", [0, 25, 27, 22, 20]]] as const) {
+  for (const [kind, counts] of [["avatar", [4, 4, 5, 19, 7]], ["title", [0, 25, 27, 23, 20]]] as const) {
     assert.deepEqual(["basic", "common", "rare", "epic", "legendary"].map(grade =>
       publicCatalog.filter(i => i.kind === kind && i.grade === grade).length), counts);
   }
@@ -54,7 +54,7 @@ test("free rights and each always-on shop price match the individual offers", ()
 
 test("achievement previews have the specified grades and conditions without a sale price", () => {
   const rewards = publicCatalog.filter(i => i.source === "achievement");
-  assert.equal(rewards.length, 100);
+  assert.equal(rewards.length, 101);
   assert.deepEqual(publicCatalog.find(item => item.id === "title-mood-maker"), {
     id: "title-mood-maker", kind: "title", name: "분위기 메이커", grade: "rare",
     source: "achievement", condition: "응원·야유 합산 누적 10회",
@@ -70,6 +70,7 @@ test("achievement previews have the specified grades and conditions without a sa
     ["title", "epic", "올인의 화신", "한 번에 100P 이상 ALL-IN을 접수한 경기에서 승리"], ["title", "rare", "인간 지표", "5연패"],
     ["title", "epic", "파산 전문가", "구제금 10회 수령"], ["title", "epic", "불사조", "구제 후 잔액 100P 이상 회복"],
     ["title", "common", "수박 팬", "수박에 10경기 베팅"], ["title", "legendary", "수박 협회장", "수박 우승 30회 적중"],
+    ["title", "epic", "황금 목소리", "황금 응원 10회"],
     ["title", "epic", "응원단장", "응원만 누적 500회"], ["title", "rare", "분위기 메이커", "응원·야유 합산 누적 10회"],
     ["title", "rare", "승리 수집가", "누적 30승"], ["title", "rare", "목청 대장", "응원만 누적 50회"],
     ["title", "common", "관전 입문", "서로 다른 경기 10회 관전"],

@@ -21,7 +21,7 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
   switch (frame.kind) {
     case "countdown":
       return frame.cue === null ? <strong className={styles.wait}>출발 대기</strong> : (
-        <strong key={frame.cue} className={styles.cue} data-go={frame.cue === "GO!"}>
+        <strong key={frame.cue} data-arena-banner="countdown" className={styles.cue} data-go={frame.cue === "GO!"}>
           {frame.cue}
         </strong>
       );
@@ -32,7 +32,7 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
           {!reduced && frame.players.map(({ x, y, offscreen }, index) => !offscreen && (
             <Burst key={index} x={Math.max(0, Math.min(100, x))} y={Math.max(0, Math.min(100, y))} />
           ))}
-          <div className={styles.ko} data-many={frame.players.length > 2}>
+          <div data-arena-banner="knockout" className={styles.ko} data-many={frame.players.length > 2}>
             <strong>KO!</strong>
             <div className={styles.names}>
               {frame.players.map(({ name }, index) => <span key={index}>{name} 탈락</span>)}
@@ -42,7 +42,7 @@ function Overlay({ frame, reduced }: { frame: EffectFrame; reduced: boolean }) {
       );
     case "winner":
       return (
-        <div className={styles.victory}>
+        <div data-arena-banner="winner" className={styles.victory}>
           {!reduced && <><Burst x={18} y={42} /><Burst x={82} y={35} /></>}
           <PixelArt name="trophy" size={72} />
           <strong>{frame.name} 우승!</strong>

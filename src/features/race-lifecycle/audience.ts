@@ -166,9 +166,9 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
     return count > changes.length ? snapshot() : changes.slice(-count).join("");
   }
 
-  function audienceKey(login: CheerLogin, proof: string) {
+  function audienceKey(login: CheerLogin, proof: string, arenaOnly = false) {
     const connection = connections.get(proof);
-    if (connection?.login && connection.validUntil > now() &&
+    if (connection?.login && (!arenaOnly || connection.arenaClockOffset !== undefined) && connection.validUntil > now() &&
         connection.login.userId === login.userId && connection.login.token === login.token) return connection.member.key;
   }
 

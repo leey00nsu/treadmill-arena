@@ -169,7 +169,7 @@ export class CheerBoard {
   receive(value: unknown, sync: ArenaSync, openedAt = -Infinity) {
     const event = value as CheerEvent;
     const race = sync.snapshot;
-    if (!event || race.status !== "RACING" || race.raceId !== event.raceId ||
+    if (!event || event.golden || race.status !== "RACING" || race.raceId !== event.raceId ||
         !Number.isSafeInteger(event.sequence) || event.sequence <= this.sequence ||
         !this.members.has(event.senderKey) ||
         (event.nickname !== undefined && !isPublicNickname(event.nickname)) ||

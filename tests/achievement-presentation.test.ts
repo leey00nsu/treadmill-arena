@@ -21,13 +21,13 @@ const titles = [
   "스피드광", "등산 전문가", "빙판의 지배자", "난투극 전문가", "정석의 달인", "모든 지형 정복", "오버타임",
   "질긴 생명력", "불도저", "뉴턴도 놀랐다", "인간 지표", "파산 전문가", "불사조", "1초 컷", "과학입니다",
   "그래도 사랑해", "배신자", "첫 함성", "야유 입문", "분위기 메이커", "목청 대장", "응원단장", "인간 확성기", "응원의 힘",
-  "저주의 힘", "역효과", "끝까지 함께", "관중석 터줏대감", "신입 관전자", "단골손님", "개근왕", "백일의 기적",
+  "저주의 힘", "역효과", "끝까지 함께", "관중석 터줏대감", "황금 목소리", "신입 관전자", "단골손님", "개근왕", "백일의 기적",
   "관전 입문", "경기장 주민", "산증인", "첫 쇼핑", "수집가", "패셔니스타", "VIP 고객", "풀세트", "저축왕", "걸어 다니는 은행",
   "계란으로 바위치기", "미끄러지는 게 특기", "오리는 물을 좋아해", "무거운 건 못 참지", "과속 단속", "방수 불가",
   "3분은 너무 길어", "데굴데굴", "취향 확실",
 ];
 
-test("owner outfits resolve all 22 avatars and 88 titles without changing the public store", () => {
+test("owner outfits resolve all 22 avatars and 89 titles without changing the public store", () => {
   const catalog = accountCatalog(publicCatalog, {
     points: 0, equipped: { avatar: "default", title: null }, owned: extraRewards.map(item => item.id), extraItems: extraRewards,
   });
@@ -38,7 +38,7 @@ test("owner outfits resolve all 22 avatars and 88 titles without changing the pu
     const equipment = { avatar: "default", title: null, [item.kind]: item.id };
     assert.equal(outfit(catalog, equipment)[item.kind], item);
   }
-  assert.equal(accountCatalog(publicCatalog).length, 133);
+  assert.equal(accountCatalog(publicCatalog).length, 134);
   assert.deepEqual(outfit(accountCatalog(publicCatalog), { avatar: "avatar-rainbow-duck", title: "title-taste" }),
     { avatar: publicCatalog[0], title: undefined });
 });
@@ -79,7 +79,7 @@ test("filters keep anonymous locks, while profile slots retain earned order only
   const items = visibleAchievements(new Set(featured)).map(goal => "locked" in goal ? goal : {
     ...goal, current: 0, earnedPercent: 25, completedAt: featured.includes(goal.id) ? "2026-12-14T00:00:00Z" : null,
   });
-  assert.equal(filterItems(items, "all", "all").length, 110);
+  assert.equal(filterItems(items, "all", "all").length, 111);
   assert.equal(filterItems(items, "all", "earned").length, 3);
   assert.equal(filterItems(items, "fandom", "earned").length, 0);
   assert.equal(filterItems(items, "fandom", "pending").length, 36);

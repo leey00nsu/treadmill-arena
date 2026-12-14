@@ -282,8 +282,8 @@ test("only owned rewards can be equipped, none can be bought, stale private IDs 
   const owner = await account();
   const other = await account();
   const rewards = ["avatar-burning-dice", "title-prophet", "avatar-golden-dice", "title-regular",
-    "title-win-collector", "title-big-voice", "title-view-rookie"];
-  const stale = ["title-owner", "title-golden-voice", "title-sponsor", "title-broadcaster", "title-egg-rock"];
+    "title-win-collector", "title-big-voice", "title-view-rookie", "title-golden-voice"];
+  const stale = ["title-owner", "title-sponsor", "title-broadcaster", "title-egg-rock"];
   await oracle.query("insert into collection_ownership(user_id,item_id) select $1, unnest($2::text[])",
     [owner.user.id, [...rewards, ...stale]]);
   const { data } = await request(owner);

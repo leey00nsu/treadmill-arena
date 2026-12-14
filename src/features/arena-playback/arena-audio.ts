@@ -79,7 +79,12 @@ export class ArenaAudio {
     this.recovering = true;
   }
 
+  goldenCrowd(started: readonly string[], visible: readonly string[]) {
+    this.mixer?.goldenCrowd(started, visible);
+  }
+
   pause = () => {
+    this.goldenCrowd([], []);
     this.pending.abort();
     this.loading.clear();
     this.queue = [];
@@ -98,6 +103,7 @@ export class ArenaAudio {
     if (!mixer) return;
     this.mixer = mixer;
     const previous = this.race;
+    if (previous?.raceId !== race.raceId) this.goldenCrowd([], []);
     this.race = race;
     const wasSpeakingEnabled = this.voice;
     this.voice = mixer.inputs.announcer.gain.value > 0;

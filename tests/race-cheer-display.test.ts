@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { audienceTitles } from "../src/features/arena-playback/audience-titles";
-import { seatAudience } from "../src/features/arena-playback/audience";
+import { audienceSeatOrder, audienceSeats, seatAudience } from "../src/features/arena-playback/audience";
 import { bubblePosition, CheerBoard } from "../src/features/arena-playback/cheer-board";
 import { nextCheerChoice, type CheerChoice } from "../src/features/arena-playback/cheer-selection";
+import { receiveReaction } from "../src/features/arena-playback/controller";
+import { GoldenBoard } from "../src/features/arena-playback/golden-board";
+import { createSeatedAudience } from "../src/features/arena-playback/seating";
 import { SpectatorMotion } from "../src/features/arena-playback/spectator-motion";
 import { createArenaSync } from "../src/features/arena-playback/sync";
 import { EffectAudio } from "../src/shared/ui/pixel/effect-audio";
@@ -168,14 +171,15 @@ test("10석 13명 세 창에서 11번 응원은 대기 방향 또는 본인 좌�
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
   const initial = members.slice(0, 13);
   const after = initial.slice(1);
+  const priority = audienceSeatOrder(audienceSeats([6], [2]));
   const windows = [
-    ["2",  [1,2,3,4,5,6,7,8,9,10], [11,2,3,4,5,6,7,8,9,10]],
-    ["11", [1,2,3,4,5,6,7,8,9,11], [10,2,3,4,5,6,7,8,9,11]],
-    ["13", [1,2,3,4,5,6,7,8,9,13], [10,2,3,4,5,6,7,8,9,13]],
+    ["2",  [1,4,5,8,9,10,2,3,6,7], [11,4,5,8,9,10,2,3,6,7]],
+    ["11", [1,4,5,8,9,11,2,3,6,7], [10,4,5,8,9,11,2,3,6,7]],
+    ["13", [1,4,5,8,9,13,2,3,6,7], [10,4,5,8,9,13,2,3,6,7]],
   ] as const;
   const views = windows.map(([selfKey, before, expected]) => {
     const board = new CheerBoard(Date.now);
-    const placement = seatAudience(initial, selfKey, 10);
+    const placement = seatAudience(initial, selfKey, priority);
     board.setAudience({ selfKey, members: initial, sequence: 13 });
     assert.deepEqual(placement.seats.map(m => m?.order), before);
     assert.ok(board.receive({ ...cheer(1, "11"), nickname: "관객#01234567" }, sync));
@@ -188,7 +192,7 @@ test("10석 13명 세 창에서 11번 응원은 대기 방향 또는 본인 좌�
   t.mock.timers.tick(1000);
   for (const { board, selfKey, placement, expected } of views) {
     board.setAudience({ selfKey, members: after, sequence: 14 });
-    const updated = seatAudience(after, selfKey, 10, placement);
+    const updated = seatAudience(after, selfKey, priority, placement);
     assert.deepEqual(updated.seats.map(m => m?.order), expected);
     assert.equal(updated.waiting.get("11"), selfKey === "13" ? "left" : undefined);
     assert.equal(board.receive(cheer(3, "1"), sync), false);
@@ -280,14 +284,14 @@ test("대기자의 야유 칭호는 현재 장착을 따르고 퇴장·자리 �
   const sender = { key: "3", pointerType: "mouse" };
   const show = () => audienceTitles([beast, vip], roster, board.getSnapshot(), sender);
   board.setAudience({ members: roster, selfKey: "1", sequence: 3 });
-  const initial = seatAudience(roster, "1", 2);
+  const initial = seatAudience(roster, "1", [0, 1]);
   assert.ok(initial.waiting.has("3"));
   assert.equal(board.receive({ ...cheer(8, "3"), phrase: "BOO" }, sync), "boo");
   assert.deepEqual([...show().bubbles], [[8, vip]]);
   t.mock.timers.tick(1000);
   roster = [titled[0], { ...titled[2], title: beast.id }];
   board.setAudience({ members: roster, selfKey: "1", sequence: 4 });
-  const seated = seatAudience(roster, "1", 2, initial);
+  const seated = seatAudience(roster, "1", [0, 1], initial);
   assert.equal(seated.seats[1]?.key, "3");
   assert.deepEqual([...show().bubbles], [[8, beast]]);
   assert.equal(board.getSnapshot()[0].until, 2500);
@@ -297,7 +301,7 @@ test("대기자의 야유 칭호는 현재 장착을 따르고 퇴장·자리 �
   assert.equal(board.getSnapshot().length, 1);
   roster = [titled[0], { ...members[3], title: vip.id }];
   board.setAudience({ members: roster, selfKey: "1", sequence: 6 });
-  assert.equal(seatAudience(roster, "1", 2, seated).seats[1]?.key, "4");
+  assert.equal(seatAudience(roster, "1", [0, 1], seated).seats[1]?.key, "4");
   assert.deepEqual(show(), { seat: undefined, bubbles: new Map() });
   assert.equal(board.receive(cheer(9, "3", 1000), sync), false);
   assert.equal(board.receive(cheer(10, "4", 1000), sync), "cheer");
@@ -327,7 +331,9 @@ async function reactionFixture(t: TestContext) {
     state = "running";
     async resume() {}
     async close() {}
-    createGain() { return { gain: { value: 0 }, connect() {}, disconnect() {} }; }
+    createGain() {
+      return { gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {}, disconnect() {} };
+    }
     async decodeAudioData(bytes: ArrayBuffer) { return new TextDecoder().decode(bytes); }
     createBufferSource() {
       return {
@@ -519,4 +525,112 @@ test("미장착자도 이름만 표시하고 응원·야유 만료 후 최신 �
   t.mock.timers.tick(1);
   assert.deepEqual(show(updated).seat, { key: "2", nickname, title: vip });
   assert.equal(show(updated.filter(m => m.key !== "2")).seat, undefined);
+});
+
+test("황금 방송 수신 시 대기 좌우·미상 중앙을 고정하고 퇴장·착석·시점 변경 후에도 순서를 지킨다", () => {
+  const audience = createSeatedAudience();
+  const roster = Array.from({ length: 48 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  assert.ok(audience.receiveSelf({ key: "1", proof: "proof" }));
+  assert.ok(audience.receive({ type: "snapshot", sequence: 1, members: roster }));
+  const free = new CheerBoard();
+  const board = new GoldenBoard();
+  board.setAudience(audience);
+  board.sync(sync.snapshot);
+  const senders = ["1", "2", "3", "missing", "47", "48", "4", "6", "7"];
+  senders.forEach((sender, i) => {
+    const event = { ...cheer(i + 1, sender), avatar: "default", title: null, nickname: "황금관객",
+      golden: true, publicId: String(i + 1).repeat(64) };
+    assert.equal(receiveReaction(event, sync, 0, free, board), false);
+  });
+  assert.deepEqual(free.getSnapshot(), []);
+  const frame = { width: 390, height: 300, blocked: [], measure: () => ({ width: 245, height: 76 }),
+    projectSeat: (key: string) => audience.getPlacement()?.seats.some(m => m?.key === key)
+      ? { x: 60, y: 120, size: 20, angle: 0, edge: null } : undefined };
+  const first = board.draw({ ...frame, at: 0 });
+  assert.deepEqual(first.visible.map(v => v.item.senderKey), ["1", "2", "3"]);
+  assert.deepEqual([...audience.getPlacement()!.waiting], [["47", "left"], ["48", "right"]]);
+  assert.ok(audience.receive({ type: "leave", sequence: 2, key: "5" }));
+  assert.equal(audience.getSection("47"), "front");
+  assert.ok(audience.receive({ type: "leave", sequence: 3, key: "48" }));
+  const moved = board.draw({ ...frame, at: 2000, projectSeat: () =>
+    ({ x: 390, y: 60, size: 0, angle: 0, edge: "outside" }) });
+  assert.deepEqual(moved.started, []);
+  assert.deepEqual(moved.visible.map(v => v.remainingMs), [2000, 2000, 2000]);
+  const next = board.draw({ ...frame, at: 4000 });
+  assert.deepEqual(next.visible.map(v => [v.item.senderKey, v.item.section, v.pointer.edge]), [
+    ["missing", "front", "waiting"], ["47", "left", null], ["48", "right", "waiting"],
+  ]);
+  assert.deepEqual(next.visible.map(v => v.remainingMs), [4000, 4000, 4000]);
+  assert.deepEqual(board.draw({ ...frame, at: 8000 }).visible.map(v => v.item.senderKey), ["4", "6", "7"]);
+  assert.deepEqual(board.draw({ ...frame, at: 12000 }).visible, []);
+});
+
+test("황금 SSE는 무료 투표와 분리하고 본인 만료 뒤 같은 요청과 다른 창을 구별한다", async t => {
+  const { audio, started, end, board: free } = await reactionFixture(t);
+  const board = new GoldenBoard();
+  board.sync(sync.snapshot);
+  const appearance = { avatar: "default", title: null, nickname: "황금관객" };
+  const event = { ...cheer(1), ...appearance, golden: true, phrase: "WIN", publicId: "1".repeat(64) } as const;
+  const draw = () => {
+    const frame = board.draw({ at: Date.now(), width: 288, height: 220, blocked: [],
+      projectSeat: () => undefined, measure: () => ({ width: 286, height: 112 }) });
+    audio.mixer!.goldenCrowd(frame.started, frame.visible.map(v => v.item.id));
+    return frame;
+  };
+  assert.ok(board.optimistic({ publicId: event.publicId, senderKey: "1", request: {
+    raceId: "race", racerId: "수박", phrase: "WIN", proof: "proof", requestId: "id",
+    expectedPrice: 10, scope: "user", golden: true,
+  } }, appearance));
+  assert.equal(draw().started.length, 1);
+  end();
+  assert.equal(receiveReaction(event, sync, 0, free, board), false);
+  assert.deepEqual(draw().started, []);
+  t.mock.timers.tick(3000);
+  assert.equal(receiveReaction(cheer(2, "1", 3000), sync, 0, free, board), "cheer");
+  assert.equal(draw().visible[0].remainingMs, 1000);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(draw().visible, []);
+  assert.equal(receiveReaction(event, sync, 0, free, board), false);
+  assert.deepEqual(draw().started, []);
+  assert.deepEqual(draw().visible, []);
+  assert.deepEqual(started, ["/pixel/audio/crowd-golden-fanfare.mp3"]);
+  const other = { ...event, senderKey: "2", sequence: 3, publicId: "2".repeat(64) };
+  assert.equal(receiveReaction(other, sync, 0, free, board), false);
+  assert.equal(draw().started.length, 1);
+  assert.equal(receiveReaction(other, sync, 0, free, board), false);
+  assert.deepEqual(draw().started, []);
+  assert.deepEqual(draw().visible.map(v => v.item.senderKey), ["2"]);
+  assert.deepEqual(free.getSnapshot().map(v => v.sequence), [2]);
+  assert.deepEqual(started, ["/pixel/audio/crowd-golden-fanfare.mp3", "/pixel/audio/crowd-golden-airhorn.mp3"]);
+});
+
+test("우승 환호는 재생 중인 황금 효과음을 멈추고 뒤따르는 황금 응원에 끊기지 않는다", async t => {
+  const { audio, started, stopped, end } = await reactionFixture(t);
+  audio.mixer!.goldenCrowd(["a"], ["a"]);
+  audio.play("winner");
+  audio.mixer!.goldenCrowd(["b"], ["a", "b"]);
+  assert.deepEqual(started, ["/pixel/audio/crowd-golden-fanfare.mp3", "/pixel/audio/winner.wav", "/pixel/audio/crowd-swell.mp3"]);
+  assert.deepEqual(stopped, ["/pixel/audio/crowd-golden-fanfare.mp3"]);
+  end();
+  audio.mixer!.goldenCrowd(["c"], ["c"]);
+  assert.equal(started[3], "/pixel/audio/crowd-golden-airhorn.mp3");
+});
+
+test("작은 응원과 야유는 방향 표시에서 좌석으로 돌아올 때 새 폭에 맞춰 화살표와 꼬리를 배치한다", () => {
+  for (const [width, height, w, h] of [[320, 224, 128, 31], [390, 280, 134, 37], [1440, 440, 168, 46]]) {
+    for (const x of [0, width]) {
+      const point = { x, y: 100, angle: x ? 0 : Math.PI, size: 0, edge: "outside" } as const;
+      const edgeWidth = 143;
+      for (const mode of ["front", "top"] as const) {
+        const edge = bubblePosition(point, width, height, edgeWidth, 31, mode === "top" ? 70 : undefined, undefined, mode);
+        assert.equal(edge.left, x ? width - edgeWidth - 6 : 6);
+        assert.ok(edge.top >= 4 && edge.top + 31 <= height - 4);
+      }
+      const seat = { ...point, x: x ? width - 30 : 30, size: 18, edge: null };
+      const visible = bubblePosition(seat, width, height, w, h);
+      assert.equal(visible.left + visible.tail, seat.x);
+      assert.equal(visible.top + h, seat.y - 10);
+      assert.ok(visible.left >= 4 && visible.left + w <= width - 4);
+    }
+  }
 });

@@ -1,0 +1,52 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>황금 확성기 · 제안</title>
+<style>body{background:#0a0a0a;color:#faf5dc;font:17px/1.65 system-ui;margin:auto;max-width:920px;padding:4vw}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:22px}article{background:#191919;padding:18px;border:3px solid #474340}b,h1{color:#ffcf45}small{color:#8ce7d1}figure{text-align:center;margin:12px 0;background:repeating-linear-gradient(#101010 0 33px,#211814 33px 36px);padding:28px 0 10px;min-height:205px;display:grid;align-content:end;justify-items:center}strong{border:3px solid #69dbb3;background:#151515;padding:6px 10px;line-height:1.4;font-size:14px}article+article strong{font-size:clamp(17px,5vw,21px);border:4px solid #ffd651;background:#301905;color:#fff1b1;box-shadow:4px 4px #ad560e}svg{width:54px;margin:15px auto 4px;display:block;shape-rendering:crispEdges}p{color:#cbc8c1}i{font-style:normal;color:#ffd243;letter-spacing:6px}</style>
+<h1>황금 확성기</h1><small>스펙 검토 · AC-1~12 · 예시 화면이며 포인트를 사용하지 않습니다.</small><section id="verified"><h2>Chrome 실측 · 320px</h2><p>황금 18 → 12px · 일반과 야유 12 → 11px. 두 경기의 레이서와 좌석 배치는 다릅니다. 본문 속 대상을 수박으로 맞춰 측정한 🔮 응원의 경계 상자 면적은 48.3% 줄었습니다.</p><main><div>변경 전<br><img style="width:min(320px,100%)" alt="320px 화면의 큰 황금 응원" src="cheer-before320.png"></div><div>변경 후<br><img style="width:min(320px,100%)" alt="320px 화면의 축소한 황금 응원과 일반 반응" src="cheer-size320.png"></div></main><p><a style="color:#8ce7d1" href="cheer-size390.png">390px</a> · <a style="color:#8ce7d1" href="cheer-size1440.png">데스크톱</a> · <a style="color:#8ce7d1" href="cheer-sizetop.png">탑뷰</a></p></section><section id="sizes"><h2>응원 말풍선 크기 비교</h2>
+<p>같은 레이서와 문구로 비교한 시안입니다. 실제 경기장 적용 전입니다.</p>
+<style>
+#sizes .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+#sizes .sample{background:repeating-linear-gradient(#242424 0 24px,#181818 24px 27px);padding:12px;display:grid;justify-items:center;gap:16px;align-content:start}
+#sizes .msg{font:bold var(--n)/1.27 Galmuri11,monospace;max-width:100%;box-sizing:border-box;word-break:keep-all}
+#sizes .paid{color:#ffcf45;background:black;border:var(--b) solid;padding:.24em .42em}
+#sizes .msg span{display:block;font-size:max(11px,.8em);color:white}
+#sizes .plain{background:#fffaeb;color:#111;padding:.22em .44em;border:var(--b) solid black;box-shadow:inset 0 -3px tomato}
+</style><div class="pair"><div class="sample" style="--b:4px"><b>현재 · 황금 24px / 일반 16px</b><div class="msg paid" style="--n:24px"><span>👾 [수박 팬] 픽셀토끼</span>🔮 수박 미래에서 왔다. 이번 판 우승이다!</div><div class="msg plain" style="--n:16px">픽셀토끼<br>🔥 수박 이겨라!!</div></div><div class="sample" style="--b:3px"><b>제안 · 황금 16px / 일반 14px</b><div class="msg paid" style="--n:16px"><span>👾 [수박 팬] 픽셀토끼</span>🔮 수박 미래에서 왔다. 이번 판 우승이다!</div><div class="msg plain" style="--n:14px">픽셀토끼<br>🔥 수박 이겨라!!</div></div></div><p>경기장 너비 1,000px 예시입니다. 가장 좁은 화면에서는 황금 18 → 12px, 일반·야유 12 → 11px을 제안합니다. 금색 테두리와 아바타는 유지합니다.</p><a style="color:#8ce7d1" href="sounds-mixed.png">변경 전 320px 실제 화면 보기</a></section>
+<svg style="display:none"><symbol id="fan" viewBox="0 0 12 12"><path fill="#ffb825" d="M3 1h6v1h2v4H1V3h2zM2 10h8v2H2z"/><path fill="#fff1be" d="M2 6h8v3H8v1H4V9H2z"/><path d="M4 6h1v2H4zM8 6h1v2H8z"/><path fill="#ff6038" d="M4 2h3v2H4z"/></symbol></svg>
+<main><article><small>최초 기준 · 무료 응원</small><figure><strong>[수박 팬] 픽셀토끼<br>수박 이겨라!!</strong><svg><use href="#fan"/></svg></figure><b>0P · 2.5초</b><p>응원 4개와 야유 4개. 성공 후 3초 동안 같은 계정의 다음 반응을 제한합니다.</p></article>
+<article><small>기존 구현 · 황금 확성기</small><figure><i>✦ ▪ ✧ ▪ ✦</i><strong>[수박 팬] 픽셀토끼<br>수박 이겨라!!</strong><svg style="filter:drop-shadow(0 0 12px #ffb401)"><use href="#fan"/></svg></figure><b>10P · 경기당 1회 · 표시 4초</b><p>별도 창에서 문구를 누르면 본인 화면에 즉시 표시합니다. 좌석 조명과 픽셀 폭죽, 나팔 소리로 응원을 강조합니다.</p></article></main>
+<style>
+.try{padding:16px;background:#161616;border:2px solid #555}
+button{padding:11px;margin:4px 2px;border:2px solid #998963;background:#272520;color:#fff5c9;cursor:pointer;font:bold 15px sans-serif}
+button:hover,button:focus-visible,button[aria-pressed=true]{background:#ffd651;color:black}
+#screen{width:100%;height:auto;max-width:560px;margin:auto;display:block}#screen text{fill:#fff1c5;font:bold 14px sans-serif}#screen .box{fill:#32190a;stroke:#ffd651;stroke-width:3}
+#msg{display:block;color:#8ce7d1;margin:10px 0;min-height:3em}code{overflow-wrap:anywhere}footer{font-size:14px;color:#aaa}h2{line-height:1.4}
+</style>
+<style>
+#zones{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:12px 0;background:#090909}
+#zones div{text-align:center;padding:8px 0;background:#241e16;border:1px solid #615339}
+#zones div:nth-child(2){transform:translateY(-12px)}
+#zones b{display:block;color:#ffda51;font-size:24px}#zones small{font-size:13px}
+.try img{width:100%}#zones svg{width:20px;height:20px}
+</style>
+<h2>전용 응원 · 변경안</h2><main><article><small>현재 구현</small><figure><strong>수박 이겨라!!</strong><svg><use href="#fan"/></svg></figure><p>일반 응원과 같은 문구 · 합성 나팔</p></article><article><small>승인 전 미리보기</small><figure><strong>🙏 수박 제발 한 번만 살려줘!!</strong><svg><use href="#fan"/></svg></figure><p>1A 골든 팡파르 · 2A 에어혼 · 5B 응원 북</p></article></main><p>직전 소리를 제외하고 한 개를 무작위로 재생합니다. <a style="color:#ffd651" href="golden-sounds.html">선정한 효과음 듣기와 전용 멘트 4개 보기</a></p><h2>분산 배치 전 · 중앙부터 채우는 관중석</h2>
+<div class=try><img src="crowded.png" alt="실제 검증 화면에서 중앙에 모여 있는 황금 응원 세 건"><p>먼저 입장한 22명이 중앙에 앉습니다. 변경 전 데스크톱은 3개, 모바일은 2개까지 표시합니다.</p></div>
+<h2>현재 구현 · 구역별로 한 명씩</h2>
+<div class=try><p>8명 입장 시 중앙 4명과 좌우 각 2명입니다. 중앙 A·B·C, 왼쪽 D, 오른쪽 E가 동시에 응원한 예시입니다. 버튼으로 시간을 바꿔 보세요.</p>
+<div id=zones></div>
+<div id=steps><button>시작</button><button>4초 후</button><button>8초 후</button></div>
+<button id=mine>내가 중앙 C일 때</button><output id=msg></output>
+<p>본인의 응원이 같은 구역에서 진행 중인 연출을 잠시 멈추면 해당 연출은 남은 시간만 이어집니다. 다른 구역은 계속 진행합니다. 좁은 화면에서는 겹치지 않는 만큼만 표시합니다.</p></div>
+<h2>유지되는 규칙</h2><p>경기당 한 번 10P · 본인 즉시 표시 · 실제 노출 4초 · 누적 10회 황금 목소리 지급. 결과 화면까지 이어지고 새 경기에서 비웁니다. 무료 응원과 야유에는 구역 제한이 없습니다.</p>
+<footer>아래 구역 예시는 설계 시뮬레이션입니다. 실제 전송이나 차감은 없습니다. AC-8·10 / FR-2</footer>
+<script>
+const steps=[...document.querySelectorAll('#steps button')], mine=document.querySelector('#mine');
+let own=false,t=0;
+function draw(){
+ const queue=own?['C (나)','A','B']:['A','B','C'];
+ const now=[t?'—':'D',queue[t],t?'—':'E'];
+ document.querySelector('#zones').innerHTML=['왼쪽','중앙','오른쪽'].map((label,i)=>'<div>'+label+'<b>'+now[i]+'</b>'+'<svg><use href="#fan"/></svg>'.repeat(i===1?4:2)+'</div>').join('');
+ steps.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===t)));
+ mine.setAttribute('aria-pressed',String(own));
+ document.querySelector('#msg').textContent='중앙 대기 · '+(queue.slice(t+1).join(' → ')||'없음');
+}
+steps.forEach((b,i)=>b.onclick=()=>{t=i;draw()});mine.onclick=()=>{own=!own;t=0;draw()};draw()
+</script></html>

@@ -7,6 +7,8 @@ import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui"
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import type { Elimination } from "@/shared/replay/result";
 import type { ArenaView } from "./camera";
+import { GoldenLayer } from "./golden-layer";
+import { GoldenBoard } from "./golden-board";
 import { ArenaAudio } from "./arena-audio";
 import { ArenaEvents } from "./events";
 import { BetHistory } from "./betting";
@@ -18,6 +20,7 @@ import type { ArenaRace, RenderedFrame } from "./scene";
 import type { SeatedAudience } from "./seating";
 import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
+import { WalletDialog } from "../point-wallet/wallet-dialog";
 import { trackNames } from "../race-preview/contract";
 import { ArenaAccount } from "./arena-account";
 import { ArenaHeader } from "./arena-header";
@@ -98,12 +101,15 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
         </PixelPanel>
         <div className={styles.match}>
           {playback.status === "error" ? (
-            <PixelPanel className={styles.message}>
-              <p role="alert">중계 자료를 불러오거나 확인하지 못했습니다.</p>
-              <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
-            </PixelPanel>
+            <div className={styles.picture}>
+              <PixelPanel className={styles.message}>
+                <p role="alert">중계 자료를 불러오거나 확인하지 못했습니다.</p>
+                <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
+              </PixelPanel>
+              <GoldenLayer board={book.golden.board} audio={audio} reduced={feedback.reduced} fallback />
+            </div>
           ) : (
-            <ArenaStage audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
+            <ArenaStage golden={book.golden.board} audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
               reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopEffects={feedback.stopEffects}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
@@ -145,7 +151,7 @@ function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
   );
 }
 
-export function Arena({ reward }: { reward: ReactNode }) {
+export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }) {
   const [state, setState] = useState<ArenaState>({ status: "connecting" });
   const [events] = useState(() => new ArenaEvents());
   const [audio] = useState(() => new ArenaAudio());
@@ -153,9 +159,10 @@ export function Arena({ reward }: { reward: ReactNode }) {
   const [tab, setTab] = useState("entries");
   // 탭을 숨기면 Broadcast가 해제되므로 직접 선택과 재선택 대기는 중계 밖에 둔다.
   const selection = useState<CheerChoice | null>(null);
-  const book = useBets(state.status === "live" ? state.sync : null);
+  const [golden] = useState(() => new GoldenBoard());
+  const book = useBets(state.status === "live" ? state.sync : null, golden);
   const { crowd, stopCrowd, retainCrowd } = feedback;
-  useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd), [crowd, stopCrowd, retainCrowd]);
+  useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd, golden), [crowd, stopCrowd, retainCrowd, golden]);
   const sync = state.status === "live" ? state.sync : null;
   const race = sync?.snapshot;
   // Keep a successful view across Broadcast unmounts on hide and reconnect.
@@ -184,7 +191,9 @@ export function Arena({ reward }: { reward: ReactNode }) {
       audio.pause();
     };
   }, [audio]);
-  return (
+  const preview = book.golden.state.pending && book.account && book.golden.state.scope === book.account.scope
+    ? { scope: book.account.scope, points: book.account.points } : undefined;
+  const content = (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
@@ -202,4 +211,5 @@ export function Arena({ reward }: { reward: ReactNode }) {
       </div>
     </main>
   );
+  return <WalletDialog login={login} preview={preview}>{content}</WalletDialog>;
 }

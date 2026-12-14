@@ -11,9 +11,20 @@ const crowdClips = {
   cheer: ["crowd-short", ...winnerClips],
   boo: ["crowd-jeer", "crowd-whistle"],
 } as const;
+const goldenClips = [
+  { id: "crowd-golden-fanfare", gain: 0.5754399373371568 },
+  { id: "crowd-golden-airhorn", gain: 0.5248074602497725 },
+  { id: "crowd-golden-drum", gain: 1.0115794542598986 },
+] as const;
+type GoldenClip = typeof goldenClips[number]["id"];
+type GoldenSounds = {
+  getBuffer: (id: GoldenClip) => AudioBuffer | undefined;
+  last?: GoldenClip;
+  interruptCrowd: () => boolean;
+};
 const CROWD_WINDOW_MS = 150;
 type CrowdClip = typeof crowdClips[ReactionKind][number];
-type Clip = typeof clips[number] | CrowdClip;
+type Clip = typeof clips[number] | CrowdClip | GoldenClip;
 export type PixelSound = Cue | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
@@ -47,8 +58,10 @@ export class ArenaMixer {
   readonly inputs: Record<AudioChannel, GainNode>;
   private readonly duckGain: GainNode;
   private speech?: symbol;
+  private goldenVoice?: { ids: readonly string[]; stop: () => void };
 
-  constructor(readonly context: AudioContext, output: GainNode, settings: ArenaSound) {
+  constructor(readonly context: AudioContext, output: GainNode, settings: ArenaSound,
+    private readonly golden?: GoldenSounds) {
     this.duckGain = context.createGain();
     this.duckGain.gain.value = 1;
     this.duckGain.connect(output);
@@ -66,6 +79,47 @@ export class ArenaMixer {
   setLevel(key: AudioChannel, volume: number) {
     this.inputs[key].gain.value = volume / 100;
     if (key === "announcer" && !volume) this.restore();
+    if (key === "crowd" && !volume) this.goldenVoice?.stop();
+  }
+
+  get playingGolden() { return !!this.goldenVoice; }
+
+  // One cue for the whole start group. A missed start is never queued.
+  goldenCrowd(started: readonly string[], visible: readonly string[]) {
+    const { context, golden } = this;
+    if (this.goldenVoice && !this.goldenVoice.ids.some(id => visible.includes(id))) this.goldenVoice.stop();
+    if (!started.length || this.goldenVoice || !golden || !this.inputs.crowd.gain.value || context.state !== "running") return;
+    const candidates = goldenClips.flatMap(({ id, gain }) => {
+      const buffer = id !== golden.last && golden.getBuffer(id);
+      return buffer ? [{ id, gain, buffer }] : [];
+    });
+    if (!candidates.length || !golden.interruptCrowd()) return;
+    const { id, gain, buffer } = candidates[Math.floor(Math.random() * candidates.length)];
+    let source: AudioBufferSourceNode | undefined;
+    let level: GainNode | undefined;
+    const stop = () => {
+      if (this.goldenVoice?.stop === stop) this.goldenVoice = undefined;
+      if (source) {
+        source.onended = null;
+        source.disconnect();
+        try { source.stop(); } catch { /* Creation may have failed before start. */ }
+      }
+      level?.disconnect();
+    };
+    try {
+      source = context.createBufferSource();
+      source.buffer = buffer;
+      level = context.createGain();
+      level.gain.value = gain;
+      source.connect(level);
+      level.connect(this.inputs.crowd);
+      source.onended = stop;
+      source.start();
+      this.goldenVoice = { ids: started, stop };
+      golden.last = id;
+    } catch {
+      stop();
+    }
   }
 
   private fade(target: number, seconds: number) {
@@ -94,6 +148,7 @@ export class ArenaMixer {
   }
 
   disconnect() {
+    this.goldenVoice?.stop();
     this.restore();
     for (const input of Object.values(this.inputs)) input.disconnect();
     this.duckGain.disconnect();
@@ -108,6 +163,15 @@ export class EffectAudio {
   private arenaMixer?: ArenaMixer;
   private status: AudioStatus = "off";
   private buffers = new Map<Clip, AudioBuffer>();
+  // Keep the last successful choice across mixer recreation on unmute.
+  private readonly golden: GoldenSounds = {
+    getBuffer: id => this.buffers.get(id),
+    interruptCrowd: () => {
+      if (this.winnerCrowd) return false;
+      this.stopCrowd();
+      return true;
+    },
+  };
   private voices = new Set<AudioBufferSourceNode>();
   private impacts = new Set<AudioBufferSourceNode>();
   private impactMix?: GainNode;
@@ -120,6 +184,7 @@ export class EffectAudio {
   private lastCrowd: Partial<Record<ReactionKind, CrowdClip>> = {};
   private contributors: number[] = [];
   private cheering?: AudioBufferSourceNode;
+  private winnerCrowd?: AudioBufferSourceNode;
   private lastVolume = 50;
   private volume = 0;
 
@@ -230,7 +295,7 @@ export class EffectAudio {
         output.gain.value = this.volume / 100;
         output.connect(context.destination);
         this.output = output;
-        if (this.settings) this.arenaMixer = new ArenaMixer(context, output, this.settings);
+        if (this.settings) this.arenaMixer = new ArenaMixer(context, output, this.settings, this.golden);
       }
       await context.resume();
       if (pending.signal.aborted) return;
@@ -238,7 +303,8 @@ export class EffectAudio {
       this.publish("on");
       if (!initial) return;
       const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
-        : this.mode ? [...clips, ...Object.values(crowdClips).flat()] : clips;
+        : this.mode ? [...clips, ...Object.values(crowdClips).flat(),
+          ...(this.mode === "arena" ? goldenClips.map(clip => clip.id) : [])] : clips;
       for (const clip of sounds) {
         if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
       }
@@ -275,12 +341,14 @@ export class EffectAudio {
     this.start(typeof cue === "number" ? "countdown" : cue === "GO!" ? "go" : cue);
     // The live winner cue already runs once after the final landing.
     if (cue === "winner" && this.mode === "arena" && !this.cheering && !this.reactions) {
+      this.arenaMixer?.goldenCrowd([], []);
       this.playCrowd("winner");
+      this.winnerCrowd = this.cheering;
     }
   }
 
   crowd(kind: ReactionKind, sequence?: number) {
-    if (this.mode === "home" || this.settings?.crowd === 0 || this.context?.state !== "running" || this.cheering) return;
+    if (this.mode === "home" || this.settings?.crowd === 0 || this.context?.state !== "running" || this.cheering || this.arenaMixer?.playingGolden) return;
     const now = performance.now();
     if (!this.reactions) {
       this.reactions = {
@@ -372,6 +440,7 @@ export class EffectAudio {
 
   private release(voice: AudioBufferSourceNode, ended = false) {
     voice.onended = null;
+    if (this.winnerCrowd === voice) this.winnerCrowd = undefined;
     if (this.cheering === voice) this.cheering = undefined;
     if (this.motor === voice) this.motor = undefined;
     this.voices.delete(voice);
@@ -383,6 +452,7 @@ export class EffectAudio {
   }
 
   stop() {
+    this.arenaMixer?.goldenCrowd([], []);
     this.arenaMixer?.restore();
     this.stopEffects();
   }

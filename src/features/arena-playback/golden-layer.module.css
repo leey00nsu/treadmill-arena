@@ -1,0 +1,89 @@
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  container-type: inline-size;
+  pointer-events: none;
+  overflow: hidden;
+}
+.layer[data-docked] { position: relative; flex: none; }
+.bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  width: max-content;
+  /* Leave room for fractional CSS grid widths rounded to canvas pixels. */
+  max-width: min(100% - 2px, 24em);
+  padding: 1px;
+  font-size: clamp(13px, 1.6cqw, 17px);
+  line-height: 1.25;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--pixel-black);
+  border: 3px solid var(--pixel-action);
+  box-shadow: inset 0 -2px #9c5816, inset 0 2px #ffed96;
+  color: var(--pixel-action);
+  padding: 3px 5px 5px;
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px,
+    100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%,
+    3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+.copy { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.author { display: flex; flex-wrap: wrap; column-gap: .3em; font-size: max(11px, .8em); color: var(--pixel-ink); }
+.face { position: relative; flex: none; }
+.face i {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  rotate: var(--angle);
+  background: var(--pixel-action);
+  clip-path: polygon(0 35%, 46% 35%, 46% 0, 100% 50%, 46% 100%, 46% 65%, 0 65%);
+}
+.line {
+  position: absolute;
+  z-index: -1;
+  top: -1px;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--pixel-action);
+  box-shadow: 0 -1px black, 0 1px black;
+  transform-origin: 0 center;
+}
+.bubble[data-edge=""] .face i, .bubble:not([data-edge=""]) .line { display: none; }
+/* The scene determines the size even when the layer reserves a separate row. */
+.layer:is([data-size="narrow"], [data-size="small"]) .bubble {
+  font-size: clamp(12px, 3.6cqw, 16px);
+}
+.layer:is([data-size="narrow"], [data-size="small"]) .card {
+  gap: 4px;
+  padding: 2px 4px 4px;
+  border-width: 2px;
+}
+.layer:is([data-size="narrow"], [data-size="small"]) .face svg { width: 20px; height: 20px; }
+.layer[data-size="small"] .bubble { font-size: 12px; }
+.layer .bubble:not([data-edge=""]) { font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) {
+  .layer[data-reduced="false"] .bubble[data-burst] .fireworks {
+    position: absolute;
+    top: 45%;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    animation: sparks var(--pixel-burst) both;
+    box-shadow: -28px -34px var(--pixel-ink), -52px -12px var(--pixel-action),
+      -38px 23px var(--pixel-info), 0 37px var(--pixel-action), 32px 26px var(--pixel-ink),
+      55px 0 var(--pixel-action), 30px -30px var(--pixel-info), 0 -44px var(--pixel-action);
+  }
+}
+@keyframes sparks {
+  from { scale: .7; }
+  60% { opacity: 1; }
+  to { scale: 1.9; opacity: 0; }
+}

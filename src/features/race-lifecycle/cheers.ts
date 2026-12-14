@@ -1,13 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isPublicNickname } from "../../entities/player-profile/policy";
 import {
-  CHEER_COOLDOWN_MS, isPhrase, reactionKind, type CheerEvent, type CheerRequest, type ReactionKind,
+  CHEER_COOLDOWN_MS, GOLDEN_CHEER_PRICE, isPhrase, isPositivePhrase, reactionKind,
+  type CheerEvent, type CheerRequest, type CheerStatusRequest, type GoldenCheerRequest, type Phrase, type ReactionKind,
 } from "../../shared/cheers";
 import { checkRacerIds, MAX_ID_BYTES } from "../../shared/replay/format";
 import { simulationTickAtViewingTime } from "../../shared/replay/timing";
 import type { CurrentRace } from "./snapshot";
 
-export type CheerLogin = { userId: string; token: string };
+export type CheerLogin = { userId: string; token: string; scope?: string };
 export type CheerState = Pick<CurrentRace, "raceStartsAt" | "raceEndsAt" | "endTick" | "eliminations"> & {
   raceId: string | null;
   status: CurrentRace["status"] | null;
@@ -19,43 +20,78 @@ export type CheerState = Pick<CurrentRace, "raceStartsAt" | "raceEndsAt" | "endT
 };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Input = Required<CheerRequest>;
+type Input = (Required<CheerRequest> & { golden?: false }) | GoldenCheerRequest;
+
+function validRacer(racerId: unknown): racerId is string {
+  if (typeof racerId !== "string" || Buffer.byteLength(racerId) > MAX_ID_BYTES) return false;
+  try {
+    checkRacerIds([racerId]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function parseCheer(body: unknown): Input | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body)) return;
-  const { raceId, racerId, phrase, proof, requestId } = body as Record<string, unknown>;
-  if (Object.keys(body).length !== (requestId === undefined ? 4 : 5) ||
-      (requestId !== undefined && (typeof requestId !== "string" || !uuid.test(requestId))) ||
-      typeof proof !== "string" || !proof || proof.length > 128 ||
-      typeof raceId !== "string" || !uuid.test(raceId) || typeof racerId !== "string" ||
-      Buffer.byteLength(racerId) > MAX_ID_BYTES || !isPhrase(phrase)) return;
-  try {
-    checkRacerIds([racerId]);
-  } catch {
-    return;
+  const { raceId, racerId, phrase, proof, requestId, golden, expectedPrice, scope } = body as Record<string, unknown>;
+  const size = Object.keys(body).length;
+  if (typeof proof !== "string" || !proof || proof.length > 128 ||
+      typeof raceId !== "string" || !uuid.test(raceId) || !validRacer(racerId) || !isPhrase(phrase) ||
+      (requestId !== undefined && (typeof requestId !== "string" || !uuid.test(requestId)))) return;
+  const target = { raceId: raceId.toLowerCase(), racerId, proof };
+  if (golden === true) {
+    if (size !== 8 || !requestId || !isPositivePhrase(phrase) || typeof scope !== "string" || !scope ||
+        typeof expectedPrice !== "number" || !Number.isSafeInteger(expectedPrice)) return;
+    return { ...target, phrase, golden, expectedPrice, scope, requestId: requestId.toLowerCase() };
   }
-  return { raceId: raceId.toLowerCase(), racerId, phrase, proof, requestId: requestId?.toLowerCase() ?? randomUUID() };
+  if (size !== (requestId === undefined ? 4 : 5)) return;
+  return { ...target, phrase, requestId: requestId?.toLowerCase() ?? randomUUID() };
 }
 
-type Receipt = { raceId: string; racerId: string; kind: ReactionKind; acceptedAt: Date };
-type Decision = {
+export function parseCheerStatus(body: unknown): CheerStatusRequest | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return;
+  const { raceId, scope, requestId, racerId, phrase } = body as Record<string, unknown>;
+  if (typeof raceId !== "string" || !uuid.test(raceId) || typeof scope !== "string" || !scope) return;
+  const target = { raceId: raceId.toLowerCase(), scope };
+  if (Object.keys(body).length === 2) return target;
+  if (Object.keys(body).length !== 5 || typeof requestId !== "string" || !uuid.test(requestId) ||
+      !validRacer(racerId) || !isPositivePhrase(phrase)) return;
+  return { ...target, requestId: requestId.toLowerCase(), racerId, phrase };
+}
+
+type Receipt = {
+  raceId: string; racerId: string; kind: ReactionKind; acceptedAt: Date; golden?: boolean; phrase?: Phrase | null;
+};
+export function matchesReceipt(previous: Receipt, input: Pick<Input, "raceId" | "racerId" | "phrase" | "golden">) {
+  return previous.raceId === input.raceId && previous.racerId === input.racerId &&
+    previous.kind === reactionKind(input.phrase) && !!previous.golden === !!input.golden &&
+    (!input.golden || previous.phrase === input.phrase);
+}
+
+export function replayCheer(previous: Receipt, input: Input): CheerDecision {
+  return matchesReceipt(previous, input) ? accepted(previous.acceptedAt.getTime())
+    : { status: 409, body: { code: "KEY_CONFLICT" } };
+}
+
+export type CheerDecision = {
   status: number;
   body: { code: string; retryAtMs?: number; retryAfterMs?: number } | { accepted: true; retryAtMs: number };
-  fresh?: Receipt & { viewingMs: number; nickname: string };
+  fresh?: Receipt & { viewingMs: number; nickname: string; appearance?: { avatar: string; title: string | null } };
 };
 type Read = (login: CheerLogin, racerId: string) => Promise<CheerState>;
 export type CheerStore = {
   transact: (login: CheerLogin, input: Input,
-    decide: (state: CheerState, previous?: Receipt, until?: number) => Decision) => Promise<Decision>;
+    decide: (state: CheerState, previous?: Receipt, until?: number) => CheerDecision) => Promise<CheerDecision>;
 };
 
-function accepted(time: number): Decision {
+function accepted(time: number): CheerDecision {
   return { status: 200, body: { accepted: true, retryAtMs: time + CHEER_COOLDOWN_MS } };
 }
 
 export function createCheerReceiver(
   store: Read | CheerStore,
-  audienceKey: (login: CheerLogin, proof: string) => string | undefined,
+  audienceKey: (login: CheerLogin, proof: string, arenaOnly: boolean) => string | undefined,
   broadcast: (event: CheerEvent) => void,
   monotonic = () => performance.now(),
 ) {
@@ -69,22 +105,23 @@ export function createCheerReceiver(
     try {
       const { proof, raceId, racerId, phrase, requestId } = input;
       const kind = reactionKind(phrase);
-      const senderKey = audienceKey(login, proof);
-      if (!senderKey) return { status: 403, body: { code: "INVALID_AUDIENCE" } };
+      if (input.golden) {
+        if (input.scope !== login.scope) return { status: 403, body: { code: "SESSION_CHANGED" } };
+        if (input.expectedPrice !== GOLDEN_CHEER_PRICE) return { status: 409, body: { code: "PRICE_CHANGED" } };
+        // Snapshot-only feeds have no transactional wallet.
+        if (typeof store === "function") return { status: 503, body: { code: "CHEER_UNAVAILABLE" } };
+      }
+      const senderKey = audienceKey(login, proof, !!input.golden);
+      if (!senderKey && !input.golden) return { status: 403, body: { code: "INVALID_AUDIENCE" } };
 
-      function decide(state: CheerState, previous?: Receipt, until = 0): Decision {
+      const decide = (state: CheerState, previous?: Receipt, until = 0): CheerDecision => {
         const time = state.serverTime.getTime() + Math.floor(monotonic() - state.sampledAt);
         if (!state.expiresAt || time >= state.expiresAt.getTime()) {
           return { status: 401, body: { code: "LOGIN_REQUIRED" } };
         }
-        if (audienceKey(login, proof) !== senderKey) {
+        if (previous) return replayCheer(previous, input);
+        if (!senderKey || audienceKey(login, proof, !!input.golden) !== senderKey) {
           return { status: 403, body: { code: "INVALID_AUDIENCE" } };
-        }
-        if (previous) {
-          if (previous.raceId !== raceId || previous.racerId !== racerId || previous.kind !== kind) {
-            return { status: 409, body: { code: "KEY_CONFLICT" } };
-          }
-          return accepted(previous.acceptedAt.getTime());
         }
         const { raceStartsAt, raceEndsAt, endTick, eliminations, nickname } = state;
         if (state.raceId !== raceId || state.status !== "RACING" || !raceStartsAt || !raceEndsAt ||
@@ -101,10 +138,16 @@ export function createCheerReceiver(
         if (until > time) {
           return { status: 429, body: { code: "CHEER_COOLDOWN", retryAfterMs: until - time, retryAtMs: until } };
         }
-        return { ...accepted(time), fresh: { raceId, racerId, nickname, kind, viewingMs, acceptedAt: new Date(time) } };
-      }
+        return {
+          ...accepted(time),
+          fresh: {
+            raceId, racerId, nickname, kind, viewingMs, acceptedAt: new Date(time),
+            golden: !!input.golden, phrase: input.golden ? input.phrase : null,
+          },
+        };
+      };
 
-      let result: Decision;
+      let result: CheerDecision;
       if (typeof store === "function") {
         const state = await store(login, racerId);
         const account = accounts.get(login.userId);
@@ -117,10 +160,16 @@ export function createCheerReceiver(
       } else {
         result = await store.transact(login, input, decide);
       }
-      if (result.fresh) {
-        const { nickname, acceptedAt } = result.fresh;
+      if (result.fresh && senderKey) {
+        const { nickname, acceptedAt, appearance } = result.fresh;
         try {
-          broadcast({ raceId, racerId, phrase, senderKey, nickname, sequence: ++sequence, serverTime: acceptedAt.toISOString() });
+          const base = { raceId, racerId, senderKey, nickname, sequence: ++sequence, serverTime: acceptedAt.toISOString() };
+          if (input.golden) {
+            // Match goldenCheerId synchronously to preserve commit notification order.
+            const publicId = createHash("sha256").update(requestId).digest("hex");
+            broadcast({ ...base, phrase: input.phrase, golden: true, publicId,
+              avatar: appearance?.avatar ?? "default", title: appearance?.title ?? null });
+          } else broadcast({ ...base, phrase });
         } catch {
           console.error("수락한 관중 반응을 방송하지 못했습니다.");
         }

@@ -1,6 +1,6 @@
 import type { RenderedFrame } from "./scene";
 import type { SeatProjection } from "./spectators";
-import { audienceSeats, createAudienceStore, seatAudience, type AudiencePlacement } from "./audience";
+import { audienceSeatOrder, audienceSeats, createAudienceStore, seatAudience, type AudiencePlacement } from "./audience";
 
 // The front camera looks along +Z. Its screen left is world +X.
 const front = [11, 11];
@@ -17,15 +17,21 @@ export const seats = audienceSeats(front, sides).map(({ section, row, column }) 
   };
 });
 
+const priority = audienceSeatOrder(seats);
+
 // Keep the previous placement across stage changes, even when no canvas is mounted.
 export function createSeatedAudience() {
   const store = createAudienceStore();
   let placement: AudiencePlacement | undefined;
   store.subscribe(() => {
     const state = store.getSnapshot();
-    placement = state ? seatAudience(state.members, state.selfKey, seats.length, placement) : undefined;
+    placement = state ? seatAudience(state.members, state.selfKey, priority, placement) : undefined;
   });
-  return { ...store, getPlacement: () => placement };
+  function getSection(key: string) {
+    const index = placement?.seats.findIndex(member => member?.key === key) ?? -1;
+    return seats[index]?.section ?? placement?.waiting.get(key) ?? "front";
+  }
+  return { ...store, getPlacement: () => placement, getSection };
 }
 
 export type SeatedAudience = ReturnType<typeof createSeatedAudience>;

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BetConflict, readBets } from "@/entities/betting/store";
 import type { HistoryPage } from "../point-wallet/history-pages";
 import { pointsChanged, watchPoints, watchWalletSession } from "../point-wallet/updates";
 import { signOut } from "../sign-in/auth-client";
+import { GoldenSender } from "./golden-send";
+import type { GoldenBoard } from "./golden-board";
+import { useGolden } from "./use-golden";
 import type { ArenaSync } from "./sync";
 
 type Snapshot = Awaited<ReturnType<typeof readBets>> & { scope: string; expiresAt: string };
-type Account = Snapshot & HistoryPage;
+type Account = Snapshot & HistoryPage & { walletRead?: { scope: string } };
 export type Bet = Account["history"][number];
 export type Stake = 1 | 5 | 10 | "ALL-IN";
 type Ticket = {
@@ -43,7 +46,8 @@ function request(controller: AbortController, scope?: string, body?: Ticket["bod
   });
 }
 
-export function useBets(sync: ArenaSync | null) {
+export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
+  const [sender] = useState(() => new GoldenSender());
   const [view, setView] = useState<View>({ phase: "loading" });
   const [submission, setSubmission] = useState<Submission>();
   const reading = useRef<{ controller: AbortController; moving: boolean; refresh: boolean } | null>(null);
@@ -75,6 +79,7 @@ export function useBets(sync: ArenaSync | null) {
     }
     active?.controller.abort();
     const controller = new AbortController();
+    const walletRead = sender.startWalletRead();
     const attempt = { controller, moving: !!target, refresh: false };
     reading.current = attempt;
     const cursors = target ?? previous?.cursors ?? [];
@@ -93,7 +98,7 @@ export function useBets(sync: ArenaSync | null) {
         attempt.refresh = response.status !== 401 && !!previous;
         return;
       }
-      const account = { ...data, cursors };
+      const account = { ...data, cursors, walletRead };
       session(account);
       setView(current => ({
         phase: !target && current.phase === "moveError" ? "moveError" : "ready", account,
@@ -108,7 +113,7 @@ export function useBets(sync: ArenaSync | null) {
         if (attempt.refresh && !controller.signal.aborted) void read();
       }
     }
-  }, [session]);
+  }, [session, sender]);
 
   const revalidate = useCallback(() => {
     reading.current?.controller.abort();
@@ -160,6 +165,11 @@ export function useBets(sync: ArenaSync | null) {
   }, [submission]);
 
   const { account } = view;
+  const golden = useGolden(sender, board, sync, view.phase === "guest" ? null : account?.scope, account?.points, read);
+  // Only drop the fixed preview after React has committed the matching new balance.
+  useLayoutEffect(() => {
+    if (account?.walletRead) sender.walletRead(account.walletRead, account.scope);
+  }, [account, sender]);
   useEffect(() => {
     if (!account) return;
     const remaining = Date.parse(account.expiresAt) - (sync ? performance.now() + sync.offsetMs : Date.now());
@@ -234,7 +244,9 @@ export function useBets(sync: ArenaSync | null) {
   }
 
   return {
-    ...view, logout,
+    ...view, logout, golden,
+    account: account && golden.state.scope === account.scope && golden.state.pointsOverride !== undefined
+      ? { ...account, points: golden.state.pointsOverride } : account,
     submission: account && submission?.ticket.scope === account.scope ? submission : undefined,
     refresh: () => void read(), move: (cursors: string[]) => void read(cursors), send,
   };

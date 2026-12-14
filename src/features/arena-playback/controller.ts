@@ -1,4 +1,5 @@
 import type { ReactionKind } from "../../shared/cheers";
+import { GoldenBoard } from "./golden-board";
 import { CheerBoard } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
@@ -20,8 +21,19 @@ export function watchLanding(publish: (state: LandingState) => void) {
   return watchBroadcast({ connection: publish, live: publish });
 }
 
+// Only free reactions vote in the crowd window. Golden cues belong to the
+// first visible frame, which can be much later than this SSE delivery.
+export function receiveReaction(value: unknown, sync: ArenaSync, openedAt: number,
+  cheers: CheerBoard, golden: GoldenBoard) {
+  if ((value as { golden?: boolean })?.golden === true) {
+    golden.receive(value, openedAt);
+    return false;
+  }
+  return cheers.receive(value, sync, openedAt);
+}
+
 export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: ReactionKind, sequence: number) => void,
-  stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void) {
+  stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void, golden = new GoldenBoard()) {
   const cheers = new CheerBoard();
   cheers.subscribe(() => {
     const live = cheers.getSnapshot();
@@ -38,17 +50,21 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
     live(state, pool) {
       if (current && (current.snapshot.raceId !== state.sync.snapshot.raceId ||
           state.sync.snapshot.status !== "RACING")) clearCheers();
+      golden.sync(state.sync.snapshot);
       cheers.reconcile(state.sync);
       current = state.sync;
       publish({ ...state, pool, cheers });
     },
     arena: {
       cheer(value, openedAt) {
-        const kind = current && cheers.receive(value, current, openedAt);
+        const kind = current && receiveReaction(value, current, openedAt, cheers, golden);
         if (kind) crowd(kind, cheers.getSnapshot().at(-1)!.sequence);
       },
-      clear: clearCheers,
-      audience: store => cheers.setAudience(store.getSnapshot()),
+      clear() { clearCheers(); golden.clear(); },
+      audience(store) {
+        cheers.setAudience(store.getSnapshot());
+        golden.setAudience(store);
+      },
     },
   });
 }

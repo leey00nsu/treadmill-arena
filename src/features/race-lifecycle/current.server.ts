@@ -1,16 +1,18 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type Client, type PoolClient } from "pg";
 import { recordAchievementActivity } from "../../entities/achievements/store.server";
-import { lockWallet } from "../../entities/wallet/ledger";
-import { CHEER_COOLDOWN_MS } from "../../shared/cheers";
+import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../../entities/wallet/ledger";
+import { CHEER_COOLDOWN_MS, GOLDEN_CHEER_PRICE, type CheerStatus, type CheerStatusRequest } from "../../shared/cheers";
 import * as schema from "../../shared/db/schema";
 import { readProfile } from "../../entities/player-profile/store";
 import { audienceItemId } from "../../entities/collection/catalog";
 import type { AudienceProfile } from "./audience";
-import { createCheerReceiver, type CheerLogin, type CheerState, type CheerStore } from "./cheers";
+import {
+  createCheerReceiver, matchesReceipt, replayCheer, type CheerDecision, type CheerLogin, type CheerState, type CheerStore,
+} from "./cheers";
 import type { CurrentRace, RaceRead } from "./snapshot";
 import { createRaceFeed } from "./stream";
 
@@ -74,7 +76,7 @@ export async function readCheerState(client: Client | PoolClient, login: CheerLo
   let state = await cheerSnapshot(client, login, racerId);
   if (!state.expiresAt || state.expiresAt <= state.serverTime) return state;
   if (state.nickname === null) {
-    // The first profile read commits independently. Recheck the race and session after any insert wait.
+    // Recheck the race and session after any wait for profile creation.
     await readProfile(drizzle(client), { user: { id: login.userId } });
     state = await cheerSnapshot(client, login, racerId);
   }
@@ -85,36 +87,93 @@ export async function readCheerState(client: Client | PoolClient, login: CheerLo
   return { ...state, expiresAt: session.rows[0]?.expiresAt ?? null };
 }
 
+// Both admission and private reconciliation read receipts under the same account lock.
+async function cheerHistory(tx: WalletTransaction, { userId, token }: CheerLogin,
+  { raceId, requestId }: { raceId: string; requestId?: string }, checkGolden: boolean,
+) {
+  const { achievementReaction: reactions, session } = schema;
+  const owner = eq(reactions.userId, userId);
+  const login = and(eq(session.userId, userId), eq(session.token, token));
+  const [locked] = await tx.select({ id: session.id }).from(session).where(login).for("share");
+  if (!locked) return;
+  const [previous] = requestId ? await tx.select().from(reactions)
+    .where(and(owner, eq(reactions.requestId, requestId))) : [];
+  const [latest] = await tx.select({ time: reactions.acceptedAt }).from(reactions)
+    .where(owner).orderBy(desc(reactions.acceptedAt)).limit(1);
+  const [golden] = checkGolden ? await tx.select({ id: reactions.requestId }).from(reactions)
+    .where(and(owner, eq(reactions.raceId, raceId), eq(reactions.golden, true))) : [];
+  const [live] = await tx.select({ id: session.id }).from(session)
+    .where(and(login, sql`${session.expiresAt} > (clock_timestamp() at time zone 'UTC')`));
+  if (!live) return;
+  return { previous, goldenUsed: !!golden, retryAtMs: latest ? latest.time.getTime() + CHEER_COOLDOWN_MS : 0 };
+}
+
+export async function readCheerStatus(db: WalletDatabase, login: CheerLogin, input: CheerStatusRequest): Promise<CheerStatus | null> {
+  return db.transaction(async tx => {
+    await lockWallet(tx, login.userId);
+    const history = await cheerHistory(tx, login, input, true);
+    if (!history) return null;
+    const { goldenUsed, retryAtMs, previous } = history;
+    const requestStatus = !input.requestId ? null : !previous ? "missing"
+      : matchesReceipt(previous, { ...input, golden: true }) ? "accepted" : "conflict";
+    return { goldenUsed, retryAtMs, requestStatus };
+  });
+}
+
+// Roll back even a lazily allocated profile on a rejected paid action.
+class GoldenRejection extends Error {
+  constructor(readonly result: CheerDecision) { super(); }
+}
+
 export function createCheerStore(pool: () => Pool): CheerStore {
-  const { achievementReaction: reactions, races, session } = schema;
+  const { achievementReaction: reactions, races } = schema;
   return {
     async transact(login, input, decide) {
-      const { userId, token } = login;
+      const { userId } = login;
       const { requestId, raceId, racerId } = input;
       const client = await pool().connect();
       try {
         return await drizzle(client, { schema }).transaction(async tx => {
-          await lockWallet(tx, userId);
+          const account = await lockWallet(tx, userId);
           // finish() needs FOR UPDATE. Once FINISHED is visible, all accepted
           // reactions for the race are committed and no new one can enter.
           await tx.select({ id: races.id }).from(races).where(eq(races.id, raceId)).for("share");
-          await tx.select({ id: session.id }).from(session)
-            .where(and(eq(session.userId, userId), eq(session.token, token))).for("share");
-          const [previous] = await tx.select().from(reactions)
-            .where(and(eq(reactions.userId, userId), eq(reactions.requestId, requestId)));
-          const [latest] = await tx.select({ time: reactions.acceptedAt }).from(reactions)
-            .where(eq(reactions.userId, userId)).orderBy(desc(reactions.acceptedAt)).limit(1);
+          const history = await cheerHistory(tx, login, input, !!input.golden);
+          if (!history) return { status: 401, body: { code: "LOGIN_REQUIRED" } };
+          if (history.previous) return replayCheer(history.previous, input);
+
+          const [appearance] = input.golden ? await readAudience([login.token], client) : [];
           const state = await readCheerState(client, login, racerId);
-          const result = decide(state, previous, latest && latest.time.getTime() + CHEER_COOLDOWN_MS);
-          if (result.fresh) {
-            const { kind, viewingMs, acceptedAt } = result.fresh;
-            const saved = await tx.insert(reactions).values({ userId, requestId, raceId, racerId, kind, viewingMs, acceptedAt });
-            if (saved.rowCount !== 1 || !await recordAchievementActivity(
-              tx, userId, requestId, { type: "reaction", raceId, kind }, acceptedAt,
-            )) throw new Error("Incomplete audience reaction");
+          const result = decide(state, undefined, history.retryAtMs);
+          if (!result.fresh) {
+            if (input.golden) throw new GoldenRejection(result);
+            return result;
           }
+          const { kind, viewingMs, acceptedAt, golden, phrase } = result.fresh;
+          if (input.golden) {
+            if (history.goldenUsed) throw new GoldenRejection({ status: 409, body: { code: "GOLDEN_ALREADY_USED" } });
+            if (account.points < GOLDEN_CHEER_PRICE) {
+              throw new GoldenRejection({ status: 409, body: { code: "INSUFFICIENT_POINTS" } });
+            }
+            if (!appearance || appearance.userId !== userId) throw new Error("Missing audience appearance");
+            result.fresh.appearance = { avatar: appearance.avatar, title: appearance.title };
+            const debit = await changePoints(tx, {
+              userId, type: "GOLDEN_CHEER", referenceId: raceId, description: "황금 확성기",
+              direction: "debit", amount: GOLDEN_CHEER_PRICE, createdAt: acceptedAt,
+            });
+            if (!debit.applied) throw new Error("Missing golden cheer receipt");
+          }
+          const saved = await tx.insert(reactions).values({
+            userId, requestId, raceId, racerId, kind, viewingMs, acceptedAt, golden, phrase,
+          });
+          if (saved.rowCount !== 1 || !await recordAchievementActivity(
+            tx, userId, requestId, { type: "reaction", raceId, kind, ...(input.golden && { golden: true }) }, acceptedAt,
+          )) throw new Error("Incomplete audience reaction");
           return result;
         });
+      } catch (error) {
+        if (error instanceof GoldenRejection) return error.result;
+        throw error;
       } finally {
         client.release();
       }
@@ -154,8 +213,8 @@ async function currentAudienceName(login: CheerLogin) {
 }
 
 // The home stream needs only the session and the two equipped items.
-async function readAudience(tokens: string[]): Promise<AudienceProfile[]> {
-  const { rows } = await getPool().query<AudienceProfile & { ownsAvatar: boolean; ownsTitle: boolean }>(`
+async function readAudience(tokens: string[], client: Pool | PoolClient = getPool()): Promise<AudienceProfile[]> {
+  const { rows } = await client.query<AudienceProfile & { ownsAvatar: boolean; ownsTitle: boolean }>(`
     select s.token, s.user_id as "userId",
       extract(epoch from ((s.expires_at at time zone 'UTC') - statement_timestamp()))::float8 * 1000 as "remainingMs",
       e.avatar, e.title, a.item_id is not null as "ownsAvatar", t.item_id is not null as "ownsTitle"

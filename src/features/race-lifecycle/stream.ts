@@ -29,7 +29,7 @@ export type BettingObserver = (
 ) => Promise<void>;
 
 type FeedState = { snapshot: RaceSnapshot; participantCount: number };
-type PendingCheer = { chunk: string; until: number; raceId: string };
+type PendingCheer = { chunk: string; until: number; raceId: string; golden: boolean };
 type Listener = (state: FeedState | PendingCheer | null) => void;
 
 export function createRaceFeed(
@@ -80,7 +80,7 @@ export function createRaceFeed(
 
   function broadcastCheer(event: CheerEvent) {
     const chunk = `event: cheer\ndata: ${JSON.stringify(event)}\n\n`;
-    const pending = { chunk, until: monotonic() + CHEER_LIFETIME_MS, raceId: event.raceId };
+    const pending = { chunk, until: monotonic() + CHEER_LIFETIME_MS, raceId: event.raceId, golden: !!event.golden };
     for (const { listener } of connections.values()) listener(pending);
   }
 
@@ -165,8 +165,10 @@ export function createRaceFeed(
         function drain() {
           if (!cheers.length || previous.status === "LOCKED" || previous.status === "BETTING") return "";
           const now = monotonic();
-          const live = cheers.filter(item => now < item.until && item.raceId === previous.raceId &&
-            previous.status === "RACING");
+          // A last-tick commit may reach the listener after the RESULT frame.
+          const live = cheers.filter(item => item.raceId === previous.raceId && (item.golden
+            ? previous.status === "RACING" || previous.status === "RESULT"
+            : previous.status === "RACING" && now < item.until));
           cheers.length = 0;
           return live.map(item => item.chunk).join("");
         }

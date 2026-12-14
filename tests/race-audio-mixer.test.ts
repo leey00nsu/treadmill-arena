@@ -178,7 +178,8 @@ test("재생 거부 후 명시적으로 재시도하고 일시 중단은 같은 
   audio.activate();
   await settle();
   assert.deepEqual(contexts.map(c => c.state), ["closed", "running"]);
-  assert.equal(requests.length, 16);
+  assert.equal(requests.length, 19);
+  assert.equal(new Set(requests).size, requests.length);
 });
 
 test("모터·충돌·팡파르와 단체 환호는 별도 채널로 보내고 0은 해당 재생과 예약만 끈다", async t => {

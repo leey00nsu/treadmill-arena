@@ -76,6 +76,7 @@ const expected: Record<AchievementCategory, Expected[]> = {
     ["loudspeaker", "인간 확성기", "rare", 10], ["cheer-power", "응원의 힘", "rare", 10],
     ["curse", "저주의 힘", "epic", 10], ["backfire", "역효과", "rare", 1],
     ["together", "끝까지 함께", "epic", 1], ["regular", "관중석 터줏대감", "epic", 100],
+    ["golden-voice", "황금 목소리", "epic", 10],
   ],
   attendance: [
     ["newcomer", "신입 관전자", "common", 1], ["weekly", "단골손님", "common", 7],
@@ -100,9 +101,9 @@ const expected: Record<AchievementCategory, Expected[]> = {
   ],
 };
 
-test("110 goals in 8 groups, 88 titles and 22 avatars with permanent unique IDs", () => {
-  assert.equal(achievements.length, 110);
-  assert.equal(achievementById.size, 110);
+test("111 goals in 8 groups, 89 titles and 22 avatars with permanent unique IDs", () => {
+  assert.equal(achievements.length, 111);
+  assert.equal(achievementById.size, 111);
   assert.deepEqual(getBaseRacerSeedRows().map(r => [r.id, r.name]).sort(), clubs.map(([id, name]) => [id, name]).sort());
   for (const [category, rows] of Object.entries(expected)) {
     const group = achievements.filter(a => a.category === category);
@@ -119,16 +120,16 @@ test("110 goals in 8 groups, 88 titles and 22 avatars with permanent unique IDs"
     }
   }
   const rewards = achievements.flatMap(a => a.rewards);
-  assert.equal(rewards.length, 110);
-  assert.equal(rewardById.size, 110);
+  assert.equal(rewards.length, 111);
+  assert.equal(rewardById.size, 111);
   assert.equal(rewards.filter(r => r.kind === "avatar").length, 22);
-  assert.equal(rewards.filter(r => r.kind === "title").length, 88);
+  assert.equal(rewards.filter(r => r.kind === "title").length, 89);
   assert.ok(rewards.every(r => r.source === "achievement" && !("price" in r)));
 });
 
 test("19 existing preview IDs and grades remain intact, unreleased and locked items stay private", () => {
   const previews = publicCatalog.filter(i => i.source === "achievement");
-  assert.equal(previews.length, 100);
+  assert.equal(previews.length, 101);
   for (const id of [
     "avatar-life-jacket", "avatar-burning-dice", "avatar-broken-wallet", "title-intuition",
     "title-prophet", "title-future", "title-underdog", "title-all-in", "title-indicator", "title-bankruptcy",
@@ -139,12 +140,12 @@ test("19 existing preview IDs and grades remain intact, unreleased and locked it
     const r = rewardById.get(item.id)!;
     assert.deepEqual([r.grade, r.kind, r.name], [item.grade, item.kind, item.name]);
   }
-  assert.equal(unreleasedRewards.length, 4);
+  assert.equal(unreleasedRewards.length, 3);
   for (const item of [...unreleasedRewards, ...publicCatalog.filter(i => i.source !== "achievement")]) {
     assert.ok(!rewardById.has(item.id));
   }
   const visible = visibleAchievements(new Set());
-  assert.equal(visible.length, 110);
+  assert.equal(visible.length, 111);
   assert.deepEqual(visible.filter(a => a.category === "hidden"), Array(10).fill({ category: "hidden", locked: true }));
   const unlocked = visibleAchievements(new Set(["sliding"])).filter(a => a.category === "hidden" && "id" in a);
   assert.deepEqual(unlocked, [achievementById.get("sliding")]);
@@ -456,6 +457,24 @@ test("nine cheers plus a boo, per-race cheers, 500 cheers and 100 different race
     b.boundary(id, cheer);
     assert.ok(!b.send(cheer).includes(id));
   }
+});
+
+test("only accepted golden cheers advance both the ordinary and golden goals", () => {
+  const a = account();
+  const free = { type: "reaction", kind: "cheer", raceId: "first" } as const;
+  a.send(free, 9);
+  a.send({ ...free, kind: "boo" });
+  assert.equal(a.value("golden-voice"), 0);
+  const golden = { ...free, golden: true };
+  a.boundary("loudspeaker", golden);
+  for (let n = 2; n <= 9; n++) a.send({ ...golden, raceId: String(n) });
+  assert.equal(a.value("golden-voice"), 9);
+  assert.equal(a.value("megaphone"), 18);
+  a.boundary("golden-voice", { ...golden, raceId: "10" });
+  assert.deepEqual(a.send({ ...golden, raceId: "11" }), []);
+  assert.equal(a.value("golden-voice"), 10);
+  assert.equal(a.value("megaphone"), 20);
+  assert.equal(a.value("regular"), 11);
 });
 
 test("reaction results count qualifying races once, on the actual viewing clock", () => {

@@ -26,14 +26,17 @@ export function WalletTrigger() {
   );
 }
 
-function Wallet({ login }: { login: ReactNode }) {
+type WalletProps = { login: ReactNode; preview?: { scope: string; points: number } };
+
+function Wallet({ login, preview }: WalletProps) {
   const { phase, wallet, notice, claim, retry, move, moveError } = useWallet();
+  const pending = preview && preview.scope === wallet?.scope ? preview : undefined;
   return (
     <div className={`${styles.body} ${pixel.scroll}`} tabIndex={wallet?.entries.length ? 0 : undefined}>
       <DialogDescription className={styles.description}>매일 자정에 새로 받아요 (한국 시간)</DialogDescription>
       {wallet && (
         <p className={styles.balance}>
-          내 포인트 <strong><PixelArt name="coin" />{points(wallet.points)}</strong>
+          {pending ? "임시 잔액" : "내 포인트"} <strong><PixelArt name="coin" />{points(pending?.points ?? wallet.points)}</strong>
         </p>
       )}
       <PixelPanel className={styles.reward}>
@@ -89,7 +92,7 @@ function Wallet({ login }: { login: ReactNode }) {
   );
 }
 
-export function WalletDialog({ children, login }: { children: ReactNode; login: ReactNode }) {
+export function WalletDialog({ children, login, preview }: WalletProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     function close() { setOpen(false); }
@@ -101,7 +104,7 @@ export function WalletDialog({ children, login }: { children: ReactNode; login: 
       {children}
       <DialogContent className={`${theme.theme} ${pixel.frame} ${pixel.dialog} ${styles.dialog} overflow-visible rounded-none border-0 p-0`}>
         <DialogTitle>보상 센터</DialogTitle>
-        <Wallet login={login} />
+        <Wallet login={login} preview={preview} />
       </DialogContent>
     </Dialog>
   );

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createCheerReceiver, type CheerState } from "../src/features/race-lifecycle/cheers";
-import { CHEER_PHRASES, reactionKind, type CheerEvent } from "../src/shared/cheers";
+import { createCheerReceiver, type CheerLogin, type CheerState, type CheerStore } from "../src/features/race-lifecycle/cheers";
+import { CHEER_PHRASES, GOLDEN_PHRASES, goldenCheerId, reactionKind, type CheerEvent } from "../src/shared/cheers";
 
 const raceId = "00000000-0000-4000-8000-000000000001";
 const input = { raceId, racerId: "ball", phrase: "WIN", proof: "private-proof" };
 const survivor = { ...input, racerId: "duck" };
 const start = 10_000;
 
-function fixture() {
+function fixture(transactional = false) {
   const sent: CheerEvent[] = [];
   let clock = 0;
   let elapsed = 0;
@@ -22,13 +22,22 @@ function fixture() {
     raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400,
     eliminations: [{ racerId: "ball", tick: 3780, lastValidProgressMeters: 1 }],
   };
-  const receive = createCheerReceiver(async (_, racerId) => {
+  const read = async (_: CheerLogin, racerId: string) => {
     if (failed) throw new Error("private");
     const sampledAt = clock;
     await gate;
     clock += delay;
     return { ...race, entered: ["ball", "duck"].includes(racerId), sampledAt, serverTime: new Date(start + elapsed) };
-  }, ({ userId }, proof) => {
+  };
+  let until = 0;
+  const store: CheerStore = {
+    async transact(login, request, decide) {
+      const result = decide(await read(login, request.racerId), undefined, until);
+      if (result.fresh && "accepted" in result.body) until = result.body.retryAtMs;
+      return result;
+    },
+  };
+  const receive = createCheerReceiver(transactional ? store : read, ({ userId }, proof) => {
     if (proof === "other-proof") return "other-seat";
     if (active && proof === input.proof) return "seat-" + userId;
   }, event => sent.push(event), () => clock);
@@ -40,7 +49,7 @@ function fixture() {
       return deferred.resolve;
     },
     disconnect() { active = false; },
-    send: (userId: string, body: unknown = input, token = "private") => receive({ userId, token }, body),
+    send: (userId: string, body: unknown = input, token = "private") => receive({ userId, token, scope: "original" }, body),
     time(ms: number, latency = 0) { clock = elapsed = ms; delay = latency; },
     fail(value: boolean) { failed = value; },
   };
@@ -226,4 +235,65 @@ test("요청 키는 동시 재전송과 쿨타임 이후에도 수락·저장·�
   assert.deepEqual(saved, [requestId]);
   assert.equal(sent.length, 1);
   assert.equal("requestId" in sent[0], false);
+});
+
+const golden = {
+  ...survivor, scope: "original", golden: true, expectedPrice: 10,
+  requestId: "A0000000-0000-4000-8000-000000000002",
+};
+
+test("무료 → 황금 → 무료 제한은 성공 시각 기준으로만 갱신한다", async () => {
+  const f = fixture(true);
+  const boo = { ...input, phrase: "BOO", proof: "other-proof" };
+  assert.equal((await f.send("a", boo)).status, 200);
+  f.time(2999);
+  assert.deepEqual(await f.send("a", golden), {
+    status: 429, body: { code: "CHEER_COOLDOWN", retryAfterMs: 1, retryAtMs: start + 3000 },
+  });
+  f.time(3000);
+  assert.equal((await f.send("a", golden)).status, 200);
+  f.time(5999);
+  assert.equal((await f.send("a", boo)).status, 429);
+  f.time(6000);
+  assert.equal((await f.send("a", boo)).status, 200);
+  assert.deepEqual(f.sent.map(e => [e.phrase, e.golden]), [["BOO", undefined], ["WIN", true], ["BOO", undefined]]);
+});
+
+test("황금은 원래 계정과 10P·긍정 문구·요청 UUID를 고정하고 탈락과 종료 직전까지 허용한다", async () => {
+  const f = fixture(true);
+  for (const change of [
+    { requestId: undefined }, { requestId: "bad" }, { expectedPrice: undefined }, { expectedPrice: "10" },
+    { phrase: "BOO" }, { phrase: "SLIP" }, { phrase: "TIRED" }, { phrase: "GO_HOME" },
+    { phrase: "custom" }, { scope: undefined }, { golden: false }, { avatar: "fake" },
+  ]) assert.equal((await f.send("a", { ...golden, ...change })).status, 400);
+  assert.deepEqual(await f.send("a", { ...golden, expectedPrice: 9 }), { status: 409, body: { code: "PRICE_CHANGED" } });
+  assert.equal((await f.send("a", { ...golden, scope: "other" })).status, 403);
+  assert.equal((await f.send("a", { ...golden, proof: "other" })).status, 403);
+  f.time(61_000);
+  assert.deepEqual(await f.send("a", { ...golden, racerId: "ball" }), { status: 409, body: { code: "RACER_UNAVAILABLE" } });
+  f.time(69_999);
+  assert.equal((await f.send("a", golden)).status, 200);
+  f.time(70_000);
+  assert.deepEqual(await f.send("a", { ...golden, requestId: raceId }), {
+    status: 409, body: { code: "CHEERING_CLOSED" },
+  });
+  assert.deepEqual(f.sent, [{
+    raceId, racerId: "duck", phrase: "WIN", senderKey: "seat-a", nickname: "코드오랑우탄", sequence: 1,
+    serverTime: new Date(start + 69_999).toISOString(), golden: true, publicId: await goldenCheerId(golden.requestId),
+    avatar: "default", title: null,
+  }]);
+});
+
+test("황금 확성기 전용 네 문구는 기존 긍정 코드와 황금 표시로만 중계한다", async () => {
+  assert.deepEqual(GOLDEN_PHRASES, {
+    WIN: { icon: "🔮", text: "미래에서 왔다. 이번 판 우승이다!" },
+    HOLD_ON: { icon: "✨", text: "기적의 버티기 가즈아아!!" },
+    ALL_IN: { icon: "🙏", text: "제발 한 번만 살려줘!!" },
+    PUSH: { icon: "💥", text: "다 날려버려! 싹 다!!" },
+  });
+  for (const phrase of Object.keys(GOLDEN_PHRASES)) {
+    const f = fixture(true);
+    assert.equal((await f.send("a", { ...golden, phrase })).status, 200);
+    assert.deepEqual(f.sent.map(e => [e.golden, e.racerId, e.phrase]), [[true, "duck", phrase]]);
+  }
 });

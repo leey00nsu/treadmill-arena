@@ -39,9 +39,9 @@ async function applyActivity(tx: WalletTransaction, row: typeof activity.$inferS
   const { userId, payload, occurredAt } = row;
   const version = ACHIEVEMENT_VERSION;
   const [previous] = await tx.select().from(achievementProgress).where(eq(achievementProgress.userId, userId));
-  // Version 1 has the same activity and progress format. Consume its pending
-  // facts in order, leaving the source version and past completions untouched.
-  const compatible = (v: number) => v === 1 || v === version;
+  // Versions 1 and 2 lack the golden flag and counter. Their pending
+  // reactions are free and the new counter starts at zero.
+  const compatible = (v: number) => v === 1 || v === 2 || v === version;
   if (!payload || payload.event.type !== row.kind || !compatible(row.version) ||
       (previous && (!compatible(previous.version) || BigInt(previous.state.sequence) >= row.id))) {
     throw new Error("Incompatible achievement input");

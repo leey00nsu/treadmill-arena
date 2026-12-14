@@ -239,7 +239,11 @@ test("홈의 한 연결에서 만석·장착·라운드 교체·세션 변경과
   home.emit("audience", { type: "snapshot", sequence: 80, members });
   home.emit("metrics", { ...counts, viewerCount: 49 });
   const keys = () => audience.getPlacement()?.seats.map(m => m?.key);
-  const initial = [...members.slice(0, 45), members[48]].map(m => m.key);
+  const order = [
+    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44,
+    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 45, 46,
+  ].map(String);
+  const initial = [...order.slice(0, 45), "49"];
   assert.deepEqual(keys(), initial);
   assert.equal(live().metrics.getSnapshot()?.viewerCount, 49);
   assert.equal(audience.getProof(), "private");
@@ -261,9 +265,9 @@ test("홈의 한 연결에서 만석·장착·라운드 교체·세션 변경과
   const next = sources[1];
   next.emit("audience-self", { key: "2", proof: "fresh" });
   next.emit("audience", { type: "snapshot", sequence: 90, members });
-  assert.deepEqual(keys(), members.slice(0, 46).map(m => m.key));
+  assert.deepEqual(keys(), order);
   next.emit("audience", { type: "leave", sequence: 91, key: "1" });
-  assert.deepEqual(keys(), ["47", ...members.slice(1, 46).map(m => m.key)]);
+  assert.deepEqual(keys(), ["47", ...order.slice(1)]);
   next.emit("audience", { type: "leave", sequence: 93, key: "3" });
   assert.equal(active(), 0);
   assert.equal(audience.getSnapshot(), null);

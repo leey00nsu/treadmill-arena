@@ -129,3 +129,12 @@
 .viewer button:last-child { background: var(--pixel-action); color: var(--pixel-black); }
 
 .seat[data-docked="true"] i { transform: translateX(17px); }
+
+.seat[data-golden-light] {
+  outline: 3px solid var(--pixel-action);
+  box-shadow: 0 0 0 5px #b76a12, 0 0 18px 8px #ffd43bcc, inset 0 0 8px #ffd43b99;
+}
+.seat[data-golden-light]:focus-visible {
+  outline-color: var(--pixel-focus);
+  outline-offset: 5px;
+}

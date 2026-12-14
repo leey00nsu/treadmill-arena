@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
@@ -11,6 +11,8 @@ import { AudienceCatalog, AudienceLayer, type SeatLayer } from "./audience-layer
 import type { SeatedAudience } from "./seating";
 import type { CheerBoard } from "./cheer-board";
 import { CheerLayer, type BubbleLayer } from "./cheers";
+import { GoldenLayer, type GoldenDisplay } from "./golden-layer";
+import type { GoldenBoard } from "./golden-board";
 import type { ArenaAudio } from "./arena-audio";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
@@ -23,6 +25,7 @@ import styles from "./arena.module.css";
 type StageProps = {
   audience: SeatedAudience;
   cheers: CheerBoard;
+  golden: GoldenBoard;
   betRacerId?: string;
   race: ArenaRace;
   playback: ArenaPlayback;
@@ -77,12 +80,14 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  audience, cheers, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
+  audience, cheers, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const seats = useRef<SeatLayer>(null);
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
+  const gold = useRef<GoldenDisplay>(null);
   const bubbles = useRef<BubbleLayer>(null);
+  const reactionSize = useCallback((frame: RenderedFrame) => bubbles.current?.reactionSize(frame), []);
   const front = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -136,8 +141,10 @@ export function ArenaStage({
       if (disposed || !host.current) return;
       stop = mountScene(host.current, () => read(), frame => {
         const current = drawn(frame, first);
-        const popups = bubbles.current?.draw(frame) ?? [];
-        const occupied = seats.current?.draw(frame, popups) ?? [];
+        const placed = gold.current?.draw(frame);
+        const free = bubbles.current?.draw(frame, placed?.rects) ?? [];
+        const popups = placed?.rects.length ? [...placed.rects, ...free] : free;
+        const occupied = seats.current?.draw(frame, popups, placed?.lights) ?? [];
         plates.draw(frame, current?.frame, popups, occupied);
         first = false;
       }, fail);
@@ -159,35 +166,38 @@ export function ArenaStage({
 
   return (
     <PixelPanel className={styles.stage}>
-      <div className={styles.viewport}>
-        <PixelEffects broadcast frame={unavailable ? null : effect?.frame ?? null}
-          reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
-          <div className={styles.screen} data-race-motion>
-            <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
-              style={{ visibility: unavailable ? "hidden" : "visible" }} />
-            <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable || failed} />
-          </div>
-        </PixelEffects>
-        <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
-          {race.entries.map(({ racerId, name }) => (
-            <div key={racerId} data-bet={betRacerId === racerId}>
-              <i /><span>{betRacerId === racerId && <b>내 베팅 </b>}{name}</span>
+      <div className={styles.picture}>
+        <div className={styles.viewport}>
+          <PixelEffects broadcast frame={unavailable ? null : effect?.frame ?? null}
+            reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
+            <div className={styles.screen} data-race-motion>
+              <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
+                style={{ visibility: unavailable ? "hidden" : "visible" }} />
+              <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable || failed} />
             </div>
-          ))}
-        </div>
-        {failed ? (
-          <div className={styles.notice} role="alert">
-            <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
-            <PixelButton onClick={() => {
-              setFailed(false);
-              onStatus("loading");
-              choose({ mode: "front" });
-              setRetry(n => n + 1);
-            }}>경기장 다시 시도</PixelButton>
+          </PixelEffects>
+          <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
+            {race.entries.map(({ racerId, name }) => (
+              <div key={racerId} data-bet={betRacerId === racerId}>
+                <i /><span>{betRacerId === racerId && <b>내 베팅 </b>}{name}</span>
+              </div>
+            ))}
           </div>
-        ) : unavailable && <p className={styles.notice} role="status">
-          {playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중"}
-        </p>}
+          {failed ? (
+            <div className={styles.notice} role="alert">
+              <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
+              <PixelButton onClick={() => {
+                setFailed(false);
+                onStatus("loading");
+                choose({ mode: "front" });
+                setRetry(n => n + 1);
+              }}>경기장 다시 시도</PixelButton>
+            </div>
+          ) : unavailable && <p className={styles.notice} role="status">
+            {playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중"}
+          </p>}
+        </div>
+        <GoldenLayer ref={gold} reactionSize={reactionSize} board={golden} audio={audio} reduced={reduced} fallback={unavailable || failed} />
       </div>
       <div role="group" aria-label="카메라 시점" className={styles.cameras}>
         <span><PixelIcon name="eye" />시점</span>

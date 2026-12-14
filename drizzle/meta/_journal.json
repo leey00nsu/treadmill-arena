@@ -78,6 +78,13 @@
       "when": 1797183059443,
       "tag": "0010_first_arena_view",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797187868777,
+      "tag": "0011_golden_cheer",
+      "breakpoints": true
     }
   ]
 }

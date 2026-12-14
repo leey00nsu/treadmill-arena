@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { seatLabelPosition, watchSeatName } from "../src/features/arena-playback/audience-titles";
-import { audienceSeats, seatAudience } from "../src/features/arena-playback/audience";
+import { createSeatedAudience, seats as arenaSeats } from "../src/features/arena-playback/seating";
+import { audienceSeatOrder, audienceSeats, seatAudience } from "../src/features/arena-playback/audience";
 
 const members = Array.from({ length: 13 }, (_, i) => ({
   key: String(i + 1), order: i + 1, avatar: "default", title: null,
 }));
 
-test("정면 중앙에서 양옆으로 채운 뒤 측면을 교대로 배치한다", () => {
+test("좌석 좌표는 정면 중앙부터 양옆으로, 측면은 전광판 쪽부터 나열한다", () => {
   const seats = audienceSeats([5, 4], [2, 1]);
   assert.deepEqual(seats.slice(0, 9).map(s => [s.section, s.row, s.column]), [
     ["front", 0, 2], ["front", 0, 1], ["front", 0, 3], ["front", 0, 0], ["front", 0, 4],
@@ -21,15 +22,49 @@ test("정면 중앙에서 양옆으로 채운 뒤 측면을 교대로 배치한�
   ]);
 });
 
+test("실제 관중석은 3명·8명을 분산하고 46석이 차면 47번째 본인만 마지막 자리를 보장한다", () => {
+  const roster = Array.from({ length: 47 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  for (const [count, front, side] of [[3, 1, 1], [8, 4, 2], [46, 22, 12], [47, 22, 12]]) {
+    const audience = createSeatedAudience();
+    assert.ok(audience.receiveSelf({ key: String(count), proof: "proof" }));
+    assert.ok(audience.receive({ type: "snapshot", sequence: 1, members: roster.slice(0, count) }));
+    const { seats, waiting } = audience.getPlacement()!;
+    const occupied = seats.flatMap((member, i) => member ? [arenaSeats[i].section] : []);
+    assert.equal(occupied.filter(section => section === "front").length, front);
+    for (const sideName of ["left", "right"]) assert.equal(occupied.filter(section => section === sideName).length, side);
+    assert.deepEqual(roster.slice(0, Math.min(count, 8)).map(m => audience.getSection(m.key)),
+      ["front", "left", "right", "front", "front", "left", "right", "front"].slice(0, count));
+    assert.deepEqual(seats.filter(Boolean).map(m => m!.order).sort((a, b) => a - b),
+      [...roster.slice(0, Math.min(count - 1, 45)).map(m => m.order), count]);
+    assert.deepEqual([...waiting], count === 47 ? [["46", "right"]] : []);
+  }
+});
+
+test("퇴장으로 생긴 여러 빈자리 중 배정 순서가 빠른 자리부터 재입장자를 앉힌다", () => {
+  const audience = createSeatedAudience();
+  assert.ok(audience.receiveSelf({ key: "1", proof: "proof" }));
+  assert.ok(audience.receive({ type: "snapshot", sequence: 1, members: members.slice(0, 8) }));
+  const original = audience.getPlacement()!.seats;
+  for (const [sequence, key] of [[2, "4"], [3, "2"]] as const) {
+    assert.ok(audience.receive({ type: "leave", sequence, key }));
+  }
+  assert.ok(audience.receive({ type: "join", sequence: 4, member: members[8] }));
+  assert.equal(audience.getPlacement()!.seats[1], null);
+  assert.equal(audience.getPlacement()!.seats[22]?.key, "9");
+  assert.ok(audience.receive({ type: "join", sequence: 5, member: members[9] }));
+  assert.deepEqual(audience.getPlacement()!.seats, original.map(m =>
+    m?.key === "2" ? members[8] : m?.key === "4" ? members[9] : m));
+});
+
 test("10석 13명의 세 창은 본인을 보장하고 1번 퇴장 후 그 자리만 채운다", () => {
-  const capacity = audienceSeats([6], [2]).length;
-  assert.equal(capacity, 10);
+  const priority = audienceSeatOrder(audienceSeats([6], [2]));
+  assert.deepEqual(priority, [0, 6, 7, 1, 2, 8, 9, 3, 4, 5]);
   const cases = [
-    { self: "2", before: "1 2 3 4 5 6 7 8 9 10", after: "11 2 3 4 5 6 7 8 9 10", waiting: ["11", "12", "13"] },
-    { self: "11", before: "1 2 3 4 5 6 7 8 9 11", after: "10 2 3 4 5 6 7 8 9 11", waiting: ["10", "12", "13"] },
-    { self: "13", before: "1 2 3 4 5 6 7 8 9 13", after: "10 2 3 4 5 6 7 8 9 13", waiting: ["10", "11", "12"] },
+    { self: "2", before: "1 4 5 8 9 10 2 3 6 7", after: "11 4 5 8 9 10 2 3 6 7", waiting: ["11", "12", "13"] },
+    { self: "11", before: "1 4 5 8 9 11 2 3 6 7", after: "10 4 5 8 9 11 2 3 6 7", waiting: ["10", "12", "13"] },
+    { self: "13", before: "1 4 5 8 9 13 2 3 6 7", after: "10 4 5 8 9 13 2 3 6 7", waiting: ["10", "11", "12"] },
   ];
-  const views = cases.map(({ self }) => seatAudience(members, self, capacity));
+  const views = cases.map(({ self }) => seatAudience(members, self, priority));
   for (const [i, { self, before, after, waiting }] of cases.entries()) {
     const view = views[i];
     assert.deepEqual(view.seats.map(m => m?.key), before.split(" "));
@@ -37,27 +72,27 @@ test("10석 13명의 세 창은 본인을 보장하고 1번 퇴장 후 그 자�
     assert.deepEqual([...view.waiting.keys()], waiting);
     assert.equal(view.waiting.get("11"), self === "11" ? undefined : "left");
     assert.equal(view.waiting.get("12"), "right");
-    const next = seatAudience(members.slice(1), self, capacity, view);
+    const next = seatAudience(members.slice(1), self, priority, view);
     assert.deepEqual(next.seats.map(m => m?.key), after.split(" "));
     assert.equal(next.seats.length + next.waiting.size, 12);
     assert.deepEqual([...next.waiting.keys()], waiting.slice(1));
     assert.deepEqual(next.seats.slice(1), view.seats.slice(1));
     const equipped = members.slice(1).map(m => m.key === self ? { ...m, avatar: "avatar-cap" } : m);
-    const updated = seatAudience(equipped, self, capacity, next);
+    const updated = seatAudience(equipped, self, priority, next);
     assert.deepEqual(updated.seats.map(m => m?.key), after.split(" "));
     assert.equal(updated.seats.find(m => m?.key === self)?.avatar, "avatar-cap");
   }
 });
 
 test("한 자리도 본인을 우선하고 퇴장 후 빈칸은 다음 입장자가 채운다", () => {
-  const one = seatAudience(members, "13", 1);
+  const one = seatAudience(members, "13", [0]);
   assert.deepEqual(one.seats, [members[12]]);
   assert.equal(one.waiting.size, 12);
-  assert.deepEqual(seatAudience([], "13", 1, one), { seats: [null], waiting: new Map() });
-  const full = seatAudience(members.slice(0, 3), "2", 3);
-  const sparse = seatAudience(members.slice(1, 3), "2", 3, full);
+  assert.deepEqual(seatAudience([], "13", [0], one), { seats: [null], waiting: new Map() });
+  const full = seatAudience(members.slice(0, 3), "2", [0, 1, 2]);
+  const sparse = seatAudience(members.slice(1, 3), "2", [0, 1, 2], full);
   assert.deepEqual(sparse.seats.map(m => m?.key), [undefined, "2", "3"]);
-  assert.deepEqual(seatAudience(members.slice(1, 4), "2", 3, sparse).seats.map(m => m?.key), ["4", "2", "3"]);
+  assert.deepEqual(seatAudience(members.slice(1, 4), "2", [0, 1, 2], sparse).seats.map(m => m?.key), ["4", "2", "3"]);
 });
 
 test("마우스 이동과 퇴장 후 지연된 응답을 버리고 같은 좌석 재진입 때 새 이름을 확인한다", async t => {

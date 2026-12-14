@@ -44,7 +44,7 @@ export type ReactionResult = {
 export type AchievementActivity =
   | SettledPrediction
   | ReactionResult
-  | { type: "reaction"; raceId: string; kind: ReactionKind }
+  | { type: "reaction"; raceId: string; kind: ReactionKind; golden?: boolean }
   | { type: "view" }
   | { type: "refund"; balanceAfter: number }
   | { type: "daily"; kstDate: string; balanceAfter: number }
@@ -207,6 +207,7 @@ function applyActivity(state: AchievementProgress, event: AchievementActivity) {
       increment(v, "mood-maker");
       if (event.kind === "cheer") {
         v["first-cheer"] = 1;
+        if (event.golden === true) increment(v, "golden-voice");
         // Completed counters are capped. Continue from the longest milestone,
         // or the saved 500-cheer counter on a pre-split account.
         const cheers = (v.megaphone ?? v["cheer-captain"] ?? 0) + 1;

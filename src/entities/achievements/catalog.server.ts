@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Grade } from "../collection/types";
 
-export const ACHIEVEMENT_VERSION = 2;
+export const ACHIEVEMENT_VERSION = 3;
 export type AchievementCategory =
   | "prediction" | "fandom" | "track" | "misfortune" | "audience" | "attendance" | "collection" | "hidden";
 
@@ -127,6 +127,7 @@ export const achievements: readonly Achievement[] = [
   audience("backfire", "역효과", "야유한 레이서 우승", "rare"),
   audience("together", "끝까지 함께", "연장전에서 베팅한 레이서에게 응원 후 우승 적중", "epic"),
   audience("regular", "관중석 터줏대감", "서로 다른 100경기에서 응원 또는 야유", "epic", 100),
+  audience("golden-voice", "황금 목소리", "황금 응원 10회", "epic", 10),
   attendance("newcomer", "신입 관전자", "첫 출석 보상 수령", "common"),
   attendance("weekly", "단골손님", "출석 보상 누적 7일", "common", 7),
   attendance("attendance", "개근왕", "출석 보상 30일 연속 수령", "epic", 30),
@@ -163,7 +164,7 @@ export const rewardById: ReadonlyMap<string, AchievementReward> = new Map(
 export const hiddenGoalByItem: ReadonlyMap<string, string> = new Map(
   achievements.filter(a => a.category === "hidden").map(a => [a.rewards[0].id, a.id]),
 );
-assert.equal(achievements.length, 110);
+assert.equal(achievements.length, 111);
 assert.equal(achievementById.size, achievements.length);
 assert.equal(rewardById.size, achievements.length);
 

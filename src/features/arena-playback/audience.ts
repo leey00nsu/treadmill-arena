@@ -105,6 +105,19 @@ export function audienceSeats(frontRows: readonly number[], sideRows: readonly n
   return seats;
 }
 
+// Keep geometry indices stable for the renderer, projection and seat inspector.
+export function audienceSeatOrder(seats: readonly AudienceSeat[]) {
+  const bySection: Record<AudienceSeat["section"], number[]> = { front: [], left: [], right: [] };
+  seats.forEach(({ section }, index) => bySection[section].push(index));
+  const order: number[] = [];
+  for (let i = 0; order.length < seats.length; i++) {
+    for (const index of [bySection.front[2 * i], bySection.left[i], bySection.right[i], bySection.front[2 * i + 1]]) {
+      if (index !== undefined) order.push(index);
+    }
+  }
+  return order;
+}
+
 export type AudiencePlacement = {
   seats: (AudienceMember | null)[];
   waiting: Map<string, Side>;
@@ -112,8 +125,9 @@ export type AudiencePlacement = {
 
 // Seat indices reference audienceSeats(). The roster always arrives in admission order.
 export function seatAudience(
-  members: readonly AudienceMember[], selfKey: string, capacity: number, previous?: AudiencePlacement,
+  members: readonly AudienceMember[], selfKey: string, priority: readonly number[], previous?: AudiencePlacement,
 ): AudiencePlacement {
+  const capacity = priority.length;
   const selected = new Map(members.slice(0, capacity).map(member => [member.key, member]));
   if (capacity > 0 && !selected.has(selfKey)) {
     const self = members.find(member => member.key === selfKey);
@@ -135,8 +149,8 @@ export function seatAudience(
   });
   let index = 0;
   for (const member of selected.values()) {
-    while (seats[index]) index++;
-    seats[index++] = member;
+    while (seats[priority[index]]) index++;
+    seats[priority[index++]] = member;
   }
   return { seats, waiting };
 }

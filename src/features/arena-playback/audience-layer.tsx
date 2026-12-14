@@ -17,7 +17,7 @@ export function AudienceProvider({ catalog, children }: { catalog: Catalog; chil
   return <AudienceCatalog value={catalog}>{children}</AudienceCatalog>;
 }
 
-export type SeatLayer = { draw: (frame: RenderedFrame, popups: readonly Rect[]) => Rect[] };
+export type SeatLayer = { draw: (frame: RenderedFrame, popups: readonly Rect[], lights?: ReadonlySet<string>) => Rect[] };
 
 const sections = { front: "정면", left: "왼쪽", right: "오른쪽" };
 
@@ -52,7 +52,7 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
   const current = occupied.find(s => s.key === selected) ?? self;
 
   useImperativeHandle(ref, () => ({
-    draw(frame, popups) {
+    draw(frame, popups, lights) {
       const { projectSeat, width, height } = frame;
       const reserved: Rect[] = [];
       const layer = root.current;
@@ -61,6 +61,8 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
       const ownSeat = ownPoint ? seatPosition(ownPoint, frame) : undefined;
       occupied.forEach(({ self, key }, i) => {
         const button = layer.children[i] as HTMLButtonElement;
+        const light = !!lights?.has(key);
+        if (button.hasAttribute("data-golden-light") !== light) button.toggleAttribute("data-golden-light", light);
         const point = projectSeat(key);
         const hide = !point || (!!point.edge && !self);
         if (button.hidden !== hide) button.hidden = hide;
@@ -82,7 +84,9 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
           if (button.dataset.covered !== String(covered)) button.dataset.covered = String(covered);
         }
         const bottom = y + size + (self && !inset ? 17 : 0);
-        if (hover?.key === key && label.current) {
+        if (hover?.key === key && label.current && light) {
+          label.current.style.visibility = "hidden";
+        } else if (hover?.key === key && label.current) {
           const node = label.current;
           node.style.maxWidth = width - 8 + "px";
           const rect = seatLabelPosition(x, y, bottom, width, height,
