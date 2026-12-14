@@ -12,7 +12,7 @@ import { createPublisher, probeReplay } from "./publication";
 import { pruneReplayVolume, replayReferences } from "./replay-retention";
 import { lockRuntime } from "./runtime";
 import { localRunner, runtimeId } from "./runtime-config";
-import { instance } from "./runtime-health";
+import { ownsRace, type Runner } from "./runtime-owner";
 import { monitorRuntime, runtimeConnection } from "./runtime-monitor";
 import { processSpectatorActivity } from "./spectator-activity";
 import { createRaceStore } from "./store";
@@ -38,13 +38,22 @@ async function maintainLog(log: ReturnType<typeof openOperationLog>, signal: Abo
 
 const jobs = { "정산": "SETTLEMENT", "업적": "ACHIEVEMENTS", "전광판": "MARQUEE" } as const;
 
-async function runBatch(connectionString: string, signal: AbortSignal, job: keyof typeof jobs, log: OperationRecorder) {
+async function runBatch(connectionString: string, signal: AbortSignal, job: keyof typeof jobs, log: OperationRecorder, owner: Runner) {
   const pool = new Pool({
     connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
   });
   pool.on("error", () => console.error(job + " DB 연결이 끊어졌습니다."));
   const db = drizzle(pool, { schema });
+  // 계정별 커밋마다 권한을 다시 확인한다. 배치 전체를 잠그면 경기 마감이 지연된다.
+  const guarded = {
+    select: db.select.bind(db), selectDistinct: db.selectDistinct.bind(db),
+    selectDistinctOn: db.selectDistinctOn.bind(db),
+    transaction: ((work, options) => db.transaction(async tx => {
+      if (!await ownsRace(tx, owner)) throw new Error("실행 권한이 변경되었습니다.");
+      return work(tx);
+    }, options)) as typeof db.transaction,
+  };
   const workerId = randomUUID();
   const localMarquee = (stopping = false) => db.transaction(async tx => {
     if (!(await lockRuntime(tx)).deployment) await tickMarquee(tx, { workerId, stopping });
@@ -52,10 +61,14 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
   try {
     while (!signal.aborted) {
       try {
+        if (!await db.transaction(tx => ownsRace(tx, owner))) {
+          await sleep(1000, undefined, { signal }).catch(() => {});
+          continue;
+        }
         if (job === "업적") {
           try {
             await monitorBatch(log, "SPECTATORS", signal, async () => {
-              const failed = await processSpectatorActivity(db, signal);
+              const failed = await processSpectatorActivity(guarded, signal);
               if (failed) console.error(`관중 활동 처리 실패 ${failed}건을 다시 시도합니다.`);
               return failed;
             });
@@ -70,11 +83,11 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
             return 0;
           }
           if (job === "정산") {
-            const failed = await settlePending(db, signal);
+            const failed = await settlePending(guarded, signal);
             if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
             return failed;
           }
-          const { failed, remaining } = await processPendingAchievements(db, signal);
+          const { failed, remaining } = await processPendingAchievements(guarded, signal);
           if (failed) console.error(`업적 처리 실패 ${failed}건, 미처리 활동 ${remaining}건을 다시 시도합니다.`);
           return failed;
         });
@@ -92,7 +105,7 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
   }
 }
 
-async function maintainReplays(connectionString: string, root: string, signal: AbortSignal) {
+async function maintainReplays(connectionString: string, root: string, signal: AbortSignal, owner: Runner) {
   const pool = new Pool({
     connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
   });
@@ -100,7 +113,13 @@ async function maintainReplays(connectionString: string, root: string, signal: A
   try {
     while (!signal.aborted) {
       try {
-        await pruneReplayVolume(root, ids => replayReferences(pool, ids), signal);
+        const db = drizzle(pool, { schema });
+        if (await db.transaction(tx => ownsRace(tx, owner))) {
+          await pruneReplayVolume(root, async ids => {
+            if (!await db.transaction(tx => ownsRace(tx, owner))) throw new Error("실행 권한이 변경되었습니다.");
+            return replayReferences(pool, ids);
+          }, signal);
+        }
       } catch {
         if (!signal.aborted) console.error("재생 파일 정리를 다음 주기에 다시 시도합니다.");
       }
@@ -117,23 +136,27 @@ async function main() {
   const publisher = createPublisher(process.env);
   const local = localRunner(process.env);
   const { RUNTIME_VERSION, RACE_INTERNAL_ORIGIN } = process.env;
-  const runner = runtimeId(RUNTIME_VERSION) ? instance("runner", RUNTIME_VERSION) : null;
-  if (!local && (!runner || !publisher.volume || !RACE_INTERNAL_ORIGIN)) throw new Error("Missing managed configuration.");
+  const runner = runtimeId(RUNTIME_VERSION) ? {
+    role: "runner" as const, version: RUNTIME_VERSION, instanceId: process.env.RUNTIME_RUNNER!,
+    session: Number(process.env.RUNTIME_SESSION),
+  } : null;
+  if (!local && (!runner || !runner.instanceId || !runner.session || !process.env.RUNTIME_WEB || !publisher.volume || !RACE_INTERNAL_ORIGIN)) throw new Error("Missing managed configuration.");
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   const log = openOperationLog(connectionString, "RUNNER");
   const maintenance = maintainLog(log, shutdown.signal);
-  const replays = publisher.volume && maintainReplays(connectionString, publisher.volume, shutdown.signal);
+  const replays = publisher.volume && maintainReplays(connectionString, publisher.volume, shutdown.signal, runner ?? "local");
   let lastAdvance = performance.now();
   let advancing = false;
   const marquee = runner
     ? monitorRuntime(runtimeConnection(connectionString), runner, shutdown.signal, {
+      web: process.env.RUNTIME_WEB!,
       healthy: () => advancing && performance.now() - lastAdvance < 18_000,
       probe: (web, signal) => probeReplay(publisher.volume!, RACE_INTERNAL_ORIGIN!, web, signal),
     })
-    : runBatch(connectionString, shutdown.signal, "전광판", log.recorder);
+    : runBatch(connectionString, shutdown.signal, "전광판", log.recorder, "local");
   // Two preparation attempts take at most 14s. Stop advertising readiness when
   // the race loop cannot make progress, even if the separate probe still works.
   const watchdog = setInterval(() => {
@@ -142,8 +165,8 @@ async function main() {
       process.exit(1);
     }
   }, 1000);
-  const settlements = runBatch(connectionString, shutdown.signal, "정산", log.recorder);
-  const achievements = runBatch(connectionString, shutdown.signal, "업적", log.recorder);
+  const settlements = runBatch(connectionString, shutdown.signal, "정산", log.recorder, runner ?? "local");
+  const achievements = runBatch(connectionString, shutdown.signal, "업적", log.recorder, runner ?? "local");
   try {
     while (!shutdown.signal.aborted) {
       // 순차 실행 전용 연결이다. 트랜잭션 응답이 불확실하면 연결을 버리고 DB에서 다시 읽는다.

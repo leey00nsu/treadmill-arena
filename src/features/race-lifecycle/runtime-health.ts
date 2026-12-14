@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { sessionHeld } from "./runtime-owner";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { tickMarquee } from "../../entities/marquee/timeline";
 import { getBaseRacerSeedRows } from "../../entities/racer/base-racers";
@@ -10,13 +10,10 @@ import {
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-export type Instance = Pick<RuntimeSignal, "instanceId" | "role" | "version">;
-export function instance(role: Instance["role"], version: string): Instance {
-  return { role, version, instanceId: randomUUID() };
-}
+export type Instance = Pick<RuntimeSignal, "instanceId" | "role" | "version"> & { session: number };
 
 const baseIds = getBaseRacerSeedRows().map(r => r.id);
-async function seeded(tx: Transaction) {
+export async function seeded(tx: Transaction) {
   // Verify the scheduler, entry and settlement schema without scanning race history.
   await tx.execute(sql`select r.status, r.revision, e.racer_id, b.status
     from ${races} r, ${raceEntries} e, ${bets} b limit 0`);
@@ -56,7 +53,8 @@ function health(state: RuntimeState, rows: RuntimeSignal[], web: Instance, now: 
 export async function inspectRuntime(tx: Transaction, web: Instance) {
   const state = await lockRuntime(tx);
   const rows = await tx.select().from(runtimeSignal);
-  const status = await seeded(tx) ? health(state, rows, web, await runtimeClock(tx)) : "seed_missing";
+  const status = !await sessionHeld(tx, web.version, web.session) ? "session_missing"
+    : await seeded(tx) ? health(state, rows, web, await runtimeClock(tx)) : "seed_missing";
   const instances = status === "ready" ? Object.fromEntries(rows.map(s => [s.role, s.instanceId])) : null;
   return { state, status, instances };
 }
@@ -70,6 +68,7 @@ export function pulseRuntime(db: Database, self: Instance, pulse: Pulse) {
   return db.transaction(async tx => {
     const state = await lockRuntime(tx);
     const rows = await tx.select().from(runtimeSignal);
+    if (!await sessionHeld(tx, self.version, self.session)) return "replaced";
     const prior = rows.find(s => s.role === self.role);
     const now = await runtimeClock(tx);
     if (pulse !== "claim" && (prior?.instanceId !== self.instanceId || prior.stoppedAt)) return "replaced";
@@ -79,11 +78,11 @@ export function pulseRuntime(db: Database, self: Instance, pulse: Pulse) {
       await tickMarquee(tx, { workerId, stopping: true }, () => now);
       return "stopped";
     }
-    const { version } = target(state);
-    const servingPrevious = state.deployment?.status === "SWITCHING" && self.version === state.currentVersion;
-    if (self.version !== version && (pulse === "claim" || !servingPrevious)) return "waiting";
+    const { version, since } = target(state);
+    if (self.version !== version || !since) return "waiting";
+    if (pulse !== "claim" && prior && prior.startedAt < since) return "replaced";
     if (pulse === "claim") {
-      const row = { ...self, generation: state.generation, startedAt: now, seenAt: now, stoppedAt: null, readyAt: null };
+      const row = { role: self.role, instanceId: self.instanceId, version, generation: state.generation, startedAt: now, seenAt: now, stoppedAt: null, readyAt: null };
       await tx.insert(runtimeSignal).values(row).onConflictDoUpdate({ target: runtimeSignal.role, set: row });
       if (self.role === "web") {
         await tx.update(runtimeSignal).set({ readyAt: null }).where(eq(runtimeSignal.role, "runner"));

@@ -8,7 +8,13 @@
 !src/
 !public/
 !drizzle/
-!scripts/runtime/
+!scripts/
+!tests/
+!Dockerfile
+!.dockerignore
+!eslint.config.mjs
+!drizzle.config.ts
+!compose.yaml
 **/.env*
 **/.git
 **/.worktrees

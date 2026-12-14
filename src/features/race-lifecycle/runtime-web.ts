@@ -1,5 +1,5 @@
 import { runtimeId } from "./runtime-config";
-import { instance, type Instance } from "./runtime-health";
+import type { Instance } from "./runtime-health";
 import { monitorRuntime, runtimeConnection } from "./runtime-monitor";
 
 export type RuntimeWeb = { self: Instance; db: ReturnType<typeof runtimeConnection>["db"] };
@@ -13,7 +13,10 @@ export function startRuntimeWeb() {
   const { DATABASE_URL, RUNTIME_VERSION } = process.env;
   if (server.arenaWeb || !DATABASE_URL || !runtimeId(RUNTIME_VERSION)) return;
   const connection = runtimeConnection(DATABASE_URL);
-  const self = instance("web", RUNTIME_VERSION);
+  const self: Instance = {
+    role: "web", version: RUNTIME_VERSION, instanceId: process.env.RUNTIME_WEB!,
+    session: Number(process.env.RUNTIME_SESSION),
+  };
   server.arenaWeb = { self, db: connection.db };
   const shutdown = new AbortController();
   const monitor = monitorRuntime(connection, self, shutdown.signal);

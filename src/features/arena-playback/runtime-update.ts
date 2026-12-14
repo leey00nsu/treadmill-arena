@@ -1,8 +1,7 @@
 import { runtimeId } from "../race-lifecycle/runtime-config";
 import { readEnvelope } from "./sync";
 
-// A candidate can be ready before activation. Only the serving version may
-// reopen a tab, including when the previous release has been restored.
+// 준비 조회와 현재 경기 조회 사이에 다시 배포될 수 있으므로 버전을 대조한다.
 export async function readyVersion(signal: AbortSignal) {
   const options = { signal, cache: "no-store", redirect: "error" } as const;
   const response = await fetch("/api/runtime/ready", options);

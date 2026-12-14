@@ -34,7 +34,8 @@ export type RuntimeResult = {
   deployment: Deployment | null;
 };
 
-const DRAIN_MS = 5 * 60_000;
+export const DRAIN_MS = 5 * 60_000;
+export const drainExpired = (deadline: Date, now: Date) => now >= deadline;
 export const SIGNAL_TTL_MS = 3000;
 
 export function publicRuntime(deployment: Pick<Deployment, "completedAt" | "status" | "targetVersion" | "previousVersion"> | null) {
@@ -70,7 +71,7 @@ async function update(tx: Transaction, id: string, change: Partial<Deployment>) 
 
 async function expire(tx: Transaction, state: RuntimeState, now: Date) {
   const d = state.deployment;
-  if (d?.status !== "DRAINING" || !d.deadlineAt || now < d.deadlineAt) return state;
+  if (d?.status !== "DRAINING" || !d.deadlineAt || !drainExpired(d.deadlineAt, now)) return state;
   return update(tx, d.requestId, { status: "EXPIRED", reason: "DRAIN_TIMEOUT", completedAt: now });
 }
 
@@ -92,7 +93,7 @@ export function canSwitch(
   return !!end && now.getTime() >= end.getTime() + DISPLAY_MS;
 }
 
-async function boundary(tx: Transaction) {
+export async function boundary(tx: Transaction) {
   const [race] = await tx.select({
     status: races.status, finishedAt: races.finishedAt, cancelledAt: races.cancelledAt,
   }).from(races).orderBy(desc(races.roundNumber)).limit(1).for("update");
@@ -112,9 +113,7 @@ export function signalsReady(
     now.getTime() - s.readyAt.getTime() < SIGNAL_TTL_MS));
 }
 
-// "install" is reserved for the management job after it proves a new installation.
-// Only this transaction advances the generation. The runner expires drains but
-// never grants permission to replace an image in the controller's absence.
+// 감독 프로세스가 동일한 트랜잭션에서 소유권을 확인한 뒤 호출한다.
 export function transitionRuntime(db: Pick<Database, "transaction">, command: RuntimeCommand): Promise<RuntimeResult> {
   return db.transaction(async tx => {
     const state = await lockRuntime(tx);
@@ -126,6 +125,7 @@ export function transitionRuntime(db: Pick<Database, "transaction">, command: Ru
     if (!requestId.trim() || !targetVersion.trim() || requestId.length > 128 || targetVersion.length > 128) return conflict();
 
     if (command.kind === "request" || command.kind === "install") {
+      if (requestId.startsWith("resume:")) return conflict();
       const [prior] = await tx.select().from(runtimeDeployment).where(eq(runtimeDeployment.requestId, requestId));
       const previousVersion = command.kind === "request" ? command.currentVersion : null;
       if (prior) {
@@ -135,7 +135,10 @@ export function transitionRuntime(db: Pick<Database, "transaction">, command: Ru
       if (command.expectedGeneration !== state.generation || previousVersion !== state.currentVersion ||
           previousVersion === targetVersion) return conflict();
       if (command.kind === "install") {
-        if (d || (await tx.select({ id: races.id }).from(races).limit(1)).length) return conflict();
+        if (d || (await tx.select().from(runtimeSignal).limit(1)).length ||
+            (await tx.select().from(runtimeDeployment).limit(1)).length ||
+            (await tx.select({ id: races.id }).from(races).limit(1)).length ||
+            !(await boundary(tx)).safe) return conflict();
       } else if (state.phase !== "ACTIVE") return conflict();
 
       const now = await runtimeClock(tx);
@@ -187,7 +190,8 @@ export function transitionRuntime(db: Pick<Database, "transaction">, command: Ru
         const since = command.kind === "recover" ? d.failedAt : d.rollbackAt ?? d.switchingAt;
         const signals = await tx.select().from(runtimeSignal).orderBy(runtimeSignal.role).for("share");
         const { safe, now } = await boundary(tx);
-        if (!safe || !since || !signalsReady(signals, command.instances, d.generation, command.version, since, now)) {
+        // 부재가 입증된 소유자의 저장 경기를 재개할 때만 진행 중인 경기로 진입한다.
+        if ((!safe && !d.requestId.startsWith("resume:")) || !since || !signalsReady(signals, command.instances, d.generation, command.version, since, now)) {
           return result("waiting");
         }
         return apply({ status: d.rollbackAt ? "ROLLED_BACK" : "SUCCEEDED", completedAt: now });

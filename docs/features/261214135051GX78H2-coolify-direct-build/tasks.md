@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261214135051GX78H2-coolify-direct-build`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261214135051GX78H2-coolify-direct-build/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 활성화 후 복구, 재시작, 설정 검증, 문서 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 6474a560964f31e6bea6d274a31ed306d0b29f04
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 1262d8f786843269fdeda7324284b0a05f59c736
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,23 @@
 
 ---
 
+- [DONE][PRD-OPS-RUNTIME] T-261214135051GX78H2-coolify-direct-build-01 직접 빌드와 경기 인계 실행 경로 전환 및 통합 검증
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-1~4. 직접 빌드 후보가 경계에서만 권한을 획득하고 중단 시 데이터와 단일 실행을 보존한다.
+  - Checklist:
+    - [x] 감독 프로세스와 인계·복구, 상태 검사, 기존 배포 경로 대체
+    - [x] 문서·테스트 갱신, 격리 DB와 태스크 범위 검증
+  - Docs:
+    - docs:agents/constitution.md
+    - docs:prd/runtime-deployment.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +106,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-14 구현과 검증 결과를 공유하고 사용자 응답 A로 구현 승인을 받았다. main 스쿼시 병합은 로컬 검증 후 별도로 승인한다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +118,14 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-14 | PASS |
+| `pnpm typecheck` | 2026-12-14 | PASS |
+| `pnpm build` | 2026-12-14 | PASS |
+| `pnpm test:auth` | 2026-12-14 | PASS |
+| `pnpm test:props` | 2026-12-14 | PASS |
+| `pnpm test:race` | 2026-12-14 | PASS |
+| `pnpm test:wallet` | 2026-12-14 | PASS |
+| `pnpm test:betting` | 2026-12-14 | PASS |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:c21e169c8e2b1607f79ff1218e8fb74368380f09348c221959d0d0a41b6f143a -->

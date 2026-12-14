@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
-import { control, readiness } from "../src/app/api/runtime/handler";
-import { instance, pulseRuntime } from "../src/features/race-lifecycle/runtime-health";
+import { adoptLegacy, coordinate, type Unit } from "../src/features/race-lifecycle/runtime-direct";
+import { readiness } from "../src/app/api/runtime/handler";
+import { pulseRuntime } from "../src/features/race-lifecycle/runtime-health";
 import { processPendingAchievements } from "../src/entities/achievements/store.server";
 import { settlePending } from "../src/entities/betting/settlement";
 import { placeBet } from "../src/entities/betting/store";
@@ -79,6 +80,11 @@ test("초기 폐쇄, 세대별 중복·만료·취소, 교체 실패와 독립 �
     throw local;
   }), local);
   const install = { kind: "install", requestId: "d1", expectedGeneration: 0, targetVersion: "v1" } as const;
+  await assert.rejects(db.transaction(async tx => {
+    await tx.execute("insert into runtime_signal(role,instance_id,generation,version,started_at,seen_at) values ('runner',gen_random_uuid(),0,'old',now(),now())");
+    assert.equal((await transitionRuntime(tx, install)).outcome, "conflict");
+    throw local;
+  }), local);
   assert.deepEqual((await Promise.all([change(install), transitionRuntime(second.db, install)]))
     .map(r => r.outcome).sort(), ["applied", "replay"]);
   await createRaceStore(db, undefined, "local").advance();
@@ -353,18 +359,21 @@ test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복�
     from achievement_reaction`), [["A", cheer, race.id, true, true, true]]);
 });
 
-test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개하고 송출 중단 시간을 보존한다", async () => {
+test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개하고 송출 중단 시간을 보존한다", async t => {
+  const client = await oracle.connect();
+  const { rows: [{ session }] } = await client.query(
+    "select pg_backend_pid() as session, pg_advisory_lock(1734439526,hashtext('v10'))");
+  const instance = (role: "web" | "runner", version: string) => ({ role, version, instanceId: randomUUID(), session });
+  t.after(() => client.release(true));
   let web = instance("web", "v10");
   let runner = instance("runner", "v10");
-  const token = randomUUID();
-  const post = (body?: unknown) => control(new Request("https://arena.invalid/api/runtime/control", {
-    method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }), { db, self: web }, token);
   async function check(status: string) {
     const response = await readiness({ db, self: web });
     assert.equal(response.status, status === "ready" ? 200 : 503);
-    assert.deepEqual(await response.json(), { status, version: "v10" });
+    const body = await response.json();
+    assert.equal(body.status, status);
+    assert.equal(body.version, "v10");
+    assert.equal(body.active, (await readRuntimeState(db)).phase !== "SWITCHING");
   }
   const beat = () => pulseRuntime(db, runner, { verifiedWeb: web.instanceId });
   const server = () => pulseRuntime(db, web, "web");
@@ -376,7 +385,7 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   await disconnected.close();
   const unavailable = await readiness({ db: disconnected.db, self: web });
   assert.equal(unavailable.status, 503);
-  assert.deepEqual(await unavailable.json(), { status: "db_unavailable", version: "v10" });
+  assert.deepEqual(await unavailable.json(), { status: "db_unavailable", version: "v10", active: false, generation: null });
   await check("seed_missing");
   await db.insert(racers).values(getBaseRacerSeedRows().slice(8));
   await pulseRuntime(db, web, "claim");
@@ -386,10 +395,9 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   await pulseRuntime(db, runner, { verifiedWeb: null });
   await check("storage_unavailable");
   await beat();
-  await check("ready");
-  const instances = (await (await post()).json()).instances;
-  assert.deepEqual(instances, { web: web.instanceId, runner: runner.instanceId });
-  const recover = { ...identity(10), kind: "recover", version: "v10", instances };
+  await check("waiting");
+  const instances = { web: web.instanceId, runner: runner.instanceId };
+  const recover = { ...identity(10), kind: "recover" as const, version: "v10", instances };
   const oldWeb = web;
   web = instance("web", "v10");
   await pulseRuntime(db, web, "claim");
@@ -397,11 +405,11 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   assert.equal(await pulseRuntime(second.db, oldWeb, "stop"), "replaced");
   await pulseRuntime(db, runner, { verifiedWeb: oldWeb.instanceId });
   await check("storage_unavailable");
-  assert.equal((await post(recover)).status, 409);
+  assert.equal((await change(recover)).outcome, "waiting");
   await beat();
-  recover.instances = (await (await post()).json()).instances;
-  const applied = await Promise.all([post(recover), post(recover)]);
-  assert.deepEqual((await Promise.all(applied.map(r => r.json()))).map(r => r.outcome).sort(), ["applied", "replay"]);
+  recover.instances.web = web.instanceId;
+  const applied = await Promise.all([change(recover), change(recover)]);
+  assert.deepEqual(applied.map(r => r.outcome).sort(), ["applied", "replay"]);
   assert.deepEqual((await oracle.query(`select status,reason,completed_at is not null as done
     from runtime_deployment where generation=10`)).rows, [{ status: "SUCCEEDED", reason: "UNKNOWN_RESULT", done: true }]);
   await Promise.all([db, second.db].map(peer => createRaceStore(peer, undefined, runner).advance()));
@@ -436,7 +444,7 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   await beat();
   assert.equal((await board()).ms, stopped.ms);
   await check("ready");
-  assert.equal((await post(request(11, "v10"))).status, 200);
+  assert.equal((await change(request(11, "v10"))).outcome, "applied");
   await oracle.query("select pg_sleep(0.04)");
   await beat(); // web is still on the previous generation
   assert.ok((await board()).ms < stopped.ms);
@@ -449,9 +457,9 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   assert.deepEqual(paused.workers, {});
   assert.deepEqual(paused.queue, start.queue);
   assert.equal((await board()).ms, paused.ms);
-  assert.equal((await post({ kind: "switch", ...identity(11) })).status, 202);
-  assert.equal((await post({ kind: "cancel", ...identity(11) })).status, 200);
-  assert.equal((await post({ kind: "switch", ...identity(11) })).status, 409);
+  assert.equal((await change({ kind: "switch", ...identity(11) })).outcome, "waiting");
+  assert.equal((await change({ kind: "cancel", ...identity(11) })).outcome, "applied");
+  assert.equal((await change({ kind: "switch", ...identity(11) })).outcome, "conflict");
 
   // Keep both old processes running after the client switches to its update UI.
   runner = instance("runner", "v10");
@@ -477,4 +485,111 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
     assert.equal((await board()).ms, frozen.ms);
     assert.deepEqual((await board()).workers, {});
   }
+});
+
+test("동일 커밋 후보 경합, 세션 단절, 교체 실패 복귀, 만료 차단과 이전 이미지의 경기 인수", async t => {
+  const files = new Set<string>();
+  async function start(source = "a", version = "direct." + source.repeat(40) + "." + randomUUID()) {
+    const client = await oracle.connect();
+    const { rows: [{ session }] } = await client.query(
+      "select pg_backend_pid() as session, pg_advisory_lock(1734439526,hashtext($1))", [version]);
+    let online = true;
+    const disconnect = async () => {
+      if (!online) return;
+      await client.query("select pg_advisory_unlock_all()");
+      client.release(true);
+      online = false;
+    };
+    t.after(disconnect);
+    files.add(version);
+    const unit: Unit = {
+      session, version, web: randomUUID(), runner: randomUUID(),
+      initialGeneration: (await readRuntimeState(db)).generation, fileLocked: peer => files.has(peer),
+    };
+    const web = { role: "web" as const, version, session, instanceId: unit.web };
+    const runner = { role: "runner" as const, version, session, instanceId: unit.runner };
+    return {
+      unit, web, runner, disconnect, stop: async () => { await disconnect(); files.delete(version); },
+      step: (prepared = true) => coordinate(db, unit, prepared),
+      ready: async () => (await readiness({ db, self: web })).status,
+      store: createRaceStore(db, undefined, runner),
+      async claim() {
+        assert.equal(await pulseRuntime(db, web, "claim"), "claimed");
+        await pulseRuntime(db, web, "web");
+        assert.equal(await pulseRuntime(db, runner, "claim"), "claimed");
+        assert.equal(await pulseRuntime(db, runner, { verifiedWeb: web.instanceId }), "ok");
+      },
+    };
+  }
+  const a = await start();
+  assert.equal(await a.step(), "legacy");
+  assert.equal(await adoptLegacy(db, "d12", a.unit), false);
+  await change({ kind: "rollback", ...identity(12), reason: "DEPLOY_FAILED" });
+  await change({ kind: "activate", ...identity(12), version: "v10", instances: await signal(12, "v10") });
+  assert.equal(await adoptLegacy(db, "d12", a.unit), false);
+  await oracle.query("update runtime_signal set stopped_at=now(),ready_at=null");
+  assert.equal(await adoptLegacy(db, "d12", a.unit), true);
+  await a.claim();
+  assert.equal(await a.ready(), 503);
+  assert.equal(await a.step(), "active");
+  assert.equal(await a.ready(), 200);
+  const [one, two] = await Promise.all([start(), start()]);
+  assert.equal(await coordinate(db, { ...one.unit, fileLocked: () => false }, true), "starting");
+  assert.equal((await readRuntimeState(db)).phase, "ACTIVE");
+  const results = await Promise.all([one.step(), two.step()]);
+  assert.deepEqual([...results].sort(), ["draining", "rejected"]);
+  const b = results[0] === "draining" ? one : two;
+  assert.equal(await b.ready(), 503);
+  assert.equal(await a.ready(), 200);
+  assert.equal(await pulseRuntime(db, b.runner, "claim"), "waiting");
+  const signals = async () => (await oracle.query("select instance_id from runtime_signal order by role")).rows;
+  assert.deepEqual(await signals(), [{ instance_id: a.unit.runner }, { instance_id: a.unit.web }]);
+  await b.disconnect();
+  assert.equal(await b.step(), "rejected");
+  assert.equal(await a.step(), "serving"); // DB 연결만 끊어졌고 파일 잠금이 남아 있다.
+  assert.equal((await readRuntimeState(db)).phase, "DRAINING");
+  await b.stop();
+  assert.equal(await a.step(), "cancelled");
+  const expired = await start();
+  assert.equal(await expired.step(false), "starting");
+  assert.equal((await readRuntimeState(db)).phase, "ACTIVE");
+  assert.equal(await expired.step(), "draining");
+  await oracle.query("update runtime_deployment set deadline_at=now() where status='DRAINING'");
+  assert.equal(await expired.step(), "rejected");
+  await expired.stop();
+  const retry = await start("a", expired.unit.version);
+  assert.equal(await retry.step(), "rejected");
+  const failed = await start();
+  assert.equal(await failed.step(), "draining");
+  assert.equal(await failed.step(), "SWITCHING");
+  await failed.claim();
+  assert.equal(await failed.ready(), 503);
+  assert.equal(await a.ready(), 503);
+  await failed.stop();
+  assert.equal(await a.step(), "restoring");
+  await a.claim();
+  assert.equal(await a.step(), "active");
+  const next = await start("b");
+  assert.equal(await next.step(), "draining");
+  assert.equal(await next.step(), "SWITCHING");
+  await next.claim();
+  assert.equal(await next.step(), "active");
+  assert.equal(await pulseRuntime(db, a.web, "stop"), "replaced");
+  assert.equal(await pulseRuntime(db, a.runner, "claim"), "waiting");
+  await Promise.all([a.store.advance(), next.store.advance()]);
+  assert.equal(await raceCount(), 5);
+  assert.equal(await next.ready(), 200);
+  assert.equal(await a.ready(), 503);
+  const open = await latest();
+  assert.equal(open.status, "BETTING");
+  await a.stop();
+  await next.stop();
+  const restored = await start();
+  assert.equal(await restored.step(), "recovering");
+  await restored.claim();
+  assert.equal(await restored.step(), "active");
+  await restored.store.advance();
+  assert.deepEqual(await latest(), open);
+  assert.equal(await raceCount(), 5);
+  assert.equal((await oracle.query("select count(*)::int as n from point_ledger")).rows[0].n, 6);
 });

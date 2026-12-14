@@ -1,0 +1,57 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "754dabce4947036babb6e74e9db461df75f1db24",
+  "targetSha": "6474a560964f31e6bea6d274a31ed306d0b29f04",
+  "targetTree": "1262d8f786843269fdeda7324284b0a05f59c736",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a274ed-afe2-73d2-a283-f92158afb539",
+    "nickname": "Aquinas"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "blocking": true,
+      "path": "src/features/race-lifecycle/runtime-direct.ts",
+      "line": 116,
+      "detail": "| P1 | **활성화 직후 준비 상태를 잃으면 양쪽 서비스가 중단됩니다.** `runtime-direct.ts:116–131`에서 신규 감독자가 DB·파일 잠금을 유지하면 준비 신호가 만료돼도 기존 버전은 계속 대기합니다. 메모리 모의 검증에서 30초·300초·600초 모두 기존 `standby 503`, 신규 `serving 503`이었습니다. AC-4 복구 처리가 필요합니다. |"
+    },
+    {
+      "id": "F02",
+      "severity": "P2",
+      "blocking": false,
+      "path": "scripts/runtime/supervisor.ts",
+      "line": 104,
+      "detail": "| P2 | **경합에서 거절된 후보가 재시작하면 다시 인계를 요청합니다.** `supervisor.ts:104–106,143–145`에서 재시작마다 최초 세대를 다시 읽습니다. `runtime-direct.ts:120–139`의 지연 요청 차단이 무효화됩니다. 동일 UUID 모의 검증 결과가 `rejected → rejected → draining`이었습니다. |"
+    },
+    {
+      "id": "F03",
+      "severity": "P2",
+      "blocking": false,
+      "path": "scripts/runtime/supervisor.ts",
+      "line": 80,
+      "detail": "| P2 | **운영 설정 오류가 준비 검사를 통과할 수 있습니다.** `supervisor.ts:80–82`는 공백 32자의 인증 비밀과 HTTPS 이외의 원점을 허용합니다. `src/shared/auth/server.ts:19–30`에서는 인증 구성이 실패할 수 있습니다. 기동 검사와 인증 설정 검증을 일치시켜야 합니다. |"
+    },
+    {
+      "id": "F04",
+      "severity": "P3",
+      "blocking": false,
+      "path": "docs/prd/race-lifecycle-overview.md",
+      "line": 118,
+      "detail": "| P3 | **복구 문서의 실행 지침이 충돌합니다.** `docs/prd/race-lifecycle-overview.md:27,118,142`에서 운영 실행기 수동 기동을 금지하면서 복구 시 `pnpm race:run`을 안내합니다. 독립 S3와 관리형 복구 절차를 구분해야 합니다. |"
+    }
+  ],
+  "remainingFindings": [],
+  "evidence": "## Feature 리뷰 1/1 — `changes_requested`\n\n| 심각도 | 발견 사항 및 근거 |\n|---|---|\n| P1 | **활성화 직후 준비 상태를 잃으면 양쪽 서비스가 중단됩니다.** `runtime-direct.ts:116–131`에서 신규 감독자가 DB·파일 잠금을 유지하면 준비 신호가 만료돼도 기존 버전은 계속 대기합니다. 메모리 모의 검증에서 30초·300초·600초 모두 기존 `standby 503`, 신규 `serving 503`이었습니다. AC-4 복구 처리가 필요합니다. |\n| P2 | **경합에서 거절된 후보가 재시작하면 다시 인계를 요청합니다.** `supervisor.ts:104–106,143–145`에서 재시작마다 최초 세대를 다시 읽습니다. `runtime-direct.ts:120–139`의 지연 요청 차단이 무효화됩니다. 동일 UUID 모의 검증 결과가 `rejected → rejected → draining`이었습니다. |\n| P2 | **운영 설정 오류가 준비 검사를 통과할 수 있습니다.** `supervisor.ts:80–82`는 공백 32자의 인증 비밀과 HTTPS 이외의 원점을 허용합니다. `src/shared/auth/server.ts:19–30`에서는 인증 구성이 실패할 수 있습니다. 기동 검사와 인증 설정 검증을 일치시켜야 합니다. |\n| P3 | **복구 문서의 실행 지침이 충돌합니다.** `docs/prd/race-lifecycle-overview.md:27,118,142`에서 운영 실행기 수동 기동을 금지하면서 복구 시 `pnpm race:run`을 안내합니다. 독립 S3와 관리형 복구 절차를 구분해야 합니다. |\n\n### 검증 결과\n\n- `git diff --check <base> <target>` 통과\n- `TSX_DISABLE_CACHE=1 node --import tsx --test tests/race-runtime.test.ts tests/race-compose-compat.test.ts tests/race-deployment.test.ts` — 6/6 통과\n- `node --import tsx` 메모리 모의 검증으로 위 두 상태 전이 문제 재현\n- 필수 문서 7개와 비교 HTML 대조 완료\n- Docker·PostgreSQL 통합 검증은 기존 기록을 검토했으며 직접 재실행하지 않았습니다.\n\n### 검토 메타데이터\n\n- Reviewer — Codex `feature_reviewer` · inherit/high\n- Review Round — 1/1\n- Decision — `changes_requested`\n- Base — `754dabce4947036babb6e74e9db461df75f1db24`\n- Pre-PR Reviewed Head — `6474a560964f31e6bea6d274a31ed306d0b29f04`\n- Pre-PR Reviewed Tree — `1262d8f786843269fdeda7324284b0a05f59c736`\n\n지정 트리 해시가 일치합니다. 현재 HEAD의 추가 변경은 `tasks.md` 동기화 표시 한 줄뿐입니다. 작업 트리는 깨끗하며 파일 수정과 원격 작업은 없습니다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md",
+    "summary": "준비 상실 감시와 잠금 회수, 최초 세대와 거절 기록 보존, 인증 설정 검사, 관리형 복구 안내를 수정하고 격리 DB와 Docker 복구 검증을 통과했다."
+  }
+}

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { control, validCommand } from "../src/app/api/runtime/handler";
+import { drainExpired } from "../src/features/race-lifecycle/runtime";
 import { localRunner } from "../src/features/race-lifecycle/runtime-config";
 import { test } from "node:test";
 import { canSwitch, signalsReady, type RuntimeSignal } from "../src/features/race-lifecycle/runtime";
@@ -47,26 +46,15 @@ test("로컬 예외는 관리 설정이 없는 개발용 루프백 연결에만 
   assert.equal(localRunner({ ...s3, RUNTIME_VERSION: "managed" }), false);
   assert.equal(localRunner({ ...s3, RACE_STORAGE_MODE: "volume" }), false);
   for (const change of [
-    { NODE_ENV: "production" }, { RUNTIME_VERSION: "" }, { RUNTIME_DEPLOY_TOKEN: "configured" },
+    { NODE_ENV: "production" }, { RUNTIME_VERSION: "" }, { RUNTIME_SESSION: "configured" },
     { COOLIFY_RESOURCE_UUID: "configured" }, { DATABASE_URL: "postgres://db:5432/managed" },
     { DATABASE_URL: env.DATABASE_URL + "?host=db" },
   ]) assert.equal(localRunner({ ...env, ...change }), false);
 });
 
-test("관리 제어는 HTTPS 전용 자격과 명시적 전이만 허용한다", async () => {
-  const token = randomUUID();
-  const send = (protocol: string, authorization: string, key?: string) => control(
-    new Request(protocol + "://arena.invalid/api/runtime/control", {
-      headers: { authorization, cookie: "session=test" },
-    }), undefined, key,
-  );
-  assert.equal((await send("http", "Bearer " + token, token)).status, 403);
-  assert.equal((await send("https", "Bearer " + token)).status, 403);
-  assert.equal((await send("https", "Bearer " + randomUUID(), token)).status, 403);
-  assert.equal((await send("https", "Bearer " + token, token)).status, 503);
-  const valid = { kind: "request", requestId: "r2", currentVersion: "v1", targetVersion: "v2", expectedGeneration: 1 };
-  assert.ok(validCommand(valid));
-  for (const change of [{ expectedGeneration: 0 }, { kind: "install" }, { targetVersion: "" },
-    { requestId: "bad\nkey" }, { generation: 1 }]) assert.ok(!validCommand({ ...valid, ...change }));
-  assert.ok(!validCommand({ kind: "install", requestId: "d1", expectedGeneration: 0, targetVersion: "v1" }));
+test("DB 대기 시작 뒤 299999ms에는 유효하고 300000ms 정각에는 만료된다", () => {
+  const start = 123456;
+  const deadline = new Date(start + 300000);
+  assert.equal(drainExpired(deadline, new Date(start + 299999)), false);
+  assert.equal(drainExpired(deadline, new Date(start + 300000)), true);
 });

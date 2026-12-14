@@ -6,6 +6,7 @@ import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
 import { lockRuntime, signalsReady, type RuntimeState } from "./runtime";
+import { ownsRace, type Runner } from "./runtime-owner";
 import { BETTING_MS, nextTransition, type Attempt } from "./transition";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -101,8 +102,6 @@ async function finish(tx: Transaction, raceId: string) {
 
 type Response = { lease: Attempt; publication?: Publication };
 
-type Runner = "local" | { version: string; instanceId: string };
-
 async function maySchedule(tx: Transaction, state: RuntimeState, runner?: Runner) {
   if (runner === "local") return !state.deployment;
   if (state.phase !== "ACTIVE") return false;
@@ -120,9 +119,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
   function step(response?: Response) {
     return db.transaction(async (tx): Promise<Preparation | true | null> => {
       const runtime = await lockRuntime(tx);
-      if (runner === "local" && runtime.deployment) return null;
-      if (runner && runner !== "local" && (runtime.phase === "SWITCHING" ||
-        runtime.currentVersion !== runner.version)) return null;
+      if (runner && !await ownsRace(tx, runner, runtime)) return null;
       const [race] = await tx.select({
         id: races.id, status: races.status, bettingEndsAt: races.bettingEndsAt,
         attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,

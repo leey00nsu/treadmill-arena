@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { until } from "./verify-compose.mjs";
+import { until } from "./verify-direct.mjs";
 
 // Optional local Chrome pass. Only screenshots are retained, outside the checkout.
 export async function spectators(lab, account) {

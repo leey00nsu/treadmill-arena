@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, get } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { until } from "./verify-compose.mjs";
+import { until } from "./verify-direct.mjs";
 
 const events = "/api/races/events";
 export async function stream(origin, cookie) {

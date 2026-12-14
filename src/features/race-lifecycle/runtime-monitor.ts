@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../../shared/db/schema";
@@ -18,7 +17,7 @@ type Probe = (web: string, signal: AbortSignal) => Promise<void>;
 
 export async function monitorRuntime(
   { db, close }: ReturnType<typeof runtimeConnection>, self: Instance, signal: AbortSignal,
-  runner?: { probe: Probe; healthy: () => boolean },
+  runner?: { web: string; probe: Probe; healthy: () => boolean },
 ) {
   let claimed = false;
   let previous = "";
@@ -38,24 +37,21 @@ export async function monitorRuntime(
           claimed = await pulseRuntime(db, self, "claim") === "claimed";
           if (!claimed) report("waiting");
         }
-        if (claimed) {
-          // No filesystem or HTTP work while holding the deployment lock.
-          let verifiedWeb = null;
-          if (runner) {
-            const [web] = await db.select().from(schema.runtimeSignal).where(eq(schema.runtimeSignal.role, "web"));
-            if (web && !web.stoppedAt && web.version === self.version) {
-              try {
-                await runner.probe(web.instanceId, AbortSignal.any([signal, AbortSignal.timeout(1200)]));
-                verifiedWeb = web.instanceId;
-              } catch {
-                if (signal.aborted) break;
-              }
-            }
+        // 대기 후보는 자신의 루프백 웹만 검사한다. 기존 신호는 인계 전까지 그대로 둔다.
+        let verifiedWeb = null;
+        if (runner) {
+          try {
+            await runner.probe(runner.web, AbortSignal.any([signal, AbortSignal.timeout(1200)]));
+            verifiedWeb = runner.web;
+            process.send?.("volume-ready");
+          } catch {
+            if (signal.aborted) break;
           }
-          if (signal.aborted) break;
+        }
+        if (claimed && !signal.aborted) {
           const status = await pulseRuntime(db, self, runner ? { verifiedWeb } : "web");
           report(status);
-          if (status === "replaced") return;
+          if (status === "replaced" || status === "waiting") claimed = false;
         }
       } catch {
         report("db_unavailable");
