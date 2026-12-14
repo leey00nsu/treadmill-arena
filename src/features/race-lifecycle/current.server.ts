@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type Client, type PoolClient } from "pg";
+import { readMarqueeBroadcast } from "../../entities/marquee/timeline";
 import { recordAchievementActivity } from "../../entities/achievements/store.server";
 import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../../entities/wallet/ledger";
 import { CHEER_COOLDOWN_MS, GOLDEN_CHEER_PRICE, type CheerStatus, type CheerStatusRequest } from "../../shared/cheers";
@@ -231,12 +232,25 @@ async function readAudience(tokens: string[], client: Pool | PoolClient = getPoo
   }));
 }
 
+// Isolate the timeline row lock and its timeouts from the race/audience pool.
+let signPool: Pool | undefined;
+function readSign() {
+  if (!signPool) {
+    signPool = new Pool({
+      connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 2000,
+      statement_timeout: 2000, query_timeout: 3000, idleTimeoutMillis: 5000, allowExitOnIdle: true,
+    });
+    signPool.on("error", () => console.error("전광판 조회 연결이 끊어졌습니다."));
+  }
+  return readMarqueeBroadcast(drizzle(signPool, { schema }));
+}
+
 // Next.js 경로별 번들이 같은 Node 프로세스의 구독 집합과 응원 제한 상태를 공유한다.
 const runtime = globalThis as typeof globalThis & {
   treadmillArenaRaceFeed?: ReturnType<typeof createRaceFeed>;
   treadmillArenaCheer?: ReturnType<typeof createCheerReceiver>;
 };
-export const raceFeed = runtime.treadmillArenaRaceFeed ??= createRaceFeed(readCurrentRace, undefined, readAudience, currentAudienceName);
+export const raceFeed = runtime.treadmillArenaRaceFeed ??= createRaceFeed(readCurrentRace, undefined, readAudience, currentAudienceName, readSign);
 export const receiveCheer = runtime.treadmillArenaCheer ??= createCheerReceiver(
   createCheerStore(getPool), raceFeed.audienceKey, raceFeed.broadcastCheer,
 );

@@ -24,8 +24,10 @@ type GoldenSounds = {
 };
 const CROWD_WINDOW_MS = 150;
 type CrowdClip = typeof crowdClips[ReactionKind][number];
-type Clip = typeof clips[number] | CrowdClip | GoldenClip;
-export type PixelSound = Cue | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
+const marqueeClip = "marquee-c2";
+const arenaClips = [...goldenClips.map(clip => clip.id), marqueeClip] as const;
+type Clip = typeof clips[number] | CrowdClip | GoldenClip | typeof marqueeClip;
+export type PixelSound = Cue | typeof marqueeClip | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
 const SETTINGS_KEY = "treadmill-arena.audio.v1";
@@ -304,7 +306,7 @@ export class EffectAudio {
       if (!initial) return;
       const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
         : this.mode ? [...clips, ...Object.values(crowdClips).flat(),
-          ...(this.mode === "arena" ? goldenClips.map(clip => clip.id) : [])] : clips;
+          ...(this.mode === "arena" ? arenaClips : [])] : clips;
       for (const clip of sounds) {
         if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
       }
@@ -317,7 +319,8 @@ export class EffectAudio {
 
   private async load(context: AudioContext, clip: Clip, signal: AbortSignal) {
     try {
-      const response = await fetch("/pixel/audio/" + clip + (clip.startsWith("crowd-") ? ".mp3" : ".wav"), { signal, redirect: "error" });
+      const extension = clip.startsWith("crowd-") || clip === marqueeClip ? ".mp3" : ".wav";
+      const response = await fetch("/pixel/audio/" + clip + extension, { signal, redirect: "error" });
       if (!response.ok) return;
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       // Decoding never triggers playback. Only a subsequent live cue can use this buffer.
@@ -454,13 +457,17 @@ export class EffectAudio {
   stop() {
     this.arenaMixer?.goldenCrowd([], []);
     this.arenaMixer?.restore();
-    this.stopEffects();
+    this.stopEffects(false);
   }
 
   // A scene can unmount after the next round's announcement has begun.
-  stopEffects() {
+  stopEffects(keepMarquee = true) {
     this.stopCrowd();
-    for (const voice of this.voices) this.release(voice);
+    // The ad spans round changes. Full stop, mute and disposal still cut the cue.
+    const ongoing = keepMarquee && this.buffers.get(marqueeClip);
+    for (const voice of this.voices) {
+      if (voice.buffer !== ongoing) this.release(voice);
+    }
   }
 
   dispose() {

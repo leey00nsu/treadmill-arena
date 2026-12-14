@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
@@ -9,6 +9,7 @@ import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { audienceTitles, watchSeatName, type SeatPointer } from "./audience-titles";
 import { AudienceCatalog, AudienceLayer, type SeatLayer } from "./audience-layer";
 import type { SeatedAudience } from "./seating";
+import type { MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
 import { CheerLayer, type BubbleLayer } from "./cheers";
 import { GoldenLayer, type GoldenDisplay } from "./golden-layer";
@@ -25,6 +26,8 @@ import styles from "./arena.module.css";
 type StageProps = {
   audience: SeatedAudience;
   cheers: CheerBoard;
+  marquee: MarqueeBoard;
+  fallbackSign: ReactNode;
   golden: GoldenBoard;
   betRacerId?: string;
   race: ArenaRace;
@@ -80,7 +83,7 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  audience, cheers, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
+  audience, cheers, marquee, fallbackSign, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const seats = useRef<SeatLayer>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -95,7 +98,7 @@ export function ArenaStage({
   const [effect, setEffect] = useState<BroadcastEffect | null>(null);
 
   useLayoutEffect(() => cheers.setReduced(reduced), [cheers, reduced]);
-  const read = useEffectEvent(() => ({ audience, cheers, race, playback, view, reduced, sound, sync }));
+  const read = useEffectEvent(() => ({ audience, cheers, marquee, race, playback, view, reduced, sound, sync }));
   const drawn = useEffectEvent((frame: RenderedFrame, first: boolean) => {
     if (first) onStatus("ready");
     if (frame.view !== view) choose(frame.view);
@@ -185,6 +188,7 @@ export function ArenaStage({
           </div>
           {failed ? (
             <div className={styles.notice} role="alert">
+              {fallbackSign}
               <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
               <PixelButton onClick={() => {
                 setFailed(false);
@@ -193,9 +197,10 @@ export function ArenaStage({
                 setRetry(n => n + 1);
               }}>경기장 다시 시도</PixelButton>
             </div>
-          ) : unavailable && <p className={styles.notice} role="status">
+          ) : unavailable && <div className={styles.notice} role="status">
+            {fallbackSign}
             {playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중"}
-          </p>}
+          </div>}
         </div>
         <GoldenLayer ref={gold} reactionSize={reactionSize} board={golden} audio={audio} reduced={reduced} fallback={unavailable || failed} />
       </div>

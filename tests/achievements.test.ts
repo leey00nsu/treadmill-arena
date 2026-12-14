@@ -76,7 +76,7 @@ const expected: Record<AchievementCategory, Expected[]> = {
     ["loudspeaker", "인간 확성기", "rare", 10], ["cheer-power", "응원의 힘", "rare", 10],
     ["curse", "저주의 힘", "epic", 10], ["backfire", "역효과", "rare", 1],
     ["together", "끝까지 함께", "epic", 1], ["regular", "관중석 터줏대감", "epic", 100],
-    ["golden-voice", "황금 목소리", "epic", 10],
+    ["golden-voice", "황금 목소리", "epic", 10], ["broadcaster", "방송국 사장", "epic", 10],
   ],
   attendance: [
     ["newcomer", "신입 관전자", "common", 1], ["weekly", "단골손님", "common", 7],
@@ -101,9 +101,9 @@ const expected: Record<AchievementCategory, Expected[]> = {
   ],
 };
 
-test("111 goals in 8 groups, 89 titles and 22 avatars with permanent unique IDs", () => {
-  assert.equal(achievements.length, 111);
-  assert.equal(achievementById.size, 111);
+test("112 goals in 8 groups, 90 titles and 22 avatars with permanent unique IDs", () => {
+  assert.equal(achievements.length, 112);
+  assert.equal(achievementById.size, 112);
   assert.deepEqual(getBaseRacerSeedRows().map(r => [r.id, r.name]).sort(), clubs.map(([id, name]) => [id, name]).sort());
   for (const [category, rows] of Object.entries(expected)) {
     const group = achievements.filter(a => a.category === category);
@@ -120,16 +120,16 @@ test("111 goals in 8 groups, 89 titles and 22 avatars with permanent unique IDs"
     }
   }
   const rewards = achievements.flatMap(a => a.rewards);
-  assert.equal(rewards.length, 111);
-  assert.equal(rewardById.size, 111);
+  assert.equal(rewards.length, 112);
+  assert.equal(rewardById.size, 112);
   assert.equal(rewards.filter(r => r.kind === "avatar").length, 22);
-  assert.equal(rewards.filter(r => r.kind === "title").length, 89);
+  assert.equal(rewards.filter(r => r.kind === "title").length, 90);
   assert.ok(rewards.every(r => r.source === "achievement" && !("price" in r)));
 });
 
 test("19 existing preview IDs and grades remain intact, unreleased and locked items stay private", () => {
   const previews = publicCatalog.filter(i => i.source === "achievement");
-  assert.equal(previews.length, 101);
+  assert.equal(previews.length, 102);
   for (const id of [
     "avatar-life-jacket", "avatar-burning-dice", "avatar-broken-wallet", "title-intuition",
     "title-prophet", "title-future", "title-underdog", "title-all-in", "title-indicator", "title-bankruptcy",
@@ -140,12 +140,12 @@ test("19 existing preview IDs and grades remain intact, unreleased and locked it
     const r = rewardById.get(item.id)!;
     assert.deepEqual([r.grade, r.kind, r.name], [item.grade, item.kind, item.name]);
   }
-  assert.equal(unreleasedRewards.length, 3);
+  assert.equal(unreleasedRewards.length, 2);
   for (const item of [...unreleasedRewards, ...publicCatalog.filter(i => i.source !== "achievement")]) {
     assert.ok(!rewardById.has(item.id));
   }
   const visible = visibleAchievements(new Set());
-  assert.equal(visible.length, 111);
+  assert.equal(visible.length, 112);
   assert.deepEqual(visible.filter(a => a.category === "hidden"), Array(10).fill({ category: "hidden", locked: true }));
   const unlocked = visibleAchievements(new Set(["sliding"])).filter(a => a.category === "hidden" && "id" in a);
   assert.deepEqual(unlocked, [achievementById.get("sliding")]);
@@ -563,4 +563,13 @@ test("distinct ownership and completion cascade across passes without counting t
   assert.ok(chain.includes("collector"));
   assert.ok(chain.includes("fashionista"));
   assert.deepEqual(d.send(bet(1, "egg")), []);
+});
+
+test("only ten completed broadcasts unlock the permanent broadcaster title once", () => {
+  const a = account();
+  a.send({ type: "marquee" }, 9);
+  assert.equal(a.value("broadcaster"), 9);
+  a.boundary("broadcaster", { type: "marquee" });
+  assert.deepEqual(a.send({ type: "marquee" }), []);
+  assert.equal(a.value("broadcaster"), 10);
 });

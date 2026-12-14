@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { arenaSoundDefaults, EffectAudio, type ArenaSound } from "../src/shared/ui/pixel/effect-audio";
 
+const c2Path = "/pixel/audio/marquee-c2.mp3";
+const c2 = readFileSync("public" + c2Path);
+const c2Hash = "5a18b8db2351acd2d2b7555c82a015b0023a76df5a209a9c4ffd2e0d551a5170";
 const defaults = { muted: true, bgm: 40, effects: 50, crowd: 50, announcer: 90 };
 const storageKey = "treadmill-arena.audio.v1";
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -23,7 +28,7 @@ function fixture(t: TestContext) {
   const connections = new Map<unknown, GainNode>();
   const automation: [unknown, string, number, number?][] = [];
   const contexts: Context[] = [];
-  const failures = { storage: false, resume: false };
+  const failures = { storage: false, resume: false, missingC2: false, decodeC2: false };
   class Context {
     state = "suspended";
     currentTime = 2;
@@ -50,7 +55,12 @@ function fixture(t: TestContext) {
       };
       return node;
     }
-    async decodeAudioData(bytes: ArrayBuffer) { return new TextDecoder().decode(bytes); }
+    async decodeAudioData(bytes: ArrayBuffer) {
+      const data = Buffer.from(bytes);
+      if (!data.equals(c2)) return data.toString();
+      if (failures.decodeC2) throw new Error("invalid MP3");
+      return createHash("sha256").update(data).digest("hex");
+    }
     createBufferSource() {
       let input: GainNode;
       return {
@@ -75,6 +85,7 @@ function fixture(t: TestContext) {
   });
   t.mock.method(globalThis, "fetch", async (url: string) => {
     requests.push(url);
+    if (url === c2Path) return failures.missingC2 ? new Response(null, { status: 404 }) : new Response(c2);
     return new Response(url.split("/").pop());
   });
   t.mock.method(Math, "random", () => 0);
@@ -178,9 +189,74 @@ test("재생 거부 후 명시적으로 재시도하고 일시 중단은 같은 
   audio.activate();
   await settle();
   assert.deepEqual(contexts.map(c => c.state), ["closed", "running"]);
-  assert.equal(requests.length, 19);
+  assert.equal(requests.length, 20);
   assert.equal(new Set(requests).size, requests.length);
 });
+
+test("경기장 C2 원본만 효과음 채널을 따르고 미로딩·0·중단·전체 무음에서 놓친 신호는 버린다", async t => {
+  const { audio, requests, starts, stops, contexts } = fixture(t);
+  audio.setChannel("effects", 25);
+  audio.play("marquee-c2");
+  assert.equal(contexts.length, 0);
+  audio.toggle();
+  audio.play("marquee-c2");
+  await settle();
+  assert.equal(requests.filter(url => url === c2Path).length, 1);
+  assert.equal(starts.length, 0);
+  const { bgm, effects, crowd, announcer } = audio.mixer!.inputs;
+  audio.play("marquee-c2");
+  assert.deepEqual(starts.map(s => s.clip), [c2Hash]);
+  assert.equal(starts[0].input, effects);
+  audio.stopEffects();
+  assert.deepEqual(stops, [], "장면 교체 중에도 광고 시작음은 이어진다");
+  const gains = () => [bgm, starts[0].input, crowd, announcer].map(input => input.gain.value);
+  assert.deepEqual(gains(), [0.4, 0.25, 0.5, 0.9]);
+  audio.setChannel("effects", 75);
+  assert.deepEqual(gains(), [0.4, 0.75, 0.5, 0.9]);
+  audio.setChannel("effects", 0);
+  assert.deepEqual(stops, [c2Hash]);
+  audio.play("marquee-c2");
+  audio.setChannel("effects", 75);
+  contexts[0].state = "suspended";
+  audio.play("marquee-c2");
+  await contexts[0].resume();
+  audio.toggle();
+  audio.play("marquee-c2");
+  audio.toggle();
+  await settle();
+  assert.equal(starts.length, 1);
+  audio.play("marquee-c2");
+  assert.deepEqual(starts.map(s => s.clip), [c2Hash, c2Hash]);
+});
+
+test("홈과 미리보기는 전광판 음원을 요청하거나 재생하지 않는다", async t => {
+  const { requests, starts } = fixture(t);
+  for (const mode of ["home", "showcase"] as const) {
+    const audio = new EffectAudio(() => {}, mode);
+    t.after(() => audio.dispose());
+    audio.setVolume(50);
+    await settle();
+    audio.play("marquee-c2");
+    audio.play("click");
+  }
+  assert.equal(requests.includes(c2Path), false);
+  assert.deepEqual(starts.map(s => s.clip), ["click.wav", "click.wav"]);
+});
+
+for (const failure of ["missingC2", "decodeC2"] as const) {
+  test(`전광판 음원 오류(${failure})는 다른 효과음을 막지 않는다`, async t => {
+    const { audio, requests, starts, failures, status } = fixture(t);
+    failures[failure] = true;
+    audio.toggle();
+    await settle();
+    assert.equal(status(), "on");
+    audio.play("marquee-c2");
+    audio.play("select");
+    assert.equal(requests.filter(url => url === c2Path).length, 1);
+    assert.deepEqual(starts.map(s => s.clip), ["select.wav"]);
+    assert.equal(starts[0].input, audio.mixer!.inputs.effects);
+  });
+}
 
 test("모터·충돌·팡파르와 단체 환호는 별도 채널로 보내고 0은 해당 재생과 예약만 끈다", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

@@ -768,3 +768,31 @@ test("단일 관중 키로만 이름을 확인하며 퇴장과 만료 전에 시
   await get(second.self.key, 204);
   assert.equal(lookups.length, 4);
 });
+
+test("전광판 오류·지연 중에도 경기 최초 상태·마감·출발을 보내고 조회 복구 뒤 빈 간판을 알린다", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let race = at(-100);
+  const stalled = Promise.withResolvers<never>();
+  let reads = 0;
+  const feed = createRaceFeed(async () => race, () => 0, undefined, undefined, async () => {
+    reads++;
+    if (reads === 1) throw new Error(secret);
+    if (reads === 2) return stalled.promise;
+    return { revision: 0, serverTimeMs: 3100, paused: false, active: null };
+  });
+  const reader = (await feed.events(request())).body!.getReader();
+  t.after(() => reader.cancel());
+  assert.match(await bytes(reader), /event: race\n.*"status":"BETTING"/);
+  for (const [data, status] of [[at(0), "LOCKED"], [at(3000, published), "RACING"]] as const) {
+    race = data;
+    t.mock.timers.tick(200);
+    await setImmediate();
+    assert.match(await bytes(reader), new RegExp('event: race\\n.*"status":"' + status + '"'));
+  }
+  assert.equal(reads, 2);
+  stalled.reject(new Error(secret));
+  await setImmediate();
+  t.mock.timers.tick(200);
+  await setImmediate();
+  assert.equal(await bytes(reader), 'event: marquee\ndata: {"revision":0,"serverTimeMs":3100,"paused":false,"active":null}\n\n');
+});

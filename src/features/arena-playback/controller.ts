@@ -1,4 +1,5 @@
 import type { ReactionKind } from "../../shared/cheers";
+import { MarqueeBoard } from "./marquee-board";
 import { GoldenBoard } from "./golden-board";
 import { CheerBoard } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
@@ -12,7 +13,7 @@ type ConnectionState =
 
 type LiveState = { status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore; audience: SeatedAudience };
 export type LandingState = ConnectionState | LiveState;
-export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheers: CheerBoard });
+export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheers: CheerBoard; marquee: MarqueeBoard });
 
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
@@ -34,6 +35,7 @@ export function receiveReaction(value: unknown, sync: ArenaSync, openedAt: numbe
 
 export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: ReactionKind, sequence: number) => void,
   stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void, golden = new GoldenBoard()) {
+  const marquee = new MarqueeBoard();
   const cheers = new CheerBoard();
   cheers.subscribe(() => {
     const live = cheers.getSnapshot();
@@ -53,14 +55,15 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
       golden.sync(state.sync.snapshot);
       cheers.reconcile(state.sync);
       current = state.sync;
-      publish({ ...state, pool, cheers });
+      publish({ ...state, pool, cheers, marquee });
     },
     arena: {
+      marquee,
       cheer(value, openedAt) {
         const kind = current && receiveReaction(value, current, openedAt, cheers, golden);
         if (kind) crowd(kind, cheers.getSnapshot().at(-1)!.sequence);
       },
-      clear() { clearCheers(); golden.clear(); },
+      clear() { clearCheers(); golden.clear(); marquee.clear(); },
       audience(store) {
         cheers.setAudience(store.getSnapshot());
         golden.setAudience(store);
@@ -76,6 +79,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
   connection: (state: ConnectionState) => void;
   live: (state: LiveState, pool: PoolStore) => void;
   arena?: {
+    marquee: MarqueeBoard;
     cheer: (value: unknown, openedAt: number) => void;
     clear: () => void;
     audience: (store: SeatedAudience) => void;
@@ -210,6 +214,14 @@ function watchBroadcast({ connection: publish, live, arena }: {
           clock.receiveMetrics(JSON.parse(event.data));
         } catch {
           // 손상된 지표는 건너뛰고 중계를 유지한다.
+        }
+      });
+      if (arena) source.addEventListener("marquee", event => {
+        if (session !== generation) return;
+        try {
+          arena.marquee.receive(JSON.parse(event.data), performance.now(), !document.hidden);
+        } catch {
+          // 광고 프레임 하나가 손상돼도 경기 중계는 유지한다.
         }
       });
       if (arena) source.addEventListener("cheer", event => {

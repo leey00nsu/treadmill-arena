@@ -85,6 +85,20 @@
       "when": 1797187868777,
       "tag": "0011_golden_cheer",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797217592357,
+      "tag": "0012_live_marquee",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797219730563,
+      "tag": "0013_marquee_review_join",
+      "breakpoints": true
     }
   ]
 }

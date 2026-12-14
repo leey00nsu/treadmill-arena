@@ -74,7 +74,7 @@ export function createRenderer(canvas: HTMLCanvasElement, scene: THREE.Scene) {
     composer = pass = output = undefined;
   }
 
-  function render(camera: THREE.Camera, width: number, height: number, close: boolean) {
+  function render(camera: THREE.Camera, width: number, height: number, close: boolean, sign?: THREE.Mesh) {
     const dpr = Math.min(window.devicePixelRatio, 2);
     const cssPixel = width < 540 ? (close ? 2 : 1) : (close ? 3 : 2);
     const pixel = Math.max(1, Math.round(cssPixel * dpr));
@@ -100,6 +100,17 @@ export function createRenderer(canvas: HTMLCanvasElement, scene: THREE.Scene) {
           size = next;
         }
         composer.render();
+        if (sign && pixel > 1) {
+          // Restore native texel detail on this overhead mesh after pixelation.
+          // Same world transform, camera and canvas. No HUD or second viewport.
+          renderer.autoClear = false;
+          try {
+            renderer.clearDepth();
+            renderer.render(sign, camera);
+          } finally {
+            renderer.autoClear = true;
+          }
+        }
         if (shaderFailed) throw new Error("픽셀 셰이더를 초기화할 수 없습니다.");
         return;
       } catch (error) {

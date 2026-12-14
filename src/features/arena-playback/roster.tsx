@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import thumbnail from "@/entities/racer/thumbnail.module.css";
 import { viewingSecondsAtTick } from "@/shared/replay/timing";
@@ -8,6 +8,7 @@ import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import {
   PixelBadge, PixelPanel, PixelRacerCard, PixelTab, PixelTabContent, PixelTabList, PixelTabs,
 } from "@/shared/ui/pixel/pixel-ui";
+import { MarqueeShop } from "../live-marquee/marquee-shop";
 import type { SeatedAudience } from "./seating";
 import type { CheerSelection } from "./cheer-selection";
 import { CheerControls } from "./cheers";
@@ -20,6 +21,74 @@ import type { ArenaView } from "./camera";
 import styles from "./arena.module.css";
 
 const COMPACT_ARENA = "(max-width: 760px), (max-height: 510px)";
+
+function watchLayout(change: () => void) {
+  const media = window.matchMedia(COMPACT_ARENA);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
+export function useArenaTabs(sound: (cue: "click") => void) {
+  const compact = useSyncExternalStore(watchLayout, () => window.matchMedia(COMPACT_ARENA).matches, () => false);
+  const roster = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState("entries");
+  const [bottom, setBottom] = useState("cheer");
+  const [mobile, setMobile] = useState("entries");
+  function select(value: string, waiting = false) {
+    sound("click");
+    if (value === "cheer" || value === "marquee") {
+      setBottom(value);
+      // Keep the active tab and its controls below the sticky broadcast.
+      if (compact) requestAnimationFrame(() => roster.current?.scrollIntoView({ block: "start" }));
+    } else {
+      setSide(value);
+      if (waiting) setBottom("cheer");
+    }
+    setMobile(value);
+  }
+  return { compact, roster, side, value: compact ? mobile : bottom, select };
+}
+
+type ArenaTabs = ReturnType<typeof useArenaTabs>;
+
+function RosterTabs({ tabs, children }: { tabs: ArenaTabs; children: ReactNode }) {
+  if (tabs.compact) return children;
+  return <PixelTabs className={styles.sections} value={tabs.side} onValueChange={tabs.select}>
+    {children}
+  </PixelTabs>;
+}
+
+// The broadcast resets each round. The checkout and its pending request do not.
+export function ArenaPanels({ tabs, book, playing, live, children }: {
+  tabs: ArenaTabs;
+  book: BetBook;
+  playing: boolean;
+  live: boolean;
+  children: ReactNode;
+}) {
+  const value = playing || tabs.value === "marquee" ? tabs.value : "history";
+  const advertising = live && value === "marquee";
+  return (
+    <PixelTabs className={playing ? styles.grid : undefined} value={value}
+      onValueChange={next => tabs.select(next, !playing)}>
+      {children}
+      {live && !playing && <>
+        <PixelTabList className={styles.bottomTabs} aria-label="경기 정보">
+          <PixelTab value="history">내역</PixelTab>
+          <PixelTab value="marquee">전광판 광고</PixelTab>
+        </PixelTabList>
+        <PixelTabContent value="history">
+          <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
+        </PixelTabContent>
+      </>}
+      <PixelTabContent forceMount value="marquee" className={styles.bottom} hidden={!advertising}>
+        <MarqueeShop location="arena" visible={advertising} loading={book.phase === "loading"}
+          owner={book.phase === "guest" ? null : book.account?.scope}
+          refresh={book.refresh} onBalanceChange={book.refresh} />
+      </PixelTabContent>
+    </PixelTabs>
+  );
+}
 
 type BoardProps = {
   race: ArenaRace;
@@ -43,15 +112,14 @@ export function Feed({ race, out }: BoardProps) {
   );
 }
 
-export function Roster({ audience, pool, selection, race, out, view, hidden, ready, choose, sound, reward, book, bet, sync, tab, setTab }: BoardProps & {
+export function Roster({ audience, pool, selection, race, out, view, hidden, ready, choose, sound, reward, book, bet, sync, tabs }: BoardProps & {
   audience: SeatedAudience;
   pool: PoolStore;
   selection: CheerSelection;
   book: BetBook;
   bet: Bet | null;
   sync: ArenaSync;
-  tab: string;
-  setTab: (tab: string) => void;
+  tabs: ArenaTabs;
   reward: ReactNode;
   view: ArenaView;
   hidden: number;
@@ -59,13 +127,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
   choose: (view: ArenaView) => void;
   sound: (cue: "click" | "select") => void;
 }) {
-  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_ARENA).matches);
-  useEffect(() => {
-    const media = window.matchMedia(COMPACT_ARENA);
-    const resize = () => setCompact(media.matches);
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
+  const { compact, value, roster } = tabs;
   const snapshot = useSyncExternalStore(pool.subscribe, pool.getSnapshot);
   const bets = snapshot?.raceId === race.raceId ? snapshot : null;
   const open = useBettingOpen(race, sync);
@@ -75,27 +137,21 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
   const blocked = book.submission?.status === "sending" || book.submission?.status === "unknown";
   const target = race.entries.find(entry => entry.racerId === (bet?.racerId ?? pick?.id));
   const observed = race.entries.find(entry => entry.racerId === pick?.id) ?? target;
-  const cheerPanel = useRef<HTMLDivElement>(null);
   const amounts = useRef<HTMLDivElement>(null);
   const result = race.status === "RESULT";
   const entries = result
     ? race.rankings.map(row => race.entries.find(entry => entry.racerId === row.racerId)!)
     : race.entries;
-  function changeTab(value: string) {
-    sound("click");
-    setTab(value);
-    if (value === "cheer") {
-      // 짧은 화면에서도 응원 대상이 고정 중계 뒤에 가리지 않게 한다.
-      requestAnimationFrame(() => cheerPanel.current?.scrollIntoView({ block: "start" }));
-    }
-  }
 
-  return (
-    <PixelTabs className={styles.sections} value={!compact && tab === "cheer" ? "entries" : tab} onValueChange={changeTab}>
-      <div className={styles.roster}>
+  return <>
+    <RosterTabs tabs={tabs}>
+      <div ref={roster} className={styles.roster}>
         <PixelTabList className={styles.tabs} aria-label="경기 정보">
           <PixelTab value="entries">베팅</PixelTab>
-          {compact && <PixelTab value="cheer">응원</PixelTab>}
+          {compact && <>
+            <PixelTab value="cheer">응원</PixelTab>
+            <PixelTab className={styles.marqueeTab} value="marquee">전광판 광고</PixelTab>
+          </>}
           <PixelTab value="history">내역</PixelTab>
         </PixelTabList>
         <PixelTabContent value="entries" className={`${styles.content} ${pixel.scroll}`}>
@@ -182,10 +238,13 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
           </PixelPanel>
         </PixelTabContent>
       </div>
-      <PixelTabContent ref={cheerPanel} forceMount value="cheer" className={styles.bottom} hidden={compact && tab !== "cheer"}
-        {...(!compact && { role: "region", "aria-labelledby": undefined, "aria-label": "응원", tabIndex: -1 })}>
-        <CheerControls audience={audience} selection={selection} bet={bet} race={race} book={book} sync={sync} />
-      </PixelTabContent>
-    </PixelTabs>
-  );
+    </RosterTabs>
+    {!compact && <PixelTabList className={styles.bottomTabs} aria-label="경기장 참여">
+      <PixelTab value="cheer">응원</PixelTab>
+      <PixelTab value="marquee">전광판 광고</PixelTab>
+    </PixelTabList>}
+    <PixelTabContent forceMount value="cheer" className={styles.bottom} hidden={value !== "cheer"}>
+      <CheerControls audience={audience} selection={selection} bet={bet} race={race} book={book} sync={sync} />
+    </PixelTabContent>
+  </>;
 }

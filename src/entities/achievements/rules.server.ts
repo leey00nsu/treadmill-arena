@@ -45,6 +45,7 @@ export type AchievementActivity =
   | SettledPrediction
   | ReactionResult
   | { type: "reaction"; raceId: string; kind: ReactionKind; golden?: boolean }
+  | { type: "marquee" }
   | { type: "view" }
   | { type: "refund"; balanceAfter: number }
   | { type: "daily"; kstDate: string; balanceAfter: number }
@@ -220,6 +221,9 @@ function applyActivity(state: AchievementProgress, event: AchievementActivity) {
       break;
     case "reaction-result":
       reactionResult(v, event);
+      break;
+    case "marquee":
+      increment(v, "broadcaster");
       break;
     case "view":
       increment(v, "witness");

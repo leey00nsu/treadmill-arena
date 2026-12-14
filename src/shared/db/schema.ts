@@ -537,3 +537,83 @@ export const achievementReaction = pgTable(
     check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 70000`),
   ],
 );
+
+// All order transitions lock this single row before any wallet. Only workers
+// renew their own heartbeats (Unix ms). An empty set means playback is paused.
+export const marqueeState = pgTable("marquee_state", {
+  id: integer("id").primaryKey().default(1),
+  revision: bigint("revision", { mode: "number" }).notNull().default(0),
+  observedAt: raceTime("observed_at"),
+  checkpointAt: raceTime("checkpoint_at"),
+  workers: jsonb("workers").$type<Record<string, number>>().notNull().default({}),
+  remainingMs: integer("remaining_ms"),
+}, t => [
+  check("marquee_singleton", sql`${t.id} = 1`),
+  check("marquee_remaining_check", sql`${t.remainingMs} between 1 and 30000`),
+]);
+
+export const marqueeOrder = pgTable("marquee_order", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sequence: bigserial("sequence", { mode: "bigint" }).notNull().unique(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  requestId: uuid("request_id").notNull(),
+  nickname: text("nickname").notNull(),
+  title: text("title"),
+  message: text("message").notNull(),
+  price: integer("price").notNull(),
+  status: text("status", { enum: ["WAITING", "ACTIVE", "COMPLETED", "CANCELLED"] }).notNull(),
+  acceptedAt: raceTime("accepted_at").notNull(),
+  startedAt: raceTime("started_at"),
+  completedAt: raceTime("completed_at"),
+  cancelledAt: raceTime("cancelled_at"),
+}, t => [
+  uniqueIndex("marquee_request_unique").on(t.userId, t.requestId),
+  uniqueIndex("marquee_one_active").on(t.status).where(sql`${t.status} = 'ACTIVE'`),
+  index("marquee_queue_idx").on(t.sequence).where(sql`${t.status} = 'WAITING'`),
+  index("marquee_owner_idx").on(t.userId, t.sequence),
+  check("marquee_purchase_check", sql`${t.price} = 30 and length(trim(${t.message})) > 0`),
+  check("marquee_status_check", sql`
+    ${t.status} in ('WAITING','ACTIVE','COMPLETED','CANCELLED')
+    and (${t.startedAt} is not null) = (${t.status} in ('ACTIVE','COMPLETED'))
+    and (${t.completedAt} is not null) = (${t.status} = 'COMPLETED')
+    and (${t.cancelledAt} is not null) = (${t.status} = 'CANCELLED')
+    and ${t.startedAt} >= ${t.acceptedAt} and ${t.completedAt} >= ${t.startedAt}
+    and ${t.cancelledAt} >= ${t.acceptedAt}
+  `),
+]);
+
+const reviewKey = () => ({
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  fingerprint: text("fingerprint").notNull(),
+  model: text("model").notNull(),
+  policy: text("policy").notNull(),
+});
+
+// Retain the quota debit even after a failed call or expired lease. No raw input.
+export const marqueeReviewCall = pgTable("marquee_review_call", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ...reviewKey(),
+  requestId: uuid("request_id").notNull(),
+  calledAt: raceTime("called_at").notNull().default(sql`clock_timestamp()`),
+  outcome: text("outcome"),
+}, t => [
+  index("marquee_calls_by_account").on(t.userId, t.calledAt),
+  uniqueIndex("marquee_call_request_unique").on(t.userId, t.requestId),
+]);
+
+// Joined submissions share a single provider call and do not consume quota again.
+export const marqueeReviewJoin = pgTable("marquee_review_join", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  callId: uuid("call_id").notNull().references(() => marqueeReviewCall.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.userId, t.requestId] })]);
+
+export const marqueeReview = pgTable("marquee_review", {
+  ...reviewKey(),
+  callId: uuid("call_id").notNull().references(() => marqueeReviewCall.id),
+  leaseUntil: raceTime("lease_until"),
+  approvedUntil: raceTime("approved_until"),
+}, t => [
+  primaryKey({ columns: [t.userId, t.fingerprint, t.model, t.policy] }),
+  check("marquee_review_phase", sql`(${t.leaseUntil} is null) <> (${t.approvedUntil} is null)`),
+]);

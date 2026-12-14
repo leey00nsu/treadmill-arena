@@ -168,6 +168,8 @@ test("홈은 응원을 구독하지 않고 경기장 전환 뒤에만 개별 응
     }
   }
   assert.equal(getEventListeners(home, "cheer").length, 0);
+  assert.equal(getEventListeners(home, "marquee").length, 0);
+  assert.ok(!("marquee" in current));
   assert.ok(!("cheers" in current));
   cheer(home);
   window.dispatchEvent(new Event("arena-session-started"));
@@ -194,6 +196,10 @@ test("홈은 응원을 구독하지 않고 경기장 전환 뒤에만 개별 응
   const state = arena.at(-1)!;
   assert.equal(state.status, "live");
   assert.equal(serverTimeAt(state.sync, 100), 124_000);
+  const sign = { revision: 1, serverTimeMs: 124_000, paused: false,
+    active: { nickname: "사과", title: null, message: "응원해", remainingMs: 5000, endsAtMs: 129_000 } };
+  next.emit("marquee", sign);
+  assert.equal(state.marquee.current(124_000, 100)?.message, "응원해");
   assert.deepEqual(state.cheers.getSnapshot().map(e => [e.racerId, e.senderKey, e.nickname]), [
     ["a", "1", "코드오랑우탄"], ["a", "2", "관객#00012345"], ["b", "3", "빨간사과"],
   ]);
@@ -204,10 +210,15 @@ test("홈은 응원을 구독하지 않고 경기장 전환 뒤에만 개별 응
     senderKey: "2", serverTime: racing.serverTime });
   assert.equal(crowd, 3);
   next.onerror!();
+  assert.equal(state.marquee.current(124_000, 100), null);
   assert.deepEqual(state.cheers.getSnapshot(), []);
   t.mock.timers.tick(1000);
   const fresh = sources.at(-1)!;
   fresh.emit("race", { ...racing, serverTime: iso(125_000) });
+  next.emit("marquee", { ...sign, revision: 99 });
+  assert.equal(state.marquee.current(125_000, 100), null);
+  fresh.emit("marquee", { ...sign, serverTimeMs: 125_000, active: { ...sign.active, remainingMs: 4000 } });
+  assert.equal(state.marquee.current(125_000, 100)?.message, "응원해");
   fresh.emit("audience-self", { key: "3", proof: "fresh" });
   fresh.emit("audience", { type: "snapshot", sequence: 5, members });
   cheer(next);

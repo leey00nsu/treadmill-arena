@@ -125,3 +125,20 @@
   .filters button, .buy button { padding: 4px 6px; font-size: 13px; }
   .worn { font-size: 13px; }
 }
+.departments {
+  display: grid;
+  max-width: 1160px;
+  margin: 12px auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.departments button[aria-pressed="true"] {
+  --edge: #e69223;
+  --shine: #fff6a2;
+  --base: #df8715;
+  background-color: var(--pixel-selected);
+}
+@media (max-width: 540px) {
+  .departments { margin: 8px auto; gap: 6px; }
+  .departments button { padding-inline: 6px; font-size: 14px; }
+}

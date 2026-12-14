@@ -1,25 +1,30 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
 import { processPendingAchievements } from "../../entities/achievements/store.server";
 import { settlePending } from "../../entities/betting/settlement";
+import { tickMarquee } from "../../entities/marquee/timeline";
 import * as schema from "../../shared/db/schema";
 import { runRaceLoop } from "./loop";
 import { createPublisher } from "./publication";
 import { processSpectatorActivity } from "./spectator-activity";
 import { createRaceStore } from "./store";
 
-async function runBatch(connectionString: string, signal: AbortSignal, job: "정산" | "업적") {
+async function runBatch(connectionString: string, signal: AbortSignal, job: "정산" | "업적" | "전광판") {
   const pool = new Pool({
     connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
   });
   pool.on("error", () => console.error(job + " DB 연결이 끊어졌습니다."));
   const db = drizzle(pool, { schema });
+  const workerId = randomUUID();
   try {
     while (!signal.aborted) {
       try {
-        if (job === "정산") {
+        if (job === "전광판") {
+          await tickMarquee(db, { workerId });
+        } else if (job === "정산") {
           const failed = await settlePending(db, signal);
           if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
         } else {
@@ -38,6 +43,10 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: "정
       await sleep(1000, undefined, { signal }).catch(() => {});
     }
   } finally {
+    if (job === "전광판") {
+      await tickMarquee(db, { workerId, stopping: true })
+        .catch(() => console.error("전광판 종료 시각을 저장하지 못했습니다."));
+    }
     await pool.end();
   }
 }
@@ -50,6 +59,7 @@ async function main() {
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  const marquee = runBatch(connectionString, shutdown.signal, "전광판");
   const settlements = runBatch(connectionString, shutdown.signal, "정산");
   const achievements = runBatch(connectionString, shutdown.signal, "업적");
   try {
@@ -74,7 +84,7 @@ async function main() {
   } finally {
     stop();
     publisher.close();
-    await Promise.all([settlements, achievements]);
+    await Promise.all([settlements, achievements, marquee]);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

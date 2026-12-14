@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { MarqueeDisplay } from "../../shared/marquee";
+import { DEFAULT_MARQUEE } from "./marquee-board";
 import { seats } from "./seating";
 import { FLOOR_Y_METERS, LIP_DEPTH_METERS, LIP_HEIGHT_METERS, RAIL_HEIGHT_METERS, RAIL_WIDTH_METERS } from "../race-simulation/track";
 import type { TrackSettings } from "../../shared/replay/track";
@@ -63,25 +65,46 @@ function wall(ctx: Paint) {
   }
 }
 
-function marquee(ctx: Paint) {
-  ctx.fillStyle = "#0e0d0e";
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = "#9b8c7f";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(3, 3, 250, 58);
-  hazard(ctx, 8, 51, 240, 6);
-  ctx.fillStyle = "#ffe9c0";
-  checks(ctx, 11, 17, 10, 5);
-  checks(ctx, 195, 17, 10, 5);
-  // 5×7 도트 글자. 폰트 로드와 독립적으로 작은 전광판을 선명하게 유지한다.
-  const letters = [[14,17,17,31,17,17,17], [30,17,17,30,20,18,17], [31,16,16,30,16,16,31],
-    [17,25,25,21,19,19,17], [14,17,17,31,17,17,17]];
-  letters.forEach((rows, i) => rows.forEach((bits, row) => {
-    ctx.fillStyle = row < 3 ? "#fff3c4" : "#ffc536";
-    for (let col = 0; col < 5; col++) {
-      if (bits & (16 >> col)) ctx.fillRect(70 + 24 * i + 4 * col, 13 + row * 4, 4, 4);
+function drawMarquee(ctx: Paint, ad: MarqueeDisplay | null) {
+  ctx.fillStyle = "#07090d";
+  ctx.fillRect(0, 0, 1280, 240);
+  ctx.fillStyle = "#17191c";
+  for (let y = 12; y < 240; y += 12) {
+    for (let x = 12; x < 1280; x += 12) ctx.fillRect(x, y, 3, 3);
+  }
+  ctx.strokeStyle = "#686464";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 1272, 232);
+  for (const x of [12, 1252]) {
+    for (let y = 20; y < 220; y += 28) {
+      ctx.fillStyle = y < 104 ? "#62e4ec" : "#ffd43b";
+      ctx.fillRect(x, y, 16, 16);
     }
-  }));
+  }
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  function line(value: string, y: number, size: number, color: string) {
+    ctx.fillStyle = ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.font = `700 ${size}px "Arena Galmuri", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    ctx.fillText(value, 640, y, 1192);
+  }
+  if (ad) {
+    line(ad.title ? `[${ad.title}] ${ad.nickname}` : ad.nickname, 62, 74, "#85faff");
+    line(ad.message, 164, 94, "#ffe269");
+  } else {
+    line(DEFAULT_MARQUEE, 120, 128, "#ffe269");
+  }
+  ctx.shadowBlur = 0;
+}
+
+// Fit the physical sign between the side walls and inside the front frustum.
+// Top and tracking cameras continue to use the same stadium geometry.
+export function signWidth(camera: THREE.Camera) {
+  if (!(camera instanceof THREE.PerspectiveCamera)) return 19.4;
+  const corner = new THREE.Vector3(9.7, 7.45, 9).project(camera);
+  return 19.4 * Math.min(1, 0.97 / Math.abs(corner.x));
 }
 
 function beltMap(width: number) {
@@ -137,9 +160,9 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   end.position.set(0, 1.5, 12);
   end.rotation.y = Math.PI;
   stands.add(end);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3),
-    new THREE.MeshBasicMaterial({ map: texture(256, 64, marquee) }));
-  board.position.set(0, 4.35, 11.6);
+  const boardMap = texture(1280, 240, ctx => drawMarquee(ctx, null));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 3.6), new THREE.MeshBasicMaterial({ map: boardMap }));
+  board.position.set(0, 5.65, 9);
   board.rotation.y = Math.PI;
   stands.add(board);
 
@@ -280,14 +303,23 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   const white = new THREE.Color(0xfffee2);
   const base = new THREE.Color();
   let previous = -1;
-  return (incline: number, distance: number, speed: number) => {
+  let shown: MarqueeDisplay | null = null;
+  return (incline: number, distance: number, speed: number, ad: MarqueeDisplay | null, camera: THREE.Camera) => {
+    // The belt can be stationary for the entire advertising interval.
+    if (ad?.message !== shown?.message || ad?.nickname !== shown?.nickname || ad?.title !== shown?.title) {
+      drawMarquee(boardMap.image.getContext("2d")!, ad);
+      boardMap.needsUpdate = true;
+      shown = ad;
+    }
+    board.scale.x = signWidth(camera);
     deck.rotation.x = -THREE.MathUtils.degToRad(incline);
     belt.offset.y = -distance / 2;
     const step = Math.floor(distance * 12 / length);
-    if (previous === step) return;
+    if (previous === step) return board;
     previous = step;
     base.lerpColors(orange, gold, Math.min(1, speed / track.regulationMaxSpeedMetersPerSecond));
     lamps.forEach((index, i) => leds.setColorAt(index, (i + step) % 6 === 0 ? white : base));
     leds.instanceColor!.needsUpdate = true;
+    return board;
   };
 }

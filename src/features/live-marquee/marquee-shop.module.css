@@ -1,0 +1,108 @@
+.layout {
+  display: grid;
+  max-width: 1160px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(350px, 1fr);
+  align-items: start;
+  gap: 18px;
+  margin: 16px auto;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.layout > .editor, .side > .orders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 22px;
+}
+.side { min-width: 0; display: grid; gap: 16px; }
+.line, .heading, .balance, .reward, .balance > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.line, .balance { justify-content: space-between; flex-wrap: wrap; }
+.layout h1, .layout h2 { font-size: 20px; }
+.heading > span, .quote strong, .link, .orders li[data-state="WAITING"] strong { color: var(--pixel-info); }
+.price, .board b, .reward strong { color: var(--pixel-action); }
+.price { font-size: 18px; white-space: nowrap; }
+.layout small, .hint, .reward p, .empty { color: var(--pixel-muted); font-size: 13px; }
+.layout [role="alert"], .layout [data-invalid="true"], .balance b, .layout [data-error="true"] { color: #ff9180; }
+.feedback, .orders li[data-state="ACTIVE"] strong { color: var(--pixel-success); }
+.feedback:empty { display: none; }
+.board {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 138px;
+  padding: 20px;
+  color: #85faff;
+  background: radial-gradient(#23232b 1px, transparent 1px) 0 0 / 7px 7px #07090d;
+  border: 3px solid #686464;
+  box-shadow: 0 3px #000, inset 0 0 0 3px #07090d;
+  font-size: clamp(16px, 1.65vw, 20px);
+  text-shadow: 0 0 10px #62e4ec77;
+}
+.board::before, .board::after {
+  position: absolute;
+  content: "";
+  width: 4px;
+  inset: 9px auto 9px 6px;
+  background: linear-gradient(var(--pixel-info) 38%, var(--pixel-action) 38%);
+  mask-image: repeating-linear-gradient(black 0 5px, transparent 5px 9px);
+}
+.board::after { left: auto; right: 6px; }
+.board b { font-size: clamp(19px, 2vw, 26px); color: #ffe269; text-shadow: 0 0 10px #ffbb4466; }
+.message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.editor textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  background: var(--pixel-black);
+  border: 2px solid var(--pixel-frame);
+  min-height: 50px;
+  padding: 10px;
+  font-size: 16px;
+  color: var(--pixel-ink);
+}
+.editor textarea[aria-invalid="true"] { border-color: var(--pixel-warning); }
+.editor textarea:focus, .link:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 3px; }
+.quote, .confirm { display: grid; gap: 6px; background: #101010; border: 2px solid #413f3a; padding: 12px; }
+.balance { border-top: 2px dashed var(--pixel-bevel); margin-top: 5px; padding-top: 10px; font-size: 14px; }
+.balance > span { flex-wrap: wrap; gap: 5px; }
+.reward { gap: 14px; }
+.reward > span { color: #c084fc; }
+.orders li { border-top: 2px dashed var(--pixel-bevel); padding: 13px 0; }
+.orders li:last-child { padding-bottom: 0; }
+.orders li > p { margin: 6px 0; font-size: 16px; }
+.orders li[data-state="CANCELLED"], .orders li[data-state="COMPLETED"] { color: var(--pixel-muted); }
+.empty { padding: 28px 8px; text-align: center; background: #101010; }
+.link { min-height: 44px; cursor: pointer; font-size: 14px; }
+.link:hover { color: var(--pixel-ink); }
+.link:disabled { color: var(--pixel-muted); cursor: wait; }
+/* Keep the arena form inside its tab panel, including the narrow landscape column. */
+.layout[data-location="arena"] { margin-block: 0 10px; }
+.layout:has(.editor:only-child) { grid-template-columns: minmax(0, 1fr); max-width: 650px; }
+@media (max-width: 850px), (max-height: 510px) {
+  .layout { grid-template-columns: minmax(0, 1fr); max-width: 650px; gap: 12px; }
+  .board { min-height: 114px; }
+}
+@media (max-width: 540px), (max-height: 510px) {
+  .layout { margin: 10px auto; font-size: 14px; }
+  .layout > .editor, .side > .orders { padding: 14px 11px; gap: 9px; }
+  .layout h1, .layout h2, .price { font-size: 16px; }
+  .board { padding: 14px; gap: 4px; font-size: 14px; }
+  .board b { font-size: 17px; }
+  .editor textarea { min-height: 72px; }
+  .balance > span { flex: 1 1 max-content; min-width: 100px; flex-direction: column; }
+  .balance > span > span { max-width: 100%; white-space: normal; font-size: 14px; }
+  .quote, .confirm { padding: 8px; }
+  .confirm button { font-size: 13px; padding-inline: 6px; }
+}
+@media (min-width: 570px) and (max-height: 510px) {
+  .layout[data-location="arena"] .balance > span { flex-basis: 100%; }
+  .layout[data-location="arena"] .board { font-size: 13px; }
+  .layout[data-location="arena"] .board b { font-size: 15px; }
+}

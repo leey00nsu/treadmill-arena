@@ -52,13 +52,14 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
     const height = 3.9 + narrow * 2.4;
     const far = Math.atan2(height - rise, setback + 2 * edge);
     const floor = Math.atan2(height - FLOOR_Y_METERS, setback - 0.35);
-    const pitch = far + (floor - far) * (0.265 + 0.105 * narrow);
+    // Keep both seat rows legible under the taller sign. Falling racers expand the lower bound in overview.
+    const pitch = far + (floor - far) * 0.26;
     const nearDepth = setback * Math.cos(pitch) + (height + rise - 0.8) * Math.sin(pitch);
     const vertical = Math.tan((floor - far) * (0.472 + narrow * 0.14));
     const horizontal = (width / 2 + 0.47) / (nearDepth * aspect);
     const halfFov = Math.atan(Math.max(vertical, horizontal));
     // Leave headroom above the second tier and the overhead scoreboard.
-    upper = Math.min(pitch - halfFov, Math.atan2(height - 5.45, edge + setback + 11.6));
+    upper = Math.min(pitch - halfFov, Math.atan2(height - 7.65, edge + setback + 9));
     lower = bottom = pitch + halfFov;
     front.aspect = close.aspect = aspect;
     front.position.set(0, height, -edge - setback);

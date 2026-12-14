@@ -4,6 +4,7 @@ import { disposeMeshes, loadRacer } from "../../entities/racer/model";
 import type { PixelSound } from "../../shared/ui/pixel/effect-audio";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { createCameras, nextView, type ArenaView } from "./camera";
+import type { MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
 import { ImpactTimeline } from "./events";
 import { SpectatorMotion } from "./spectator-motion";
@@ -69,6 +70,7 @@ function projectLabels(racers: Racer[], camera: THREE.Camera, lanes?: boolean[])
 type SceneInput = {
   sync: ArenaSync;
   cheers?: CheerBoard;
+  marquee?: MarqueeBoard;
   audience: SeatedAudience;
   race: ArenaRace;
   playback: ArenaPlayback;
@@ -148,7 +150,7 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
     let announced = false;
 
     function draw() {
-      const { playback, race, cheers, view: selected, reduced, sound, sync } = read();
+      const { playback, race, cheers, marquee, view: selected, reduced, sound, sync } = read();
       if (!width || !height || playback.status === "loading" || playback.status === "error") return;
       const at = performance.now();
       const sample = playback.status === "ready" ? playback.sample(at) : null;
@@ -160,7 +162,7 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       if (podium) announced = true;
 
       const incline = sample?.incline ?? race.track.startInclineDegrees;
-      updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0);
+      const ad = marquee?.current(serverTimeAt(sync, at), at) ?? null;
       racers.forEach(({ model, bottom }, i) => {
         const pose = poses[i];
         model.visible = podium ? view.lane === i : pose.visible;
@@ -177,12 +179,14 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       const close = view.mode === "follow" || podium;
       const camera = close ? cameras.follow(racers[view.lane].model.position, podium)
         : view.mode === "top" ? cameras.top : cameras.overview(poses, at);
+      const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, ad, camera);
       const batches = sample ? timeline.read(sample, reduced, podium) : [];
       const remaining = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) - serverTimeAt(sync, at) : null;
       crowd.update({ at, remaining, status: race.status, sample, impacts: batches,
         occupied: audience.getPlacement()?.seats ?? [], reduced });
       spectators.update(camera, height, crowd, cheers);
-      renderer.render(camera, width, height, close);
+      renderer.render(camera, width, height, close, view.mode === "front" ? sign : undefined);
+      if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
       let rear: RenderedFrame["rear"] = null;
       if (view.mode === "front" && sample?.eliminations.length) {
         const lanes = poses.map((pose, i) => cameras.isRearLanding(pose) &&

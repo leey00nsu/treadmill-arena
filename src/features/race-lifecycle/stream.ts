@@ -1,3 +1,4 @@
+import type { MarqueeEvent } from "../../shared/marquee";
 import { CHEER_LIFETIME_MS, type CheerEvent } from "../../shared/cheers";
 import { createAudience, type AudienceLogin, type ReadAudience, type ReadAudienceName } from "./audience";
 import { raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
@@ -30,13 +31,16 @@ export type BettingObserver = (
 
 type FeedState = { snapshot: RaceSnapshot; participantCount: number };
 type PendingCheer = { chunk: string; until: number; raceId: string; golden: boolean };
-type Listener = (state: FeedState | PendingCheer | null) => void;
+type Sign = { revision: number; frame: Uint8Array };
+type FeedUpdate = FeedState | PendingCheer | Sign | null;
+type Listener = (state: FeedUpdate) => void;
 
 export function createRaceFeed(
   read: () => Promise<RaceRead>,
   monotonic = () => performance.now(),
   readAudience?: ReadAudience,
   readName?: ReadAudienceName,
+  readMarquee?: () => Promise<MarqueeEvent & { waiting?: number }>,
 ) {
   const audience = createAudience<Listener>(monotonic, readAudience);
   const { connections } = audience;
@@ -68,8 +72,44 @@ export function createRaceFeed(
     throw new Error("경기 조회가 지연되거나 중단되었습니다.");
   }
 
+  // A slow or unavailable advertising store must never hold up the race read.
+  let readingSign = false;
+  let newestRevision = -1;
+  let boundary: ReturnType<typeof setTimeout> | undefined;
+  async function pollSign() {
+    if (!readMarquee || readingSign || !connections.size) return;
+    readingSign = true;
+    try {
+      const start = monotonic();
+      const { revision, serverTimeMs, paused, active, waiting = 0 } = await readMarquee();
+      if (!connections.size || revision < newestRevision) return;
+      newestRevision = revision;
+      clearTimeout(boundary);
+      if (active?.endsAtMs != null) {
+        const left = active.endsAtMs - serverTimeMs - (monotonic() - start);
+        if (left < POLL_MS) boundary = setTimeout(pollSign, Math.max(1, Math.ceil(left)));
+        if (left <= 0) return;
+      }
+      const value: MarqueeEvent = {
+        revision, serverTimeMs, paused,
+        ...(active && waiting > 0 && !paused ? { hasNext: true } : {}),
+        active: active && {
+          nickname: active.nickname, title: active.title, message: active.message,
+          startedAtMs: active.startedAtMs, remainingMs: active.remainingMs, endsAtMs: active.endsAtMs,
+        },
+      };
+      const sign = { revision, frame: encoder.encode(`event: marquee\ndata: ${JSON.stringify(value)}\n\n`) };
+      for (const { listener } of connections.values()) listener(sign);
+    } catch {
+      // The next shared poll retries. Clients expire the last interval independently.
+    } finally {
+      readingSign = false;
+    }
+  }
+
   let polling = false;
   async function poll() {
+    void pollSign();
     if (polling) return;
     polling = true;
     void audience.refresh();
@@ -134,6 +174,9 @@ export function createRaceFeed(
         let participantCount = initial.participantCount;
         let viewerCount = 0;
         let cursor = 0;
+        let signRevision = -1;
+        let pendingSign: Sign | undefined;
+        let signBuffered = false;
 
         function metrics() {
           viewerCount = connections.size;
@@ -175,22 +218,37 @@ export function createRaceFeed(
 
         // A sender may have joined between polls. Deliver its public key first.
         flush = () => {
-          if (!cheers.length || !controller.desiredSize) return;
+          if ((controller.desiredSize ?? 0) <= 0) return;
+          signBuffered = false;
           const chunk = drain();
           if (chunk) controller.enqueue(encoder.encode(roster() + chunk));
+          if (pendingSign && controller.desiredSize) {
+            controller.enqueue(pendingSign.frame);
+            signBuffered = !controller.desiredSize;
+            pendingSign = undefined;
+          }
         };
 
-        function receive(state: FeedState | PendingCheer | null) {
+        function receive(state: FeedUpdate) {
           try {
+            if (state && "revision" in state) {
+              // Hold only the newest frame while the initial race chunk drains.
+              if (state.revision > signRevision) {
+                signRevision = state.revision;
+                pendingSign = state;
+                flush();
+              }
+              return;
+            }
             // Bound stalled subscriptions by elapsed time, not by burst size.
-            if (cheers.length && cheers[0].until <= monotonic() && !controller.desiredSize) return close();
+            if (cheers.length && cheers[0].until <= monotonic() && (controller.desiredSize ?? 0) <= 0) return close();
             if (state && "chunk" in state) {
               cheers.push(state);
               flush();
               return;
             }
             if (!state) {
-              if (controller.desiredSize) {
+              if ((controller.desiredSize ?? 0) > 0) {
                 controller.enqueue(encoder.encode(`event: unavailable\ndata: ${JSON.stringify(unavailable)}\n\n`));
               }
               return close();
@@ -206,7 +264,9 @@ export function createRaceFeed(
             if (!changed && !increased && !updateMetrics && cursor === audience.sequence &&
                 monotonic() - lastSent < KEEPALIVE_MS) return;
             // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
-            if (!controller.desiredSize) return close();
+            // Never let a sign chunk consume the one slot reserved for race updates.
+            if ((controller.desiredSize ?? 0) <= 0 && !signBuffered) return close();
+            signBuffered = false;
             let chunk = "";
             if (changed) {
               previous = next;
@@ -241,6 +301,7 @@ export function createRaceFeed(
           cheers.length = 0;
           audience.leave(self.proof);
           if (!connections.size) {
+            clearTimeout(boundary);
             clearInterval(timer);
             timer = undefined;
           }
@@ -252,6 +313,7 @@ export function createRaceFeed(
         const personal = `event: audience-self\ndata: ${JSON.stringify(self)}\n\n`;
         controller.enqueue(encoder.encode(frame(previous) + personal + audience.snapshot() + metrics()));
         observe(previous, "ENTER");
+        void pollSign();
         timer ??= setInterval(poll, POLL_MS);
       },
       pull() { flush(); },

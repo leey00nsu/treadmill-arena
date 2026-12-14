@@ -41,7 +41,8 @@ async function applyActivity(tx: WalletTransaction, row: typeof activity.$inferS
   const [previous] = await tx.select().from(achievementProgress).where(eq(achievementProgress.userId, userId));
   // Versions 1 and 2 lack the golden flag and counter. Their pending
   // reactions are free and the new counter starts at zero.
-  const compatible = (v: number) => v === 1 || v === 2 || v === version;
+  // Version 3 has no marquee activities. Its missing counter also starts at zero.
+  const compatible = (v: number) => v === 1 || v === 2 || v === 3 || v === version;
   if (!payload || payload.event.type !== row.kind || !compatible(row.version) ||
       (previous && (!compatible(previous.version) || BigInt(previous.state.sequence) >= row.id))) {
     throw new Error("Incompatible achievement input");

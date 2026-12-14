@@ -124,7 +124,7 @@ test("private achievement progress, global rates, hidden ownership and ordered f
     assert.ok(item && "id" in item);
     return item;
   };
-  assert.deepEqual(initial.data.overall, { completed: 0, total: 111 });
+  assert.deepEqual(initial.data.overall, { completed: 0, total: 112 });
   assert.equal(find(initial.data, "collector").current, 4);
   assert.equal(find(initial.data, "intuition").earnedPercent, 0);
   const date = new Date("2026-12-13T02:00:00Z");
@@ -136,13 +136,13 @@ test("private achievement progress, global rates, hidden ownership and ordered f
   });
   assert.equal((await processPendingAchievements(first.db)).processed, 5);
   const list: AchievementList = (await apiRequest(a, scope)).data;
-  assert.equal(list.items.length, 111);
-  assert.deepEqual(list.overall, { completed: 4, total: 111 });
+  assert.equal(list.items.length, 112);
+  assert.deepEqual(list.overall, { completed: 4, total: 112 });
   assert.equal(Object.keys(list.categories).length, 8);
   assert.deepEqual(list.categories.hidden, { completed: 1, total: 10 });
   assert.deepEqual(list.categories.prediction, { completed: 2, total: 15 });
   assert.ok(list.items.every(goal => "locked" in goal || goal.rewards.length === 1));
-  assert.deepEqual(Object.values(list.categories).map(c => c.total), [15, 36, 10, 10, 13, 8, 9, 10]);
+  assert.deepEqual(Object.values(list.categories).map(c => c.total), [15, 36, 10, 10, 14, 8, 9, 10]);
   assert.equal(find(list, "future").current, 5);
   assert.equal(find(list, "burning-dice").current, 5);
   assert.equal(find(list, "burning-dice").completedAt, null);
@@ -355,7 +355,7 @@ test("failure on the second simultaneous achievement rolls back the whole fact, 
   const { rows } = await oracle.query(`
     select c.completed_at, a.source_id, a.version from achievement_completion c
       join achievement_activity a on a.id=c.activity_id where c.user_id=$1`, [id]);
-  assert.deepEqual(rows, Array(2).fill({ completed_at: at, source_id: "five", version: 3 }));
+  assert.deepEqual(rows, Array(2).fill({ completed_at: at, source_id: "five", version: 4 }));
   assert.equal((await oracle.query(`
     select 1 from achievement_activity where user_id=$1 and (payload is not null or retry_at is not null)`, [id])).rowCount, 0);
   assert.deepEqual(await walletAndEquipment(id), original);
@@ -644,7 +644,7 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   assert.equal((await feature(["burning-dice"])).status, 400);
   const legacy: AchievementList = (await apiRequest(owner)).data;
   assert.deepEqual(legacy.featured, ["prophet"]);
-  assert.deepEqual(legacy.overall, { completed: 2, total: 111 });
+  assert.deepEqual(legacy.overall, { completed: 2, total: 112 });
   for (const goal of ["burning-dice", "golden-dice", "win-collector"]) {
     assert.ok(legacy.items.some(item => "id" in item && item.id === goal && item.current === 5 && !item.completedAt));
   }
@@ -652,7 +652,7 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   const six = await snapshot(id);
   assert.equal(six.state.values.collector, 5);
   assert.equal(six.state.values["burning-dice"], 6);
-  assert.equal((await oracle.query("select version from achievement_progress where user_id=$1", [id])).rows[0].version, 3);
+  assert.equal((await oracle.query("select version from achievement_progress where user_id=$1", [id])).rows[0].version, 4);
   assert.equal((await oracle.query(
     "select version from achievement_activity where user_id=$1 and source_id='6'", [id],
   )).rows[0].version, 1);
@@ -669,13 +669,13 @@ test("v1 equipment, ownership dates, featured slot and pending activity survive 
   assert.deepEqual((await feature(featured)).data.featured, featured);
   const list: AchievementList = (await apiRequest(owner)).data;
   assert.deepEqual(list.featured, featured);
-  assert.deepEqual(list.overall, { completed: 3, total: 111 });
+  assert.deepEqual(list.overall, { completed: 3, total: 112 });
   const { rows } = await oracle.query(`select achievement_id, version, completed_at from achievement_completion
     where user_id=$1 order by completed_at`, [id]);
   assert.deepEqual(rows, [
     { achievement_id: "intuition", version: 1, completed_at: new Date(+at + 1000) },
     { achievement_id: "prophet", version: 1, completed_at: new Date(+at + 5000) },
-    { achievement_id: "burning-dice", version: 3, completed_at: new Date(+at + 7000) },
+    { achievement_id: "burning-dice", version: 4, completed_at: new Date(+at + 7000) },
   ]);
   await checkNotifications(owner, scope, ["title-intuition", "title-prophet", "avatar-burning-dice"]);
 });

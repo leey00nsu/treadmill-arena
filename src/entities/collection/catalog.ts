@@ -64,7 +64,6 @@ export const publicCatalog: readonly CollectionItem[] = [
 export const unreleasedRewards: readonly CollectionItem[] = [
   reward("title", "owner", "구단주", "rare", "첫 스폰서 계약"),
   reward("title", "sponsor", "평생 스폰서", "legendary", "누적 후원 30일"),
-  reward("title", "broadcaster", "방송국 사장", "epic", "전광판 광고 10회 노출"),
 ];
 
 export const extraRewards = liveRewards.filter(item => hiddenGoalByItem.has(item.id));

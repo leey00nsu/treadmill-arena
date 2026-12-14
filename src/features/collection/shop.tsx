@@ -6,6 +6,7 @@ import type { CollectionAction, CollectionItem, Equipment } from "@/entities/col
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel, PixelPoints } from "@/shared/ui/pixel/pixel-ui";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
+import { MarqueeShop } from "../live-marquee/marquee-shop";
 import { ArenaHeader } from "../arena-playback/arena-header";
 import arena from "../arena-playback/arena.module.css";
 import { request, useAccountPage, type Profile } from "../player-profile/use-account-page";
@@ -29,6 +30,7 @@ async function loadShop({ scope }: Profile, signal: AbortSignal) {
 
 export function Shop({ catalog }: { catalog: Catalog }) {
   const feedback = usePixelFeedback("home");
+  const [advertising, setAdvertising] = useState(false);
   const { view, refresh, logout } = useAccountPage(loadShop);
   const session = view.phase === "ready" ? view : null;
   return (
@@ -40,8 +42,17 @@ export function Shop({ catalog }: { catalog: Catalog }) {
               : <AccountButton busy={view.phase === "loading"} onClick={refresh}
                 aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
         </ArenaHeader>
-        <Storefront key={session?.generation ?? "public"} catalog={catalog}
-          session={session} phase={view.phase} refresh={refresh} />
+        <div className={styles.departments} role="group" aria-label="상점 메뉴">
+          <PixelButton aria-pressed={!advertising} onClick={() => {
+            if (advertising && session) refresh();
+            setAdvertising(false);
+          }}>아이템 상점</PixelButton>
+          <PixelButton aria-pressed={advertising} onClick={() => setAdvertising(true)}>전광판 광고</PixelButton>
+        </div>
+        {!advertising && <Storefront key={session?.generation ?? "public"} catalog={catalog}
+          session={session} phase={view.phase} refresh={refresh} />}
+        <MarqueeShop location="shop" visible={advertising} loading={view.phase === "loading"}
+          owner={view.phase === "guest" ? null : session?.profile.scope} signal={session?.signal} refresh={refresh} />
       </div>
     </div>
   );

@@ -115,6 +115,8 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
     }
   }, [session, sender]);
 
+  const refresh = useCallback(() => void read(), [read]);
+
   const revalidate = useCallback(() => {
     reading.current?.controller.abort();
     // The server might have committed even when this tab lost the response.
@@ -248,7 +250,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
     account: account && golden.state.scope === account.scope && golden.state.pointsOverride !== undefined
       ? { ...account, points: golden.state.pointsOverride } : account,
     submission: account && submission?.ticket.scope === account.scope ? submission : undefined,
-    refresh: () => void read(), move: (cursors: string[]) => void read(cursors), send,
+    refresh, move: (cursors: string[]) => void read(cursors), send,
   };
 }
 

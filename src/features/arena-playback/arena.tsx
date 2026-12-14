@@ -11,11 +11,11 @@ import { GoldenLayer } from "./golden-layer";
 import { GoldenBoard } from "./golden-board";
 import { ArenaAudio } from "./arena-audio";
 import { ArenaEvents } from "./events";
-import { BetHistory } from "./betting";
 import { useBets, type BetBook } from "./use-bets";
 import type { CheerChoice, CheerSelection } from "./cheer-selection";
+import { DEFAULT_MARQUEE, type MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
-import { Feed, Roster } from "./roster";
+import { ArenaPanels, Feed, Roster, useArenaTabs } from "./roster";
 import type { ArenaRace, RenderedFrame } from "./scene";
 import type { SeatedAudience } from "./seating";
 import type { PoolStore } from "./pool";
@@ -44,12 +44,11 @@ function LiveMetrics({ metrics, raceId }: { metrics: MetricsStore; raceId: strin
   );
 }
 
-function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, playback, events, audio, feedback, reward, book, tab, setTab }: {
+function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, marquee, playback, events, audio, feedback, reward, book, tabs }: {
   audience: SeatedAudience;
   book: BetBook;
   selection: CheerSelection;
-  tab: string;
-  setTab: (tab: string) => void;
+  tabs: ReturnType<typeof useArenaTabs>;
   reward: ReactNode;
   race: ArenaRace;
   sync: ArenaSync;
@@ -57,6 +56,7 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
   pool: PoolStore;
   metrics: MetricsStore;
   cheers: CheerBoard;
+  marquee: MarqueeBoard;
   events: ArenaEvents;
   audio: ArenaAudio;
   feedback: Feedback;
@@ -67,6 +67,7 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [overtime, setOvertime] = useState(false);
   const speed = useRef<HTMLElement>(null);
+  const fallbackSign = <StandbyMarquee board={marquee} sync={sync} sound={feedback.sound} />;
   const ready = status === "ready" && playback.status !== "loading" && playback.status !== "error";
 
   const current = book.account?.currentRaceId === race.raceId ? book.account.currentBet : null;
@@ -86,7 +87,7 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
   }
 
   return (
-    <div className={styles.grid}>
+    <>
       <div className={styles.broadcast}>
         <PixelPanel className={styles.hud}>
           <PixelBadge tone="warning"><PixelIcon name="play" size={18} />LIVE</PixelBadge>
@@ -103,13 +104,14 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
           {playback.status === "error" ? (
             <div className={styles.picture}>
               <PixelPanel className={styles.message}>
+                {fallbackSign}
                 <p role="alert">중계 자료를 불러오거나 확인하지 못했습니다.</p>
                 <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
               </PixelPanel>
               <GoldenLayer board={book.golden.board} audio={audio} reduced={feedback.reduced} fallback />
             </div>
           ) : (
-            <ArenaStage golden={book.golden.board} audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
+            <ArenaStage fallbackSign={fallbackSign} marquee={marquee} golden={book.golden.board} audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
               reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopEffects={feedback.stopEffects}
               onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           )}
@@ -119,13 +121,43 @@ function Broadcast({ audience, race, selection, sync, pool, metrics, cheers, pla
           </div>
         </div>
       </div>
-      <Roster audience={audience} selection={selection} pool={pool} bet={bet} book={book} sync={sync} tab={tab} setTab={setTab} reward={reward} race={race}
+      <Roster audience={audience} selection={selection} pool={pool} bet={bet} book={book} sync={sync} tabs={tabs} reward={reward} race={race}
         view={view} ready={ready} hidden={hidden} out={out} sound={feedback.sound} choose={choose} />
+    </>
+  );
+}
+
+// The stadium canvas is absent between races. Keep the same SSE clock and ad.
+function StandbyMarquee({ board, sync, sound }: { board: MarqueeBoard; sync: ArenaSync; sound: Feedback["sound"] }) {
+  const [ad, setAd] = useState<ReturnType<MarqueeBoard["current"]>>(null);
+  useEffect(() => {
+    function sample() {
+      const at = performance.now();
+      setAd(board.current(serverTimeAt(sync, at), at));
+    }
+    const first = requestAnimationFrame(sample);
+    const timer = window.setInterval(sample, 100);
+    return () => {
+      cancelAnimationFrame(first);
+      window.clearInterval(timer);
+    };
+  }, [board, sync]);
+  useLayoutEffect(() => {
+    if (!ad) return;
+    const at = performance.now();
+    if (ad === board.current(serverTimeAt(sync, at), at) && board.consumeStart(ad, !document.hidden)) {
+      sound("marquee-c2");
+    }
+  }, [ad, board, sync, sound]);
+  return (
+    <div className={styles.standbyMarquee}>
+      {ad && <strong>{ad.title && `[${ad.title}] `}{ad.nickname}</strong>}
+      <b dir="auto">{ad?.message ?? DEFAULT_MARQUEE}</b>
     </div>
   );
 }
 
-function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
+function Notice({ state, reward, sound }: { state: ArenaState; reward: ReactNode; sound: Feedback["sound"] }) {
   return (
     <PixelPanel className={styles.message} role="status">
       <PixelIcon name={state.status === "live" ? "flag" : "square-alert"} size={40} />
@@ -140,6 +172,7 @@ function Notice({ state, reward }: { state: ArenaState; reward: ReactNode }) {
       )}
       {state.status === "live" && (
         <>
+          <StandbyMarquee board={state.marquee} sync={state.sync} sound={sound} />
           {state.sync.snapshot.status === "CANCELLED" && <strong>제{state.sync.snapshot.roundNumber}라운드</strong>}
           <RaceStatus sync={state.sync} />
           <LiveMetrics metrics={state.metrics} raceId={state.sync.snapshot.raceId} />
@@ -156,7 +189,7 @@ export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }
   const [events] = useState(() => new ArenaEvents());
   const [audio] = useState(() => new ArenaAudio());
   const feedback = usePixelFeedback();
-  const [tab, setTab] = useState("entries");
+  const tabs = useArenaTabs(feedback.sound);
   // 탭을 숨기면 Broadcast가 해제되므로 직접 선택과 재선택 대기는 중계 밖에 둔다.
   const selection = useState<CheerChoice | null>(null);
   const [golden] = useState(() => new GoldenBoard());
@@ -193,21 +226,18 @@ export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }
   }, [audio]);
   const preview = book.golden.state.pending && book.account && book.golden.state.scope === book.account.scope
     ? { scope: book.account.scope, points: book.account.points } : undefined;
+  const playing = !!race && race.status !== "WAITING" && race.status !== "CANCELLED";
   const content = (
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
-        {state.status === "live" && race && race.status !== "WAITING" && race.status !== "CANCELLED" ? (
-          <Broadcast audience={state.audience} key={race.roundNumber} selection={selection} race={race} sync={state.sync} playback={state.playback} pool={state.pool}
-            metrics={state.metrics} cheers={state.cheers} events={events} audio={audio} feedback={feedback} reward={reward} book={book} tab={tab} setTab={setTab} />
-        ) : (
-          <>
-            <Notice state={state} reward={reward} />
-            {state.status === "live" && (
-              <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
-            )}
-          </>
-        )}
+        <ArenaPanels tabs={tabs} book={book} playing={playing} live={state.status === "live"}>
+          {state.status === "live" && playing ? (
+            <Broadcast audience={state.audience} key={race.roundNumber} selection={selection} race={race} sync={state.sync}
+              playback={state.playback} pool={state.pool} metrics={state.metrics} marquee={state.marquee} cheers={state.cheers}
+              events={events} audio={audio} feedback={feedback} reward={reward} book={book} tabs={tabs} />
+          ) : <Notice state={state} reward={reward} sound={feedback.sound} />}
+        </ArenaPanels>
       </div>
     </main>
   );
