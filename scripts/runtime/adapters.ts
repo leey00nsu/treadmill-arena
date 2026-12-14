@@ -20,56 +20,25 @@ function identifier(value: string) {
   return value;
 }
 
-function sha(value: string) {
-  if (!/^[a-f0-9]{40}$/.test(value)) throw new Error("invalid commit");
-  return value;
-}
-
 export function adapters(save: Ports["save"], manage: Ports["manage"], request = fetch, config = required) {
-  const branch = "runtime-production";
-  const repository = config("RUNTIME_REPOSITORY");
-  if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repository)) throw new Error("invalid repository");
-  const repo = "https://api.github.com/repos/" + repository;
-  const git = repo + "/git";
   const coolify = origin(config("COOLIFY_ORIGIN")) + "/api/v1";
   const resource = identifier(config("COOLIFY_APP_UUID"));
   const app = origin(config("RUNTIME_ORIGIN")) + "/api/runtime/control";
 
-  async function api(url: string, key: string, body?: unknown, method = body ? "POST" : "GET", optional = false) {
+  async function api(url: string, key: string, body?: unknown) {
     const response = await request(url, {
-      method, redirect: "error", signal: AbortSignal.timeout(15000), cache: "no-store",
+      method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(15000), cache: "no-store",
       headers: { Authorization: "Bearer " + config(key), "Content-Type": "application/json", Accept: "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
     // Only an explicit refusal is retryable. A timeout/5xx can hide an accepted job.
     if (url.startsWith(coolify + "/deploy?") && [401, 403].includes(response.status)) return null;
-    if (optional && response.status === 404) return null;
     if (!response.ok && !(url === app && response.status === 409)) throw new Error("remote request failed");
     return response.json();
   }
-  const github = (path: string, body?: unknown, method?: string) =>
-    api(git + path, "RUNTIME_GIT_TOKEN", body, method);
-  const ports: Ports = {
+  const ports: Omit<Ports, "main" | "head" | "commit" | "publish"> = {
     save, manage,
     wait: () => sleep(2000),
-    main: async () => sha((await github("/ref/heads/main")).object.sha),
-    async head() {
-      const ref = await api(git + "/ref/heads/" + branch, "RUNTIME_GIT_TOKEN", undefined, "GET", true);
-      return ref === null ? undefined : sha(ref.object.sha);
-    },
-    async commit(manifest, parent) {
-      const tree = await github("/trees", {
-        tree: [{ path: "compose.prod.yaml", mode: "100644", type: "blob", content: manifest }],
-      });
-      const commit = await github("/commits", {
-        message: "Pin runtime manifest", tree: sha(tree.sha), parents: parent ? [parent] : [],
-      });
-      return sha(commit.sha);
-    },
-    async publish(commit, parent) {
-      if (parent) await github("/refs/heads/" + branch, { sha: sha(commit), force: false }, "PATCH");
-      else await github("/refs", { ref: "refs/heads/" + branch, sha: sha(commit) });
-    },
     async history() {
       const jobs: Deployment[] = [];
       let count;
@@ -106,10 +75,5 @@ export function adapters(save: Ports["save"], manage: Ports["manage"], request =
     },
     control: command => api(app, "RUNTIME_DEPLOY_TOKEN", command),
   };
-  async function template(source: string) {
-    const file = await api(repo + "/contents/compose.prod.yaml?ref=" + sha(source), "RUNTIME_GIT_TOKEN");
-    if (file.encoding !== "base64" || file.type !== "file") throw new Error("missing template");
-    return Buffer.from(file.content, "base64").toString("utf8");
-  }
-  return { ports, template };
+  return { ports };
 }

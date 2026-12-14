@@ -6,14 +6,20 @@
 
 | 위치 | 설정과 사전 조건 |
 | --- | --- |
-| GitHub | 보호된 `main`, 비공개 GHCR 패키지, GitHub 호스팅 Linux 러너에 맞는 대상 CPU, Actions의 패키지 쓰기 권한. `production` 환경은 main에서만 사용한다. 변수 `RUNTIME_MANAGER_ORIGIN`과 비밀값 `RUNTIME_MANAGER_TOKEN`을 넣는다. |
+| GitHub | `main`을 보호하고 비공개 GHCR 패키지와 GitHub 호스팅 Linux 러너에 맞는 대상 CPU를 사용한다. 빌드 작업에는 저장소 읽기와 패키지 쓰기 권한을 부여한다. `production` 환경은 main에 한정하고 필요한 승인 규칙을 설정한다. 이 환경의 `deploy` 작업만 `contents: write`를 사용하며 `cancel` 작업은 읽기 전용이다. 변수 `RUNTIME_MANAGER_ORIGIN`과 비밀값 `RUNTIME_MANAGER_TOKEN`을 넣는다. |
 | 공통 | `DATABASE_URL`은 새 전용 DB의 내부 주소다. `RUNTIME_DB_NETWORK`, `RUNTIME_PROXY_NETWORK`는 사전에 만든 네트워크 이름이다. DB 포트는 공개하지 않는다. Coolify 호스트에는 비공개 패키지 읽기 권한이 필요하다. |
 | 앱 | Git Compose 리소스의 브랜치는 `runtime-production`, 경로는 `/compose.prod.yaml`로 둔다. 직접 push·웹훅·이미지 갱신 자동 배포를 모두 끈다. 최초 설치 전에는 해당 브랜치와 성공 이력이 없어야 한다. 웹 3000에만 HTTPS를 연결한다. SSE 버퍼링과 압축을 끄고 프록시에서 전달 프로토콜 헤더를 덮어쓴다. |
-| 앱 런타임 | 외부 볼륨 `RUNTIME_REPLAY_VOLUME`, `RUNTIME_DEPLOY_TOKEN`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`을 설정한다. 선택 설정은 `ADMIN_EMAILS`, `OPENAI_API_KEY`, `OPENAI_MODEL`이다. 이미지와 버전은 관리자가 Compose에 직접 고정한다. |
+| 앱 런타임 | 외부 볼륨 `RUNTIME_REPLAY_VOLUME`, `RUNTIME_DEPLOY_TOKEN`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`을 설정한다. 선택 설정은 `ADMIN_EMAILS`, `OPENAI_API_KEY`, `OPENAI_MODEL`이다. 이미지와 버전은 Actions가 게시하는 Compose에 고정된다. |
 | 관리자 | `compose.management.yaml`의 `RUNTIME_MANAGER_IMAGE`를 검증된 GHCR 이미지의 전체 `@sha256` 참조로 고정한다. 전용 외부 볼륨 `RUNTIME_CONTROLLER_VOLUME`을 유지한다. 두 볼륨은 서로 다른 이름을 쓰고 이미지의 node 사용자가 쓸 수 있어야 한다. 관리 포트 3100은 별도 HTTPS 프록시로만 연결하고 `X-Forwarded-Proto`를 덮어쓴다. |
-| 관리자 권한 | `RUNTIME_REPOSITORY`는 소유자/저장소 형식이다. `RUNTIME_GIT_TOKEN`은 해당 저장소 내용 읽기·쓰기 전용으로 두고 브랜치 보호로 main 직접 쓰기를 막는다. `COOLIFY_ORIGIN`, 앱의 `COOLIFY_APP_UUID`, 이력 조회 및 배포용 `COOLIFY_TOKEN`, 앱의 `RUNTIME_ORIGIN`과 `RUNTIME_DEPLOY_TOKEN`을 설정한다. 관리용 `RUNTIME_MANAGER_TOKEN`은 Actions와 공유한다. 두 제어 토큰은 서로 다른 32자 이상의 임의 값으로 만든다. |
+| 관리자 권한 | `RUNTIME_REPOSITORY`는 Actions의 `GITHUB_REPOSITORY`와 동일한 소유자/저장소 값이다. 관리자는 GitHub 자격 증명을 사용하지 않는다. `COOLIFY_ORIGIN`, 앱의 `COOLIFY_APP_UUID`, 이력 조회 및 배포용 `COOLIFY_TOKEN`, 앱의 `RUNTIME_ORIGIN`과 `RUNTIME_DEPLOY_TOKEN`을 설정한다. 관리용 `RUNTIME_MANAGER_TOKEN`은 Actions와 공유한다. 두 제어 토큰은 서로 다른 32자 이상의 임의 값으로 만든다. |
 
 주소 설정은 경로 없는 HTTPS 원점을 쓴다. 관리자 DB 계정은 최초에 관리 스키마를 만들고 이후 런타임 상태와 준비 신호를 읽고 전이를 적용할 수 있어야 한다. 민감한 설정은 각 리소스의 런타임 비밀값으로만 주입한다. 관리 리소스는 단일 인스턴스로 유지하고 교체 시 기존 프로세스를 먼저 종료한다. 진행 중에는 관리 이미지를 교체하지 않는다.
+
+### 권한 설정과 기존 관리자 교체
+
+- `main` 직접 쓰기와 `runtime-production` 강제 갱신·삭제를 차단한다. 배포 브랜치 생성 및 일반 갱신은 해당 작업에서 허용해야 한다. 다른 자동화나 운영자가 동시에 이 브랜치에 쓰지 않도록 한다.
+- Actions의 단기 `GITHUB_TOKEN`은 배포 러너에서만 Git 데이터 API에 사용한다. Coolify의 비공개 저장소 읽기 권한과 GHCR 읽기 권한은 별도로 유지한다.
+- 기존 설치는 진행 중인 작업과 `pending`이 없는 시점에 전환한다. 관리 볼륨을 보존하고 기존 관리자를 종료한 뒤 새 관리 이미지와 `compose.management.yaml`로 교체한다. 기존 관리자의 장기 Git 쓰기 비밀값을 제거하고 해당 전용 토큰을 폐기한다. 이미 설치한 앱에는 `install`을 다시 실행하지 않는다.
 
 ## 최초 설치
 
@@ -28,13 +34,17 @@
 
 같은 소스의 재실행에서 활성 DB 버전과 공개 준비 상태가 대상 이미지와 모두 일치할 때만 중복 성공으로 처리한다. 취소·만료·복귀 후 재배포는 새로운 세대의 요청으로 구분한다. 자동 배포가 취소된 경우 Actions는 실패로 보고하고 명시적인 취소 요청은 취소가 확인되면 성공한다.
 
-빌드·검사 또는 게시 실패 시 배포 작업이 실행되지 않는다. 배포 작업은 직렬로 실행하며 새 push로 진행 중 작업을 취소하지 않는다. Actions는 이미지 digest와 소스 커밋을 전송한다. 관리자는 해당 소스의 `compose.prod.yaml`을 읽고 웹·실행기·마이그레이션에 같은 digest를 고정한다. 공개 버전은 digest의 64자리 해시다.
+빌드·검사 또는 게시 실패 시 배포 작업이 실행되지 않는다. 배포 작업은 직렬로 실행하며 새 push로 진행 중 작업을 취소하지 않는다. Actions는 이미지 digest와 소스 커밋을 전송한다. 러너가 해당 소스의 `compose.prod.yaml`을 읽어 관리자에게 전달한다. 관리자는 웹·실행기·마이그레이션에 같은 digest를 고정한 명세를 저장한다. 관리자는 매 교체 요청 직전 main이 변경됐으면 대기를 취소한다. 최초 설치 예약 또는 교체 진입 후에는 고정한 소스가 최신 main의 조상인 경우 해당 배포를 마치고 다음 배포를 처리한다. 이력이 갈라지면 보류한다. 러너는 게시 전에 저장소와 main 이력을 확인하고 해당 소스에서 명세를 다시 만들어 저장된 해시와 대조한다. 공개 버전은 digest의 64자리 해시다.
 
-관리자가 앱의 인증된 `/api/runtime/control`로 대기를 등록한다. 진행 중인 경기와 정산을 유지하며 결과·취소 표시 15초와 미정산 베팅 0건을 확인한다. 대기 기한 5분을 넘기면 기존 편성을 재개한다. `SWITCHING`을 확인한 뒤에만 전용 브랜치에 Compose 한 파일을 반영하고 앱 UUID로 Coolify 배포를 요청한다. 배포 UUID·커밋·종료 상태 및 DB 세대·버전·준비 신호를 대조한다.
+관리자가 앱의 인증된 `/api/runtime/control`로 대기를 등록한다. 진행 중인 경기와 정산을 유지하며 결과·취소 표시 15초와 미정산 베팅 0건을 확인한다. 대기 시작부터 5분이 되면 기존 편성을 재개한다. `SWITCHING`을 확인한 뒤에만 전용 브랜치에 Compose 한 파일을 반영하고 앱 UUID로 Coolify 배포를 요청한다. 배포 UUID·커밋·종료 상태 및 DB 세대·버전·준비 신호를 대조한다.
 
 ## 중단과 복구
 
-관리자의 `/runtime`은 전용 Bearer 인증을 요구한다. GET은 실행 ID, 결과, 보류 식별자만 제공한다. POST는 빌드에서 온 `deploy`·`install` 또는 보류 건의 `recover`·`retry`·`cancel`만 받는다. 앱·DB 명령이나 셸을 직접 전달할 수 없다. 관리자가 작업을 계속하므로 러너 종료만으로 배포를 취소할 수 없다.
+관리자의 `/runtime`은 전용 Bearer 인증을 요구한다. GET은 실행 ID, 결과, 보류 식별자와 현재 러너에 대한 Git 요청 한 건을 제공한다. POST 명령은 빌드에서 온 `deploy`·`install` 또는 보류 건의 `recover`·`retry`·`cancel`만 받는다. 프록시는 `X-Runtime-Reply: git` 요청 헤더를 보존해야 한다. 관리자는 실행 ID와 일회 요청 ID, 종류, 보류 식별자가 일치하는 응답을 한 번만 받는다. 명령 한도는 1 KiB, 템플릿은 원문 64 KiB 및 JSON 128 KiB 이내다. 앱·DB 명령이나 셸을 직접 전달할 수 없다.
+
+러너 종료는 배포 취소로 처리하지 않는다. 관리자는 다음 Git 응답을 최대 90초 기다린다. 응답 실패·기한 초과 또는 관리자 재시작 시 기존 요청을 폐기하고 `HOLD`를 기록한다. 보류 건이 없으면 원래 작업을 다시 실행한다. 보류 건이 있으면 아래 표에 따라 처리한다.
+
+게시 전에 관리자가 부모와 새 커밋을 기록한다. 복구 러너는 기록된 소스와 digest에 대응하는 단일 파일 트리, 내용과 부모를 검증한다. 브랜치가 부모에 머물렀으면 한 번만 갱신하고, 이미 새 커밋을 가리키면 게시를 건너뛴다. 그 외에는 보류한다. `dispatching` 기록 이후에는 전송 결과가 불명확해도 자동 재전송하지 않는다.
 
 수동 작업은 **Runtime** 실행 시 main을 선택하고 Actions의 `Pending` 출력이나 관리 GET의 `pending` 값 전체를 입력한다. 형식은 `세대:요청ID`이다. 복구 작업은 재빌드하지 않는다.
 
@@ -42,9 +52,9 @@
 | --- | --- |
 | 배포 요청 401·403 거절 | 권한을 바로잡고 같은 보류 건으로 `retry`를 실행한다. 전용 브랜치가 일치하고 해당 커밋의 배포 이력과 실행 중인 작업이 없을 때만 같은 세대에서 다시 전송한다. |
 | 교체 전 대기 | `cancel`로 해당 요청만 취소한다. 교체가 시작된 뒤에는 취소나 자동 만료로 개방하지 않는다. |
-| 중단, 응답 유실, DB 불통, `HOLD` | 관리 볼륨과 DB 연결을 확인하고 미완료 건에 `recover`를 실행한다. UUID 응답을 잃어도 고유 커밋의 이력을 먼저 찾는다. 실행 중이거나 결과가 불명확하면 재전송하지 않는다. 보류 식별자 생성 전 실패는 원인을 해결한 후 원래 작업을 다시 실행한다. |
+| 중단, 응답 유실, DB 불통, `HOLD` | 관리 볼륨과 DB 연결을 확인하고 관리 볼륨 runtime.json의 `pending.attempt.failed`를 확인한다. 재시도 중단으로 이 값이 true인 경우 같은 식별자로 `retry`를 다시 실행한다. 그 외 미완료 건은 `recover`를 실행한다. UUID 응답을 잃어도 고유 커밋의 이력을 먼저 찾는다. 실행 중이거나 결과가 불명확하면 재전송하지 않는다. 보류 식별자 생성 전 실패는 원인을 해결한 후 원래 작업을 다시 실행한다. |
 | 최초 마이그레이션·기동 실패 | 종료가 확인된 `FAILED`에 한해 원인을 해결하고 `retry`로 같은 설치 ID와 이미지를 재사용한다. 빈 이력 또는 일치하는 전체 이력만 허용한다. 낯선 데이터나 부분 이력이 있으면 중지하고 DB와 백업을 점검한다. |
-| 교체 실패·준비 시간 초과 | 관리자가 앱 HTTP와 독립적으로 DB 세대와 이전 버전을 확인하고 복귀 중으로 전환한다. 직전 정상 Compose를 새 커밋으로 재배포한다. 이전 버전의 새 프로세스가 준비되면 `ROLLED_BACK`이 된다. 원래 배포 작업은 실패로 표시된다. |
+| 교체 실패·준비 시간 초과 | 관리자가 앱 HTTP와 독립적으로 DB 세대와 이전 버전을 확인하고 복귀 중으로 전환한다. 러너가 직전 정상 소스와 digest로 복원한 Compose를 새 커밋으로 게시하고 관리자가 재배포한다. 이전 버전의 새 프로세스가 준비되면 `ROLLED_BACK`이 된다. 원래 배포 작업은 실패로 표시된다. |
 | 복귀 실패 | `FAILED`와 차단 상태를 유지한다. 이전 digest의 보존, DB 연결, 앱·실행기 재생성, 볼륨 권한을 확인하고 `retry`로 같은 세대에서 복귀를 재시도한다. |
 | UUID·커밋 불일치, 이력 누락 | 자동화를 멈추고 Coolify의 해당 앱 작업 기록과 배포 브랜치, 관리 볼륨의 기록을 대조한다. 결과가 확인되기 전에는 추가 배포나 DB 강제 개방을 하지 않는다. |
 

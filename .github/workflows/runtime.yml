@@ -61,13 +61,15 @@ jobs:
     needs: build
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      (needs.build.result == 'success' ||
-      (needs.build.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.action != 'install'))
+      ((needs.build.result == 'success' && (github.event_name == 'push' || inputs.action == 'install')) ||
+      (needs.build.result == 'skipped' && github.event_name == 'workflow_dispatch' && (inputs.action == 'recover' || inputs.action == 'retry')))
+    permissions:
+      contents: write
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 40
     concurrency:
-      group: ${{ inputs.action == 'cancel' && 'runtime-cancel' || 'runtime-production' }}
+      group: runtime-production
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -78,8 +80,34 @@ jobs:
           node-version-file: .node-version
       - name: Reconcile pinned Compose
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           ACTION: ${{ inputs.action || 'deploy' }}
           RUNTIME_IMAGE: ${{ needs.build.outputs.image }}
+          PENDING: ${{ inputs.pending }}
+          RUNTIME_MANAGER_ORIGIN: ${{ vars.RUNTIME_MANAGER_ORIGIN }}
+          RUNTIME_MANAGER_TOKEN: ${{ secrets.RUNTIME_MANAGER_TOKEN }}
+        run: node scripts/runtime/deploy.mjs
+
+  cancel:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.action == 'cancel'
+    permissions:
+      contents: read
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: runtime-cancel
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Cancel pending drain
+        env:
+          ACTION: cancel
           PENDING: ${{ inputs.pending }}
           RUNTIME_MANAGER_ORIGIN: ${{ vars.RUNTIME_MANAGER_ORIGIN }}
           RUNTIME_MANAGER_TOKEN: ${{ secrets.RUNTIME_MANAGER_TOKEN }}

@@ -66,39 +66,57 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+## SC-01: GitHub 배포 권한을 사용할 위치
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+- **Status**: RESOLVED
+- **Question**: 운영 서버에 별도 저장소 쓰기 토큰을 두어야 하는가?
+- **Options**: 관리자가 직접 게시하면 독립 실행이 가능하고, Actions에서 게시하면 별도 장기 쓰기 토큰이 필요 없다.
+- **Recommendation**: Actions 작업 권한을 사용하고 중단 시 기존 복구 절차로 이어간다.
+- **Answer**: 사용자는 RUNTIME_GIT_TOKEN의 용도를 확인한 뒤 작업용 토큰으로 이전하는 제안대로 수정을 요청했다.
+- **Decision**: 조회, 게시 및 복귀 시 GitHub 권한을 Actions 안에서만 사용한다. 관리자의 영속 상태와 경기 경계는 유지한다.
+- **Spec Refs**: US-1, FR-1, FR-2, FR-3, AC-1, AC-2, AC-3
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
-
-```markdown
-## SC-01: {제품 또는 범위 선택}
-
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
-
----
+[배포 흐름 비교](artifacts/change-report.html)
 
 ## D001: actions-runtime-publish 결정 (2026-12-14)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 관리 서비스가 배포 브랜치 쓰기와 복구까지 수행해 상시 저장소 권한이 필요하다.
+- **Constraints**: 기존 경기 경계, 최초 설치, 재시도, 이전 정상 이미지 복귀 및 단일 관리자 유지.
+- **Options**: 관리자에 장기 자격을 유지하거나 작업 토큰을 전달하거나 작업이 제한된 Git 요청만 직접 처리한다.
+- **Decision**: Actions 안에서 Git 처리를 끝내고 관리자가 기존 저널을 소유한다. 작업별로 한 번만 유효한 응답을 받아 기존 제어기를 이어간다.
+- **Rationale**: 작업 토큰을 외부에 전달하지 않고 현재 배포 순서와 DB 검증을 재사용한다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: Git 포트와 배포 상태를 분리하면 기존 경주 전이 검증을 재사용할 수 있다.
+  - **DONE 전 확정 시점**: 게시 전후 및 이력 대조로 중복 처리 방지 확인
+  - **머지 후 확인**: 통합 대기
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 태스크 코드 체크포인트 참조
+  - **PR**: 로컬 통합
+  - **Test/Log**: tasks.md 검증 기록 참조
+- **Consequences**: 러너가 종료되면 후속 Git 작업에 recover 실행이 필요하다.
+
+## Plan Review Round 1/1
+
+Done · changes_requested · Mencius 01a2746e-9eda-7b61-875a-a536aaafbc0e (GPT-6, inherit, high, onUnavailable inherit). nl -ba로 spec.md 및 plan.md 전체 검토, Node 정규화 해시 재계산 일치.
+Reviewed Spec Hash 0bd3bc1cb035c030f2c3df674662ca771b41ef09e2b9d7656e2640f6f78dcd1d
+Reviewed Plan Hash 5d2b83997d4d230c03aae06c182d097b00a761749b79f19cdde519143b230157
+
+AC-1 작업 격리와 로그 검사, AC-2 DB 및 마감 경계값, AC-3 단계별 중단 시 호출 횟수 명시 필요.
+검증 계약에 세 항목을 보강했다. 최종 라운드 이후 변경으로 재검수하지 않으며 실제 환경 승인과 DB 경계는 로컬 대역만으로 완전히 검증되지 않는다.
+
+## 구현과 검증
+
+Aristotle 01a27470-97f6-7de0-8d58-49a2561177a2. 배포 검사 23건과 경기 검사 324건 통과. 합성 환경 docker compose config, build:init, Actions 조건 80개 조합 및 운영 문서의 관리자 설정 12개 대조 완료. 게시 직전 중단 후 1회, 게시 직후 중단 후 추가 0회, 충돌 시 배포 0회. 응답 유실 후 중복 요청 없음. DB 시점은 기존 검사와 시계 대역을 사용했다. 주 에이전트가 전체 8개 명령 통과 및 변경 파일 대조를 확인했다. 원격 배포는 별도 진행한다.
+
+## Feature Review Round 1/1
+
+Hilbert 01a2747a-e2d8-7c82-a3e0-ddfa9c28fd80 (inherit, high, onUnavailable inherit). Done, changes_requested.
+Pre-PR Reviewed Base 529194846191b2cf0c992dc925243a63321d6535
+Pre-PR Reviewed Head 5b1974f78ed643bd8b0d87529bfb6d93a022218c
+Pre-PR Reviewed Tree d28892f739aeb283f77294a316ed9d54483cf8df
+
+git diff --check 및 배포·런타임 27건 통과. 대역 검증에서 대기 중 main 갱신 시 SWITCHING에서 HOLD, 복귀 retry 중 DB 단절 시 failed가 남아 recover 거절을 확인했다.
+
+### 최종 라운드 조치
+
+각 switch 직전 main을 확인하고, 예약·교체 이후에는 같은 이력의 고정 소스만 계속 진행한다. failed가 남은 HOLD는 retry로 재개한다고 명시했다. 추가 회귀 3건을 포함한 배포 26건, 경기 327건 및 전체 8개 검사 통과. 미해결 지적 없음. 검수 대상 이후 변경은 라운드 제한에 따라 별도 재검수 없이 로컬로 검증했다. 원격 서비스와 실제 DB 장애는 재현하지 않았다.

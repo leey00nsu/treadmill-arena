@@ -1,11 +1,12 @@
 import type { Operation } from "./manage";
 import type { RuntimeCommand, RuntimeState } from "../../src/features/race-lifecycle/runtime";
 
-type Release = { source: string; version: string; manifest: string };
-type Attempt = { rollback: boolean; commit: string; sent?: boolean; uuid?: string; failed?: boolean; rejected?: boolean };
+export type Release = { source: string; version: string; manifest: string };
+export type Prepared = { rollback: boolean; commit: string; parent: string | null };
+type Attempt = Prepared & { sent?: boolean; uuid?: string; failed?: boolean; rejected?: boolean };
 type Pending = {
   requestId: string; generation: number; target: Release;
-  cancel?: boolean; reserved?: boolean; installed?: boolean; attempt?: Attempt;
+  cancel?: boolean; switching?: boolean; reserved?: boolean; installed?: boolean; attempt?: Attempt;
 };
 export type Journal = { good?: Release; previous?: Release; head?: string; pending?: Pending; last?: string };
 export type Deployment = { uuid: string; commit: string; status: "running" | "finished" | "failed" };
@@ -13,9 +14,9 @@ type Reply = { outcome?: string; state?: RuntimeState; migrated?: boolean; statu
 export type Ports = {
   save: (event: string) => void;
   main: () => Promise<string>;
-  head: () => Promise<string | undefined>;
-  commit: (manifest: string, parent?: string) => Promise<string>;
-  publish: (commit: string, parent?: string) => Promise<void>;
+  head: (prepared?: { attempt: Prepared; release: Release }) => Promise<string | undefined>;
+  commit: (release: Release, rollback: boolean, parent?: string) => Promise<string>;
+  publish: (attempt: Prepared, release: Release) => Promise<void>;
   history: () => Promise<Deployment[]>;
   deploy: () => Promise<string | null>;
   publicReady: (version: string) => Promise<boolean>;
@@ -30,6 +31,7 @@ export function release(source: string, image: string, template: string): Releas
     throw new Error("invalid release");
   }
   const version = image.split(":")[1];
+  check(template.includes("${RUNTIME_IMAGE:?RUNTIME_IMAGE}") && template.includes("${RUNTIME_VERSION:?RUNTIME_VERSION}"));
   const manifest = template.replace("${RUNTIME_IMAGE:?RUNTIME_IMAGE}", image)
     .replace("${RUNTIME_VERSION:?RUNTIME_VERSION}", JSON.stringify(version));
   if (!manifest.includes(image) || !manifest.includes(JSON.stringify(version)) ||
@@ -61,20 +63,21 @@ async function runAttempt(io: Ports, log: Journal, p: Pending, rollback: boolean
   if (!p.attempt || p.attempt.rollback !== rollback) {
     await idle(io);
     check(await io.head() === log.head);
-    p.attempt = { rollback, commit: await io.commit(release.manifest, log.head) };
+    p.attempt = { rollback, parent: log.head ?? null, commit: await io.commit(release, rollback, log.head) };
     io.save(rollback ? "rollback_prepared" : "prepared");
   }
   const a = p.attempt;
+  const prepared = { attempt: a, release };
   if (!a.sent) {
-    const head = await io.head();
+    check(log.head === (a.parent ?? undefined) || log.head === a.commit);
+    const head = await io.head(prepared);
     if (head !== a.commit) {
-      check(head === log.head);
-      await io.publish(a.commit, head);
+      check(head === log.head && head === (a.parent ?? undefined));
+      await io.publish(a, release);
     }
-    check(await io.head() === a.commit);
-    log.head = a.commit;
     const history = await idle(io);
-    check(!history.some(d => d.commit === a.commit));
+    check(!history.some(d => d.commit === a.commit) && await io.head() === a.commit);
+    log.head = a.commit;
     a.sent = true;
     io.save("dispatching");
     // A transport error does not prove that the deploy was rejected.
@@ -87,6 +90,8 @@ async function runAttempt(io: Ports, log: Journal, p: Pending, rollback: boolean
     }
     a.uuid = accepted;
     io.save(a.uuid ? "accepted" : "response_lost");
+  } else {
+    check(log.head === a.commit && await io.head(prepared) === a.commit);
   }
   for (let i = 0; i < 300; i++) {
     const history = await io.history();
@@ -163,17 +168,25 @@ export async function reconcile(io: Ports, log: Journal, action: Action, target?
     }
     let d = verify(p, good, state);
     for (let i = 0; d.status === "DRAINING" && i < 155; i++) {
-      const cancel = p.cancel || action === "cancel" || (i % 5 === 0 && await io.main() !== p.target.source);
+      const stale = !p.cancel && action !== "cancel" && await io.main() !== p.target.source;
+      const cancel = p.cancel || action === "cancel" || stale;
       const result = await io.control({ kind: cancel ? "cancel" : "switch", ...id });
       d = verify(p, good, result.state);
       if (d.status === "DRAINING") await io.wait();
     }
     if (d.status === "CANCELLED" || d.status === "EXPIRED") return finish(d.status);
     if (d.status === "SUCCEEDED" || d.status === "ROLLED_BACK") {
-      check(p.attempt?.uuid && p.attempt.rollback === (d.status === "ROLLED_BACK"));
+      const release = d.status === "ROLLED_BACK" ? good : p.target;
+      check(release && p.attempt?.uuid && p.attempt.rollback === (d.status === "ROLLED_BACK") &&
+        state?.currentVersion === release.version && log.head === p.attempt.commit &&
+        await io.head({ attempt: p.attempt, release }) === log.head);
       return finish(d.status);
     }
     check(action !== "cancel" && ["SWITCHING", "ROLLING_BACK", "FAILED"].includes(d.status));
+    if (!p.switching) {
+      p.switching = true;
+      io.save("switching");
+    }
     rollback = !!d.rollbackAt;
   }
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { runtimeConnection } from "../../src/features/race-lifecycle/runtime-monitor";
 import { adapters, required } from "./adapters";
 import { reconcile, release, type Journal } from "./controller";
+import { gitRequests } from "./git-requests";
 import { manage } from "./manage";
 
 type Command = { run: string } & (
@@ -16,16 +17,17 @@ type Snapshot = Journal & { run?: string; outcome?: string };
 function valid(body: Partial<Command>, repository: string): body is Command {
   if (!body || typeof body.run !== "string" || !/^\d{1,24}-\d{1,8}$/.test(body.run)) return false;
   if (body.action === "deploy" || body.action === "install") {
+    const prefix = "ghcr.io/" + repository.toLowerCase() + "@sha256:";
     return Object.keys(body).length === 4 && typeof body.source === "string" && /^[a-f0-9]{40}$/.test(body.source) &&
-      typeof body.image === "string" && body.image.startsWith("ghcr.io/" + repository.toLowerCase() + "@") &&
-      /@sha256:[a-f0-9]{64}$/.test(body.image);
+      typeof body.image === "string" && body.image.startsWith(prefix) && /^[a-f0-9]{64}$/.test(body.image.slice(prefix.length));
   }
   return Object.keys(body).length === 3 && "pending" in body && typeof body.pending === "string" &&
     ["recover", "cancel", "retry"].includes(body.action ?? "");
 }
 
 export function manager(dir: string, token: string, repository: string, backend: typeof adapters,
-  operation: Parameters<typeof adapters>[1]) {
+  operation: Parameters<typeof adapters>[1], gitTimeout?: number) {
+  if (!/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(repository)) throw new Error("invalid repository");
   if (token.length < 32) throw new Error("invalid token");
   const expected = Buffer.from("Bearer " + token);
   const file = join(dir, "runtime.json");
@@ -48,11 +50,12 @@ export function manager(dir: string, token: string, repository: string, backend:
     log.outcome = "HOLD";
     save("interrupted");
   }
-  const { ports, template } = backend(save, operation);
+  const git = gitRequests(repository, () => ({ run: log.run!, pending: status().pending }), gitTimeout);
+  const ports = { ...backend(save, operation).ports, ...git.ports };
   async function execute(command: Command) {
     try {
       const target = "source" in command
-        ? release(command.source, command.image, await template(command.source)) : undefined;
+        ? release(command.source, command.image, await git.template(command.source)) : undefined;
       log.outcome = await reconcile(ports, log, command.action, target);
     } catch {
       log.outcome = "HOLD";
@@ -60,8 +63,7 @@ export function manager(dir: string, token: string, repository: string, backend:
     save(log.outcome);
   }
 
-  // One instance, one in-flight operation. No client-supplied commands,
-  // manifests, URLs or credentials are forwarded to the management layer.
+  // One instance, one in-flight operation. Git replies never become management commands.
   return createServer(async (req, res) => {
     function reply(code: number, result: object = {}) {
       res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -70,22 +72,30 @@ export function manager(dir: string, token: string, repository: string, backend:
     const auth = Buffer.from(req.headers.authorization ?? "");
     if (req.url !== "/runtime" || req.headers["x-forwarded-proto"] !== "https" ||
         auth.length !== expected.length || !timingSafeEqual(auth, expected)) return reply(403);
-    if (req.method === "GET") return reply(200, status());
+    if (req.method === "GET") return reply(200, { ...status(), git: git.current() });
     if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return reply(400);
     try {
-      let data = "";
+      const response = req.headers["x-runtime-reply"] === "git";
+      const limit = response ? git.limit() : 1024;
+      const chunks: Buffer[] = [];
+      let size = 0;
       for await (const chunk of req) {
-        data += chunk;
-        if (data.length > 1024) return reply(413);
+        size += chunk.length;
+        if (size > limit) return reply(413);
+        chunks.push(chunk);
       }
-      const body = JSON.parse(data);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (response) return reply(git.accept(body) ? 200 : 409);
       if (!valid(body, repository)) return reply(400);
       if (log.run === body.run) return reply(200, status());
       if ("pending" in body ? !log.pending || body.pending !== status().pending : !!log.pending) {
         return reply(409, status());
       }
+      if (body.action === "retry" && !log.pending?.attempt?.failed) return reply(409, status());
+      if (body.action === "recover" && log.pending?.attempt?.failed) return reply(409, status());
+      if (body.action === "cancel" && (!log.good || log.pending?.switching || log.pending?.attempt)) return reply(409, status());
       if (log.outcome === "RUNNING") {
-        if (body.action !== "cancel" || !log.good || !log.pending || log.pending.attempt) return reply(409, status());
+        if (body.action !== "cancel" || !log.pending) return reply(409, status());
         log.pending.cancel = true;
         save("cancel_requested");
         return reply(202, status());

@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배포 권한 변경 검토</title><style>
+body{background:#101112;color:#f8f6ed;font:16px/1.65 system-ui;max-width:960px;padding:5vw;margin:auto;word-break:keep-all}small,b{color:#ffcf56}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:20px}section{padding:22px;background:#202224;border-top:4px solid #ffcf56}section+section{border-color:#68e6ad}strong{color:#68e6ad}ol{list-style:none;padding:0;text-align:center}li{background:#101112;padding:12px}li+li{margin-top:22px;position:relative}li+li:before{content:'↓';position:absolute;top:-25px;left:49%}footer{margin-top:2em;color:#bdbebf;overflow-wrap:anywhere}</style>
+<small>TREADMILL ARENA　 /　 운영 변경 검토</small><h1>배포할 때만 GitHub 쓰기 권한 사용</h1>
+<p>예시로 진행 중인 경기에 새 빌드 B가 도착한다. 현재 버전은 A다. 경기 결과를 15초간 보여 주고 정산이 끝나면 B로 교체한다.</p>
+<main><section><b>AS-IS　현재 코드</b><h2>관리자가 직접 게시</h2><ol><li>Actions가 B의 이미지 정보 전달</li><li>관리자가 장기 토큰으로 main 확인</li><li>경기 종료와 정산 확인</li><li>관리자가 배포 브랜치에 B 게시</li><li>Coolify 교체 후 준비 상태 확인</li></ol>토큰이 없으면 관리 서비스의 필수 설정 검사가 실패한다. 복귀용 A 게시에도 같은 권한이 필요하다.</section>
+<section><strong>TO-BE　제안 · 구현 검증 전</strong><h2>Actions가 게시</h2><ol><li>Actions가 최신 main 및 B 확인</li><li>관리자가 요청 저장</li><li>경기 종료와 정산 확인</li><li><strong>Actions 작업 권한으로 B 게시</strong></li><li>관리자가 Coolify 교체 및 준비 확인</li></ol>복귀 조건이 충족되면 Actions가 A를 새 커밋으로 게시한다. GitHub 토큰은 작업 안에만 머문다.</section></main>
+<h2>중단되면 어떻게 될까?</h2><p>현재는 요청 후 러너가 종료돼도 관리자가 직접 Git 작업을 한다. 변경 후에는 추가 게시가 필요하면 진행 정보를 보존한다. 복구 작업이 B의 게시 여부와 Coolify 이력을 먼저 확인하고 중복 배포를 막는다. 기록이 다르면 교체를 보류한다.</p>
+<p>처음 설치할 때는 별도 install 요청과 빈 DB 확인이 필요하다. 빌드 실패나 오래된 요청으로 현재 경기를 중단하지 않는다.</p>
+<footer>AC-1~3 검토 근거 · compose.management.yaml · .github/workflows/runtime.yml · scripts/runtime/adapters.ts · controller.ts · deploy.mjs<br>운영 화면과 게임 UI 변경 없음. 실제 원격 배포는 별도 확인 대상이다.</footer></html>
