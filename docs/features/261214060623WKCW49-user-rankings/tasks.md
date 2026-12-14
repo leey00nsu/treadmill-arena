@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261214060623WKCW49-user-rankings`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261214060623WKCW49-user-rankings/decisions.md
+- **Feature 리뷰 Decision**: decision: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 3417bda6014a82cdd6739a662595c5646a9f67e0
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 5cc62398ccfb24a91a98c502aaf7ca96874d0d90
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,78 @@
 
 ---
 
+- [DONE][PRD-UI-RANKINGS] T-261214060623WKCW49-user-rankings-01 유저 순위 집계와 공개 설정 및 황금 송출 기록
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-1~8 한국 시간 기준 네 부문 순위·내 기록·공개 해제와 송출 확인을 서버에서 보장
+  - Checklist:
+    - [x] 격리 DB용 마이그레이션과 테스트, API·SSE 자동 검사, 공개 필드와 새 조회 제외 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261214060623WKCW49-user-rankings-02 공용 랭킹 화면과 내 프로필 공개 설정
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-1~8 4부문·3기간·20명 페이지와 개인 카드, 공개 설정 저장 및 예외 상태를 실제 API와 연결
+  - Checklist:
+    - [x] 모바일·데스크톱·키보드·계정 전환·순위 동률·재시도 검증 및 디자인 지침 동기화
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261214060623WKCW49-user-rankings-03 랭킹 안내 간소화와 KST 시각 및 등수별 픽셀 메달
+  - Date: 2026-12-14
+  - Acceptance:
+    - 제목 아래 소개와 모든 필터 설명 줄 제거, 기준 시각에 (KST), 공동 순위 포함 1~3위 왼쪽에 금은동 메달
+  - Checklist:
+    - [x] 모바일과 데스크톱에서 로그인한 내 순위와 나 표시, 동순위 메달을 확인하고 비교 화면에 연결한다. [데스크톱](artifacts/mine-1440.png) · [모바일](artifacts/mine-390.png) · [내 순위 비교](artifacts/change-report.html#mine)
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261214060623WKCW49-user-rankings-04 내 순위 카드에서 본인 행으로 바로 이동
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-3·4 공개 순위가 다른 페이지에 있을 때만 내 순위로 이동 버튼 표시. 동점 등수 대신 position으로 이동할 페이지를 계산하고 해당 행까지 자동 스크롤 및 기존 강조 유지
+  - Checklist:
+    - [x] 데스크톱과 모바일에서 필터·기준 유지, 본인 행 도착과 버튼 숨김, 비대상 상태, 공동 순위 경계 확인. [이동 전](artifacts/jump-390-before.png) · [이동 후](artifacts/jump-390-after.png) · [비교](artifacts/change-report.html#jump)
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261214060623WKCW49-user-rankings-05 내 순위 버튼 유지와 현재 화면에서 본인 행 강조
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-4 공개 순위가 있으면 도착 후에도 내 순위로 이동 버튼 유지. 현재 페이지 안에서는 재조회 없이 화면 밖 본인 행으로 스크롤하고 이미 보이면 제자리에서 짧게 강조. 비공개·미달·게스트 숨김 유지
+  - Checklist:
+    - [x] 데스크톱·모바일에서 도착 후 버튼 유지, 반복 클릭, 같은 페이지 안팎과 동작 줄이기 검증. [화면 비교](artifacts/change-report.html#jump) · [본인 행 강조](artifacts/emphasis.png)
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +161,12 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-14 사용자 A로 내 순위 버튼 유지와 본인 행 강조를 포함한 구현 결과 승인. 로컬 병합은 별도 승인 대상이다.
+
+[실제 화면과 제안 비교](artifacts/change-report.html#verified) · [1440px](artifacts/rankings-1440.png) · [390px](artifacts/rankings-390.png) · [승패 9건](artifacts/rankings-nine.png) · [공개 해제](artifacts/profile-private.png)
 
 ### 테스트 실행 기록
 
@@ -100,6 +175,19 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-14 | PASS |
+| `pnpm typecheck` | 2026-12-14 | PASS |
+| `pnpm build` | 2026-12-14 | PASS |
+| `Chrome /rankings /me` | 2026-12-14 | PASS 320·390·1440px 12조합, 오류 복구·계정 전환·동률 |
+| `pnpm test:auth` | 2026-12-14 | PASS 7 |
+| `pnpm test:props` | 2026-12-14 | PASS 20 |
+| `pnpm test:race` | 2026-12-14 | PASS 287 |
+| `pnpm test:betting` | 2026-12-14 | PASS 3 |
+| `pnpm test:wallet` | 2026-12-14 | PASS 39 |
+| `pnpm test:profile:db` | 2026-12-14 | PASS 6 |
+| `pnpm exec tsx --conditions=react-server --test tests/rankings-db.test.ts` | 2026-12-14 | PASS 4 |
+| `pnpm exec tsx --conditions=react-server --test tests/rankings-api.test.ts tests/profile.test.ts` | 2026-12-14 | PASS 8 |
+| `pnpm db:migrate` | 2026-12-14 | PASS PostgreSQL 17 신규·업그레이드·재적용·실패 롤백 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:efe95c2f94967e861269161e5e52a2608895ab4462c2c0497219e0e14ad02d65 -->

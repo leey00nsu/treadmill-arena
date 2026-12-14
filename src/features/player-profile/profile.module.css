@@ -123,3 +123,18 @@
   .dashboard h1, .record h2 { font-size: 20px; }
   .ledger li span:last-child { font-size: 12px; }
 }
+
+.visibility { border-top: 2px solid var(--pixel-bevel); padding-top: 12px; }
+.visibility > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.visibility p { font-size: 14px; font-weight: 400; color: var(--pixel-muted); margin-top: 6px; }
+.visibility p:empty { margin: 0; }
+.visibility [role="status"] { color: var(--pixel-success); }
+.visibility [role="switch"] { min-width: 92px; }
+.visibility [role="switch"][aria-checked="true"] {
+  --edge: #319760;
+  --shine: #b9ffdc;
+  --base: #309866;
+  background-color: var(--pixel-success);
+  color: var(--pixel-on-accent);
+}
+.visibility [aria-disabled="true"] { cursor: not-allowed; }

@@ -796,3 +796,50 @@ test("전광판 오류·지연 중에도 경기 최초 상태·마감·출발을
   await setImmediate();
   assert.equal(await bytes(reader), 'event: marquee\ndata: {"revision":0,"serverTimeMs":3100,"paused":false,"active":null}\n\n');
 });
+
+test("황금 송출은 구독자 두 명의 실제 첫 enqueue에서 한 번만 기록한다", async t => {
+  const feed = fixture(t);
+  feed.set(at(2999, published));
+  const golden = {
+    raceId: "r1", racerId: "p1", phrase: "WIN", golden: true, senderKey: "seat", nickname: "관중",
+    sequence: 1, serverTime: new Date(3000).toISOString(), avatar: "default", title: null, publicId: "a".repeat(64),
+  } as const;
+  const sent: Date[] = [];
+  const record = (at: Date) => sent.push(at);
+  feed.broadcastCheer(golden, record);
+  assert.equal(sent.length, 0);
+
+  const readers = [];
+  for (let i = 0; i < 2; i++) {
+    const reader = (await feed.events(request())).body!.getReader();
+    t.after(() => reader.cancel());
+    readers.push(reader);
+    assert.deepEqual(frames(await bytes(reader), "cheer"), []);
+  }
+  feed.broadcastCheer(golden, record);
+  assert.equal(sent.length, 0);
+  const start = Date.now();
+  await feed.poll(at(3100, published));
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].getTime() >= start && sent[0].getTime() <= Date.now());
+  for (const reader of readers) {
+    const chunk = await bytes(reader);
+    assert.ok(chunk.startsWith("id: 1.4"));
+    assert.deepEqual(frames(chunk, "cheer"), [golden]);
+  }
+  const immediate = { ...golden, sequence: 2 };
+  feed.broadcastCheer(immediate, record);
+  assert.equal(sent.length, 2);
+  for (const reader of readers) assert.deepEqual(frames(await bytes(reader), "cheer"), [immediate]);
+  feed.broadcastCheer({ ...golden, raceId: "past" }, record);
+  const free = { ...golden, golden: false, sequence: 3 } as const;
+  feed.broadcastCheer(free, record);
+  for (const reader of readers) assert.deepEqual(frames(await bytes(reader), "cheer"), [free]);
+  assert.equal(sent.length, 2);
+
+  // The first frame occupies the queue. Cancelling before pull discards the second.
+  feed.broadcastCheer(golden, record);
+  feed.broadcastCheer(immediate, record);
+  await Promise.all(readers.map(reader => reader.cancel()));
+  assert.equal(sent.length, 3);
+});

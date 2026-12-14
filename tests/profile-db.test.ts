@@ -164,7 +164,7 @@ test("simultaneous first reads preserve one alias and competing owners can retry
     assert.equal(typeof initial.data.scope, "string");
     assert.deepEqual(initial.data, {
       publicProfile: { nickname: alias.nickname, avatar: "default" },
-      isDefault: true, nextChangeAt: null, scope: initial.data.scope, expiresAt: login.session.expiresAt.toISOString(),
+      rankingsPublic: true, isDefault: true, nextChangeAt: null, scope: initial.data.scope, expiresAt: login.session.expiresAt.toISOString(),
     });
     assert.deepEqual(await request(login, { connection: second }), initial);
   }

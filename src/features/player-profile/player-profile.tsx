@@ -15,6 +15,7 @@ import { HistoryPages } from "../point-wallet/history-pages";
 import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
 import { Nickname } from "./nickname";
+import { RankingsVisibility } from "./rankings-visibility";
 import { useHistory, useProfile, type Bets, type Ready } from "./use-profile";
 import styles from "./profile.module.css";
 
@@ -76,6 +77,7 @@ function Dashboard({ session, refresh, catalog: baseCatalog }: { session: Ready;
         <h1>내 프로필</h1>
         <Nickname catalog={catalog} equipped={state?.equipped ?? session.collection.equipped}
           initial={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
+        <RankingsVisibility profile={session.profile} signal={session.signal} refresh={refresh} />
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
       <ProfileAchievements session={session} refresh={refresh} />

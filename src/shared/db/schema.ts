@@ -62,6 +62,7 @@ export const playerProfile = pgTable(
   {
     userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
     nickname: text("nickname").notNull(),
+    rankingsPublic: boolean("rankings_public").default(true).notNull(),
     changedAt: timestamp("changed_at", { withTimezone: true, precision: 3 }),
   },
   (table) => [
@@ -372,6 +373,7 @@ export const bets = pgTable(
       foreignColumns: [raceEntries.raceId, raceEntries.id],
     }),
     uniqueIndex("bets_user_race_unique").on(t.userId, t.raceId),
+    index("bets_rankings_idx").on(t.settledAt, t.userId).where(sql`${t.status} in ('WON', 'LOST')`),
     index("bets_race_idx").on(t.raceId),
     index("bets_pending_idx").on(t.userId, t.raceId).where(sql`${t.status} = 'PENDING'`),
     check("bets_amount_check", sql`${t.amount} between 1 and 2147483647 / 3`),
@@ -456,6 +458,7 @@ export const achievementCompletion = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.achievementId] }),
+    index("achievement_completion_rankings_idx").on(t.completedAt, t.userId),
     index("achievement_completion_achievement_idx").on(t.achievementId),
   ],
 );
@@ -517,6 +520,7 @@ export const achievementReaction = pgTable(
     phrase: text("phrase").$type<Phrase>(),
     viewingMs: integer("viewing_ms").notNull(),
     acceptedAt: achievementTime("accepted_at"),
+    broadcastAt: raceTime("broadcast_at"),
     processedAt: raceTime("processed_at"),
   },
   (t) => [
@@ -532,6 +536,9 @@ export const achievementReaction = pgTable(
       (${t.golden} and ${t.kind} = 'cheer' and ${t.phrase} is not null
         and ${t.phrase} in ('WIN', 'HOLD_ON', 'PUSH', 'ALL_IN'))
     `),
+    check("achievement_reaction_broadcast_check", sql`${t.golden} or ${t.broadcastAt} is null`),
+    index("achievement_reaction_free_idx").on(t.acceptedAt, t.userId).where(sql`not ${t.golden}`),
+    index("achievement_reaction_broadcast_idx").on(t.broadcastAt, t.userId).where(sql`${t.golden} and ${t.broadcastAt} is not null`),
     index("achievement_reaction_cooldown_idx").on(t.userId, t.acceptedAt),
     index("achievement_reaction_pending_idx").on(t.raceId, t.userId).where(sql`${t.processedAt} is null`),
     check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 70000`),

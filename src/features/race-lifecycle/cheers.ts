@@ -80,7 +80,22 @@ export type CheerDecision = {
   fresh?: Receipt & { viewingMs: number; nickname: string; appearance?: { avatar: string; title: string | null } };
 };
 type Read = (login: CheerLogin, racerId: string) => Promise<CheerState>;
+type RecordBroadcast = (userId: string, requestId: string, at: Date) => Promise<void>;
+
+async function confirmBroadcast(record: RecordBroadcast, userId: string, requestId: string, at: Date) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await record(userId, requestId, at);
+      return;
+    } catch {
+      // Only retry the idempotent evidence write, even if its response was lost.
+    }
+  }
+  console.error("황금 응원 최초 송출 시각을 저장하지 못했습니다.");
+}
+
 export type CheerStore = {
+  recordBroadcast?: RecordBroadcast;
   transact: (login: CheerLogin, input: Input,
     decide: (state: CheerState, previous?: Receipt, until?: number) => CheerDecision) => Promise<CheerDecision>;
 };
@@ -92,7 +107,7 @@ function accepted(time: number): CheerDecision {
 export function createCheerReceiver(
   store: Read | CheerStore,
   audienceKey: (login: CheerLogin, proof: string, arenaOnly: boolean) => string | undefined,
-  broadcast: (event: CheerEvent) => void,
+  broadcast: (event: CheerEvent, onSent?: (at: Date) => void) => void,
   monotonic = () => performance.now(),
 ) {
   // Compatibility for in-process feeds with only a snapshot reader.
@@ -167,8 +182,11 @@ export function createCheerReceiver(
           if (input.golden) {
             // Match goldenCheerId synchronously to preserve commit notification order.
             const publicId = createHash("sha256").update(requestId).digest("hex");
+            const record = typeof store !== "function" && store.recordBroadcast;
+            const { userId } = login;
             broadcast({ ...base, phrase: input.phrase, golden: true, publicId,
-              avatar: appearance?.avatar ?? "default", title: appearance?.title ?? null });
+              avatar: appearance?.avatar ?? "default", title: appearance?.title ?? null },
+            record ? at => void confirmBroadcast(record, userId, requestId, at) : undefined);
           } else broadcast({ ...base, phrase });
         } catch {
           console.error("수락한 관중 반응을 방송하지 못했습니다.");

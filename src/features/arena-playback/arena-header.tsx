@@ -11,6 +11,7 @@ const pages = [
   { href: "/arena", label: "경기장" },
   { href: "/racers", label: "레이서" },
   { href: "/shop", label: "상점" },
+  { href: "/rankings", label: "랭킹" },
 ] as const;
 
 export function ArenaHeader({ page, feedback, children }: {

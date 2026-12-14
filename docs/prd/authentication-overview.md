@@ -1,6 +1,6 @@
 # 인증과 권한
 
-홈(`/`), 경기장(`/arena`), 레이서 도감(`/racers`), 상점(`/shop`)은 게스트에게도 공개된다. 홈은 세션 조회와 별도로 중계와 ‘경기장 입장하기’ 링크를 제공한다. 인증 설정이 없거나 조회에 실패하면 게스트로 표시한다. 로그인한 채 홈을 열어도 지갑·개인 베팅을 조회하거나 출석·구제 지급을 시작하지 않는다.
+홈(`/`), 경기장(`/arena`), 레이서 도감(`/racers`), 상점(`/shop`), 랭킹(`/rankings`)은 게스트에게도 공개된다. 홈은 세션 조회와 별도로 중계와 ‘경기장 입장하기’ 링크를 제공한다. 인증 설정이 없거나 조회에 실패하면 게스트로 표시한다. 로그인한 채 홈을 열어도 지갑·개인 베팅을 조회하거나 출석·구제 지급을 시작하지 않는다.
 
 공용 헤더에서 설정 오른쪽의 계정 아이콘을 누르면 게스트에게 Google 로그인 모달이 열린다. 성공하면 `/auth/return`을 거쳐 홈으로 돌아온다. 취소·실패로 `/?login=failed`에 돌아오면 모달에서 오류를 안내하고 재시도를 제공한다. 로그인 전에 선택한 보호 동작은 자동으로 실행하지 않는다.
 
@@ -42,9 +42,17 @@ Google 가입 시 사용자와 계정 연결을 저장한 뒤 Better Auth의 `se
 
 - `GET /api/profile`과 `POST /api/profile`은 매 요청에서 Better Auth DB 세션으로 소유자를 정한다. 관리자도 본인만 조회·변경할 수 있다. 쿼리 매개변수와 사용자 ID를 받지 않으며 성공·실패 응답 모두 `Cache-Control: private, no-store`를 사용한다.
 - 로그인 시 발급한 이름을 읽는다. 이전 세션에 프로필이 없는 경우에만 같은 발급 규칙으로 보완한다. 조회와 저장 응답의 `publicProfile`에는 `nickname`, 장착 아바타 ID `avatar`와 착용 중일 때만 칭호 ID `title`을 담는다. 기본 헬멧은 `"default"`다. 닉네임 변경은 장착 상태에 영향을 주지 않는다. 본인용 `scope`, 세션 만료 일시 `expiresAt`, 기본 별칭 여부 `isDefault`, 다음 변경 가능 일시 `nextChangeAt`은 공개 객체 밖에 둔다. 일시는 UTC ISO 8601 문자열이며 최초 설정 전 `nextChangeAt`은 `null`이다.
-- 저장은 `BETTER_AUTH_URL`과 같은 출처에서 현재 세션의 `scope`를 `X-Wallet-Scope` 헤더로 보내고 JSON 객체에 `nickname` 한 필드만 담는다. 지갑·베팅과 같은 세션 구분값을 사용한다. [닉네임 규칙](./treadmill-arena-prd.md#37-공개-프로필과-수집품-prd-public-profile-prd-collection)을 적용하고 저장 후 조회와 같은 형식으로 응답한다. 응답을 잃으면 다시 조회해 결과를 확인한다.
+- 저장은 `BETTER_AUTH_URL`과 같은 출처에서 현재 세션의 `scope`를 `X-Wallet-Scope` 헤더로 보내고 JSON 객체에 `nickname` 또는 `rankingsPublic` 한 필드만 담는다. 지갑·베팅과 같은 세션 구분값을 사용한다. [닉네임 규칙](./treadmill-arena-prd.md#37-공개-프로필과-수집품-prd-public-profile-prd-collection)을 적용하고 저장 후 조회와 같은 형식으로 응답한다. 응답을 잃으면 다시 조회해 결과를 확인한다.
+- `rankingsPublic`은 본인 응답의 최상위 boolean이다. 기존 계정과 신규 계정 모두 기본값은 `true`다. `{"rankingsPublic":false}`로 공개를 끄고 `true`로 다시 켠다. 저장 직전 세션을 다시 확인한다. 저장 실패 시 이전 값을 유지하고, 응답이 유실되면 GET으로 확인한다. 같은 값을 반복 저장해도 닉네임 변경 가능 시각·전적·잔액·장착 상태가 바뀌지 않는다.
 - 요청 오류·필수 헤더 누락은 400(`INVALID_REQUEST`), 닉네임 형식·예약어·비속어 위반은 각각 400(`INVALID_NICKNAME`, `RESERVED_NICKNAME`, `PROHIBITED_NICKNAME`)이다. 미인증·만료는 401, 다른 출처의 저장은 403이다.
 - 세션 변경은 409(`SESSION_CHANGED`), 중복은 409(`NICKNAME_TAKEN`), 변경 기간 제한은 409(`NICKNAME_COOLDOWN`과 `nextChangeAt`)이다. 장애 시 503(`PROFILE_UNAVAILABLE`)을 반환한다. 다른 계정 정보와 내부 오류는 포함하지 않는다.
+
+## 공개 랭킹과 내 기록
+
+- `GET /api/rankings`는 로그인 없이 이용한다. `category`는 `hitRate`(기본값)·`streak`·`achievements`·`cheers`, `period`는 `week`(기본값)·`month`·`all` 중 하나다. `page`는 1부터 시작하며 기본값은 1이다. 모든 응답은 `Cache-Control: private, no-store`를 사용한다.
+- [응답 형식](../../src/shared/rankings.ts)은 요청 부문·기간·페이지, `pageSize`(20), 집계 시작 `startsAt`(전체는 `null`), 기준 `asOf`(UTC ISO 8601), 불투명한 집계 버전 `version`, 공개 자격을 갖춘 인원 `total`, 공개 목록 `items`, 본인 요약 `me`로 구성한다. 공개 행에는 `nickname`, `avatar`, 착용 시에만 `title`, 공동 등수 `rank`와 부문 기록 `score`를 담는다. 적중률은 0~1 값이며 이 부문에만 `wins`와 `losses`를 추가한다. 잔액·거래·베팅 대상과 금액·계정 ID·이메일·Google 사진은 보내지 않는다.
+- `me`는 게스트에게 `null`이다. 유효한 DB 세션의 본인에게만 같은 형식의 기록과 상태 `status`(`ranked` 진입, `unranked` 조건 미달, `empty` 기록 없음, `private` 공개 제외), 동점 안의 순서를 포함한 1부터의 위치 `position`, 자격까지 남은 횟수 `remaining`을 제공한다. 기록이 없으면 `score`는 `null`이고, 공개 순위에 들지 않으면 등수와 위치가 모두 `null`이다. 계정이 바뀌면 이전 응답과 본인 상태를 버린다.
+- 페이지 이동 시 첫 응답의 `asOf`와 `version`을 함께 보낸다. 새 조회에는 현재 공개 설정을 적용한다. 기간 전환, 공개 변경이나 지연 반영으로 집계가 달라지면 409(`RANKINGS_CHANGED`)를 반환한다. 이때 이전 목록을 버리고 두 값을 생략해 첫 페이지를 다시 조회한다. 잘못된 매개변수는 400(`INVALID_REQUEST`), 조회 장애는 503(`RANKINGS_UNAVAILABLE`)이다.
 
 ## 본인 업적과 달성 알림
 

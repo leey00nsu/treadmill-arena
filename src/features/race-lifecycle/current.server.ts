@@ -129,6 +129,12 @@ class GoldenRejection extends Error {
 export function createCheerStore(pool: () => Pool): CheerStore {
   const { achievementReaction: reactions, races } = schema;
   return {
+    async recordBroadcast(userId, requestId, at) {
+      await pool().query(`
+        update achievement_reaction set broadcast_at = $3
+        where user_id = $1 and request_id = $2 and golden and broadcast_at is null
+      `, [userId, requestId, at]);
+    },
     async transact(login, input, decide) {
       const { userId } = login;
       const { requestId, raceId, racerId } = input;

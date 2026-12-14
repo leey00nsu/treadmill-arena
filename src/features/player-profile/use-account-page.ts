@@ -8,6 +8,7 @@ import { signOut } from "../sign-in/auth-client";
 type Session = { scope: string; expiresAt: string };
 export type Profile = Session & {
   publicProfile: ReturnType<typeof publicProfile>;
+  rankingsPublic: boolean;
   isDefault: boolean;
   nextChangeAt: string | null;
 };
@@ -31,7 +32,8 @@ const messages: Record<string, string> = {
 };
 
 export async function request<T>(
-  path: string, signal: AbortSignal, scope?: string, body?: AchievementAction | CollectionAction | { nickname: string },
+  path: string, signal: AbortSignal, scope?: string,
+  body?: AchievementAction | CollectionAction | { nickname: string } | { rankingsPublic: boolean },
 ): Promise<T> {
   const headers = new Headers();
   if (scope) headers.set("X-Wallet-Scope", scope);

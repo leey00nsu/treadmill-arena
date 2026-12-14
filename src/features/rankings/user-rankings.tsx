@@ -1,0 +1,293 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import {
+  minimumDecisions, rankingCategories, rankingPeriods, type MyRanking, type RankingCategory,
+  type RankingEntry, type Rankings,
+} from "@/shared/rankings";
+import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
+import theme from "@/shared/ui/pixel/pixel-theme.module.css";
+import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
+import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
+import { ArenaHeader } from "../arena-playback/arena-header";
+import arena from "../arena-playback/arena.module.css";
+import { Avatar, outfit, type Catalog } from "../collection/appearance";
+import appearance from "../collection/appearance.module.css";
+import { AccountButton, AccountMenu } from "../sign-in/account-menu";
+import { LoginDialog } from "../sign-in/auth-entry";
+import { useRankings } from "./use-rankings";
+import styles from "./rankings.module.css";
+
+const categories = { hitRate: "적중률", streak: "최다 연승", achievements: "업적", cheers: "응원" };
+const periods = { week: "이번 주", month: "이번 달", all: "전체" };
+const units = { streak: "연승", achievements: "개", cheers: "회" };
+const time = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
+
+function score(category: RankingCategory, value: number | null) {
+  if (value === null) return "기록 없음";
+  return category === "hitRate" ? (value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "%"
+    : value.toLocaleString("ko-KR") + units[category];
+}
+
+function Player({ player, catalog, card = false, mine = false }: {
+  player: RankingEntry | MyRanking;
+  catalog: Catalog;
+  card?: boolean;
+  mine?: boolean;
+}) {
+  const { avatar, title } = outfit(catalog, { avatar: player.avatar, title: player.title ?? null });
+  return (
+    <div className={styles.player}>
+      <Avatar item={avatar} size={card ? 96 : 48} label={avatar.name} />
+      <div>
+        {title && <small className={appearance.tone} data-grade={title.grade}>[{title.name}]</small>}
+        <span dir="auto">{player.nickname}</span>{mine && <span className={styles.mine}>나</span>}
+      </div>
+    </div>
+  );
+}
+
+function Rank({ rank }: { rank: number }) {
+  return (
+    <span className={styles.rank} data-rank={rank}>
+      {rank >= 1 && rank <= 3 && (
+        <svg width="24" height="24" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+          <path fill="#539bff" d="M1 0h5v2h1v2h1v2H4V5H3V3H2V2H1z" />
+          <path fill="#ff625c" d="M15 0h-5v2H9v2H8v2h4V5h1V3h1V2h1z" />
+          <path fill="var(--rim)" d="M5 4h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2H2V7h1V5h2z" />
+          <path fill="currentColor" d="M5 5h6v1h1v1h1v5h-1v1h-1v1H5v-1H4v-1H3V7h1V6h1z" />
+          <path fill="var(--rim)" d="M7 7h2v2h2v1h-1v2H9v-1H7v1H6v-2H5V9h2z" />
+          <path fill="#fff" d="M5 5h4v1H5zM4 6h1v2H4zM7 8h1v1H7z" />
+        </svg>
+      )}
+      {rank}위
+    </span>
+  );
+}
+
+function MyRecord({ me, category }: { me: MyRanking; category: RankingCategory }) {
+  return (
+    <div className={styles.record}>
+      <strong>
+        {me.rank !== null && <><Rank rank={me.rank} /> · </>}
+        <span>{score(category, me.score)}</span>
+      </strong>
+      {me.status === "private" ? <span>랭킹 비공개</span>
+        : me.status !== "ranked" && (category === "hitRate" ? <>
+          <span>{minimumDecisions - me.remaining} / {minimumDecisions}건</span>
+          <span>승패 {me.remaining}건 더 필요</span>
+        </> : <span>{category === "streak" ? "첫 승" : category === "cheers" ? "응원 1회" : "업적 1개"}부터 참여</span>)}
+    </div>
+  );
+}
+
+function focusMyRow(row: HTMLTableRowElement, reduced: boolean) {
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
+}
+
+function fullyVisible(row: HTMLTableRowElement) {
+  const { top, bottom, left, right } = row.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const x = viewport?.offsetLeft ?? 0;
+  const y = viewport?.offsetTop ?? 0;
+  return top >= y && bottom <= y + (viewport?.height ?? window.innerHeight)
+    && left >= x && right <= x + (viewport?.width ?? window.innerWidth);
+}
+
+function Standings({ data, catalog }: { data: Rankings; catalog: Catalog }) {
+  const { category, items, page, pageSize, me } = data;
+  const hitRate = category === "hitRate";
+  return (
+    <table className={styles.table}>
+      <caption className="sr-only">{periods[data.period]} {categories[category]} 순위표 · {page}페이지</caption>
+      <thead>
+        <tr>
+          <th scope="col">순위</th>
+          <th scope="col">유저</th>
+          <th scope="col">{categories[category]}</th>
+          {hitRate && <th scope="col" className={styles.count}>승 / 패</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item, index) => {
+          const position = (page - 1) * pageSize + index + 1;
+          const mine = me?.position === position;
+          return (
+            <tr key={position} data-mine={mine} tabIndex={mine ? -1 : undefined}>
+              <td><Rank rank={item.rank} /></td>
+              <th scope="row">
+                <Player player={item} catalog={catalog} mine={mine} />
+              </th>
+              <td>{score(category, item.score)}</td>
+              {hitRate && <td className={styles.count}>{item.wins?.toLocaleString("ko-KR")}승 {item.losses?.toLocaleString("ko-KR")}패</td>}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function RankingCard({ data: { me, category }, catalog, accountError, refresh, onJump }: {
+  data: Rankings;
+  catalog: Catalog;
+  accountError: boolean;
+  refresh: () => void;
+  onJump?: () => void;
+}) {
+  return (
+    <PixelPanel role="complementary" aria-label="내 순위" className={styles.card}
+      data-status={accountError ? "error" : me?.status ?? "guest"}>
+      {accountError ? <>
+        <p role="alert">계정을 확인하지 못했습니다.</p>
+        <PixelButton size="sm" onClick={refresh}>계정 다시 조회</PixelButton>
+      </> : me ? <>
+        <h2>{me.rank !== null ? "내 순위" : "내 기록"}</h2>
+        <Player player={me} catalog={catalog} card />
+        <MyRecord me={me} category={category} />
+        {onJump && <PixelButton size="sm" className={styles.jump} onClick={onJump}>내 순위로 이동</PixelButton>}
+      </> : <>
+        <h2>내 순위</h2>
+        <p>로그인하면 내 순위를 확인할 수 있어요.</p>
+        <LoginDialog trigger={<PixelButton size="sm">로그인</PixelButton>} />
+      </>}
+    </PixelPanel>
+  );
+}
+
+function RankingBoard({ data, catalog, move }: { data: Rankings; catalog: Catalog; move: (page: number) => void }) {
+  const { total, page, pageSize, asOf, period, category } = data;
+  const pages = Math.ceil(total / pageSize);
+  return (
+    <PixelPanel className={styles.board}>
+      <div className={styles.summary}>
+        <span role="status">
+          <PixelIcon name="users" size={18} />{total.toLocaleString("ko-KR")}명
+          <span className="sr-only"> · {periods[period]} {categories[category]} {page}페이지</span>
+        </span>
+        <time dateTime={asOf}>{time.format(new Date(asOf))} (KST) 기준</time>
+      </div>
+      {data.items.length ? <Standings data={data} catalog={catalog} />
+        : <p className={styles.notice}>아직 참여 조건을 충족한 유저가 없습니다.</p>}
+      {pages > 1 && (
+        <nav className={styles.pages} aria-label="랭킹 페이지">
+          <PixelButton size="sm" disabled={page === 1} onClick={() => move(page - 1)}>이전</PixelButton>
+          <span>{page} / {pages}페이지</span>
+          <PixelButton size="sm" disabled={page === pages} onClick={() => move(page + 1)}>다음</PixelButton>
+        </nav>
+      )}
+    </PixelPanel>
+  );
+}
+
+export function UserRankings({ initialReduced, catalog }: { initialReduced: boolean; catalog: Catalog }) {
+  const feedback = usePixelFeedback("home", initialReduced);
+  const { query, setQuery, data, view, refresh, logout } = useRankings();
+  const { category, period } = query;
+  const main = useRef<HTMLElement>(null);
+  const pendingJump = useRef<{ query: typeof query; view: typeof view; position: number } | null>(null);
+  const clearHighlight = useRef<(() => void) | null>(null);
+  const position = data?.me?.status === "ranked" ? data.me.position : null;
+  const myPage = data && position !== null ? Math.ceil(position / data.pageSize) : null;
+
+  function activePanel() {
+    return main.current?.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]');
+  }
+
+  useLayoutEffect(() => () => clearHighlight.current?.(), [data]);
+
+  function jumpToMine() {
+    if (!data || myPage === null || view.phase !== "ready" || view.signal.aborted) return;
+    if (myPage !== data.page) return move(myPage, position);
+
+    const row = activePanel()?.querySelector<HTMLTableRowElement>('tr[data-mine="true"]');
+    if (!row) return;
+    clearHighlight.current?.();
+    if (!fullyVisible(row)) return focusMyRow(row, feedback.reduced);
+
+    // Keep focus on the button so Enter or Space can repeat the highlight in place.
+    row.dataset.highlight = "true";
+    const clear = () => {
+      window.clearTimeout(timer);
+      delete row.dataset.highlight;
+      clearHighlight.current = null;
+    };
+    const timer = window.setTimeout(clear, 900);
+    clearHighlight.current = clear;
+  }
+
+  function move(page: number, target: number | null = null) {
+    if (!data) return;
+    const { asOf, version } = data;
+    const next = { category, period, page, snapshot: { asOf, version } };
+    pendingJump.current = target === null ? null : { query: next, view, position: target };
+    const panel = activePanel();
+    panel?.focus({ preventScroll: true });
+    if (target === null) panel?.scrollIntoView({ block: "start" });
+    setQuery(next);
+  }
+
+  useLayoutEffect(() => {
+    const jump = pendingJump.current;
+    if (!jump) return;
+    // Only the original request and login can complete this jump, even on a retry of the same page.
+    const current = jump.query === query && jump.view === view;
+    if (current && data === undefined) return;
+    pendingJump.current = null;
+    if (!current || !data || position !== jump.position || view.phase !== "ready" || view.signal.aborted) return;
+    if (data.asOf !== query.snapshot?.asOf || data.version !== query.snapshot.version) return;
+    const panel = activePanel();
+    if (!panel || document.activeElement !== panel) return;
+    const row = panel.querySelector<HTMLTableRowElement>('tr[data-mine="true"]');
+    if (row) focusMyRow(row, feedback.reduced);
+  }, [query, view, data, position, feedback.reduced]);
+
+  return (
+    <div className={`${theme.theme} ${arena.arena}`} data-reduced={feedback.reduced}>
+      <div className={arena.board}>
+        <ArenaHeader page="랭킹" feedback={feedback}>
+          {view.phase === "ready" ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} />
+            : view.phase === "guest" ? <LoginDialog />
+              : <AccountButton busy={view.phase === "loading"} onClick={refresh}
+                aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
+        </ArenaHeader>
+        <main ref={main} className={styles.main}>
+          <h1><PixelArt name="trophy" size={32} />유저 랭킹</h1>
+          <PixelTabs value={category} onValueChange={value => setQuery({ category: value as RankingCategory, period, page: 1 })}>
+            <div className={styles.filters}>
+              <PixelTabList aria-label="부문">
+                {rankingCategories.map(value => <PixelTab key={value} value={value}>{categories[value]}</PixelTab>)}
+              </PixelTabList>
+              <div role="group" aria-label="기간">
+                {rankingPeriods.map(value => (
+                  <PixelButton key={value} size="sm" aria-pressed={period === value}
+                    onClick={() => setQuery({ category, period: value, page: 1 })}>{periods[value]}</PixelButton>
+                ))}
+              </div>
+            </div>
+            {rankingCategories.map(value => (
+              <PixelTabContent key={value} value={value} className={styles.results}>
+                {query.changed && <p className={styles.changed} role="status">집계가 변경되어 첫 페이지부터 다시 조회합니다.</p>}
+                {data === undefined && <PixelPanel className={styles.notice} role="status">랭킹 조회 중…</PixelPanel>}
+                {data === null && (
+                  <PixelPanel className={styles.notice}>
+                    <p role="alert">랭킹을 불러오지 못했습니다.</p>
+                    <PixelButton onClick={() => { activePanel()?.focus(); setQuery({ ...query }); }}>다시 시도</PixelButton>
+                  </PixelPanel>
+                )}
+                {data && (
+                  <div className={styles.layout}>
+                    <RankingCard data={data} catalog={catalog} accountError={view.phase === "error"} refresh={refresh}
+                      onJump={myPage !== null ? jumpToMine : undefined} />
+                    <RankingBoard data={data} catalog={catalog} move={move} />
+                  </div>
+                )}
+              </PixelTabContent>
+            ))}
+          </PixelTabs>
+        </main>
+      </div>
+    </div>
+  );
+}

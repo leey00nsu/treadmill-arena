@@ -30,7 +30,7 @@ export type BettingObserver = (
 ) => Promise<void>;
 
 type FeedState = { snapshot: RaceSnapshot; participantCount: number };
-type PendingCheer = { chunk: string; until: number; raceId: string; golden: boolean };
+type PendingCheer = { chunk: string; until: number; raceId: string; golden: boolean; onSent?: (at: Date) => void };
 type Sign = { revision: number; frame: Uint8Array };
 type FeedUpdate = FeedState | PendingCheer | Sign | null;
 type Listener = (state: FeedUpdate) => void;
@@ -118,9 +118,15 @@ export function createRaceFeed(
     for (const { listener } of connections.values()) listener(state);
   }
 
-  function broadcastCheer(event: CheerEvent) {
+  function broadcastCheer(event: CheerEvent): void;
+  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void): void;
+  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void) {
     const chunk = `event: cheer\ndata: ${JSON.stringify(event)}\n\n`;
-    const pending = { chunk, until: monotonic() + CHEER_LIFETIME_MS, raceId: event.raceId, golden: !!event.golden };
+    // One shared acknowledgement per reaction, never serialized into the public event.
+    const pending: PendingCheer = {
+      chunk, until: monotonic() + CHEER_LIFETIME_MS, raceId: event.raceId, golden: !!event.golden,
+      onSent: event.golden && typeof onSent === "function" ? onSent : undefined,
+    };
     for (const { listener } of connections.values()) listener(pending);
   }
 
@@ -206,22 +212,34 @@ export function createRaceFeed(
         }
 
         function drain() {
-          if (!cheers.length || previous.status === "LOCKED" || previous.status === "BETTING") return "";
+          if (!cheers.length || previous.status === "LOCKED" || previous.status === "BETTING") return [];
           const now = monotonic();
           // A last-tick commit may reach the listener after the RESULT frame.
           const live = cheers.filter(item => item.raceId === previous.raceId && (item.golden
             ? previous.status === "RACING" || previous.status === "RESULT"
             : previous.status === "RACING" && now < item.until));
           cheers.length = 0;
-          return live.map(item => item.chunk).join("");
+          return live;
+        }
+
+        function enqueue(prefix: string, live: PendingCheer[], suffix = "") {
+          const chunk = prefix + live.map(item => item.chunk).join("") + suffix;
+          controller.enqueue(encoder.encode(chunk || ": keep-alive\n\n"));
+          const at = new Date();
+          for (const item of live) {
+            const record = item.onSent;
+            if (!record) continue;
+            item.onSent = undefined;
+            record(at);
+          }
         }
 
         // A sender may have joined between polls. Deliver its public key first.
         flush = () => {
           if ((controller.desiredSize ?? 0) <= 0) return;
           signBuffered = false;
-          const chunk = drain();
-          if (chunk) controller.enqueue(encoder.encode(roster() + chunk));
+          const live = drain();
+          if (live.length) enqueue(roster(), live);
           if (pendingSign && controller.desiredSize) {
             controller.enqueue(pendingSign.frame);
             signBuffered = !controller.desiredSize;
@@ -280,12 +298,8 @@ export function createRaceFeed(
               };
               chunk = `event: pool\ndata: ${JSON.stringify(pool)}\n\n`;
             }
-            chunk += roster() + drain();
-            if (updateMetrics) {
-              if (newRace || moreBettors) participantCount = state.participantCount;
-              chunk += metrics();
-            }
-            controller.enqueue(encoder.encode(chunk || ": keep-alive\n\n"));
+            if (newRace || moreBettors) participantCount = state.participantCount;
+            enqueue(chunk + roster(), drain(), updateMetrics ? metrics() : "");
             if (changed) observe(next, "NEW_ROUND");
             lastSent = monotonic();
           } catch {

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { createCheerReceiver, type CheerDecision } from "../src/features/race-lifecycle/cheers";
 import { goldenLayout } from "../src/features/arena-playback/golden-layout";
 import { GoldenBoard } from "../src/features/arena-playback/golden-board";
 import { GoldenSender, type GoldenAttempt } from "../src/features/arena-playback/golden-send";
@@ -592,4 +594,46 @@ test("다른 탭 사용이 확인되면 이전 제한 안내를 해제한다", (
   sender.checked(sender.startCheck()!, { goldenUsed: true, retryAtMs: 3000, requestStatus: null });
   assert.equal(sender.getSnapshot().goldenUsed, true);
   assert.equal(sender.getSnapshot().code, undefined);
+});
+
+test("송출 저장 장애는 최초 시각으로만 재시도하며 재결제·재방송하지 않는다", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const login = { userId: "account", token: "private", scope: "a" };
+  const input = { ...local.request, raceId: "12345678-1234-4234-8234-123456789012" };
+  for (const permanent of [false, true]) {
+    let receipt: CheerDecision["fresh"];
+    let debits = 0;
+    const attempts: unknown[][] = [];
+    const sends: Array<((at: Date) => void) | undefined> = [];
+    const receive = createCheerReceiver({
+      async transact(_login, request, decide) {
+        const result = decide({
+          raceId: request.raceId, status: "RACING", entered: true, nickname: "관중",
+          expiresAt: new Date(200000), serverTime: new Date(1500), sampledAt: 0,
+          raceStartsAt: new Date(0), raceEndsAt: new Date(60000), endTick: 3600, eliminations: [],
+        }, receipt);
+        if (result.fresh?.golden) {
+          debits++;
+          receipt = result.fresh;
+        }
+        return result;
+      },
+      async recordBroadcast(...args) {
+        attempts.push(args);
+        if (permanent || attempts.length === 1) throw new Error("private");
+      },
+    }, () => "seat", (_event, sent) => sends.push(sent), () => 0);
+    const paid = await receive(login, input);
+    assert.equal(paid.status, 200);
+    assert.equal(attempts.length, 0);
+    const at = new Date(2100);
+    assert.ok(sends[0]);
+    sends[0](at);
+    await setImmediate();
+    assert.deepEqual(attempts, Array(permanent ? 3 : 2).fill([login.userId, input.requestId, at]));
+    assert.deepEqual(await receive(login, input), paid);
+    assert.equal(debits, 1);
+    assert.equal(sends.length, 1);
+    assert.equal(errors.mock.callCount(), permanent ? 1 : 0);
+  }
 });
