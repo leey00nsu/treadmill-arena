@@ -6,12 +6,34 @@ import { processPendingAchievements } from "../../entities/achievements/store.se
 import { settlePending } from "../../entities/betting/settlement";
 import { tickMarquee } from "../../entities/marquee/timeline";
 import * as schema from "../../shared/db/schema";
+import { monitorBatch, openOperationLog, PRUNE_BATCH_SIZE, type OperationRecorder } from "../../shared/operation-events";
 import { runRaceLoop } from "./loop";
 import { createPublisher } from "./publication";
 import { processSpectatorActivity } from "./spectator-activity";
 import { createRaceStore } from "./store";
 
-async function runBatch(connectionString: string, signal: AbortSignal, job: "정산" | "업적" | "전광판") {
+// An independent connection and timer keep logging latency outside every race deadline.
+async function maintainLog(log: ReturnType<typeof openOperationLog>, signal: AbortSignal) {
+  let nextPrune = 0;
+  while (!signal.aborted) {
+    await log.recorder.flush();
+    if (Date.now() >= nextPrune) {
+      try {
+        const removed = await log.prune();
+        log.recorder.database("RETENTION", true);
+        nextPrune = Date.now() + (removed === PRUNE_BATCH_SIZE ? 1000 : 60_000);
+      } catch {
+        log.recorder.database("RETENTION", false);
+        nextPrune = Date.now() + 5000;
+      }
+    }
+    await sleep(1000, undefined, { signal }).catch(() => {});
+  }
+}
+
+const jobs = { "정산": "SETTLEMENT", "업적": "ACHIEVEMENTS", "전광판": "MARQUEE" } as const;
+
+async function runBatch(connectionString: string, signal: AbortSignal, job: keyof typeof jobs, log: OperationRecorder) {
   const pool = new Pool({
     connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
@@ -22,21 +44,32 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: "정
   try {
     while (!signal.aborted) {
       try {
-        if (job === "전광판") {
-          await tickMarquee(db, { workerId });
-        } else if (job === "정산") {
-          const failed = await settlePending(db, signal);
-          if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
-        } else {
+        if (job === "업적") {
           try {
-            const pending = await processSpectatorActivity(db, signal);
-            if (pending) console.error(`관중 활동 처리 실패 ${pending}건을 다시 시도합니다.`);
+            await monitorBatch(log, "SPECTATORS", signal, async () => {
+              const failed = await processSpectatorActivity(db, signal);
+              if (failed) console.error(`관중 활동 처리 실패 ${failed}건을 다시 시도합니다.`);
+              return failed;
+            });
           } catch {
-            console.error("관중 활동 조회를 다시 시도합니다.");
+            if (!signal.aborted) console.error("관중 활동 조회를 다시 시도합니다.");
+          }
+          if (signal.aborted) break;
+        }
+        await monitorBatch(log, jobs[job], signal, async () => {
+          if (job === "전광판") {
+            await tickMarquee(db, { workerId });
+            return 0;
+          }
+          if (job === "정산") {
+            const failed = await settlePending(db, signal);
+            if (failed) console.error(`미처리 정산 계정 ${failed}건을 다시 시도합니다.`);
+            return failed;
           }
           const { failed, remaining } = await processPendingAchievements(db, signal);
           if (failed) console.error(`업적 처리 실패 ${failed}건, 미처리 활동 ${remaining}건을 다시 시도합니다.`);
-        }
+          return failed;
+        });
       } catch {
         if (!signal.aborted) console.error(job + " DB 조회를 다시 시도합니다.");
       }
@@ -59,9 +92,11 @@ async function main() {
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  const marquee = runBatch(connectionString, shutdown.signal, "전광판");
-  const settlements = runBatch(connectionString, shutdown.signal, "정산");
-  const achievements = runBatch(connectionString, shutdown.signal, "업적");
+  const log = openOperationLog(connectionString, "RUNNER");
+  const maintenance = maintainLog(log, shutdown.signal);
+  const marquee = runBatch(connectionString, shutdown.signal, "전광판", log.recorder);
+  const settlements = runBatch(connectionString, shutdown.signal, "정산", log.recorder);
+  const achievements = runBatch(connectionString, shutdown.signal, "업적", log.recorder);
   try {
     while (!shutdown.signal.aborted) {
       // 순차 실행 전용 연결이다. 트랜잭션 응답이 불확실하면 연결을 버리고 DB에서 다시 읽는다.
@@ -73,9 +108,12 @@ async function main() {
       try {
         await client.connect();
         const store = createRaceStore(drizzle(client, { schema }));
-        await runRaceLoop(store, publisher.prepare, shutdown.signal);
+        await runRaceLoop(store, publisher.prepare, shutdown.signal, undefined, log.recorder);
       } catch {
-        if (!shutdown.signal.aborted) console.error("경주 DB 처리를 다시 시도합니다.");
+        if (!shutdown.signal.aborted) {
+          log.recorder.database("RACE", false);
+          console.error("경주 DB 처리를 다시 시도합니다.");
+        }
       } finally {
         await client.end();
       }
@@ -84,7 +122,9 @@ async function main() {
   } finally {
     stop();
     publisher.close();
-    await Promise.all([settlements, achievements, marquee]);
+    await Promise.all([settlements, achievements, marquee, maintenance]);
+    await log.recorder.flush();
+    await log.close();
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

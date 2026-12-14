@@ -3,7 +3,7 @@ import "server-only";
 import { ensureProfile, profileFields as fields } from "@/shared/nickname/profile.server";
 import { and, DrizzleQueryError, eq, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
-import { playerProfile, session } from "@/shared/db/schema";
+import { operationEvent, playerProfile, session } from "@/shared/db/schema";
 import { nicknameChange } from "./policy";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -51,6 +51,10 @@ export async function saveNickname(db: Database, owner: Owner, nickname: string,
   try {
     return await db.transaction(async tx => {
       async function saved(profile: Profile) {
+        if (!profile.changedAt) throw new Error("Missing nickname timestamp");
+        await tx.insert(operationEvent).values({
+          kind: "NICKNAME_CHANGED", code: "SUCCESS", userId, occurredAt: profile.changedAt,
+        });
         await checkLogin(tx, userId, login);
         return { status: "saved", profile } as const;
       }

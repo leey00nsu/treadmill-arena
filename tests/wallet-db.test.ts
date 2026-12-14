@@ -162,7 +162,9 @@ test("database rejects ledger mutations, account deletion and invalid balances",
   }
   await rejected("update point_ledger set amount = 1 where user_id = $1", "55000");
   await rejected("delete from point_ledger where user_id = $1", "55000");
-  await rejected("truncate point_ledger", "55000", []);
+  // PostgreSQL checks foreign keys before firing the ledger's BEFORE TRUNCATE trigger.
+  await rejected("truncate point_ledger", "0A000", []);
+  await rejected("truncate point_ledger, admin_action, achievement_transition", "55000", []);
   await rejected('delete from "user" where id = $1', "23503");
   await rejected('update "user" set points = -1 where id = $1', "23514");
   const insert = "insert into point_ledger (user_id, type, reference_id, description, amount, balance_after)";

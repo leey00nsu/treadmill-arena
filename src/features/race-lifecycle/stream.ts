@@ -130,6 +130,15 @@ export function createRaceFeed(
     for (const { listener } of connections.values()) listener(pending);
   }
 
+  async function overview() {
+    const { snapshot, participantCount } = await latest(() => true);
+    return {
+      asOf: snapshot.serverTime, status: snapshot.status, viewerCount: connections.size,
+      roundNumber: snapshot.raceId ? snapshot.roundNumber : null,
+      participantCount: snapshot.raceId ? participantCount : null,
+    };
+  }
+
   async function current(request?: Request) {
     try {
       return Response.json((await latest(() => !request?.signal.aborted)).snapshot, { headers: cacheHeaders });
@@ -336,5 +345,5 @@ export function createRaceFeed(
     return new Response(stream, { headers });
   }
 
-  return { current, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof };
+  return { current, overview, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof };
 }

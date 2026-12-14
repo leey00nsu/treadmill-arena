@@ -5,6 +5,8 @@ import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { Client, Pool } from "pg";
+import { profileRequest } from "../src/app/api/profile/handler";
+import { changeAdminAchievement } from "../src/entities/achievements/admin.server";
 import { achievementsRequest } from "../src/app/api/achievements/handler";
 import { cheerStatusRequest, cheersRequest } from "../src/app/api/races/cheers/handler";
 import { createAudience } from "../src/features/race-lifecycle/audience";
@@ -1245,3 +1247,97 @@ for (const [table, timing] of [
     await round.finish();
   });
 }
+
+test("히든 해제는 대표·알림만 제거하고 재장착과 이후 조건을 충족한 경기의 최초 일시를 보존한다", async t => {
+  const operator = await player(0);
+  const prior = process.env.ADMIN_EMAILS;
+  t.after(() => {
+    if (prior === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = prior;
+  });
+  process.env.ADMIN_EMAILS = operator.user.id + "@example.invalid";
+  await oracle.query(`update "user" set role='admin',email_verified=true where id=$1`, [operator.user.id]);
+  const login = { user: operator.user, session: { ...operator.session, id: operator.user.id } };
+  const owner = await player(50), targetId = owner.user.id;
+  const toggle = (achievementId: string, enabled: boolean) => changeAdminAchievement(first.db, login, {
+    targetId, requestId: randomUUID(), reason: "히든 확인", achievementId, enabled, expectedEnabled: !enabled,
+  });
+  const win = prediction(3);
+  win.entries[0].finalRank = 1;
+  win.entries[1].finalRank = 2;
+  const date = new Date("2025-11-30T14:59:59.999Z");
+  const record = (key: string, at?: Date, event = win) => first.db.transaction(tx =>
+    recordAchievementActivity(tx, targetId, key, event, at));
+  await record("first", date);
+  await drain();
+  await toggle("secret", true);
+  const outfit = { avatar: "avatar-rainbow-duck", title: "title-egg-rock" };
+  const granted: AchievementList = (await apiRequest(owner)).data;
+  assert.ok(granted.items.some(item => "id" in item && item.id === "collector" && item.current === 5));
+  const { scope } = granted;
+  const equip = async (itemId: string) => {
+    assert.equal((await apiRequest(owner, scope, { action: "equip", itemId }, true)).status, 200);
+  };
+  await equip(outfit.avatar);
+  await equip(outfit.title);
+  await drain();
+  const ids = ["secret", "intuition", "egg-rock"];
+  assert.equal((await apiRequest(owner, scope, { action: "feature", ids })).status, 200);
+  const original = await originals(owner);
+  await toggle("secret", false);
+  const off = await toggle("egg-rock", false);
+  const disabled = await snapshot(targetId);
+  assert.deepEqual(disabled.completed, ["full-set", "intuition"]);
+  assert.deepEqual(disabled.alerts, disabled.completed);
+  const list: AchievementList = (await apiRequest(owner)).data;
+  assert.deepEqual(list.featured, ["intuition"]);
+  assert.equal(list.categories.hidden.completed, 0);
+  assert.ok(list.items.some(item => "id" in item && item.id === "arcade" && item.current === 2));
+  assert.equal((await apiRequest(owner, scope, { action: "feature", ids })).status, 400);
+  assert.deepEqual(await originals(owner), original);
+  const locker = async () => (await apiRequest(owner, scope, undefined, true)).data;
+  assert.deepEqual((await locker()).equipped, outfit);
+  const profile = await profileRequest(new Request("http://localhost:3000/api/profile"), {
+    session: async () => owner, database: () => first.db,
+  });
+  assert.equal(profile.status, 200);
+  const { avatar, title } = (await profile.json()).publicProfile;
+  assert.deepEqual({ avatar, title }, outfit);
+  await equip("default");
+  await apiRequest(owner, scope, { action: "clearTitle" }, true);
+  assert.deepEqual((await locker()).equipped, { avatar: "default", title: null });
+  await equip(outfit.avatar);
+  await equip(outfit.title);
+  assert.deepEqual((await locker()).equipped, outfit);
+  await drain();
+
+  assert.equal(await record("first"), false);
+  // Even a newly delivered source with a pre-OFF occurrence is not a new win.
+  await record("late", new Date(Date.parse(off.occurredAt) - 1000));
+  await record("loss", undefined, prediction(5));
+  await drain();
+  assert.deepEqual((await snapshot(targetId)).completed, disabled.completed);
+  const next = new Date(Date.parse(off.occurredAt) + 1000);
+  assert.equal(await record("next", next), true);
+  assert.equal(await record("next", next), false);
+  await drain();
+  const restored = await snapshot(targetId);
+  assert.deepEqual(restored.completed, ["egg-rock", "full-set", "intuition"]);
+  assert.deepEqual(restored.alerts, restored.completed);
+  assert.deepEqual((await originals(owner)).owned, original.owned);
+  assert.deepEqual((await locker()).equipped, outfit);
+  const current: AchievementList = (await apiRequest(owner)).data;
+  assert.deepEqual(current.featured, ["intuition"]);
+  assert.ok(current.items.some(item => "id" in item && item.id === "egg-rock" && item.completedAt === date.toISOString()));
+  const transitions = await oracle.query(`select enabled,occurred_at from achievement_transition
+    where user_id=$1 and achievement_id='egg-rock' order by id`, [targetId]);
+  assert.deepEqual(transitions.rows, [
+    { enabled: true, occurred_at: date }, { enabled: false, occurred_at: new Date(off.occurredAt) },
+    { enabled: true, occurred_at: next },
+  ]);
+  const other = await player(50);
+  await oracle.query("insert into collection_ownership(user_id,item_id) values($1,$2)", [other.user.id, outfit.avatar]);
+  const otherScope = (await apiRequest(other)).data.scope;
+  assert.ok(!(await apiRequest(other, otherScope, undefined, true)).data.owned.includes(outfit.avatar));
+  assert.equal((await apiRequest(other, otherScope, { action: "equip", itemId: outfit.avatar }, true)).status, 400);
+});

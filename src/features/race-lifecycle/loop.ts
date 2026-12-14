@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { OperationRecorder } from "../../shared/operation-events";
 import type { createPublisher } from "./publication";
 import type { createRaceStore, Preparation, Publication } from "./store";
 
@@ -24,9 +25,12 @@ async function attempt(job: Preparation, prepare: Prepare, budget: number, stop:
   }
 }
 
-export async function runRaceLoop(store: Store, prepare: Prepare, stop: AbortSignal, now = () => performance.now()) {
+export async function runRaceLoop(
+  store: Store, prepare: Prepare, stop: AbortSignal, now = () => performance.now(), log?: OperationRecorder,
+) {
   while (!stop.aborted) {
     let job = await store.advance();
+    log?.database("RACE", true);
     if (!job) {
       await sleep(100, undefined, { signal: stop }).catch(() => {});
       continue;
@@ -34,14 +38,22 @@ export async function runRaceLoop(store: Store, prepare: Prepare, stop: AbortSig
 
     while (job && !stop.aborted) {
       const budget = Math.floor(job.monotonicDeadline - now());
-      if (budget < 1) break;
+      if (budget < 1) {
+        log?.preparationFailed(job.raceId, job.attempt, true);
+        break;
+      }
       const publication: Publication | null | undefined = await attempt(job, prepare, budget, stop);
-      if (stop.aborted || publication === undefined || now() > job.monotonicDeadline) break;
+      if (stop.aborted) break;
+      if (publication === undefined || now() > job.monotonicDeadline) {
+        log?.preparationFailed(job.raceId, job.attempt, true);
+        break;
+      }
       if (publication) {
         await store.publish(job, publication);
         break;
       }
       // 실패와 재시도 권한 획득은 한 트랜잭션이다. 만료나 종료는 실패로 기록하지 않는다.
+      log?.preparationFailed(job.raceId, job.attempt, false);
       job = await store.fail(job);
     }
   }

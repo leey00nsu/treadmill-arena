@@ -42,13 +42,11 @@ async function readList(tx: WalletTransaction, login: Login) {
   // The live balance includes pending stakes even before settlement.
   values.saver = values.bank = values["golden-pig"] = wallet.points;
   if (values.bankruptcy) values.phoenix = values["pixel-phoenix"] = wallet.points;
-  if (!progress) {
-    // Inventory is already visible before the first activity. Reading never awards anything.
-    const { owned } = await readCollection(tx, login);
-    const avatars = inventoryCatalog.filter(item => item.kind === "avatar" && owned.includes(item.id)).length;
-    values.collector = avatars;
-    values.fashionista = owned.length - avatars;
-  }
+  // A manual grant can change inventory without advancing activity counters.
+  const { owned } = await readCollection(tx, login);
+  const avatars = inventoryCatalog.filter(item => item.kind === "avatar" && owned.includes(item.id)).length;
+  values.collector = avatars;
+  values.fashionista = owned.length - avatars;
   const slots = await tx.select({ id: featured.achievementId }).from(featured)
     .where(eq(featured.userId, userId)).orderBy(featured.slot);
   // One row per account and achievement. Numerator and denominator share a statement snapshot.
@@ -61,6 +59,7 @@ async function readList(tx: WalletTransaction, login: Login) {
   }).from(completion).groupBy(completion.achievementId);
   const stats = new Map(rows.map(row => [row.id, row]));
   const completed = new Set(rows.filter(row => row.ownDate).map(row => row.id));
+  values.arcade = completed.size - Number(completed.has("arcade"));
   const categories = {} as AchievementList["categories"];
   const overall = { completed: 0, total: 0 };
   const items = visibleAchievements(completed).map((goal): AchievementItem => {

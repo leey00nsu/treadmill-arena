@@ -40,6 +40,7 @@ export function googleRoleSync(clientId: string, clientSecret: string, preparePr
     },
     databaseHooks: {
       // Google commits user + account before createSession. Await the profile before any session insert.
+      // The session_issued DB trigger records only successful inserts in the same transaction.
       session: {
         create: {
           async before({ userId }) {

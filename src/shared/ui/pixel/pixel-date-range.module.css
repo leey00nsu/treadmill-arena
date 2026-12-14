@@ -1,0 +1,24 @@
+.calendar {
+  width: min(100%, 372px);
+  margin: 8px auto;
+  background: #101010;
+  border: 3px solid var(--pixel-frame);
+  padding: clamp(6px, 2vw, 12px);
+  box-shadow: 4px 4px var(--pixel-shadow);
+}
+.line { display: flex; justify-content: space-between; align-items: center; }
+.line b { color: var(--pixel-action); }
+.calendar p { font-size: 14px; text-align: center; margin: 10px 0; }
+.calendar [role="alert"] { color: #ff927b; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 10px 0; }
+.grid > * { text-align: center; font-size: 14px; }
+.grid span { color: var(--pixel-muted); }
+.grid span:first-child { color: #ff907f; }
+.grid span:nth-child(7) { color: #8dc5ff; }
+.grid button { background: #272725; min-height: clamp(34px, 10vw, 43px); cursor: pointer; }
+.grid button[aria-current] { text-decoration: underline; text-underline-offset: 3px; }
+.grid button:disabled { color: #87877d; background: #181818; cursor: default; }
+.grid button.inside { background: #62471a; color: #ffee9d; }
+.grid button.edge { background: var(--pixel-selected); color: var(--pixel-on-accent); }
+.grid button:hover:enabled { box-shadow: inset 0 0 0 2px var(--pixel-focus); }
+.grid button:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: -2px; }

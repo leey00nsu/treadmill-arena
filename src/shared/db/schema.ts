@@ -104,6 +104,7 @@ export const pointLedger = pgTable(
     check("point_ledger_amount_check", sql`${table.amount} <> 0`),
     check("point_ledger_balance_check", sql`${table.balanceAfter} >= 0`),
     uniqueIndex("point_ledger_transaction_unique").on(table.userId, table.type, table.referenceId),
+    index("point_ledger_created_idx").on(table.createdAt, table.id),
     index("point_ledger_user_id_idx").on(table.userId, table.id),
   ],
 );
@@ -264,6 +265,8 @@ export const races = pgTable(
     totalBetPool: integer("total_bet_pool").default(0).notNull(),
     createdAt: raceTime("created_at").notNull(),
     bettingEndsAt: raceTime("betting_ends_at").notNull(),
+    bettingClosedAt: raceTime("betting_closed_at"),
+    startedAt: raceTime("started_at"),
     attempt: integer("attempt").default(0).notNull(),
     attemptExpiresAt: raceTime("attempt_expires_at"),
     publishedAt: raceTime("published_at"),
@@ -414,7 +417,7 @@ export const betReceipts = pgTable(
 );
 
 const achievementUser = () => text("user_id").notNull().references(() => user.id, { onDelete: "cascade" });
-const achievementTime = (name: string) => raceTime(name).default(sql`clock_timestamp()`).notNull();
+const eventTime = (name: string) => raceTime(name).default(sql`clock_timestamp()`).notNull();
 
 // Once processed, retain the source key and version but discard the private inputs.
 export const achievementActivity = pgTable(
@@ -422,10 +425,10 @@ export const achievementActivity = pgTable(
   {
     id: bigserial("id", { mode: "bigint" }).primaryKey(),
     userId: achievementUser(),
-    kind: text("kind").$type<AchievementActivity["type"]>().notNull(),
+    kind: text("kind").$type<AchievementActivity["type"] | "admin">().notNull(),
     sourceId: text("source_id").notNull(),
     version: integer("version").notNull(),
-    occurredAt: achievementTime("occurred_at"),
+    occurredAt: eventTime("occurred_at"),
     payload: jsonb("payload").$type<{ event: AchievementActivity; owned: string[] }>(),
     attempts: integer("attempts").notNull().default(0),
     retryAt: raceTime("retry_at"),
@@ -469,7 +472,7 @@ export const achievementNotification = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull(),
     achievementId: text("achievement_id").notNull(),
-    createdAt: achievementTime("created_at"),
+    createdAt: eventTime("created_at"),
     claimToken: uuid("claim_token"),
     claimedAt: raceTime("claimed_at"),
     acknowledgedAt: raceTime("acknowledged_at"),
@@ -519,7 +522,7 @@ export const achievementReaction = pgTable(
     golden: boolean("golden").default(false).notNull(),
     phrase: text("phrase").$type<Phrase>(),
     viewingMs: integer("viewing_ms").notNull(),
-    acceptedAt: achievementTime("accepted_at"),
+    acceptedAt: eventTime("accepted_at"),
     broadcastAt: raceTime("broadcast_at"),
     processedAt: raceTime("processed_at"),
   },
@@ -623,4 +626,97 @@ export const marqueeReview = pgTable("marquee_review", {
 }, t => [
   primaryKey({ columns: [t.userId, t.fingerprint, t.model, t.policy] }),
   check("marquee_review_phase", sql`(${t.leaseUntil} is null) <> (${t.approvedUntil} is null)`),
+]);
+
+// This watermark survives rotation, including periods without any logins.
+export const operationCollection = pgTable("operation_collection", {
+  id: boolean("id").primaryKey().default(true),
+  startedAt: eventTime("started_at"),
+}, t => [check("operation_collection_singleton", sql`${t.id}`)]);
+
+export const operationEvent = pgTable("operation_event", {
+  sourceId: uuid("source_id").primaryKey().defaultRandom(),
+  kind: text("kind", { enum: [
+    "LOGIN", "NICKNAME_CHANGED", "SERVER_STARTED", "PREPARATION_FAILED", "DB_RETRY", "DB_RECOVERED", "LOG_RECOVERED",
+  ] }).notNull(),
+  code: text("code", { enum: [
+    "SUCCESS", "WEB", "RUNNER", "ATTEMPT_1", "ATTEMPT_2", "TIMEOUT_1", "TIMEOUT_2",
+    "RACE", "SETTLEMENT", "ACHIEVEMENTS", "SPECTATORS", "MARQUEE", "RETENTION",
+  ] }).notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  raceId: uuid("race_id").references(() => races.id),
+  occurredAt: eventTime("occurred_at"),
+  count: integer("count").notNull().default(1),
+}, t => [
+  index("operation_event_time_idx").on(t.occurredAt, t.sourceId),
+  index("operation_event_user_idx").on(t.userId, t.occurredAt).where(sql`${t.userId} is not null`),
+  index("operation_event_race_idx").on(t.raceId, t.occurredAt).where(sql`${t.raceId} is not null`),
+  check("operation_event_fields", sql`
+    (${t.userId} is not null) = (${t.kind} in ('LOGIN','NICKNAME_CHANGED'))
+    and (${t.raceId} is not null) = (${t.kind} = 'PREPARATION_FAILED')
+    and ${t.count} > 0 and (
+      (${t.kind} in ('LOGIN','NICKNAME_CHANGED') and ${t.code} = 'SUCCESS')
+      or (${t.kind} in ('SERVER_STARTED','LOG_RECOVERED') and ${t.code} in ('WEB','RUNNER'))
+      or (${t.kind} = 'PREPARATION_FAILED' and ${t.code} in ('ATTEMPT_1','ATTEMPT_2','TIMEOUT_1','TIMEOUT_2'))
+      or (${t.kind} in ('DB_RETRY','DB_RECOVERED')
+        and ${t.code} in ('RACE','SETTLEMENT','ACHIEVEMENTS','SPECTATORS','MARQUEE','RETENTION'))
+    )
+  `),
+]);
+
+export const adminAction = pgTable("admin_action", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorId: text("actor_id").notNull().references(() => user.id),
+  requestId: uuid("request_id").notNull(),
+  targetId: text("target_id").notNull().references(() => user.id),
+  kind: text("kind", { enum: ["POINTS", "ACHIEVEMENT"] }).notNull(),
+  reason: text("reason").notNull(),
+  occurredAt: eventTime("occurred_at"),
+  beforePoints: integer("before_points"),
+  afterPoints: integer("after_points"),
+  ledgerId: bigint("ledger_id", { mode: "bigint" }).unique().references(() => pointLedger.id),
+  achievementId: text("achievement_id"),
+  beforeEnabled: boolean("before_enabled"),
+  afterEnabled: boolean("after_enabled"),
+}, t => [
+  uniqueIndex("admin_action_request_unique").on(t.actorId, t.requestId),
+  index("admin_action_time_idx").on(t.occurredAt, t.id),
+  index("admin_action_target_idx").on(t.targetId, t.occurredAt),
+  check("admin_action_fields", sql`
+    ${t.reason} ~ '[^[:space:]]' and (
+      (${t.kind} = 'POINTS' and ${t.ledgerId} is not null
+        and ${t.beforePoints} is not null and ${t.afterPoints} is not null
+        and ${t.beforePoints} >= 0 and ${t.afterPoints} >= 0 and ${t.beforePoints} <> ${t.afterPoints}
+        and ${t.achievementId} is null and ${t.beforeEnabled} is null and ${t.afterEnabled} is null)
+      or (${t.kind} = 'ACHIEVEMENT' and ${t.ledgerId} is null
+        and ${t.beforePoints} is null and ${t.afterPoints} is null and ${t.achievementId} is not null
+        and ${t.beforeEnabled} is not null and ${t.afterEnabled} is not null and ${t.beforeEnabled} <> ${t.afterEnabled})
+    )
+  `),
+]);
+
+export const achievementFirstCompletion = pgTable("achievement_first_completion", {
+  userId: achievementUser(),
+  achievementId: text("achievement_id").notNull(),
+  completedAt: raceTime("completed_at").notNull(),
+  activityId: bigint("activity_id", { mode: "bigint" }).notNull().references(() => achievementActivity.id),
+  version: integer("version").notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.achievementId] })]);
+
+export const achievementTransition = pgTable("achievement_transition", {
+  id: bigserial("id", { mode: "bigint" }).primaryKey(),
+  userId: achievementUser(),
+  achievementId: text("achievement_id").notNull(),
+  enabled: boolean("enabled").notNull(),
+  occurredAt: eventTime("occurred_at"),
+  activityId: bigint("activity_id", { mode: "bigint" }).references(() => achievementActivity.id),
+  actionId: uuid("action_id").unique().references(() => adminAction.id),
+}, t => [
+  uniqueIndex("achievement_transition_source_unique").on(t.userId, t.achievementId, t.activityId),
+  index("achievement_transition_time_idx").on(t.occurredAt, t.id),
+  index("achievement_transition_user_idx").on(t.userId, t.achievementId, t.id),
+  check("achievement_transition_source", sql`
+    (${t.enabled} and ${t.activityId} is not null)
+    or (not ${t.enabled} and ${t.activityId} is null and ${t.actionId} is not null)
+  `),
 ]);

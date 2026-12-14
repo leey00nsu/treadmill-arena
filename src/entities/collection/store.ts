@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   changePoints, lockWallet, type WalletDatabase, type WalletSession, type WalletTransaction,
 } from "@/entities/wallet/ledger";
-import { achievementCompletion, collectionEquipment, collectionOwnership, session, user } from "@/shared/db/schema";
+import { achievementFirstCompletion, collectionEquipment, collectionOwnership, session, user } from "@/shared/db/schema";
 import { hiddenGoalByItem } from "../achievements/catalog.server";
 import { recordAchievementActivity } from "../achievements/store.server";
 import { extraRewards, inventoryCatalog, onSale } from "./catalog";
@@ -28,7 +28,7 @@ async function snapshot(db: WalletDatabase | WalletTransaction, login: Login) {
   const [row] = await db.select({
     points: user.points,
     owned: sql<string[]>`array(select item_id from ${collectionOwnership} where user_id = ${login.user.id})`,
-    completed: sql<string[]>`array(select achievement_id from ${achievementCompletion} where user_id = ${login.user.id})`,
+    earned: sql<string[]>`array(select achievement_id from ${achievementFirstCompletion} where user_id = ${login.user.id})`,
     avatar: collectionEquipment.avatar, title: collectionEquipment.title,
     expiresAt: session.expiresAt, now: sql`(select clock_timestamp())`.mapWith(collectionOwnership.acquiredAt),
   }).from(user)
@@ -38,10 +38,10 @@ async function snapshot(db: WalletDatabase | WalletTransaction, login: Login) {
 
   if (!row || row.now >= row.expiresAt || row.now >= login.session.expiresAt) throw new CollectionError("LOGIN_REQUIRED");
   const acquired = new Set(row.owned);
-  const completed = new Set(row.completed);
+  const earned = new Set(row.earned);
   const available = (item: CollectionItem) => {
     const hidden = hiddenGoalByItem.get(item.id);
-    return item.source === "free" || (acquired.has(item.id) && (!hidden || completed.has(hidden)));
+    return item.source === "free" || (acquired.has(item.id) && (!hidden || earned.has(hidden)));
   };
   const items = inventoryCatalog.filter(available);
   const extraItems = extraRewards.filter(available);

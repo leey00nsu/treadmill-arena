@@ -91,8 +91,7 @@ function predict(state: AchievementProgress, bet: SettledPrediction) {
   const { finalRank: rank, racerId, eliminatedAtTick: tick } = entry;
   const { status, payout } = settleBet(bet.amount, rank);
   state.record = nextBetRecord(state.record, status);
-  v.intuition = state.record.betWins;
-  if (status === "WON") v["win-collector"] = state.record.betWins;
+  if (status === "WON") v.intuition = v["win-collector"] = state.record.betWins;
   if (status !== "DRAW") {
     v.prophet = v["burning-dice"] = v.future = v["golden-dice"] = Math.max(0, state.record.currentStreak);
     v.indicator = v["broken-wallet"] = Math.max(0, -state.record.currentStreak);
@@ -106,7 +105,7 @@ function predict(state: AchievementProgress, bet: SettledPrediction) {
   const steps = v.stairs ?? 0;
   v.stairs = rank === 4 ? 1 : rank === 4 - steps ? steps + 1 : 0;
   if (rank <= 8 && !state.ranks.includes(rank)) state.ranks.push(rank);
-  v.ranks = state.ranks.length;
+  if (rank <= 8) v.ranks = state.ranks.length;
 
   const same = state.lastRacer === racerId;
   if (same && state.sameLosses >= 5 && rank === 1) v.loyal = 1;
@@ -202,7 +201,7 @@ function applyActivity(state: AchievementProgress, event: AchievementActivity) {
     case "reaction":
       if (state.reactionRace !== event.raceId) {
         state.reactionRace = event.raceId;
-        state.raceCheers = 0;
+        v.loudspeaker = state.raceCheers = 0;
         increment(v, "regular");
       }
       increment(v, "mood-maker");
@@ -213,11 +212,10 @@ function applyActivity(state: AchievementProgress, event: AchievementActivity) {
         // or the saved 500-cheer counter on a pre-split account.
         const cheers = (v.megaphone ?? v["cheer-captain"] ?? 0) + 1;
         v["big-voice"] = v["cheer-captain"] = v.megaphone = cheers;
-        state.raceCheers++;
+        v.loudspeaker = ++state.raceCheers;
       } else {
         v["first-boo"] = 1;
       }
-      v.loudspeaker = state.raceCheers;
       break;
     case "reaction-result":
       reactionResult(v, event);
@@ -244,6 +242,9 @@ export type AchievementContext = {
   // Positive, increasing activity row ID in account processing order (JSON-safe bigint).
   sequence: string;
   completed: readonly string[];
+  disabledAt?: ReadonlyMap<string, Date>;
+  occurredAt?: Date;
+  purchaseId?: string;
   // Verified inventory as of this activity, including the four free avatars.
   owned: readonly Pick<CollectionItem, "id" | "kind">[];
 };
@@ -255,12 +256,22 @@ export function advanceAchievements(
   if (BigInt(sequence) <= BigInt(previous.sequence)) return { progress: previous, unlocked: [] };
   const progress = structuredClone(previous);
   progress.sequence = sequence;
-  applyActivity(progress, event);
-
+  // Read prior counters through the prototype. Only this event's writes are
+  // own keys, even when a qualifying condition sets the same value again.
   const v = progress.values;
+  progress.values = Object.create(v);
+  applyActivity(progress, event);
+  const related = new Set(Object.keys(progress.values));
+  progress.values = Object.assign(v, progress.values);
+
   const completed = new Set(context.completed);
   const unlocked: Achievement[] = [];
   const inventory = new Map(owned.map(item => [item.id, item.kind]));
+  function acquired(kind: CollectionItem["kind"]) {
+    related.add(kind === "avatar" ? "collector" : "fashionista");
+  }
+  const purchase = context.purchaseId && inventory.get(context.purchaseId);
+  if (purchase) acquired(purchase);
   // New rewards affect ownership and completion counts in the same transaction.
   // Every nonterminal pass consumes at least one previously unearned achievement.
   for (;;) {
@@ -274,12 +285,18 @@ export function advanceAchievements(
     v.secret = achievements.filter(a => a.category === "hidden" && a.id !== "secret" && completed.has(a.id)).length;
     for (const achievement of achievements) {
       const { id, target, rewards: [item] } = achievement;
+      const off = context.disabledAt?.get(id);
+      if (off && (!related.has(id) || !context.occurredAt || context.occurredAt < off)) continue;
       if (!completed.has(id) && (v[id] ?? 0) >= target) {
         unlocked.push(achievement);
         completed.add(id);
+        related.add("arcade");
+        if (achievement.category === "hidden") related.add("secret");
+        if (!inventory.has(item.id)) acquired(item.kind);
         inventory.set(item.id, item.kind);
       }
-      if (completed.has(id)) v[id] = target;
+      // A manual ON is not evidence that the counter reached its target.
+      if (completed.has(id) && v[id] > target) v[id] = target;
     }
     if (completed.size === before) break;
   }

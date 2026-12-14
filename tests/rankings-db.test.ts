@@ -4,6 +4,8 @@ import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { profileRequest } from "../src/app/api/profile/handler";
 import { rankingsRequest } from "../src/app/api/rankings/handler";
+import { changeAdminAchievement } from "../src/entities/achievements/admin.server";
+import { processPendingAchievements, recordAchievementActivity } from "../src/entities/achievements/store.server";
 import { readBets } from "../src/entities/betting/store";
 import { createCheerStore } from "../src/features/race-lifecycle/current.server";
 import { createDatabaseConnection } from "../src/shared/db/connection";
@@ -288,4 +290,61 @@ test("저장 실패·응답 유실·재시도와 공개 해제 및 복구는 닉
   assert.deepEqual(await readBets(app.db, viewer), original);
   assert.deepEqual(await unchanged(), appearance);
   assert.deepEqual(await (await profile(viewer)).json(), initial);
+});
+
+test("해제한 누적 업적은 다음 관련 활동에만 최초 기간으로 1건 돌아온다", async t => {
+  const operator = accounts[0], owner = accounts[22], targetId = owner.user.id;
+  const prior = process.env.ADMIN_EMAILS;
+  t.after(() => {
+    if (prior === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = prior;
+  });
+  process.env.ADMIN_EMAILS = operator.user.id + "@example.invalid";
+  await oracle.query(`update "user" set role='admin',email_verified=true where id=$1`, [operator.user.id]);
+  const login = { user: operator.user, session: { ...operator.session, id: operator.user.id } };
+  const toggle = (enabled: boolean) => changeAdminAchievement(app.db, login, {
+    targetId, requestId: randomUUID(), reason: "기간 확인", achievementId: "view-rookie", enabled, expectedEnabled: !enabled,
+  });
+  const score = async (period: RankingPeriod, time: number) => {
+    const response = await rankingsRequest(new Request(origin + "/api/rankings?category=achievements&period=" + period), {
+      session: async () => owner, database: () => app.db, now: () => time,
+    });
+    assert.equal(response.status, 200);
+    const result: Rankings = await response.json();
+    assert.equal(result.items.filter(item => item.nickname === "관중22").length, result.me?.score ? 1 : 0);
+    return result.me?.score;
+  };
+  const first = month - 1;
+  const view = (key: number, time: number) => app.db.transaction(tx =>
+    recordAchievementActivity(tx, targetId, String(key), { type: "view" }, new Date(time)));
+  for (let n = 1; n <= 10; n++) await view(n, first - 10 + n);
+  assert.equal((await processPendingAchievements(app.db)).processed, 8);
+  assert.equal((await processPendingAchievements(app.db)).processed, 2);
+  assert.equal(await score("month", first), 1);
+  const off = await toggle(false);
+  const next = Math.max(Date.parse(off.occurredAt) + 1000, now);
+  assert.equal(await score("all", next), null);
+  assert.equal(await view(10, next), false);
+  await app.db.transaction(tx => recordAchievementActivity(tx, targetId, "other", { type: "marquee" }, new Date(next)));
+  assert.equal((await processPendingAchievements(app.db)).processed, 1);
+  assert.equal(await score("month", first), null);
+  assert.equal(await score("all", next), null);
+  assert.equal(await view(11, next), true);
+  assert.equal(await view(11, next), false);
+  assert.equal((await processPendingAchievements(app.db)).processed, 1);
+  const restored = async () => {
+    assert.equal(await score("month", first), 1);
+    assert.equal(await score("week", first), 1);
+    assert.equal(await score("all", next), 1);
+    assert.equal(await score("month", next), null);
+    assert.equal(await score("week", next), null);
+    const rows = await oracle.query(`select c.completed_at,f.completed_at as original,o.acquired_at
+      from achievement_completion c join achievement_first_completion f using(user_id,achievement_id)
+      join collection_ownership o using(user_id) where c.user_id=$1`, [targetId]);
+    assert.deepEqual(rows.rows, [{ completed_at: new Date(first), original: new Date(first), acquired_at: new Date(first) }]);
+  };
+  await restored();
+  await toggle(false);
+  await toggle(true);
+  await restored();
 });

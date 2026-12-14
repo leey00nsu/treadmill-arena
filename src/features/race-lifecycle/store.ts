@@ -56,8 +56,10 @@ async function schedule(tx: Transaction, options?: TestOptions) {
   }));
 }
 
-async function claim(tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt: Date, monotonicDeadline: number): Promise<Preparation> {
-  const [race] = await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt })
+async function claim(
+  tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt: Date, monotonicDeadline: number, bettingClosedAt?: Date,
+): Promise<Preparation> {
+  const [race] = await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt, bettingClosedAt })
     .where(eq(races.id, raceId)).returning({ trackConfig: races.trackConfig, seed: races.seed });
   const entries = await tx.select().from(raceEntries)
     .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
@@ -133,6 +135,9 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       const sampledAt = performance.now();
       const now = options?.now() ?? await databaseTime(tx);
       const action = nextTransition(race, now, response && { ...response.lease, success: !!publication });
+      // Only the first transition out of BETTING can attest to closure, even on a late restart.
+      const bettingClosedAt = (action.kind === "claim" || action.kind === "cancel") && race.status === "BETTING"
+        ? new Date(Math.ceil(now)) : undefined;
       switch (action.kind) {
         case "wait":
           break;
@@ -141,7 +146,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           break;
         case "claim":
           return claim(tx, race.id, action.attempt, action.expiresAt,
-            sampledAt + (action.expiresAt.getTime() - now));
+            sampledAt + (action.expiresAt.getTime() - now), bettingClosedAt);
         case "publish": {
           if (!publication) throw new Error("Missing publication.");
           const { result, replayUrl, fallsUrl } = publication;
@@ -154,11 +159,11 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         }
         case "cancel":
           await tx.update(races).set({
-            revision, status: "CANCELLED", cancelledAt: new Date(Math.ceil(now)), cancelReason: action.reason,
+            revision, status: "CANCELLED", bettingClosedAt, cancelledAt: new Date(Math.ceil(now)), cancelReason: action.reason,
           }).where(eq(races.id, race.id));
           break;
         case "start":
-          await tx.update(races).set({ revision, status: "RACING" }).where(eq(races.id, race.id));
+          await tx.update(races).set({ revision, status: "RACING", startedAt: new Date(Math.ceil(now)) }).where(eq(races.id, race.id));
           break;
         case "finish":
           await finish(tx, race.id);
