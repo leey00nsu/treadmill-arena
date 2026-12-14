@@ -5,9 +5,19 @@ import { CheerBoard } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
 import { createSeatedAudience, type SeatedAudience } from "./seating";
+import { claimReload, readyVersion } from "./runtime-update";
 import { createArenaSync, type ArenaSync, type MetricsStore } from "./sync";
 
+export type UpdateState = {
+  status: "updating";
+  delaySeconds?: number;
+  retry: () => void;
+  manualLoad?: boolean;
+  draining?: ArenaSync["snapshot"];
+};
+
 type ConnectionState =
+  | UpdateState
   | { status: "connecting" | "paused" | "offline" }
   | { status: "retrying"; delaySeconds: number; retry: () => void };
 
@@ -18,8 +28,8 @@ export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheer
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
 
-export function watchLanding(publish: (state: LandingState) => void) {
-  return watchBroadcast({ connection: publish, live: publish });
+export function watchLanding(publish: (state: LandingState) => void, version?: string) {
+  return watchBroadcast({ connection: publish, live: publish, version });
 }
 
 // Only free reactions vote in the crowd window. Golden cues belong to the
@@ -34,7 +44,7 @@ export function receiveReaction(value: unknown, sync: ArenaSync, openedAt: numbe
 }
 
 export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: ReactionKind, sequence: number) => void,
-  stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void, golden = new GoldenBoard()) {
+  stopCrowd: () => void, retainCrowd?: (active: ReadonlySet<number>) => void, golden = new GoldenBoard(), version?: string) {
   const marquee = new MarqueeBoard();
   const cheers = new CheerBoard();
   cheers.subscribe(() => {
@@ -48,7 +58,7 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
     cheers.clear();
   }
   return watchBroadcast({
-    connection: publish,
+    connection: publish, version,
     live(state, pool) {
       if (current && (current.snapshot.raceId !== state.sync.snapshot.raceId ||
           state.sync.snapshot.status !== "RACING")) clearCheers();
@@ -75,7 +85,8 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
 // 같은 탭에서 경로 전환 중 두 화면의 마운트가 겹쳐도 이전 구독부터 닫는다.
 let stopWatching: (() => void) | undefined;
 
-function watchBroadcast({ connection: publish, live, arena }: {
+function watchBroadcast({ connection: publish, live, arena, version }: {
+  version?: string;
   connection: (state: ConnectionState) => void;
   live: (state: LiveState, pool: PoolStore) => void;
   arena?: {
@@ -99,6 +110,8 @@ function watchBroadcast({ connection: publish, live, arena }: {
   let streamTimer: number | undefined;
   let sampleTimer: number | undefined;
   let delaySeconds = 1;
+  let updating = false;
+  let draining: ArenaSync["snapshot"] | undefined;
   let pageHidden = false;
   let disposed = false;
 
@@ -117,9 +130,14 @@ function watchBroadcast({ connection: publish, live, arena }: {
     window.clearTimeout(sampleTimer);
   }
 
+  function updateNotice(delaySeconds?: number) {
+    publish({ status: "updating", delaySeconds, retry: connect, draining });
+  }
+
   function connect() {
     if (disposed) return;
     disconnect();
+    if ((updating || draining) && (pageHidden || document.hidden || !navigator.onLine)) return updateNotice();
     if (pageHidden || document.hidden) return publish({ status: "paused" });
     if (!navigator.onLine) return publish({ status: "offline" });
 
@@ -130,14 +148,47 @@ function watchBroadcast({ connection: publish, live, arena }: {
     let openedAt = Infinity;
     let pending: ArenaSync | null = null;
     let measured = false;
-    publish({ status: "connecting" });
+    if (updating || draining) updateNotice();
+    else publish({ status: "connecting" });
 
     function retry() {
       if (session !== generation) return;
       disconnect();
       retryTimer = window.setTimeout(connect, delaySeconds * 1000);
-      publish({ status: "retrying", delaySeconds, retry: connect });
+      if (updating || draining) updateNotice(delaySeconds);
+      else publish({ status: "retrying", delaySeconds, retry: connect });
       delaySeconds = Math.min(delaySeconds * 2, 16);
+    }
+
+    if (updating) {
+      sampleTimer = window.setTimeout(retry, TIMEOUT_MS);
+      void readyVersion(controller.signal).then(ready => {
+        if (session !== generation) return;
+        if (!ready) return retry();
+        if (version && ready !== version) {
+          disconnect();
+          if (claimReload(ready)) window.location.reload();
+          else publish({ status: "updating", manualLoad: true, retry: () => window.location.reload() });
+          return;
+        }
+        updating = false;
+        connect();
+      }).catch(retry);
+      return;
+    }
+
+    function checkRuntime(sync: ArenaSync) {
+      const runtime = sync.snapshot.runtime;
+      if (!runtime) return true;
+      version ??= runtime.version ?? undefined;
+      if (runtime.phase !== "SWITCHING" && runtime.version === version) {
+        draining = runtime.phase === "DRAINING" ? sync.snapshot : undefined;
+        return true;
+      }
+      draining = undefined;
+      updating = true;
+      connect();
+      return false;
     }
 
     async function measure() {
@@ -159,6 +210,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
           sampleTimer = window.setTimeout(measure, 1000);
           return;
         }
+        if (!checkRuntime(sync)) return;
         measured = true;
         if (streaming) delaySeconds = 1;
         // 홈은 현재 조회만 성공한 동안 LIVE를 표시하지 않는다.
@@ -183,7 +235,7 @@ function watchBroadcast({ connection: publish, live, arena }: {
           window.clearTimeout(streamTimer);
           streaming = true;
           if (measured) delaySeconds = 1;
-          if (sync) playback.update(sync);
+          if (sync && checkRuntime(sync)) playback.update(sync);
         } catch {
           retry();
         }

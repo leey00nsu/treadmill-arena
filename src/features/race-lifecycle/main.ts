@@ -8,7 +8,12 @@ import { tickMarquee } from "../../entities/marquee/timeline";
 import * as schema from "../../shared/db/schema";
 import { monitorBatch, openOperationLog, PRUNE_BATCH_SIZE, type OperationRecorder } from "../../shared/operation-events";
 import { runRaceLoop } from "./loop";
-import { createPublisher } from "./publication";
+import { createPublisher, probeReplay } from "./publication";
+import { pruneReplayVolume, replayReferences } from "./replay-retention";
+import { lockRuntime } from "./runtime";
+import { localRunner, runtimeId } from "./runtime-config";
+import { instance } from "./runtime-health";
+import { monitorRuntime, runtimeConnection } from "./runtime-monitor";
 import { processSpectatorActivity } from "./spectator-activity";
 import { createRaceStore } from "./store";
 
@@ -41,6 +46,9 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
   pool.on("error", () => console.error(job + " DB 연결이 끊어졌습니다."));
   const db = drizzle(pool, { schema });
   const workerId = randomUUID();
+  const localMarquee = (stopping = false) => db.transaction(async tx => {
+    if (!(await lockRuntime(tx)).deployment) await tickMarquee(tx, { workerId, stopping });
+  });
   try {
     while (!signal.aborted) {
       try {
@@ -58,7 +66,7 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
         }
         await monitorBatch(log, jobs[job], signal, async () => {
           if (job === "전광판") {
-            await tickMarquee(db, { workerId });
+            await localMarquee();
             return 0;
           }
           if (job === "정산") {
@@ -77,9 +85,28 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
     }
   } finally {
     if (job === "전광판") {
-      await tickMarquee(db, { workerId, stopping: true })
+      await localMarquee(true)
         .catch(() => console.error("전광판 종료 시각을 저장하지 못했습니다."));
     }
+    await pool.end();
+  }
+}
+
+async function maintainReplays(connectionString: string, root: string, signal: AbortSignal) {
+  const pool = new Pool({
+    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
+  });
+  pool.on("error", () => console.error("재생 파일 정리 DB 연결이 끊어졌습니다."));
+  try {
+    while (!signal.aborted) {
+      try {
+        await pruneReplayVolume(root, ids => replayReferences(pool, ids), signal);
+      } catch {
+        if (!signal.aborted) console.error("재생 파일 정리를 다음 주기에 다시 시도합니다.");
+      }
+      await sleep(60_000, undefined, { signal }).catch(() => {});
+    }
+  } finally {
     await pool.end();
   }
 }
@@ -88,13 +115,33 @@ async function main() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("Missing database configuration.");
   const publisher = createPublisher(process.env);
+  const local = localRunner(process.env);
+  const { RUNTIME_VERSION, RACE_INTERNAL_ORIGIN } = process.env;
+  const runner = runtimeId(RUNTIME_VERSION) ? instance("runner", RUNTIME_VERSION) : null;
+  if (!local && (!runner || !publisher.volume || !RACE_INTERNAL_ORIGIN)) throw new Error("Missing managed configuration.");
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   const log = openOperationLog(connectionString, "RUNNER");
   const maintenance = maintainLog(log, shutdown.signal);
-  const marquee = runBatch(connectionString, shutdown.signal, "전광판", log.recorder);
+  const replays = publisher.volume && maintainReplays(connectionString, publisher.volume, shutdown.signal);
+  let lastAdvance = performance.now();
+  let advancing = false;
+  const marquee = runner
+    ? monitorRuntime(runtimeConnection(connectionString), runner, shutdown.signal, {
+      healthy: () => advancing && performance.now() - lastAdvance < 18_000,
+      probe: (web, signal) => probeReplay(publisher.volume!, RACE_INTERNAL_ORIGIN!, web, signal),
+    })
+    : runBatch(connectionString, shutdown.signal, "전광판", log.recorder);
+  // Two preparation attempts take at most 14s. Stop advertising readiness when
+  // the race loop cannot make progress, even if the separate probe still works.
+  const watchdog = setInterval(() => {
+    if (performance.now() - lastAdvance > 30_000) {
+      console.error("경주 실행기가 응답하지 않습니다.");
+      process.exit(1);
+    }
+  }, 1000);
   const settlements = runBatch(connectionString, shutdown.signal, "정산", log.recorder);
   const achievements = runBatch(connectionString, shutdown.signal, "업적", log.recorder);
   try {
@@ -107,22 +154,27 @@ async function main() {
       client.on("error", () => console.error("경주 DB 연결이 끊어졌습니다."));
       try {
         await client.connect();
-        const store = createRaceStore(drizzle(client, { schema }));
-        await runRaceLoop(store, publisher.prepare, shutdown.signal, undefined, log.recorder);
+        const store = createRaceStore(drizzle(client, { schema }), undefined, runner ?? "local");
+        await runRaceLoop(store, publisher.prepare, shutdown.signal, undefined, log.recorder, () => {
+          lastAdvance = performance.now();
+          advancing = true;
+        });
       } catch {
         if (!shutdown.signal.aborted) {
           log.recorder.database("RACE", false);
           console.error("경주 DB 처리를 다시 시도합니다.");
         }
       } finally {
+        advancing = false;
         await client.end();
       }
       if (!shutdown.signal.aborted) await sleep(1000, undefined, { signal: shutdown.signal }).catch(() => {});
     }
   } finally {
     stop();
+    clearInterval(watchdog);
     publisher.close();
-    await Promise.all([settlements, achievements, marquee, maintenance]);
+    await Promise.all([settlements, achievements, marquee, maintenance, replays]);
     await log.recorder.flush();
     await log.close();
     process.off("SIGINT", stop);

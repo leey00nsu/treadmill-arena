@@ -1,0 +1,95 @@
+# 배포 시 같은 이미지 digest와 버전을 고정한다. DB, 프록시 네트워크와 볼륨은 앱 밖에서 유지한다.
+x-app: &app
+  image: ${RUNTIME_IMAGE:?RUNTIME_IMAGE}
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+
+x-runtime: &runtime
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL}
+  RUNTIME_VERSION: ${RUNTIME_VERSION:?RUNTIME_VERSION}
+  RACE_STORAGE_MODE: volume
+  RACE_VOLUME_DIR: /data/replays
+
+services:
+  migrate:
+    <<: *app
+    command: ["node", "out/init/scripts/runtime/init.js"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL}
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+
+  web:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *runtime
+      NEXT_MANUAL_SIG_HANDLE: "1"
+      RUNTIME_DEPLOY_TOKEN: ${RUNTIME_DEPLOY_TOKEN:?RUNTIME_DEPLOY_TOKEN}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+    volumes:
+      - replays:/data/replays:ro
+    networks:
+      database:
+      internal:
+        aliases: [arena-web]
+      proxy:
+    # Coolify에서 이 포트에만 HTTPS 도메인을 연결한다. SSE에 버퍼링·압축을 적용하지 않는다.
+    expose: ["3000"]
+    labels:
+      traefik.docker.network: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
+    healthcheck:
+      # 실행기 시작 조건은 웹 생존이다. 배포 완료는 별도로 /api/runtime/ready에서 확인한다.
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/api/runtime/live')
+          .then(r => r.json()).then(r => process.exit(r.status === 'live' && r.version === process.env.RUNTIME_VERSION ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  runner:
+    <<: *app
+    depends_on:
+      web:
+        condition: service_healthy
+    command: ["node", "out/race/features/race-lifecycle/main.js"]
+    environment:
+      <<: *runtime
+      RACE_INTERNAL_ORIGIN: http://arena-web:3000
+    volumes:
+      - replays:/data/replays
+    networks: [database, internal]
+    labels:
+      traefik.enable: "false"
+
+networks:
+  internal:
+    internal: true
+  database:
+    external: true
+    name: ${RUNTIME_DB_NETWORK:?RUNTIME_DB_NETWORK}
+  proxy:
+    external: true
+    name: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
+
+volumes:
+  replays:
+    external: true
+    name: ${RUNTIME_REPLAY_VOLUME:?RUNTIME_REPLAY_VOLUME}

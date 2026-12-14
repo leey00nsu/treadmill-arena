@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261211113242WVQBLW-always-on-runtime`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261211113242WVQBLW-always-on-runtime/decisions.md
+- **Feature 리뷰 Decision**: decision: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 75a1351901663410d92c93df5889cd8674588f5d
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: bae06ee8b981197df1057004f34ce685e12c5191
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,98 @@
 
 ---
 
+- [DONE][PRD-ARCH-REPLAY] T-261211113242WVQBLW-always-on-runtime-01 영구 볼륨 게시와 재생 파일 수명 관리
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-2. 외부 S3 없이 검증된 파일을 읽고 24시간이 지난 종료 경기만 정리한다.
+  - Checklist:
+    - [x] 파일 게시·제공·정리, 기존 S3 호환과 원장 보존 검사
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-02 DB 배포 상태와 경기 편성·정산 경계
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-3/5/7. 재시작과 경합에서도 정산 및 결과 표시를 마치기 전 교체되지 않는다.
+  - Checklist:
+    - [x] Drizzle 마이그레이션, 전이·만료·중복 방지와 격리 DB 검증
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-03 런타임 준비 확인과 배포 제어
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-3/7/8. 웹·실행기·저장소 이상과 중단을 구별하며 복구 후 한 번만 재개한다.
+  - Checklist:
+    - [x] 준비 확인, 배포 요청과 송출 중단·복구, 운영 기록 검사
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-04 업데이트 안내와 관전 재연결
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-4/6. 홈·경기장이 현재 결과를 유지하고 자동 재연결하며 베팅을 재전송하지 않는다.
+  - Checklist:
+    - [x] SSE와 재접속 상태, 픽셀 안내, 수동 재시도 및 중복 갱신 검사
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-05 운영 이미지와 Coolify Compose 구성
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-1/2/4. 별도 PostgreSQL 17과 영구 볼륨을 사용해 두 경기를 진행한다.
+  - Checklist:
+    - [x] 비밀값 없는 빌드, 마이그레이션·시드·기동 순서 및 프록시 확인
+  - Docs:
+    - docs:agents/constitution.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-06 버전 고정 자동 배포와 실패 복구
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-5/7/8. 빌드 실패 시 현행 유지, 중복 배포 차단과 이전 버전 복귀가 가능하다.
+  - Checklist:
+    - [x] Actions, Coolify 연동, 최초 설치·독립 관리 작업을 통한 복구와 운영 절차를 로컬 대역으로 검사
+  - Docs:
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261211113242WVQBLW-always-on-runtime-07 두 버전 통합 복구와 관전 검증
+  - Date: 2026-12-14
+  - Acceptance:
+    - AC-1~8. 격리 Compose 환경에서 최초 설치, 교체·장애·복구와 데이터 보존을 재현한다.
+  - Checklist:
+    - [x] 반복 실행 가능한 격리 통합 검사와 수동 브라우저 확인, 테스트 자원 정리
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Knowledge Publication
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +179,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-14 구현 결과와 화면 비교, 검증 결과를 공유하고 사용자 A로 구현 승인을 받았다. 로컬 검증 후 main 스쿼시 병합은 별도 승인한다.
 
 ### 테스트 실행 기록
 
@@ -98,6 +191,21 @@
 
 | 명령어 | 마지막 실행(로컬, YYYY-MM-DD) | 결과 |
 | --- | --- | --- |
-| `{실행한 테스트 명령어}` | `-` | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-14 | PASS  |
+| `pnpm typecheck` | 2026-12-14 | PASS  |
+| `pnpm build` | 2026-12-14 | PASS DB 없이 성공, Edge의 Node API 경고 7건 |
+| `pnpm test:auth` | 2026-12-14 | PASS 7 |
+| `pnpm test:props` | 2026-12-14 | PASS 20 |
+| `pnpm test:race` | 2026-12-14 | PASS 314 |
+| `pnpm test:wallet` | 2026-12-14 | PASS 39 |
+| `pnpm test:betting` | 2026-12-14 | PASS 3 |
+| `pnpm exec tsx --conditions=react-server --test tests/runtime-db.test.ts` | 2026-12-14 | PASS 3 |
+| `pnpm exec tsx --conditions=react-server --test tests/admin-db.test.ts` | 2026-12-14 | PASS 13 |
+| `pnpm exec tsx --conditions=react-server --test tests/achievements-db.test.ts` | 2026-12-14 | PASS 22 |
+| `pnpm exec tsx --conditions=react-server --test tests/marquee-db.test.ts` | 2026-12-14 | PASS 9 |
+| `pnpm exec tsx --conditions=react-server --test tests/betting-db.test.ts` | 2026-12-14 | PASS 24 |
+| `pnpm exec tsx --conditions=react-server --test tests/wallet-db.test.ts` | 2026-12-14 | PASS 12 |
+| `node scripts/runtime/verify.mjs` | 2026-12-14 | PASS 로컬 두 버전과 Chrome 네 탭, [실측 화면](artifacts/change-report.html#verified) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:db8ef2bbc099f455f6a1460018a73f7af6b3d0aa28e4b28c52f1cb848dbbaaeb -->

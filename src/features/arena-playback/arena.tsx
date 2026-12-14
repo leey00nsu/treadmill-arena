@@ -27,6 +27,7 @@ import { ArenaHeader } from "./arena-header";
 import { ArenaStage } from "./arena-stage";
 import { createViewReporter } from "./view-reporter";
 import { watchArena, type ArenaState } from "./controller";
+import { DrainNotice, UpdateNotice } from "./update-notice";
 import { RaceStatus } from "./race-status";
 import { serverTimeAt, type ArenaSync, type MetricsStore } from "./sync";
 import styles from "./arena.module.css";
@@ -160,7 +161,8 @@ function StandbyMarquee({ board, sync, sound }: { board: MarqueeBoard; sync: Are
 function Notice({ state, reward, sound }: { state: ArenaState; reward: ReactNode; sound: Feedback["sound"] }) {
   return (
     <PixelPanel className={styles.message} role="status">
-      <PixelIcon name={state.status === "live" ? "flag" : "square-alert"} size={40} />
+      {state.status === "updating" ? <UpdateNotice state={state} />
+        : <PixelIcon name={state.status === "live" ? "flag" : "square-alert"} size={40} />}
       {state.status === "connecting" && <p>현재 경기를 확인하고 있습니다.</p>}
       {state.status === "paused" && <p>화면으로 돌아오면 중계를 다시 연결합니다.</p>}
       {state.status === "offline" && <p>오프라인입니다. 네트워크가 복구되면 다시 연결합니다.</p>}
@@ -179,12 +181,12 @@ function Notice({ state, reward, sound }: { state: ArenaState; reward: ReactNode
           {state.sync.snapshot.status === "CANCELLED" && <p>전액 환불 대상입니다. 다음 경기 편성을 기다려 주세요.</p>}
         </>
       )}
-      {reward}
+      {state.status !== "updating" && reward}
     </PixelPanel>
   );
 }
 
-export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }) {
+export function Arena({ login, reward, version }: { version?: string; login: ReactNode; reward: ReactNode }) {
   const [state, setState] = useState<ArenaState>({ status: "connecting" });
   const [events] = useState(() => new ArenaEvents());
   const [audio] = useState(() => new ArenaAudio());
@@ -195,7 +197,7 @@ export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }
   const [golden] = useState(() => new GoldenBoard());
   const book = useBets(state.status === "live" ? state.sync : null, golden);
   const { crowd, stopCrowd, retainCrowd } = feedback;
-  useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd, golden), [crowd, stopCrowd, retainCrowd, golden]);
+  useEffect(() => watchArena(setState, crowd, stopCrowd, retainCrowd, golden, version), [crowd, stopCrowd, retainCrowd, golden, version]);
   const sync = state.status === "live" ? state.sync : null;
   const race = sync?.snapshot;
   // Keep a successful view across Broadcast unmounts on hide and reconnect.
@@ -231,6 +233,7 @@ export function Arena({ login, reward }: { login: ReactNode; reward: ReactNode }
     <main className={`${theme.theme} ${styles.arena}`} data-reduced={feedback.reduced}>
       <div className={styles.board}>
         <ArenaHeader page="경기장" feedback={feedback}><ArenaAccount book={book} /></ArenaHeader>
+        {race?.runtime?.phase === "DRAINING" && <DrainNotice race={race} />}
         <ArenaPanels tabs={tabs} book={book} playing={playing} live={state.status === "live"}>
           {state.status === "live" && playing ? (
             <Broadcast audience={state.audience} key={race.roundNumber} selection={selection} race={race} sync={state.sync}

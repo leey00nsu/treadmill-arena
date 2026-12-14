@@ -1,0 +1,480 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { Pool } from "pg";
+import { control, readiness } from "../src/app/api/runtime/handler";
+import { instance, pulseRuntime } from "../src/features/race-lifecycle/runtime-health";
+import { processPendingAchievements } from "../src/entities/achievements/store.server";
+import { settlePending } from "../src/entities/betting/settlement";
+import { placeBet } from "../src/entities/betting/store";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
+import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
+import { createCheerStore } from "../src/features/race-lifecycle/current.server";
+import {
+  readRuntimeState, transitionRuntime, type RuntimeCommand,
+} from "../src/features/race-lifecycle/runtime";
+import { processSpectatorActivity } from "../src/features/race-lifecycle/spectator-activity";
+import { createRaceStore } from "../src/features/race-lifecycle/store";
+import { createDatabaseConnection } from "../src/shared/db/connection";
+import { racers } from "../src/shared/db/schema";
+import { raceTiming } from "../src/shared/replay/timing";
+
+const url = URL.parse(process.env.RUNTIME_TEST_DATABASE_URL ?? "");
+if (!url || !["postgres:", "postgresql:"].includes(url.protocol) || url.hostname !== "127.0.0.1" ||
+    !url.port || url.search || url.hash || !/^\/runtime_test_[a-f0-9]+$/.test(url.pathname) ||
+    process.env.DATABASE_URL !== url.href || process.env.RUNTIME_TEST_DATABASE_URL !== url.href) {
+  throw new Error("Both URLs must target the same isolated loopback runtime_test_<hex> database.");
+}
+const oracle = new Pool({ connectionString: url.href });
+const first = createDatabaseConnection(url.href);
+const second = createDatabaseConnection(url.href);
+const { db } = first;
+before(async () => {
+  const { rows: [r] } = await oracle.query(`
+    select current_database() as name, current_setting('server_version_num')::int as version,
+      (select count(*)::int from runtime_deployment) as deployments, (select count(*)::int from races) as races
+  `);
+  assert.equal(r.name, url.pathname.slice(1));
+  assert.ok(r.version >= 170000 && r.version < 180000);
+  assert.deepEqual([r.deployments, r.races], [0, 0]);
+  await db.insert(racers).values(getBaseRacerSeedRows().slice(0, 8));
+});
+after(async () => { await Promise.all([first.close(), second.close(), oracle.end()]); });
+
+const change = (cmd: RuntimeCommand) => transitionRuntime(db, cmd);
+const advance = () => createRaceStore(db).advance();
+const raceCount = async () => (await oracle.query("select count(*)::int as n from races")).rows[0].n;
+const latest = async () => (await oracle.query(`
+  select id,status,betting_ends_at,finished_at,cancelled_at,round_number::int as round,
+    array(select racer_id from race_entries where race_id=r.id order by lane_index) as lanes
+  from races r order by round_number desc limit 1`)).rows[0] as {
+    id: string; status: string; betting_ends_at: Date; finished_at: Date | null; cancelled_at: Date | null;
+    round: number; lanes: string[];
+  };
+const identity = (generation: number) => ({ generation, requestId: "d" + generation, targetVersion: "v" + generation });
+const request = (generation: number, currentVersion: string): RuntimeCommand => ({
+  kind: "request", requestId: "d" + generation, expectedGeneration: generation - 1, targetVersion: "v" + generation, currentVersion,
+});
+const switching = (generation: number) => change({ kind: "switch", ...identity(generation) });
+async function signal(generation: number, version: string) {
+  const instances = { web: randomUUID(), runner: randomUUID() };
+  await oracle.query(`
+    insert into runtime_signal(role,instance_id,generation,version,started_at,seen_at,ready_at)
+    values ('web',$1,$3,$4,now(),now(),now()),('runner',$2,$3,$4,now(),now(),now())
+    on conflict (role) do update set instance_id=excluded.instance_id,generation=excluded.generation,version=excluded.version,
+      started_at=now(),seen_at=now(),ready_at=now(),stopped_at=null`, [instances.web, instances.runner, generation, version]);
+  return instances;
+}
+
+test("초기 폐쇄, 세대별 중복·만료·취소, 교체 실패와 독립 복귀", async () => {
+  assert.equal((await readRuntimeState(db)).phase, "SWITCHING");
+  await advance();
+  assert.equal(await raceCount(), 0);
+  assert.equal((await change(request(1, "v0"))).outcome, "conflict");
+  const local = new Error("roll back local run");
+  await assert.rejects(db.transaction(async tx => {
+    await createRaceStore(tx, undefined, "local").advance();
+    assert.equal((await readRuntimeState(tx)).deployment, null);
+    assert.equal((await tx.execute("select id from races")).rowCount, 1);
+    throw local;
+  }), local);
+  const install = { kind: "install", requestId: "d1", expectedGeneration: 0, targetVersion: "v1" } as const;
+  assert.deepEqual((await Promise.all([change(install), transitionRuntime(second.db, install)]))
+    .map(r => r.outcome).sort(), ["applied", "replay"]);
+  await createRaceStore(db, undefined, "local").advance();
+  assert.equal(await raceCount(), 0);
+  const activate = { kind: "activate", ...identity(1), version: "v1", instances: await signal(0, "v1") } as const;
+  assert.equal((await change(activate)).outcome, "waiting");
+  const open = { ...activate, instances: await signal(1, "v1") };
+  assert.equal((await change(open)).state.phase, "ACTIVE");
+  assert.equal((await change(open)).outcome, "replay");
+  const draining = await change(request(2, "v1"));
+  assert.equal(draining.state.phase, "DRAINING");
+  assert.ok(draining.deployment?.deadlineAt);
+  assert.equal(draining.deployment.deadlineAt.getTime() - draining.deployment.requestedAt.getTime(), 300_000);
+  assert.equal((await change({ ...request(2, "v1"), targetVersion: "other" })).outcome, "conflict");
+  assert.equal((await change({ kind: "cancel", ...identity(2) })).state.currentVersion, "v1");
+  assert.equal((await switching(2)).outcome, "conflict");
+  assert.equal((await change(request(3, "v1"))).outcome, "applied");
+  assert.equal((await change(request(2, "v1"))).deployment?.status, "CANCELLED");
+  assert.equal((await change(open)).outcome, "conflict");
+  await oracle.query("update runtime_deployment set deadline_at=now() where generation=3");
+  assert.equal((await switching(3)).state.deployment?.status, "EXPIRED");
+  await change(request(4, "v1"));
+  assert.equal((await switching(4)).outcome, "applied");
+  assert.equal((await switching(4)).outcome, "replay");
+  await oracle.query("update runtime_deployment set deadline_at=now() where generation=4");
+  assert.equal((await change({ kind: "cancel", ...identity(4) })).outcome, "conflict");
+  const rollback = { kind: "rollback", ...identity(4), reason: "READINESS_FAILED" } as const;
+  const target = { kind: "activate", ...identity(4), version: "v4", instances: await signal(4, "v4") } as const;
+  assert.equal((await change(rollback)).outcome, "applied");
+  assert.equal((await change(rollback)).outcome, "replay");
+  assert.equal((await change(target)).outcome, "conflict");
+  assert.equal((await change({ ...target, version: "v1" })).outcome, "waiting");
+  assert.equal((await change({ kind: "fail", ...identity(4), version: "v1", reason: "ROLLBACK_FAILED" }))
+    .state.phase, "SWITCHING");
+  await advance();
+  assert.equal(await raceCount(), 0);
+  const restored = { ...target, version: "v1", instances: await signal(4, "v1") };
+  assert.equal((await change(restored)).outcome, "conflict");
+  const recovered = await change({ ...restored, kind: "recover" });
+  assert.equal(recovered.state.currentVersion, "v1");
+  assert.equal(recovered.deployment?.rollbackReason, "READINESS_FAILED");
+  assert.deepEqual((await oracle.query(`
+    select generation,status,reason,completed_at is not null as done from runtime_deployment order by generation
+  `)).rows, [
+    { generation: 1, status: "SUCCEEDED", reason: null, done: true },
+    { generation: 2, status: "CANCELLED", reason: "CANCELLED", done: true },
+    { generation: 3, status: "EXPIRED", reason: "DRAIN_TIMEOUT", done: true },
+    { generation: 4, status: "ROLLED_BACK", reason: "ROLLBACK_FAILED", done: true },
+  ]);
+});
+
+async function shiftEnd(secondsAgo: number) {
+  await oracle.query(`
+    update races set created_at=created_at-d, betting_ends_at=betting_ends_at-d,
+      attempt_expires_at=attempt_expires_at-d, published_at=published_at-d,
+      race_starts_at=race_starts_at-d, race_ends_at=race_ends_at-d, finished_at=finished_at-d
+    from (select id as rid,race_ends_at-now()+$1*interval '1 second' d
+      from races order by round_number desc limit 1) x where id=rid`, [secondsAgo]);
+}
+
+async function lockRound() {
+  await oracle.query(`update races set created_at=now()-interval '61 seconds', betting_ends_at=now()-interval '1 second'
+    where status='BETTING'`);
+  const lease = await advance();
+  assert.ok(lease);
+  return lease;
+}
+
+async function publish(lease: Awaited<ReturnType<typeof lockRound>>, order: string[]) {
+  assert.equal(await createRaceStore(second.db).publish(lease, {
+    replayUrl: "/replay.gz", fallsUrl: "/falls.json",
+    result: {
+      ...raceTiming(1200), racerIds: lease.input.entrants.map(e => e.id), track: lease.trackConfig,
+      eliminations: [], falls: [], rankings: order.map((racerId, i) =>
+        ({ racerId, rank: i + 1, progressMeters: order.length - i, eliminatedAtTick: null })),
+    },
+  }), true);
+}
+
+async function player(id: string, raceId: string, racerId: string, amount: 5 | 10) {
+  const requestId = randomUUID();
+  await oracle.query('insert into "user"(id,name,email,points) values ($1,$1,$2,50)', [id, id + "@example.invalid"]);
+  await db.transaction(tx => placeBet(tx, { user: { id } }, { requestId, raceId, racerId, amount, allIn: false }));
+  const { rows: [bet] } = await oracle.query("select id from bets where user_id=$1", [id]);
+  return { id, requestId, betId: bet.id as string };
+}
+
+async function golden(userId: string, raceId: string, racerId: string, accepted: boolean) {
+  const login = { userId, token: randomUUID(), scope: "test" };
+  await oracle.query(`insert into session(id,token,user_id,expires_at,updated_at)
+    values ($1,$1,$2,now() at time zone 'UTC' + interval '1 hour',now())`, [login.token, userId]);
+  await oracle.query("insert into player_profile(user_id,nickname) values ($1,$2)", [userId, "응원" + userId]);
+  const requestId = randomUUID();
+  const input = { raceId, racerId, requestId, golden: true, expectedPrice: 10, proof: "test", scope: "test", phrase: "WIN" };
+  let broadcasts = 0;
+  const store = createCheerStore(() => oracle);
+  const receiver = () => createCheerReceiver(store, () => "seat", () => { broadcasts++; });
+  const response = await receiver()(login, input);
+  assert.equal(response.status, accepted ? 200 : 409);
+  if (accepted) {
+    const at = new Date();
+    await store.recordBroadcast!(userId, requestId, at);
+    await store.recordBroadcast!(userId, requestId, new Date(at.getTime() + 100));
+    assert.equal((await receiver()(login, input)).status, 200);
+    assert.equal((await oracle.query("select broadcast_at from achievement_reaction where request_id=$1", [requestId]))
+      .rows[0].broadcast_at.getTime(), at.getTime());
+  }
+  assert.equal(broadcasts, accepted ? 1 : 0);
+  return requestId;
+}
+
+async function failCredit() {
+  await oracle.query(`
+    create function reject_credit() returns trigger language plpgsql as $$
+    begin raise exception 'injected credit failure'; end $$;
+    create trigger reject_credit before insert on point_ledger for each row
+      when (new.type in ('PAYOUT','REFUND')) execute function reject_credit();`);
+  try {
+    assert.equal(await settlePending(db), 1);
+    assert.equal((await oracle.query("select count(*)::int as n from bets where status='PENDING'")).rows[0].n, 1);
+    assert.equal((await oracle.query('select count(*)::int as n from "user" where reserved_payout>0')).rows[0].n, 1);
+  } finally {
+    await oracle.query("drop trigger reject_credit on point_ledger; drop function reject_credit()");
+  }
+}
+
+async function restartWorkers() {
+  const restarted = createDatabaseConnection(url!.href);
+  try {
+    const peers = [second.db, restarted.db];
+    for (const worker of [settlePending, processSpectatorActivity]) {
+      assert.deepEqual(await Promise.all(peers.map(peer => worker(peer))), [0, 0]);
+    }
+    for (const r of await Promise.all(peers.map(peer => processPendingAchievements(peer)))) assert.equal(r.failed, 0);
+    assert.deepEqual(await processPendingAchievements(restarted.db), { failed: 0, processed: 0, remaining: 0 });
+  } finally {
+    await restarted.close();
+  }
+}
+
+// Fixed before injecting failures. 1st pays 3x, 5th pays zero, cancellation returns principal.
+// A cancelled preparation never reaches RACING, so a golden cheer costs and refunds 0P.
+const expected = [
+  { id: "A", rank: 1, stake: 5, status: "WON", payout: 15, golden: -10, goldenRefund: 0,
+    points: 50, achievements: ["first-cheer", "intuition", "underdog"] },
+  { id: "B", rank: 5, stake: 10, status: "LOST", payout: 0, golden: 0, goldenRefund: 0,
+    points: 40, achievements: [] },
+  { id: "C", rank: null, stake: 10, status: "REFUNDED", payout: 10, golden: 0, goldenRefund: 0,
+    points: 50, achievements: [] },
+] as const;
+
+test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복구 후 정확한 원장·업적", async () => {
+  // Hold the first transaction open across the competing scheduler's start.
+  let competing: ReturnType<typeof advance> | undefined;
+  await db.transaction(async tx => {
+    assert.equal((await transitionRuntime(tx, request(5, "v1"))).outcome, "applied");
+    competing = createRaceStore(second.db).advance();
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const { rows } = await oracle.query(`
+        select pid from pg_locks where locktype='advisory' and not granted and classid=1734439525 and objid=1
+          and database=(select oid from pg_database where datname=current_database())`);
+      if (rows.length) break;
+      assert.ok(Date.now() < deadline, "second scheduler should wait for the deployment lock");
+    }
+  });
+  await competing;
+  assert.equal(await raceCount(), 0);
+  await oracle.query("update runtime_deployment set deadline_at=now() where generation=5");
+  await Promise.all([advance(), createRaceStore(second.db).advance()]);
+  assert.equal((await readRuntimeState(db)).deployment?.status, "EXPIRED");
+  assert.equal(await raceCount(), 1);
+  const race = await latest();
+  const order = ["cola-can", "watermelon", "tennis-ball", "brick", "milk-carton", "egg", "blue-duct-tape", "instant-noodle-cup"];
+  assert.deepEqual([...race.lanes].sort(), [...order].sort());
+  const cancel = (generation: number) => change({ kind: "cancel", ...identity(generation) });
+  async function drain(generation: number, status: string) {
+    assert.equal((await latest()).status, status);
+    assert.equal((await change(request(generation, "v1"))).outcome, "applied");
+    assert.equal((await switching(generation)).outcome, "waiting");
+  }
+  await drain(6, "BETTING");
+  const a = await player("A", race.id, order[0], 5);
+  const b = await player("B", race.id, order[4], 10);
+  assert.deepEqual((await latest()).betting_ends_at, race.betting_ends_at);
+  const lease = await lockRound();
+  await cancel(6);
+  await drain(7, "LOCKED");
+  await publish(lease, order);
+  await shiftEnd(-18);
+  await advance();
+  await cancel(7);
+  await drain(8, "RACING");
+  const cheer = await golden("A", race.id, order[0], true);
+  await shiftEnd(16);
+  await Promise.all([advance(), createRaceStore(second.db).advance()]);
+  assert.equal((await latest()).status, "FINISHED");
+  assert.equal(await raceCount(), 1); // finish.scheduleNext and ordinary schedule
+  await failCredit();
+  assert.equal((await switching(8)).outcome, "waiting");
+  await restartWorkers();
+  assert.equal((await switching(8)).outcome, "applied");
+  await advance();
+  assert.equal(await raceCount(), 1);
+  const resume = { kind: "activate", ...identity(8), version: "v8", instances: await signal(8, "v8") } as const;
+  assert.deepEqual((await Promise.all([change(resume), transitionRuntime(second.db, resume)]))
+    .map(r => r.outcome).sort(), ["applied", "replay"]);
+  await Promise.all([advance(), createRaceStore(second.db).advance()]);
+  assert.equal(await raceCount(), 2);
+  assert.equal((await oracle.query("select sum(total_wins)::int as wins from racers")).rows[0].wins, 1);
+
+  const next = await latest();
+  await publish(await lockRound(), next.lanes);
+  await shiftEnd(1);
+  await advance();
+  assert.equal((await latest()).status, "FINISHED");
+  assert.equal((await change(request(9, "v8"))).outcome, "applied");
+  assert.equal((await switching(8)).outcome, "conflict");
+  assert.equal((await switching(9)).outcome, "waiting");
+  await shiftEnd(15);
+  assert.equal((await switching(9)).outcome, "applied");
+  await change({ kind: "rollback", ...identity(9), reason: "DEPLOY_FAILED" });
+  assert.equal((await change({ kind: "activate", ...identity(9), version: "v8", instances: await signal(9, "v8") }))
+    .state.deployment?.status, "ROLLED_BACK");
+
+  await advance();
+  const cancelled = await latest();
+  const c = await player("C", cancelled.id, cancelled.lanes[0], 10);
+  await change(request(10, "v8"));
+  const store = createRaceStore(second.db);
+  const retry = await store.fail(await lockRound());
+  assert.ok(retry && retry.attempt === 2);
+  await store.fail(retry);
+  assert.equal((await latest()).status, "CANCELLED");
+  assert.equal((await switching(10)).outcome, "waiting");
+  await golden("C", cancelled.id, cancelled.lanes[0], false);
+  await oracle.query("update races set cancelled_at=now()-interval '15 seconds' where status='CANCELLED'");
+  await failCredit();
+  await advance();
+  assert.equal(await raceCount(), 3);
+  assert.equal((await switching(10)).outcome, "waiting");
+  await restartWorkers();
+  await restartWorkers();
+  assert.equal((await switching(10)).outcome, "applied");
+  assert.equal((await change({ kind: "fail", ...identity(10), version: "v10", reason: "UNKNOWN_RESULT" }))
+    .state.phase, "SWITCHING");
+  await advance();
+  assert.equal(await raceCount(), 3);
+  await assert.rejects(db.transaction(tx => placeBet(tx, { user: { id: "C" } }, {
+    requestId: randomUUID(), raceId: cancelled.id, racerId: cancelled.lanes[0], amount: 5, allIn: false,
+  })), { code: "BETTING_CLOSED" });
+
+  const actual = (await oracle.query(`
+    select u.id,e.final_rank as rank,b.amount as stake,b.status,b.payout,u.points,
+      coalesce((select sum(amount)::int from point_ledger where user_id=u.id and type='GOLDEN_CHEER'),0) as golden,
+      coalesce((select sum(amount)::int from point_ledger where user_id=u.id and type='GOLDEN_CHEER_REFUND'),0) as "goldenRefund",
+      array(select achievement_id from achievement_completion where user_id=u.id order by achievement_id) as achievements,
+      u.reserved_payout, b.settled_at is not null as settled
+    from "user" u full join bets b on u.id=b.user_id left join race_entries e on b.entry_id=e.id order by u.id`)).rows;
+  assert.deepEqual(actual, expected.map(row => ({ ...row, reserved_payout: 0, settled: true })));
+  const rows = async (query: string) => (await oracle.query({ text: query, rowMode: "array" })).rows;
+  assert.deepEqual(await rows("select user_id,type,reference_id,amount,balance_after from point_ledger order by user_id,id"), [
+    ["A", "BET", a.requestId, -5, 45], ["A", "GOLDEN_CHEER", race.id, -10, 35], ["A", "PAYOUT", a.betId, 15, 50],
+    ["B", "BET", b.requestId, -10, 40], ["C", "BET", c.requestId, -10, 40], ["C", "REFUND", c.betId, 10, 50],
+  ]);
+  assert.deepEqual(await rows(`select user_id,kind,source_id,processed_at is not null
+    from achievement_activity order by user_id,kind`), [
+    ["A", "reaction", cheer, true], ["A", "reaction-result", race.id, true], ["A", "settlement", a.betId, true],
+    ["B", "settlement", b.betId, true], ["C", "refund", c.betId, true],
+  ]);
+  assert.deepEqual(await rows(`select user_id,request_id,race_id,golden,broadcast_at is not null,processed_at is not null
+    from achievement_reaction`), [["A", cheer, race.id, true, true, true]]);
+});
+
+test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개하고 송출 중단 시간을 보존한다", async () => {
+  let web = instance("web", "v10");
+  let runner = instance("runner", "v10");
+  const token = randomUUID();
+  const post = (body?: unknown) => control(new Request("https://arena.invalid/api/runtime/control", {
+    method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), { db, self: web }, token);
+  async function check(status: string) {
+    const response = await readiness({ db, self: web });
+    assert.equal(response.status, status === "ready" ? 200 : 503);
+    assert.deepEqual(await response.json(), { status, version: "v10" });
+  }
+  const beat = () => pulseRuntime(db, runner, { verifiedWeb: web.instanceId });
+  const server = () => pulseRuntime(db, web, "web");
+  const board = async () => (await oracle.query(`
+    select remaining_ms as ms, checkpoint_at as at, workers,
+      array(select message||':'||status from marquee_order order by sequence) as queue from marquee_state
+  `)).rows[0];
+  const disconnected = createDatabaseConnection(url!.href);
+  await disconnected.close();
+  const unavailable = await readiness({ db: disconnected.db, self: web });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { status: "db_unavailable", version: "v10" });
+  await check("seed_missing");
+  await db.insert(racers).values(getBaseRacerSeedRows().slice(8));
+  await pulseRuntime(db, web, "claim");
+  await server();
+  await check("runner_unavailable");
+  await pulseRuntime(db, runner, "claim");
+  await pulseRuntime(db, runner, { verifiedWeb: null });
+  await check("storage_unavailable");
+  await beat();
+  await check("ready");
+  const instances = (await (await post()).json()).instances;
+  assert.deepEqual(instances, { web: web.instanceId, runner: runner.instanceId });
+  const recover = { ...identity(10), kind: "recover", version: "v10", instances };
+  const oldWeb = web;
+  web = instance("web", "v10");
+  await pulseRuntime(db, web, "claim");
+  await server();
+  assert.equal(await pulseRuntime(second.db, oldWeb, "stop"), "replaced");
+  await pulseRuntime(db, runner, { verifiedWeb: oldWeb.instanceId });
+  await check("storage_unavailable");
+  assert.equal((await post(recover)).status, 409);
+  await beat();
+  recover.instances = (await (await post()).json()).instances;
+  const applied = await Promise.all([post(recover), post(recover)]);
+  assert.deepEqual((await Promise.all(applied.map(r => r.json()))).map(r => r.outcome).sort(), ["applied", "replay"]);
+  assert.deepEqual((await oracle.query(`select status,reason,completed_at is not null as done
+    from runtime_deployment where generation=10`)).rows, [{ status: "SUCCEEDED", reason: "UNKNOWN_RESULT", done: true }]);
+  await Promise.all([db, second.db].map(peer => createRaceStore(peer, undefined, runner).advance()));
+  assert.equal(await raceCount(), 4);
+
+  await oracle.query(`insert into marquee_order(user_id,request_id,nickname,message,price,status,accepted_at)
+    select 'A',gen_random_uuid(),'테스트',i::text,30,'WAITING',now() from generate_series(1,3) i order by i`);
+  await beat();
+  const start = await board();
+  assert.deepEqual(start.queue, ["1:ACTIVE", "2:WAITING", "3:WAITING"]);
+  assert.equal(start.ms, 30_000);
+  await oracle.query("select pg_sleep(0.04)");
+  await pulseRuntime(db, web, "stop");
+  await check("web_unavailable");
+  const stopped = await board();
+  assert.equal(stopped.ms, 30_000 - (+stopped.at - +start.at));
+  assert.ok(stopped.ms < 30_000);
+  assert.deepEqual(stopped.workers, {});
+  await beat();
+  await oracle.query("select pg_sleep(0.04)");
+  web = instance("web", "v10");
+  await pulseRuntime(db, web, "claim");
+  await server();
+  await check("storage_unavailable");
+  await beat();
+  assert.equal((await board()).ms, stopped.ms);
+  await oracle.query("select pg_sleep(0.04)");
+  const oldRunner = runner;
+  runner = instance("runner", "v10");
+  await pulseRuntime(db, runner, "claim");
+  assert.equal(await pulseRuntime(second.db, oldRunner, { verifiedWeb: web.instanceId }), "replaced");
+  await beat();
+  assert.equal((await board()).ms, stopped.ms);
+  await check("ready");
+  assert.equal((await post(request(11, "v10"))).status, 200);
+  await oracle.query("select pg_sleep(0.04)");
+  await beat(); // web is still on the previous generation
+  assert.ok((await board()).ms < stopped.ms);
+  await server();
+  await check("ready");
+  await pulseRuntime(db, runner, "stop");
+  await check("runner_unavailable");
+  const paused = await board();
+  await server();
+  assert.deepEqual(paused.workers, {});
+  assert.deepEqual(paused.queue, start.queue);
+  assert.equal((await board()).ms, paused.ms);
+  assert.equal((await post({ kind: "switch", ...identity(11) })).status, 202);
+  assert.equal((await post({ kind: "cancel", ...identity(11) })).status, 200);
+  assert.equal((await post({ kind: "switch", ...identity(11) })).status, 409);
+
+  // Keep both old processes running after the client switches to its update UI.
+  runner = instance("runner", "v10");
+  await pulseRuntime(db, runner, "claim");
+  await server();
+  await beat();
+  await change(request(12, "v10"));
+  const raceStore = createRaceStore(second.db);
+  const retry = await raceStore.fail(await lockRound());
+  assert.ok(retry);
+  await raceStore.fail(retry);
+  await oracle.query("update races set cancelled_at=now()-interval '16 seconds' where status='CANCELLED'");
+  await server();
+  await beat();
+  assert.ok(Object.keys((await board()).workers).length);
+  assert.equal((await switching(12)).outcome, "applied");
+  const frozen = await board();
+  assert.deepEqual(frozen.workers, {});
+  for (let i = 0; i < 3; i++) {
+    await oracle.query("select pg_sleep(0.04)");
+    await server();
+    await beat();
+    assert.equal((await board()).ms, frozen.ms);
+    assert.deepEqual((await board()).workers, {});
+  }
+});

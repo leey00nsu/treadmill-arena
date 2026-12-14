@@ -2,6 +2,7 @@ import type { raceEntries, races } from "../../shared/db/schema";
 import type { Elimination } from "../../shared/replay/result";
 import { raceTiming } from "../../shared/replay/timing";
 import type { TrackSettings } from "../../shared/replay/track";
+import type { publicRuntime } from "./runtime";
 import { DISPLAY_MS } from "./transition";
 
 type Entry = Pick<typeof raceEntries.$inferSelect,
@@ -15,7 +16,19 @@ export type CurrentRace = Pick<typeof races.$inferSelect,
 > & { participantCount: number; entries: Entry[]; endTick: number | null; eliminations: Elimination[] | null };
 
 export type RaceMetrics = { raceId: string | null; viewerCount: number; participantCount: number };
-export type RaceRead = { serverTime: Date; race: CurrentRace | null };
+export type PublicRuntime = ReturnType<typeof publicRuntime>;
+export type RaceRead = {
+  serverTime: Date; race: CurrentRace | null; runtime?: PublicRuntime; drainStartedAt?: Date;
+};
+
+export function displayDeadline({ race, runtime, drainStartedAt }: RaceRead) {
+  const terminal = race?.cancelledAt ?? race?.finishedAt ?? race?.raceEndsAt;
+  if (!terminal) return;
+  const deadline = terminal.getTime() + DISPLAY_MS;
+  // Hold a visible result through settlement, without reviving an expired round.
+  if (runtime?.phase === "DRAINING" && (!drainStartedAt || +drainStartedAt < deadline)) return;
+  return deadline;
+}
 
 // JSON 열에 비공개 속성이 추가되더라도 관전 계약에 포함된 값만 내보낸다.
 function publicTrack(track: TrackSettings): TrackSettings {
@@ -36,11 +49,15 @@ function publicEntry({ racerId, laneIndex, snapshot }: Entry) {
 }
 
 // DB 시도 횟수와 무관하게 같은 라운드 내 공개 변화에만 순서를 부여한다.
-export function raceSnapshot({ serverTime, race }: RaceRead) {
+export function raceSnapshot(data: RaceRead) {
+  const { serverTime, race, runtime } = data;
   const now = serverTime.getTime();
-  const clock = { serverTime: serverTime.toISOString(), roundNumber: race?.roundNumber ?? 0 };
-  const terminal = race?.cancelledAt ?? race?.raceEndsAt;
-  if (!race || (terminal && now >= terminal.getTime() + DISPLAY_MS)) {
+  const clock = {
+    serverTime: serverTime.toISOString(), roundNumber: race?.roundNumber ?? 0,
+    ...(runtime && { runtime: { phase: runtime.phase, version: runtime.version } }),
+  };
+  const deadline = displayDeadline(data);
+  if (!race || (deadline !== undefined && now >= deadline)) {
     return { ...clock, raceId: null, status: "WAITING", bettingOpen: false, sequence: 6 } as const;
   }
 

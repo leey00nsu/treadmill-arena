@@ -2,14 +2,14 @@ import type { marqueeState } from "../../shared/db/schema";
 import { MARQUEE_DURATION_MS, type MarqueeEstimate } from "../../shared/marquee";
 
 export const HEARTBEAT_LIMIT_MS = 3000;
-export type Pulse = { workerId: string; stopping?: boolean };
+export type Pulse = { workerId: string; stopping?: boolean; interrupted?: boolean };
 
 type Clock = Pick<typeof marqueeState.$inferSelect, "workers" | "observedAt" | "checkpointAt">;
 
 export function sampleClock(state: Clock, sample: Date, pulse?: Pulse) {
   const now = Math.max(+sample, state.observedAt?.getTime() ?? 0);
   const previous = Object.entries(state.workers);
-  const workers = Object.fromEntries(previous.filter(([, at]) => now - at <= HEARTBEAT_LIMIT_MS));
+  const workers = pulse?.interrupted ? {} : Object.fromEntries(previous.filter(([, at]) => now - at <= HEARTBEAT_LIMIT_MS));
   const continuous = Object.keys(workers).length > 0;
   // Web reads can project a live interval, but never move its persisted
   // checkpoint or renew a heartbeat. An expired interval resumes unchanged.

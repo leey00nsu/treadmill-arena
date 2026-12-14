@@ -57,7 +57,7 @@ export async function databaseTime(tx: WalletTransaction) {
 type Options = { pulse?: Pulse; clock?: () => Date; owner?: string };
 
 export function withMarquee<T>(
-  db: WalletDatabase, options: Options, work: (tx: WalletTransaction, board: Board) => Promise<T>,
+  db: Pick<WalletDatabase, "transaction">, options: Options, work: (tx: WalletTransaction, board: Board) => Promise<T>,
 ) {
   return db.transaction(async tx => {
     const [saved] = await tx.select().from(state).where(eq(state.id, 1)).for("update");
@@ -116,6 +116,6 @@ export function readMarqueeBroadcast(db: WalletDatabase) {
   });
 }
 
-export function tickMarquee(db: WalletDatabase, pulse: Pulse, clock?: () => Date) {
+export function tickMarquee(db: Pick<WalletDatabase, "transaction">, pulse: Pulse, clock?: () => Date) {
   return withMarquee(db, { pulse, clock }, async () => {});
 }

@@ -843,3 +843,44 @@ test("황금 송출은 구독자 두 명의 실제 첫 enqueue에서 한 번만 
   await Promise.all(readers.map(reader => reader.cancel()));
   assert.equal(sent.length, 3);
 });
+
+test("같은 라운드의 배포 변경은 최초 조회와 SSE 순서에 반영하고 베팅 진입은 반복하지 않는다", async t => {
+  const feed = fixture(t);
+  const notices: string[] = [];
+  const active = { phase: "ACTIVE", version: "v1" } as const;
+  const draining = { ...active, phase: "DRAINING", requestId: secret } as const;
+  feed.set({ ...at(-5000), runtime: active });
+  const reader = (await feed.events(request(), async e => { notices.push(e.reason); })).body!.getReader();
+  t.after(() => reader.cancel());
+  assert.deepEqual((await event(reader, "1.1")).runtime, active);
+  await feed.poll({ ...at(-4000), runtime: draining });
+  const announced = await event(reader, "1.1");
+  assert.equal(announced.bettingOpen, true);
+  assert.deepEqual(announced.runtime, { phase: "DRAINING", version: "v1" });
+  assert.deepEqual(await (await feed.current()).json(), announced);
+  await feed.poll({ ...at(-3500), runtime: draining });
+  await feed.poll({ ...at(-3000), runtime: active });
+  assert.deepEqual((await event(reader, "1.1")).runtime, active);
+  assert.deepEqual(notices, ["ENTER"]);
+  await feed.poll({ ...at(73_000, finished), runtime: draining });
+  assert.equal((await event(reader, "1.5")).status, "RESULT");
+  await feed.poll({ ...at(100_000, finished), runtime: draining });
+  assert.equal((await (await feed.current()).json()).status, "RESULT");
+  const switching = { phase: "SWITCHING", version: "v1" } as const;
+  await feed.poll({ ...at(101_000, finished), runtime: switching });
+  assert.deepEqual((await event(reader, "1.6")).runtime, switching);
+  await feed.poll({ ...at(102_000, finished), runtime: { ...active, version: "v2" } });
+  assert.deepEqual((await event(reader, "1.6")).runtime, { phase: "ACTIVE", version: "v2" });
+});
+
+test("교체 대기 중 취소 결과는 환급이 늦어져도 유지하고 이미 끝난 경기는 되살리지 않는다", () => {
+  const runtime = { phase: "DRAINING", version: "v1" } as const;
+  for (const race of [finished, cancelled]) {
+    const end = (race.finishedAt ?? race.cancelledAt)!.getTime() + 15_000;
+    const input = { ...at(end + 100, race), runtime };
+    const held = raceSnapshot({ ...input, drainStartedAt: new Date(end - 1) });
+    assert.equal(held.status, race === finished ? "RESULT" : "CANCELLED");
+    assert.equal(raceSnapshot({ ...input, drainStartedAt: new Date(end) }).status, "WAITING");
+    assert.equal(raceSnapshot({ ...input, runtime: { ...runtime, phase: "ACTIVE" } }).status, "WAITING");
+  }
+});

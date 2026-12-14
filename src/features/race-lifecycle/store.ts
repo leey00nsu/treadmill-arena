@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "../../shared/db/connection";
-import { racers, raceEntries, races } from "../../shared/db/schema";
+import { racers, raceEntries, races, runtimeSignal } from "../../shared/db/schema";
 import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
+import { lockRuntime, signalsReady, type RuntimeState } from "./runtime";
 import { BETTING_MS, nextTransition, type Attempt } from "./transition";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -100,13 +101,28 @@ async function finish(tx: Transaction, raceId: string) {
 
 type Response = { lease: Attempt; publication?: Publication };
 
-export function createRaceStore(db: Pick<Database, "transaction">, options?: TestOptions) {
+type Runner = "local" | { version: string; instanceId: string };
+
+async function maySchedule(tx: Transaction, state: RuntimeState, runner?: Runner) {
+  if (runner === "local") return !state.deployment;
+  if (state.phase !== "ACTIVE") return false;
+  if (!runner) return true;
+  const signals = await tx.select().from(runtimeSignal);
+  const web = signals.find(s => s.role === "web");
+  return web && signalsReady(signals, { web: web.instanceId, runner: runner.instanceId },
+    state.generation, runner.version, new Date(0), new Date(await databaseTime(tx)));
+}
+
+export function createRaceStore(db: Pick<Database, "transaction">, options?: TestOptions, runner?: Runner) {
   if (options && process.env.NODE_ENV !== "test") throw new Error("Race overrides require a test environment.");
 
   // 첫 편성에는 잠글 행이 없으므로 트랜잭션 잠금으로 편성부터 직렬화한다.
   function step(response?: Response) {
     return db.transaction(async (tx): Promise<Preparation | true | null> => {
-      await tx.execute(sql`select pg_advisory_xact_lock(1734439525, 1)`);
+      const runtime = await lockRuntime(tx);
+      if (runner === "local" && runtime.deployment) return null;
+      if (runner && runner !== "local" && (runtime.phase === "SWITCHING" ||
+        runtime.currentVersion !== runner.version)) return null;
       const [race] = await tx.select({
         id: races.id, status: races.status, bettingEndsAt: races.bettingEndsAt,
         attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,
@@ -142,7 +158,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         case "wait":
           break;
         case "schedule":
-          await schedule(tx, options);
+          if (await maySchedule(tx, runtime, runner)) await schedule(tx, options);
           break;
         case "claim":
           return claim(tx, race.id, action.attempt, action.expiresAt,
@@ -167,7 +183,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           break;
         case "finish":
           await finish(tx, race.id);
-          if (action.scheduleNext) await schedule(tx, options);
+          if (action.scheduleNext && await maySchedule(tx, runtime, runner)) await schedule(tx, options);
           break;
       }
       return null;

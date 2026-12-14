@@ -17,10 +17,13 @@ const racing = { ...betting, status: "RACING", sequence: 4, bettingOpen: false,
   raceStartsAt: iso(63_000), raceEndsAt: iso(133_000), serverTime: iso(124_000),
   replayUrl: "/replay.gz", fallsUrl: "/falls.json" };
 
-function browser(t: TestContext) {
+function browser(t: TestContext, version?: string) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(performance, "now", () => 100);
+  const storage = new Map<string, string>();
   const window = Object.assign(new EventTarget(), {
+    location: { reload: t.mock.fn() },
+    sessionStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
   });
   const document = Object.assign(new EventTarget(), { hidden: false });
@@ -46,10 +49,10 @@ function browser(t: TestContext) {
       else Reflect.deleteProperty(globalThis, key);
     });
   }
-  const requests: { url: string; signal: AbortSignal; resolve: (response: Response) => void }[] = [];
+  const requests: { url: string; method: string; signal: AbortSignal; resolve: (response: Response) => void }[] = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
     const { promise, resolve } = Promise.withResolvers<Response>();
-    requests.push({ url, signal: init.signal!, resolve });
+    requests.push({ url, method: init.method ?? "GET", signal: init.signal!, resolve });
     return promise;
   });
   function visible(show: boolean) {
@@ -57,7 +60,7 @@ function browser(t: TestContext) {
     document.dispatchEvent(new Event("visibilitychange"));
   }
   const states: LandingState[] = [];
-  const stop = watchLanding(state => states.push(state));
+  const stop = watchLanding(state => states.push(state), version);
   function live() {
     const state = states.at(-1)!;
     assert.equal(state.status, "live");
@@ -319,4 +322,173 @@ test("경기장 로그인과 로그아웃은 이전 좌석을 지우고 같은 �
   }
   leave();
   assert.equal(active(), 0);
+});
+
+const activeRuntime = { phase: "ACTIVE", version: "v1" };
+const draining = { ...activeRuntime, phase: "DRAINING" };
+const switching = { ...waiting, roundNumber: 43, serverTime: iso(150_000),
+  runtime: { ...activeRuntime, phase: "SWITCHING" } };
+const restored = { ...switching, serverTime: iso(160_000), runtime: activeRuntime };
+const upgraded = { ...restored, runtime: { ...activeRuntime, version: "v2" } };
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("홈은 결과를 유지하고 교체 중 준비 실패와 조기 준비를 재시도한 뒤 대상별 한 번만 로드한다", async t => {
+  const { active, sources, requests, states, live, window, stop } = browser(t, "v1");
+  const source = sources[0];
+  source.emit("race", { ...betting, runtime: activeRuntime });
+  const seats = live().audience;
+  source.emit("race", { ...betting, serverTime: iso(1100), runtime: draining });
+  requests[0].resolve(Response.json({ ...betting, runtime: activeRuntime }));
+  await settle();
+  assert.deepEqual(live().sync.snapshot.runtime, draining);
+  assert.equal(live().audience, seats);
+  assert.equal(sources.length, 1);
+  source.emit("race", { ...racing, status: "RESULT", sequence: 5, serverTime: iso(133_000), runtime: draining,
+    winnerRacerId: "a", rankings: [{ racerId: "a", rank: 1 }, { racerId: "b", rank: 2 }] });
+  assert.equal(live().sync.snapshot.status, "RESULT");
+  source.onerror!();
+  const interrupted = states.at(-1)!;
+  assert.equal(interrupted.status, "updating");
+  assert.equal(interrupted.draining?.status, "RESULT");
+  interrupted.retry();
+  sources[1].emit("race", switching);
+  assert.equal(active(), 0);
+  assert.equal(states.at(-1)?.status, "updating");
+  assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
+  requests.at(-1)!.resolve(new Response(null, { status: 503 }));
+  await settle();
+  const delayed = states.at(-1)!;
+  assert.equal(delayed.status, "updating");
+  assert.equal(delayed.delaySeconds, 2);
+  delayed.retry();
+  async function ready(current: typeof upgraded) {
+    assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
+    requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+    await settle();
+    assert.equal(requests.at(-1)?.url, "/api/races/current");
+    requests.at(-1)!.resolve(Response.json(current));
+    await settle();
+  }
+  await ready(switching);
+  assert.equal(window.location.reload.mock.callCount(), 0);
+  t.mock.timers.tick(4000);
+  await ready(upgraded);
+  assert.equal(window.location.reload.mock.callCount(), 1);
+  source.emit("race", switching);
+  t.mock.timers.tick(60_000);
+  assert.equal(active(), 0);
+  stop();
+
+  // A stale document served again in this tab must not reload itself.
+  const leave = watchLanding(state => states.push(state), "v1");
+  sources.at(-1)!.emit("race", upgraded);
+  await ready(upgraded);
+  const manual = states.at(-1)!;
+  assert.equal(manual.status, "updating");
+  assert.equal(manual.manualLoad, true);
+  assert.equal(window.location.reload.mock.callCount(), 1);
+  assert.ok(requests.every(r => r.method === "GET"));
+  leave();
+});
+
+test("경기장 복귀는 온라인 전환과 수동 확인이 겹쳐도 시각과 좌석을 한 번만 복원한다", async t => {
+  const { active, sources, requests, window, stop, visible } = browser(t);
+  stop();
+  const states: ArenaState[] = [];
+  const leave = watchArena(state => states.push(state), () => {}, () => {}, undefined, undefined, "v1");
+  const first = sources.at(-1)!;
+  first.emit("race", { ...betting, runtime: draining });
+  first.emit("audience-self", { key: "1", proof: "old" });
+  first.emit("race", switching);
+  const stale = requests.at(-1)!;
+  visible(false);
+  assert.equal(states.at(-1)?.status, "updating");
+  assert.ok(stale.signal.aborted);
+  visible(true);
+  const manual = states.at(-1)!;
+  assert.equal(manual.status, "updating");
+  const pending = requests.at(-1)!;
+  manual.retry();
+  assert.ok(pending.signal.aborted);
+  stale.resolve(Response.json({ status: "ready", version: "v2" }));
+  pending.resolve(Response.json({ status: "ready", version: "v2" }));
+  const latest = requests.at(-1)!;
+  latest.resolve(Response.json({ status: "ready", version: "v1" }));
+  await settle();
+  assert.equal(requests.at(-2), latest);
+  requests.at(-1)!.resolve(Response.json(restored));
+  await settle();
+  assert.equal(active(), 1);
+  const fresh = sources.at(-1)!;
+  fresh.emit("race", { ...betting, roundNumber: 44, raceId: "r44", serverTime: iso(161_000), runtime: activeRuntime });
+  fresh.emit("audience-self", { key: "2", proof: "new" });
+  fresh.emit("audience", { type: "snapshot", sequence: 1,
+    members: [{ key: "2", order: 1, avatar: "default", title: null }] });
+  const live = states.at(-1)!;
+  assert.equal(live.status, "live");
+  assert.equal(serverTimeAt(live.sync, 100), 161_000);
+  assert.equal(live.audience.getProof(), "new");
+  assert.equal(live.audience.getPlacement()?.seats.filter(Boolean).length, 1);
+  assert.equal(window.location.reload.mock.callCount(), 0);
+  assert.ok(requests.every(r => r.method === "GET"));
+  leave();
+  assert.equal(active(), 0);
+});
+
+test("업데이트 확인은 16초 상한을 지키고 일반 오프라인에서는 준비 API를 호출하지 않는다", async t => {
+  const { active, sources, requests, states, window, stop } = browser(t);
+  sources[0].emit("race", betting);
+  Object.assign(navigator, { onLine: false });
+  window.dispatchEvent(new Event("offline"));
+  assert.equal(states.at(-1)?.status, "offline");
+  assert.equal(active(), 0);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(requests.map(r => r.url), ["/api/races/current"]);
+  Object.assign(navigator, { onLine: true });
+  window.dispatchEvent(new Event("online"));
+  sources.at(-1)!.emit("race", switching);
+  for (const seconds of [1, 2, 4, 8, 16, 16]) {
+    const last = requests.at(-1)!;
+    assert.equal(last.url, "/api/runtime/ready");
+    last.resolve(new Response(null, { status: 503 }));
+    await settle();
+    const state = states.at(-1)!;
+    assert.equal(state.status, "updating");
+    assert.equal(state.delaySeconds, seconds);
+    t.mock.timers.tick(seconds * 1000);
+  }
+  stop();
+  assert.ok(requests.at(-1)!.signal.aborted);
+});
+
+test("GET으로 발견한 버전 변경은 준비 버전과 실제 송출이 일치해야 하고 저장소가 차단되면 수동 갱신한다", async t => {
+  const { active, sources, requests, states, window, stop } = browser(t, "v1");
+  t.mock.method(window.sessionStorage, "setItem", () => { throw new Error("storage unavailable"); });
+  requests[0].resolve(Response.json(upgraded));
+  await settle();
+  assert.equal(active(), 0);
+  assert.equal(states.at(-1)?.status, "updating");
+  assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
+  requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+  await settle();
+  requests.at(-1)!.resolve(Response.json(restored));
+  await settle();
+  const delayed = states.at(-1)!;
+  assert.equal(delayed.status, "updating");
+  assert.equal(delayed.delaySeconds, 1);
+  delayed.retry();
+  requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+  await settle();
+  requests.at(-1)!.resolve(Response.json(upgraded));
+  await settle();
+  const manual = states.at(-1)!;
+  assert.equal(manual.status, "updating");
+  assert.equal(manual.manualLoad, true);
+  t.mock.timers.tick(60_000);
+  assert.equal(sources.length, 1);
+  assert.equal(window.location.reload.mock.callCount(), 0);
+  manual.retry();
+  assert.equal(window.location.reload.mock.callCount(), 1);
+  assert.ok(requests.every(r => r.method === "GET"));
+  stop();
 });

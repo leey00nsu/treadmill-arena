@@ -12,7 +12,7 @@ import pixel from "@/shared/ui/pixel/pixel-ui.module.css";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import styles from "./page.module.css";
 
-export function Home({ account, initialReduced }: { account: ReactNode; initialReduced: boolean }) {
+export function Home({ account, initialReduced, version }: { version?: string; account: ReactNode; initialReduced: boolean }) {
   const feedback = usePixelFeedback("home", initialReduced);
   // 동작 줄이기를 다시 꺼도 같은 화면의 첫 등장을 재생하지 않는다.
   const [skipIntro, setSkipIntro] = useState(false);
@@ -25,7 +25,7 @@ export function Home({ account, initialReduced }: { account: ReactNode; initialR
         <PixelPanel className={styles.stage}>
           <main className={styles.hero} data-intro={!skipIntro}>
             <h1><PixelArt name="hero" /></h1>
-            <LandingBroadcast reduced={feedback.reduced} />
+            <LandingBroadcast version={version} reduced={feedback.reduced} />
             <Link href="/arena" prefetch={false} onFocus={() => setSkipIntro(true)}
               className={`${pixel.frame} ${pixel.button} ${pixel.gold} ${styles.enter}`}>
               <PixelIcon name="play" size={32} />경기장 입장하기

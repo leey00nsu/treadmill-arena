@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { betReceipts, bets, collectionEquipment, collectionOwnership, raceEntries, races, user } from "@/shared/db/schema";
+import { readRuntimeState } from "@/features/race-lifecycle/runtime";
 import { DISPLAY_MS } from "@/shared/replay/timing";
 import {
   changePoints, HISTORY_PAGE_SIZE, lockWallet, parseWalletCursor, WalletError,
@@ -63,6 +64,12 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
     status: races.status, bettingEndsAt: races.bettingEndsAt, totalBetPool: races.totalBetPool,
   }).from(races).where(eq(races.id, raceId)).for("update");
   if (race?.status !== "BETTING") throw new BetConflict("BETTING_CLOSED");
+  // The switch boundary takes this same race lock. Replays above remain idempotent.
+  const runtime = await readRuntimeState(tx);
+  if ((runtime.deployment && runtime.phase === "SWITCHING") ||
+    (process.env.RUNTIME_VERSION && runtime.currentVersion !== process.env.RUNTIME_VERSION)) {
+    throw new BetConflict("BETTING_CLOSED");
+  }
   const [entry] = await tx.select({ id: raceEntries.id, userBetPool: raceEntries.userBetPool })
     .from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.racerId, racerId))).for("update");
   if (!entry) throw new BetConflict("NOT_ENTERED");

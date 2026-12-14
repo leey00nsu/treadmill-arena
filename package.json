@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "pnpm build:race && next dev",
     "build": "pnpm build:race && next build",
+    "build:init": "tsc --module Node16 --target ES2022 --resolveJsonModule --skipLibCheck --strict --outDir out/init next.config.ts scripts/runtime/init.ts scripts/runtime/manager.ts",
     "build:race": "tsc -p tsconfig.race.json",
     "race:run": "node --env-file-if-exists=.env --env-file-if-exists=.env.local out/race/features/race-lifecycle/main.js",
     "start": "next start",

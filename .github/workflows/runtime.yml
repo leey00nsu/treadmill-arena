@@ -1,0 +1,86 @@
+name: Runtime
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Explicit installation or recovery of the pending deployment
+        type: choice
+        required: true
+        options: [recover, cancel, retry, install]
+      pending:
+        description: "Pending generation:requestId from the manager (except install)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.action == 'install')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}@${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test:auth
+          pnpm test:props
+          pnpm test:race
+          pnpm test:wallet
+          pnpm test:betting
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+
+  deploy:
+    needs: build
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.build.result == 'success' ||
+      (needs.build.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.action != 'install'))
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: ${{ inputs.action == 'cancel' && 'runtime-cancel' || 'runtime-production' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Reconcile pinned Compose
+        env:
+          ACTION: ${{ inputs.action || 'deploy' }}
+          RUNTIME_IMAGE: ${{ needs.build.outputs.image }}
+          PENDING: ${{ inputs.pending }}
+          RUNTIME_MANAGER_ORIGIN: ${{ vars.RUNTIME_MANAGER_ORIGIN }}
+          RUNTIME_MANAGER_TOKEN: ${{ secrets.RUNTIME_MANAGER_TOKEN }}
+        run: node scripts/runtime/deploy.mjs

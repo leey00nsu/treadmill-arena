@@ -1,8 +1,7 @@
 import type { MarqueeEvent } from "../../shared/marquee";
 import { CHEER_LIFETIME_MS, type CheerEvent } from "../../shared/cheers";
 import { createAudience, type AudienceLogin, type ReadAudience, type ReadAudienceName } from "./audience";
-import { raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
-import { DISPLAY_MS } from "./transition";
+import { displayDeadline, raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
 
 const POLL_MS = 200;
 const KEEPALIVE_MS = 15_000;
@@ -53,10 +52,9 @@ export function createRaceFeed(
     const elapsed = Math.ceil(monotonic() - start);
     const now = data.serverTime.getTime();
     const race = data.race;
-    const terminal = race?.cancelledAt ?? race?.raceEndsAt;
     // 조회 중 마감 등을 지났을 가능성이 있으면 DB 시각으로 다시 판정한다.
     const boundaries = [race?.bettingEndsAt.getTime(), race?.raceStartsAt?.getTime(),
-      race?.raceEndsAt?.getTime(), terminal && terminal.getTime() + DISPLAY_MS];
+      race?.raceEndsAt?.getTime(), displayDeadline(data)];
     if (elapsed > 250 || boundaries.some((at) => at != null && now < at && at <= now + elapsed)) return null;
     const snapshot = raceSnapshot(data);
     return { snapshot, participantCount: race && snapshot.raceId !== null ? race.participantCount : 0 };
@@ -283,19 +281,21 @@ export function createRaceFeed(
             const next = state.snapshot;
             const changed = changedAfter(previous, next);
             const sameRace = next.raceId === previous.raceId;
+            const runtimeChanged = next.roundNumber === previous.roundNumber && next.sequence === previous.sequence &&
+              (next.runtime?.phase !== previous.runtime?.phase || next.runtime?.version !== previous.runtime?.version);
             const increased = (next.status === "BETTING" || next.status === "LOCKED") && previous.status === next.status &&
               sameRace && next.totalBetPool > previous.totalBetPool;
             const newRace = changed && !sameRace;
             const moreBettors = sameRace && state.participantCount > participantCount;
             const updateMetrics = viewerCount !== connections.size || newRace || moreBettors;
-            if (!changed && !increased && !updateMetrics && cursor === audience.sequence &&
+            if (!changed && !runtimeChanged && !increased && !updateMetrics && cursor === audience.sequence &&
                 monotonic() - lastSent < KEEPALIVE_MS) return;
             // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
             // Never let a sign chunk consume the one slot reserved for race updates.
             if ((controller.desiredSize ?? 0) <= 0 && !signBuffered) return close();
             signBuffered = false;
             let chunk = "";
-            if (changed) {
+            if (changed || runtimeChanged) {
               previous = next;
               chunk = frame(next);
             } else if (increased) {

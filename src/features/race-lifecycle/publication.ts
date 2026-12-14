@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { decodeReplayGzip } from "../../shared/replay/decode-replay";
@@ -8,6 +10,7 @@ import { raceTiming } from "../../shared/replay/timing";
 import { getTrackSettings } from "../../shared/replay/track";
 import { runRace, type RaceOutput } from "../race-simulation/server";
 import { validateResults } from "../race-simulation/validate-results";
+import { checkVolume, replayFiles, replayVolume, type ReplayFile } from "./replay-volume";
 import type { Preparation, Publication } from "./store";
 
 function baseUrl(value: string) {
@@ -62,9 +65,9 @@ export function prepareFalls(
   return { strongCollisions, falls: marked, external };
 }
 
-async function verifyPublicFile(url: string, expected: Uint8Array, signal: AbortSignal) {
+async function verifyPublicFile(url: string, expected: Uint8Array, signal: AbortSignal, web?: string) {
   const response = await fetch(url, {
-    redirect: "error", headers: { "Accept-Encoding": "identity" }, signal,
+    redirect: "error", headers: { "Accept-Encoding": "identity", ...(web && { "X-Runtime-Web": web }) }, signal,
   });
   const invalid = new Error("Invalid public replay file.");
   if (!response.body) throw invalid;
@@ -90,11 +93,53 @@ async function verifyPublicFile(url: string, expected: Uint8Array, signal: Abort
   }
 }
 
-export function createPublisher(env: Record<string, string | undefined>, execute = runRace) {
+// Read a nonce through the same route and volume as a published replay. Interrupted
+// probes use the ordinary UUID layout so orphan retention can collect them.
+export async function probeReplay(root: string, origin: string, web: string, signal: AbortSignal) {
+  const id = randomUUID();
+  const directory = join(root, id);
+  const file = join(directory, "falls.json");
+  const body = Buffer.from(JSON.stringify(randomUUID()));
+  await checkVolume(root);
+  await mkdir(directory);
+  try {
+    await writeFile(file, body, { flag: "wx", signal });
+    await verifyPublicFile(new URL(`/api/replays/${id}/falls.json`, origin).href, body, signal, web);
+  } finally {
+    await unlink(file).catch(() => {});
+    await rmdir(directory);
+  }
+}
+
+type FileData = { name: ReplayFile; body: Uint8Array };
+
+function createStorage(env: Record<string, string | undefined>) {
   function required(name: string) {
     const value = env[name];
     if (!value?.trim()) throw new Error("Missing race storage configuration.");
     return value;
+  }
+
+  const root = replayVolume(env);
+  if (root) {
+    const origin = new URL(baseUrl(required("RACE_INTERNAL_ORIGIN")));
+    if (origin.pathname !== "/") throw new Error("Expected an internal web origin.");
+    return {
+      root,
+      close() {},
+      async write(files: FileData[], signal: AbortSignal) {
+        await checkVolume(root);
+        const id = randomUUID();
+        const staging = join(root, ".tmp-" + id);
+        await mkdir(staging);
+        for (const { name, body } of files) {
+          await writeFile(join(staging, name), body, { flag: "wx", signal });
+        }
+        signal.throwIfAborted();
+        await rename(staging, join(root, id));
+        return { prefix: `/api/replays/${id}/`, verifyBase: origin.href };
+      },
+    };
   }
 
   const publicBase = baseUrl(required("RACE_PUBLIC_BASE_URL"));
@@ -111,6 +156,21 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     requestChecksumCalculation: "WHEN_REQUIRED",
   });
 
+  return {
+    root,
+    close: () => client.destroy(),
+    async write(files: FileData[], signal: AbortSignal) {
+      const prefix = `races/${randomUUID()}/`;
+      await Promise.all(files.map(({ name, body }) => client.send(new PutObjectCommand({
+        Bucket: bucket, Key: prefix + name, ContentType: replayFiles[name].type, Body: body,
+      }), { abortSignal: signal })));
+      return { prefix: new URL(prefix, publicBase).href, verifyBase: publicBase };
+    },
+  };
+}
+
+export function createPublisher(env: Record<string, string | undefined>, execute = runRace) {
+  const storage = createStorage(env);
   async function prepare(job: Preparation, timeoutMs: number, signal: AbortSignal): Promise<Publication> {
     if (!isDeepStrictEqual(job.trackConfig, getTrackSettings(job.input.track))) {
       throw new Error("Track settings changed.");
@@ -119,20 +179,18 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     signal.throwIfAborted();
     const { prepared, falls, external, strongCollisions } = await verifyOutput(job, output);
     signal.throwIfAborted();
-    const prefix = `races/${randomUUID()}/`;
-    const files = [
-      { Key: prefix + "replay.gz", ContentType: "application/gzip", Body: output.replayGzip },
-      { Key: prefix + "falls.json", ContentType: "application/json", Body: falls },
+    const files: FileData[] = [
+      { name: "replay.gz", body: output.replayGzip },
+      { name: "falls.json", body: falls },
     ];
-    if (external) files.push({ Key: prefix + "collisions.json", ContentType: "application/json", Body: external });
-    await Promise.all(files.map((file) => client.send(
-      new PutObjectCommand({ Bucket: bucket, ...file }), { abortSignal: signal },
-    )));
+    if (external) files.push({ name: "collisions.json", body: external });
+    const { prefix, verifyBase } = await storage.write(files, signal);
     signal.throwIfAborted();
-    const urls = files.map(({ Key }) => new URL(Key, publicBase).href);
-    await Promise.all(files.map(({ Body }, i) => verifyPublicFile(urls[i], Body, signal)));
-    return { replayUrl: urls[0], fallsUrl: urls[1], result: prepared, strongCollisions };
+    await Promise.all(files.map(({ name, body }) =>
+      verifyPublicFile(new URL(prefix + name, verifyBase).href, body, signal)));
+    signal.throwIfAborted();
+    return { replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json", result: prepared, strongCollisions };
   }
 
-  return { prepare, close: () => client.destroy() };
+  return { prepare, close: storage.close, volume: storage.root };
 }

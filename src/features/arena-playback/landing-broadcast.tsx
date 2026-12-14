@@ -8,6 +8,7 @@ import type { ArenaView } from "./camera";
 import { watchLanding, type LandingState } from "./controller";
 import { nameplates } from "./labels";
 import type { ArenaPlayback } from "./playback";
+import { DrainNotice, UpdateNotice } from "./update-notice";
 import { RaceStatus } from "./race-status";
 import type { ArenaRace } from "./scene";
 import type { ArenaSync, MetricsStore } from "./sync";
@@ -85,6 +86,7 @@ function Metrics({ store, raceId }: { store: MetricsStore; raceId: string | null
 }
 
 function Notice({ state }: { state: LandingState }) {
+  if (state.status === "updating") return <UpdateNotice state={state} />;
   if (state.status === "connecting") return <span className="sr-only">현재 경기를 확인하고 있습니다.</span>;
   if (state.status !== "live") {
     return (
@@ -109,9 +111,9 @@ function Notice({ state }: { state: LandingState }) {
   return "경주 영상을 불러올 수 없습니다.";
 }
 
-export function LandingBroadcast({ reduced }: { reduced: boolean }) {
+export function LandingBroadcast({ reduced, version }: { reduced: boolean; version?: string }) {
   const [state, setState] = useState<LandingState>({ status: "connecting" });
-  useEffect(() => watchLanding(setState), []);
+  useEffect(() => watchLanding(setState, version), [version]);
 
   // 홈 첫 렌더에만 적용한다. 재연결과 다음 경기에서는 Track이 새로 마운트된다.
   const introduced = useRef(false);
@@ -133,6 +135,7 @@ export function LandingBroadcast({ reduced }: { reduced: boolean }) {
       <div className={styles.slot} role="status" data-reveal="status">
         {!showTrack && <Notice state={state} />}
       </div>
+      {race?.runtime?.phase === "DRAINING" && <DrainNotice race={race} />}
       <div className={styles.metrics} data-reveal="metrics">
         {live && race && <Metrics store={live.metrics} raceId={race.raceId} />}
       </div>

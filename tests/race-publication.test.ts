@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { GET } from "../src/app/api/replays/[id]/[file]/route";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { runRaceLoop } from "../src/features/race-lifecycle/loop";
 import { createPublisher } from "../src/features/race-lifecycle/publication";
+import { pruneReplayVolume } from "../src/features/race-lifecycle/replay-retention";
 import type { Preparation, Publication } from "../src/features/race-lifecycle/store";
 import type { RaceInput, RaceOutput } from "../src/features/race-simulation/server";
 import { decodeExternalCollisions, type CollisionRow } from "../src/shared/replay/collisions";
@@ -379,4 +385,144 @@ test("별도 충돌 파일의 공개 바이트 하나가 다르면 게시를 거
   });
   const prepare = publisher(async () => withRows(18000));
   await assert.rejects(prepare(first, 4000, AbortSignal.timeout(4000)), /Invalid public replay file/);
+});
+
+async function volume(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), "race-volume-"));
+  const env = { RACE_STORAGE_MODE: "volume", RACE_VOLUME_DIR: root };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return env;
+}
+
+function getFile(id: string, file: string) {
+  return GET(new Request("http://localhost/api/replays/" + id + "/" + file), {
+    params: Promise.resolve({ id, file }),
+  });
+}
+
+test("볼륨 모드는 저장 위치와 내부 웹 주소가 명시된 경우에만 실행한다", () => {
+  const env = { RACE_STORAGE_MODE: "volume", RACE_INTERNAL_ORIGIN: "http://localhost" };
+  for (const RACE_VOLUME_DIR of [undefined, "", ".", "/"]) {
+    assert.throws(() => createPublisher({ ...env, RACE_VOLUME_DIR }));
+  }
+  assert.throws(() => createPublisher({ ...env, RACE_VOLUME_DIR: "/data", RACE_INTERNAL_ORIGIN: undefined }));
+  assert.throws(() => createPublisher({ RACE_STORAGE_MODE: "unknown" }));
+});
+
+test("볼륨에서 전체 파일을 함께 공개하고 손상된 첫 응답은 버린 뒤 새 UUID로 게시한다", async t => {
+  const env = await volume(t);
+  const output = withRows(18000);
+  const loop = observer();
+  const ids = new Set<string>();
+  const requests: string[] = [];
+  const server = createServer(async (req, res) => {
+    const [, api, replays, id, file] = req.url!.split("/");
+    assert.equal(api + "/" + replays, "api/replays");
+    ids.add(id);
+    requests.push(req.url!);
+    assert.deepEqual((await readdir(join(env.RACE_VOLUME_DIR, id))).sort(), ["collisions.json", "falls.json", "replay.gz"]);
+    const response = await getFile(id, file);
+    assert.equal(response.status, 200);
+    const body = Buffer.from(await response.arrayBuffer());
+    if (ids.size === 1 && file === "collisions.json") body[0] ^= 1;
+    res.writeHead(200, Object.fromEntries(response.headers)).end(body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const publisher = createPublisher({ ...env, RACE_INTERNAL_ORIGIN: "http://127.0.0.1:" + address.port }, async () => output);
+  await loop.run(publisher.prepare);
+  publisher.close();
+  assert.deepEqual(loop.failed, [1]);
+  assert.equal(loop.published.length, 1);
+  assert.equal(ids.size, 2);
+  const id = [...ids][1];
+  const prefix = `/api/replays/${id}/`;
+  assert.equal(loop.published[0].replayUrl, prefix + "replay.gz");
+  assert.equal(loop.published[0].fallsUrl, prefix + "falls.json");
+  for (const name of ["replay.gz", "falls.json", "collisions.json"]) assert.ok(requests.includes(prefix + name));
+  const response = await getFile(id, "replay.gz");
+  assert.equal(response.headers.get("content-type"), "application/gzip");
+  assert.equal(response.headers.get("content-encoding"), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(output.replayGzip));
+  const { racerIds, endTick, collisions } = output.result;
+  assert.deepEqual(await (await getFile(id, "collisions.json")).json(), { racerIds, endTick, collisions });
+  const falls = decodeFalls(await (await getFile(id, "falls.json")).json(), output.result);
+  assert.ok(falls.collisionsExternal);
+  assert.deepEqual(falls.falls, output.result.falls);
+});
+
+test("미완성 경로, 경로 이탈, 링크, 크기 초과와 미등록 파일은 제공하지 않는다", async t => {
+  const { RACE_VOLUME_DIR: root } = await volume(t);
+  const id = randomUUID();
+  const link = randomUUID();
+  const tmp = ".tmp-" + randomUUID();
+  await mkdir(join(root, id));
+  await mkdir(join(root, tmp));
+  await symlink(join(root, id), join(root, link));
+  await writeFile(join(root, tmp, "falls.json"), "{}");
+  await writeFile(join(root, id, "other.json"), "{}");
+  await writeFile(join(root, id, "falls.json"), "{}");
+  await symlink(join(root, id, "falls.json"), join(root, id, "replay.gz"));
+  assert.equal((await getFile(id, "falls.json")).status, 200);
+  for (const [dir, file] of [[id, "other.json"], [id, "replay.gz"], [id, "../" + id + "/falls.json"],
+    [id, "constructor"], [link, "falls.json"], [tmp, "falls.json"], [id + "/.", "falls.json"]]) {
+    assert.equal((await getFile(dir, file)).status, 404);
+  }
+  await truncate(join(root, id, "falls.json"), 512 * 1024 + 1);
+  assert.equal((await getFile(id, "falls.json")).status, 404);
+});
+
+test("DB 종료·취소 24시간 경계와 미게시 파일 참조를 재확인하고 링크와 외부 경로는 보존한다", async t => {
+  const { RACE_VOLUME_DIR: root } = await volume(t);
+  const cutoff = new Date("2026-01-01T00:00:00Z");
+  const recent = new Date(cutoff.getTime() + 1);
+  const signal = new AbortController().signal;
+  async function make(prefix = "", modified = cutoff) {
+    const name = prefix + randomUUID();
+    const directory = join(root, name);
+    await mkdir(directory);
+    await writeFile(join(directory, "falls.json"), "{}");
+    await utimes(join(directory, "falls.json"), modified, modified);
+    await utimes(directory, cutoff, cutoff);
+    return name;
+  }
+  const finished = await make(), cancelled = await make(), early = await make(), active = await make();
+  const external = await make(), pending = await make(".tmp-"), orphan = await make(), publishing = await make();
+  // 일부 볼륨은 수정 시각을 초 단위로 저장한다. 경기 시각은 위에서 1ms까지 구분한다.
+  const fresh = await make(".tmp-", new Date(cutoff.getTime() + 1000));
+  const unknown = await make("old-"), linked = await make(), resumed = await make(".tmp-");
+  const extra = await make();
+  await writeFile(join(root, extra, "other.json"), "{}");
+  await symlink(join(root, active, "falls.json"), join(root, linked, "replay.gz"));
+  function ref(id: string, status = "FINISHED", at = cutoff, origin = "") {
+    const prefix = origin + "/api/replays/" + id + "/";
+    return { status, finishedAt: status === "FINISHED" ? at : null, cancelledAt: status === "CANCELLED" ? at : null,
+      replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json" };
+  }
+  const references = [ref(finished), ref(cancelled, "CANCELLED"), ref(early, "FINISHED", recent),
+    ref(active, "RACING"), ref(external, "FINISHED", cutoff, "https://example.org"), ref(linked), ref(extra)];
+  const before = (await readdir(root)).sort();
+  await assert.rejects(pruneReplayVolume(root, async () => { throw new Error("DB unavailable"); }, signal));
+  assert.deepEqual((await readdir(root)).sort(), before);
+  let reads = 0;
+  await pruneReplayVolume(root, async ids => {
+    if (++reads === 1) return { cutoff, references };
+    assert.deepEqual(ids.sort(), [pending.slice(5), orphan, publishing, resumed.slice(5)].sort());
+    await writeFile(join(root, resumed, "replay.gz"), "new");
+    return { cutoff, references: [ref(publishing, "LOCKED")] };
+  }, signal);
+  assert.equal(reads, 2);
+  assert.deepEqual((await readdir(root)).sort(), [early, active, external, publishing, fresh, unknown, linked, extra, resumed].sort());
+  assert.equal(await readFile(join(root, linked, "replay.gz"), "utf8"), "{}");
 });

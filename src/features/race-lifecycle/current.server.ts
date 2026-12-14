@@ -14,6 +14,8 @@ import type { AudienceProfile } from "./audience";
 import {
   createCheerReceiver, matchesReceipt, replayCheer, type CheerDecision, type CheerLogin, type CheerState, type CheerStore,
 } from "./cheers";
+import { publicRuntime, type Deployment } from "./runtime";
+import { runtimeId } from "./runtime-config";
 import type { CurrentRace, RaceRead } from "./snapshot";
 import { createRaceFeed } from "./stream";
 
@@ -33,8 +35,13 @@ function getPool() {
 
 // 단일 문장의 스냅샷으로 경기, 베팅 참여 계정 수와 금액, 확정 순위를 함께 읽는다. 미편성에도 DB 시각을 반환한다.
 export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): Promise<RaceRead> {
-  const { rows } = await client.query<CurrentRace & { serverTime: Date }>(`
+  type Pointer = Pick<Deployment, "completedAt" | "targetVersion" | "previousVersion" | "requestedAt">;
+  const { rows } = await client.query<CurrentRace & Pointer & {
+    serverTime: Date; deploymentStatus: Deployment["status"] | null;
+  }>(`
     select statement_timestamp() as "serverTime",
+      d.status as "deploymentStatus", d.completed_at as "completedAt", d.requested_at as "requestedAt",
+      d.previous_version as "previousVersion", d.target_version as "targetVersion",
       r.id, r.round_number::float8 as "roundNumber", r.status, r.track_config as "trackConfig",
       (select count(distinct b.user_id)::int from bets b where b.race_id = r.id) as "participantCount",
       r.total_bet_pool as "totalBetPool", r.betting_ends_at as "bettingEndsAt", r.published_at as "publishedAt",
@@ -49,10 +56,16 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
         'userBetPool', e.user_bet_pool, 'finalRank', e.final_rank, 'eliminatedAtTick', e.eliminated_at_tick, 'eliminatedAtMs', e.eliminated_at_ms
       ) order by e.lane_index) from race_entries e where e.race_id = r.id) as entries
     from (values (1)) as anchor(n)
+    left join runtime_state s on s.id = 1
+    left join runtime_deployment d on d.request_id = s.request_id
     left join (select * from races order by round_number desc limit 1) r on true
   `);
-  const row = rows[0];
-  return { serverTime: row.serverTime, race: row.id ? row : null };
+  const { serverTime, deploymentStatus: status, completedAt, requestedAt, previousVersion, targetVersion, ...row } = rows[0];
+  const race = row.id ? row : null;
+  // An unbound installation is closed. Local spectators have no deployment lifecycle.
+  if (!runtimeId(process.env.RUNTIME_VERSION)) return { serverTime, race };
+  const runtime = publicRuntime(status && { status, completedAt, previousVersion, targetVersion });
+  return { serverTime, race, runtime, drainStartedAt: status === "DRAINING" ? requestedAt : undefined };
 }
 
 // 인증 이후에도 로그아웃·만료가 가능하므로 경기와 같은 스냅샷에서 세션을 다시 확인한다.

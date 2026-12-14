@@ -720,3 +720,62 @@ export const achievementTransition = pgTable("achievement_transition", {
     or (not ${t.enabled} and ${t.activityId} is null and ${t.actionId} is not null)
   `),
 ]);
+
+// Keep each generation's original identity even after cancellation or rollback.
+export const runtimeDeployment = pgTable("runtime_deployment", {
+  requestId: text("request_id").primaryKey(),
+  generation: integer("generation").unique().notNull(),
+  previousVersion: text("previous_version"),
+  targetVersion: text("target_version").notNull(),
+  status: text("status", { enum: [
+    "DRAINING", "SWITCHING", "ROLLING_BACK", "FAILED", "CANCELLED", "EXPIRED", "SUCCEEDED", "ROLLED_BACK",
+  ] }).notNull(),
+  requestedAt: raceTime("requested_at").notNull(),
+  deadlineAt: raceTime("deadline_at"),
+  switchingAt: raceTime("switching_at"),
+  rollbackAt: raceTime("rollback_at"),
+  rollbackReason: text("rollback_reason"),
+  failedAt: raceTime("failed_at"),
+  reason: text("reason"),
+  completedAt: raceTime("completed_at"),
+}, t => [
+  check("runtime_identity_check", sql`
+    ${t.generation} > 0 and length(${t.requestId}) between 1 and 128
+    and length(${t.targetVersion}) between 1 and 128
+    and ${t.targetVersion} is distinct from ${t.previousVersion}
+    and (${t.previousVersion} is null) = (${t.deadlineAt} is null)
+  `),
+  check("runtime_status_check", sql`
+    ${t.status} in ('DRAINING','SWITCHING','ROLLING_BACK','FAILED','CANCELLED','EXPIRED','SUCCEEDED','ROLLED_BACK')
+    and (${t.completedAt} is not null) = (${t.status} in ('CANCELLED','EXPIRED','SUCCEEDED','ROLLED_BACK'))
+    and (${t.switchingAt} is null) = (${t.status} in ('DRAINING','CANCELLED','EXPIRED'))
+    and (${t.switchingAt} is not null or ${t.deadlineAt} is not null)
+    and (${t.rollbackAt} is null or ${t.previousVersion} is not null)
+    and (${t.rollbackAt} is null) = (${t.rollbackReason} is null)
+    and (${t.status} not in ('ROLLING_BACK','ROLLED_BACK') or ${t.rollbackAt} is not null)
+    and (${t.status} <> 'FAILED' or ${t.failedAt} is not null)
+  `),
+]);
+
+// A null pointer is a closed installation. Only an explicit install can bind it.
+export const runtimeState = pgTable("runtime_state", {
+  id: integer("id").primaryKey().default(1),
+  requestId: text("request_id").references(() => runtimeDeployment.requestId),
+}, t => [check("runtime_singleton_check", sql`${t.id} = 1`)]);
+
+// A replacement process claims its role. Subsequent writes must match its instance ID.
+export const runtimeSignal = pgTable("runtime_signal", {
+  role: text("role", { enum: ["web", "runner"] }).primaryKey(),
+  instanceId: uuid("instance_id").notNull(),
+  generation: integer("generation").notNull(),
+  version: text("version").notNull(),
+  startedAt: raceTime("started_at").notNull(),
+  seenAt: raceTime("seen_at").notNull(),
+  readyAt: raceTime("ready_at"),
+  stoppedAt: raceTime("stopped_at"),
+}, t => [
+  check("runtime_signal_check", sql`
+    ${t.role} in ('web','runner') and ${t.generation} >= 0 and length(${t.version}) between 1 and 128
+    and ${t.startedAt} <= ${t.seenAt} and ${t.readyAt} between ${t.startedAt} and ${t.seenAt}
+  `),
+]);

@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경기 사이 업데이트 · Treadmill Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b0b;color:#faf7eb;font:16px/1.6 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:5vw 4vw}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(26px,5vw,46px);letter-spacing:-.05em}small,code{color:#ffc94a;font:bold 14px monospace}p,li{color:#d0cfca}nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}button{cursor:pointer;border:2px solid #666;background:#181818;color:white;padding:9px 13px;font:inherit;font-weight:bold}button[aria-pressed=true]{background:#ffd349;color:black;border-color:#ffd349;box-shadow:3px 3px #a15b10}button:focus-visible{outline:3px solid cyan;outline-offset:3px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}article{background:#161616;border:2px solid #414141;padding:16px;min-width:0}article+article{border-color:#67ebb6}section{background:#080808;position:relative;padding:12px;min-height:235px;text-align:center;display:grid;align-content:center;justify-items:center;gap:10px;overflow:hidden}svg{position:absolute;inset:0;width:100%;height:100%;opacity:.45}section>*:not(svg){position:relative;background:#080808e8;padding:4px 10px}strong{font:bold 22px monospace;color:#ff8875}article+article strong{color:#67ebb6}b{color:#ffe68a}article p{margin:14px 0 0}h2{font-size:21px;margin-top:22px}article h2{margin-top:4px}footer{font-size:14px;margin-top:30px;overflow-wrap:anywhere}ul{padding-left:20px}li{margin:8px 0} @media(max-width:720px){.pair{grid-template-columns:1fr}section{min-height:175px}button{font-size:14px}}
+</style>
+<main><small>TREADMILL ARENA / RUNTIME · LOCAL VERIFICATION</small><h1>이번 경기까지 보고, 업데이트</h1>
+<div id="verified"><small>LOCAL · Chrome / Docker Compose / PostgreSQL 17</small>
+<h2>실제 경기장 · 배포 전후</h2>
+<p>이미지를 선택하면 원본을 볼 수 있습니다. 테스트 계정으로 두 로컬 이미지를 교체했습니다. 일부 경기 시각은 앞당겼고 결과 안내 15초는 실제로 기다렸습니다.</p>
+<div class="pair"><article><small>01 · 업데이트 예고와 베팅</small><a href="arena-1440-notice.png"><img style="display:block;width:100%;max-height:490px;object-fit:contain;margin-top:12px" alt="업데이트 예고와 베팅" src="arena-1440-notice.png"></a></article><article><small>02 · 결과 표시 유지</small><a href="arena-1440-result.png"><img style="display:block;width:100%;max-height:490px;object-fit:contain;margin-top:12px" alt="결과 표시 유지" src="arena-1440-result.png"></a></article><article><small>03 · 교체 중 재연결 안내</small><a href="arena-390-transition.png"><img style="display:block;width:100%;max-height:490px;object-fit:contain;margin-top:12px" alt="교체 중 재연결 안내" src="arena-390-transition.png"></a></article><article><small>04 · 다음 경기 베팅 재개</small><a href="arena-390-resumed.png"><img style="display:block;width:100%;max-height:490px;object-fit:contain;margin-top:12px" alt="다음 경기 베팅 재개" src="arena-390-resumed.png"></a></article></div>
+<ul><li>홈·경기장 1440/390px 네 탭에서 자동 갱신 각 1회, 베팅 요청 1회 및 재전송 0회.</li><li>웹·실행기 종료 후 복구 및 이전 버전 복귀를 검증했습니다. 전광판 잔여 9,293ms가 유지됐습니다.</li><li>직접 연결과 Nginx에서 5회씩 측정한 이벤트 지연 상한 235ms. 지연 대조군은 1,738~1,938ms였습니다.</li></ul>
+<p>검수 후 다시 교체한 결과 이벤트 지연 상한은 218ms, 전광판 잔여 시간은 교체 전후 모두 10,118ms였습니다. 두 경기 파일 10개와 12개를 확인했습니다.</p><p>원격 Coolify 배포와 실제 Google 로그인은 아직 검증하지 않았습니다.</p></div><hr><h2>설계 단계의 시나리오 비교</h2><p>경주 중 배포 요청이 들어온 상황입니다. 아래 단계별로 교체 시점과 관전자 안내를 비교하세요. 두 화면 모두 설명용 목업이며 실제 로컬 검증 화면은 위에 있습니다.</p>
+<nav aria-label="배포 상황"></nav>
+<div class="pair"><article><small>AS-IS · 현재 코드</small><h2>경기와 교체 시점이 독립적</h2>
+<section><svg viewBox="0 0 400 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><pattern id="t" width="12" height="13" patternUnits="userSpaceOnUse"><rect width="12" height="11" fill="#383838"/></pattern></defs><path d="M0 34H400M0 49H400M0 64H400" stroke="#c94d40" stroke-width="8" stroke-dasharray="24 6"/><path d="M35 230L107 58H293L365 230" fill="url(#t)" stroke="#ffab30" stroke-width="6"/><path d="M64 230L124 58M336 230L276 58" stroke="#fff" stroke-width="4" stroke-dasharray="13 12"/><path fill="#76f6a5" d="M129 158h30v26h-30z"/><path fill="#ff5544" d="M230 88h18v34h-18z"/></svg><small>ROUND 42</small><strong>LIVE</strong><span>경주 진행 중</span></section>
+<p>실행기 종료 신호는 준비 작업까지 중단합니다. 경기 중 웹이 내려가면 일반 재연결 안내가 표시될 수 있습니다.</p></article>
+<article aria-live="polite"><small>TO-BE · 제안 / FR-4~6</small><h2>결과 표시와 정산 후 교체</h2><section><small>ROUND 42</small><strong></strong><span></span></section><p></p></article></div>
+<h2>교체 조건 · AC-5~8</h2><p>빌드 성공 → 다음 편성 보류 → 이번 경기 종료 → <b>결과 15초 표시와 정산 완료</b> → 버전 교체 → 웹·실행기·DB·파일 확인 → 다음 경기</p>
+<p>예시로 15초가 지나도 환급이 한 건 남았다면 교체를 기다립니다. 교체 전에 대기가 만료되면 배포를 취소합니다. 첫 설치는 진행 중인 경기가 없어 준비 확인부터 시작합니다.</p>
+<h2>저장과 복구 · AC-1~4</h2><ul>
+<li>기존 로컬 Compose의 DB → 앱과 분리한 Coolify PostgreSQL 17. 빈 DB와 기존 DB 모두 확인합니다.</li>
+<li>실행기 시작에 필요한 S3 설정 → 같은 서버의 공유 영구 볼륨. 종료 후 24시간이 지난 재생 파일만 정리하고 전적과 원장은 유지합니다.</li>
+<li>예고 없는 재시작은 기존 경기 시각을 기준으로 복구합니다. 연속 두 경기에서 SSE, 좌석, 파일 조회, 지급 중복과 전광판 잔여 시간을 확인합니다.</li></ul>
+<footer>관찰 근거 · compose.yaml · src/features/race-lifecycle/{main,loop,transition,publication}.ts · src/features/arena-playback/arena.tsx · src/shared/replay/timing.ts<br>단일 서버 기준입니다. 다중 서버 전환과 디스크 전체 손실은 제외합니다. 미해결 제품 질문 없음. 실제 교체 시간과 운영 프록시 동작은 미검증입니다.</footer></main>
+<script>
+const steps=[
+['배포 예고','LIVE','경주 진행 중','LIVE','이번 경기 종료 후 업데이트가 진행됩니다.','빌드 성공 후 예고합니다. 접수한 베팅과 현재 경기의 마감 시각을 유지합니다.'],
+['정산 지연','RESULT','결과 표시 후 다음 경기 편성','RESULT','결과 정산 중 · 잠시 기다려 주세요.','결과 표시 시간이 끝나도 정산이나 환급이 남아 있으면 교체하지 않습니다.'],
+['버전 교체','RECONNECT','중계 연결이 끊겼습니다.','SYSTEM UPDATE','경기장을 업데이트하고 있어요. 완료되면 자동으로 연결됩니다.','광고 송출이 끊긴 동안 남은 시간을 보존합니다. 새 버전이 준비될 때까지 베팅을 열지 않습니다.'],
+['재접속','RETRY','지금 다시 연결','ROUND 43','베팅이 시작됐어요!','새 버전을 자동으로 불러옵니다. 지연 시 수동 재연결을 제공하고 이전 베팅은 다시 보내지 않습니다.'],
+['빌드 실패','LIVE','경주 진행 중','LIVE','경주 진행 중','교체 예고 없이 기존 경기와 다음 편성을 유지합니다.'],
+['복구','RECONNECT','중계 연결이 끊겼습니다.','RECOVERING','경기장 연결을 복구하고 있어요.','새 버전 준비 실패 시 이전 버전 복귀를 시도합니다. 복귀도 실패하면 신규 베팅을 차단하고 운영 오류를 기록합니다.']];
+const [left,right]=document.querySelectorAll('section');right.prepend(left.querySelector('svg').cloneNode(true));right.querySelector('pattern').id='t2';right.querySelector('[fill="url(#t)"]').setAttribute('fill','url(#t2)');
+steps.forEach(([name,a,b,c,d,description],i)=>{const button=document.createElement('button');button.textContent=name;document.querySelector('nav').append(button);button.onclick=()=>{document.querySelectorAll('button').forEach(e=>e.setAttribute('aria-pressed',String(e===button)));left.querySelector('strong').textContent=a;left.querySelector('span').textContent=b;right.querySelector('strong').textContent=c;right.querySelector('span').textContent=d;right.querySelector('small').textContent=i===3?'LIVE':'ROUND 42';right.nextElementSibling.textContent=description}});
+document.querySelector('button').click()
+</script></html>

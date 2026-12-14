@@ -1,5 +1,6 @@
 import { trackPresets } from "../../shared/replay/track";
 import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
+import { runtimeId } from "../race-lifecycle/runtime-config";
 import { createPoolStore } from "./pool";
 
 export type ArenaSync = {
@@ -54,10 +55,14 @@ export function createArenaSync() {
       (sameStage && (next.status !== previous.status || sample < latestSample)))) return null;
 
     if (!sameStage) validateDetails(next);
-    const snapshot = sameStage ? previous : next;
+    const runtimeChanged = sameStage && (previous.runtime?.phase !== next.runtime?.phase ||
+      previous.runtime?.version !== next.runtime?.version);
+    // At equal DB timestamps prefer the ordered stream over an in-flight GET.
+    if (runtimeChanged && sample === latestSample && sentAt !== undefined) return null;
+    const snapshot = !sameStage ? next : runtimeChanged ? { ...previous, runtime: next.runtime } : previous;
     if (previous?.raceId !== snapshot.raceId) metrics.set(null);
     pool.receive(snapshot, next);
-    if (sameStage && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
+    if (sameStage && !runtimeChanged && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
 
     const floorMs = current && sameRound
       ? pausedAt ?? serverTimeAt(current, receivedAt)
@@ -105,11 +110,16 @@ const sequences = { WAITING: [6], BETTING: [1], LOCKED: [2, 3], RACING: [4], RES
 
 // Guard the envelope and fields consumed by the text view before advancing
 // the cursor. Replay files have their own validation at the playback boundary.
-function readEnvelope(value: unknown) {
+export function readEnvelope(value: unknown) {
   const race = value as RaceSnapshot;
   if (!race || typeof race.status !== "string" || !Number.isSafeInteger(race.roundNumber) || race.roundNumber < 0 ||
     !Number.isFinite(Date.parse(race.serverTime)) || !Object.hasOwn(sequences, race.status) ||
     !sequences[race.status].includes(race.sequence)) throw new Error("잘못된 중계 상태");
+  const runtime = race.runtime;
+  if (runtime !== undefined && (!runtime || !["ACTIVE", "DRAINING", "SWITCHING"].includes(runtime.phase) ||
+    (!runtimeId(runtime.version) && !(runtime.phase === "SWITCHING" && runtime.version === null)))) {
+    throw new Error("잘못된 업데이트 상태");
+  }
   return race;
 }
 

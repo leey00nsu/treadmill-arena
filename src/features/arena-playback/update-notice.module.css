@@ -1,0 +1,28 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px auto 14px;
+  padding: 6px 14px;
+  width: fit-content;
+  color: var(--pixel-action);
+  background: var(--pixel-panel);
+  border: 2px solid currentColor;
+  box-shadow: 0 4px var(--pixel-shadow);
+  font-size: clamp(14px, 1.5vw, 20px);
+}
+
+.update {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-block: 16px;
+  max-width: 27em;
+  word-break: keep-all;
+  font-size: clamp(16px, 1.5vw, 21px);
+}
+.update > span, .update h2 { color: var(--pixel-action); }
+.update h2 { font-size: 1.4em; }
+.update strong { color: var(--pixel-success); }
+.update button { margin-top: 8px; }

@@ -26,10 +26,11 @@ async function attempt(job: Preparation, prepare: Prepare, budget: number, stop:
 }
 
 export async function runRaceLoop(
-  store: Store, prepare: Prepare, stop: AbortSignal, now = () => performance.now(), log?: OperationRecorder,
+  store: Store, prepare: Prepare, stop: AbortSignal, now = () => performance.now(), log?: OperationRecorder, onAdvance?: () => void,
 ) {
   while (!stop.aborted) {
     let job = await store.advance();
+    onAdvance?.();
     log?.database("RACE", true);
     if (!job) {
       await sleep(100, undefined, { signal: stop }).catch(() => {});

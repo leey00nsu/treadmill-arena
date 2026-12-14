@@ -90,6 +90,11 @@ test("경기 마감과 출발은 예약 시각과 분리하고 재시도 시 최
     if (previous === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
     else Object.assign(process.env, { NODE_ENV: previous });
   });
+  // This fixture starts after initial installation, with scheduling enabled.
+  await oracle.query(`
+    insert into runtime_deployment(request_id,generation,target_version,status,requested_at,switching_at,completed_at)
+    values ('admin-fixture',1,'test','SUCCEEDED',now(),now(),now());
+    update runtime_state set request_id='admin-fixture' where id=1`);
   await app.db.insert(racers).values(getBaseRacerSeedRows());
   const start = Date.parse("2025-01-10T00:00:00Z");
   let now = start;
