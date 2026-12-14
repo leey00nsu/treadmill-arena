@@ -66,39 +66,43 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
-
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
-
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
-
-```markdown
-## SC-01: {제품 또는 범위 선택}
-
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
-
----
+추가 선택 없음. compose.management.yaml의 controller 이름에 대한 Coolify 거부 메시지와 compose.prod.yaml의 동일한 표현을 확인했다. 기존 필수 설정과 영속 자원 유지가 기준이다. [비교 보고서](artifacts/change-report.html)
 
 ## D001: coolify-compose-compat 결정 (2026-12-14)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 관리 서비스 시작 전 외부 자원 이름 식을 호스트가 거부했다.
+- **Constraints**: 지정한 값과 기존 필수 검증 보존.
+- **Options**: 고정 이름, 기본값 사용, 이름과 필수값 검증 분리.
+- **Decision**: 이름은 단순 변수를 쓰고 필수 검증을 외부 이름 필드 밖에 둔다.
+- **Rationale**: 환경별 이름을 재사용하며 설정 누락 시 잘못된 자원 선택을 막는다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 외부 이름 필드 6곳의 오류 가능성 확인.
+  - **DONE 전 확정 시점**: 외부 이름 6곳에 단순 변수를 적용하고 서비스 레이블로 필수값을 검증했다.
+  - **머지 후 확인**: 통합 대기
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 58552820e4fff134d212f2f94158183a5bddb39e
+  - **PR**: 로컬 통합
+  - **Test/Log**: [테스트 실행 기록](tasks.md#테스트-실행-기록) 및 아래 검증 기록
+- **Consequences**: 호스트가 Compose 파일을 다시 해석하므로 실서버 확인도 필요하다.
+
+## Plan Review Round 1/1
+
+Done · changes_requested · Locke 01a274a7-c976-7261-8086-feef87fbe25f (inherit, high, onUnavailable inherit). cat -n 두 문서 검토 및 Node crypto 검수 해시 대조 일치. AC-1의 서비스별 read_only 회귀 검사 보완 필요.
+Reviewed Spec Hash b726e5747e9295d449ad9049c8ae259f5636a6b339e235b472a2caff9a09e650
+Reviewed Plan Hash cf560121407715562c24cec346377fe0295829580d4d93bdcac378a82c46d7c9
+서비스별 권한 기대값을 기존 구성에서 확인해 명시했다. 최종 라운드 후 변경은 추가 검수 없이 테스트로 검증한다.
+
+## 구현 검증
+
+Erdos 01a274a9-3db8-7110-b4e0-35d1734681f6. 실제 환경 파일을 격리하고 docker compose config로 두 템플릿과 외부 이름 6곳, 권한, 공유 네트워크, 누락·빈 값 거절 12건 포함 18건 통과. 기존 배포 검사 포함 44건 통과. 주 에이전트가 운영 문서와 설정 대조 및 전체 8개 검사 통과 확인. 호스트 검증은 원격 배포 후 가능하다.
+
+## Feature Review Round 1/1
+
+Copernicus 01a274ac-db89-7761-85ae-a8122ab047eb (inherit, high, onUnavailable inherit). Done, changes_requested.
+Pre-PR Reviewed Base 7bbb4c62661865e4dec85b76cfa2a47507b51e43
+Pre-PR Reviewed Head 58552820e4fff134d212f2f94158183a5bddb39e
+Pre-PR Reviewed Tree 7f14a08a692e49f0671b92110ac98ad80383cbd2
+
+배포 검사 44건 및 git diff --check 통과, 외부 값 12건 거부. 독립 config 대조에서 추가 레이블 4개 외에 동일. 구현 결함 없음. P3 D001 Evidence에 테스트 실행 기록 링크 누락.
+[독립 검수 기록](artifacts/feature-review.json)
+F01은 D001의 링크를 보완해 해소했다. 남은 발견 사항은 없다. 검수 후 문서만 변경했으며 재검수하지 않았다.

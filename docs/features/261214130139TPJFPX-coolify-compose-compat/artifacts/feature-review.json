@@ -1,0 +1,36 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "7bbb4c62661865e4dec85b76cfa2a47507b51e43",
+  "targetSha": "58552820e4fff134d212f2f94158183a5bddb39e",
+  "targetTree": "7f14a08a692e49f0671b92110ac98ad80383cbd2",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a274ac-db89-7761-85ae-a8122ab047eb",
+    "nickname": "Copernicus"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P3",
+      "blocking": false,
+      "path": "docs/features/261214130139TPJFPX-coolify-compose-compat/decisions.md",
+      "line": 85,
+      "detail": "D001 Evidence 테스트 기록 링크 누락"
+    }
+  ],
+  "remainingFindings": [],
+  "evidence": "**Feature 리뷰 1/1 · `changes_requested`**\n\n### 발견 사항\n\n- **P3 — ADR 검증 근거 링크 누락.** [decisions.md:82–85](docs/features/261214130139TPJFPX-coolify-compose-compat/decisions.md#L82)의 D001은 커밋과 테스트 기록을 텍스트로만 참조합니다. 같은 문서 23행의 Evidence 링크 요구사항에 따라 `[테스트 실행 기록](tasks.md#테스트-실행-기록)` 링크를 추가하면 해소됩니다.\n\n구현상 결함은 발견하지 못했습니다. 운영 문서와 Compose 설정도 일치합니다.\n\n### 검증 결과\n\n| 명령 및 검사 | 결과 |\n|---|---|\n| `git diff --check` | PASS |\n| `node_modules/.bin/tsx --test tests/race-compose-compat.test.ts tests/race-deployment.test.ts` | 44/44 PASS |\n| `docker compose config --format json` 변경 전후 독립 비교 | 추가 레이블 4개를 제외한 구성 동일 |\n| 외부 이름 누락·빈 값 검사 | 12/12 거부 확인 |\n\n실제 Coolify 배포는 검증 범위에서 제외했습니다. 작업 트리는 깨끗하며 파일 수정은 없습니다.\n\n**검토 메타데이터**\n\n- Reviewer — Codex `feature_reviewer` · inherit/high\n- Base — `7bbb4c62661865e4dec85b76cfa2a47507b51e43`\n- Reviewed Head — `58552820e4fff134d212f2f94158183a5bddb39e`\n- Reviewed Tree — `7f14a08a692e49f0671b92110ac98ad80383cbd2`",
+  "remediation": {
+    "changedPaths": [
+      "docs/features/261214130139TPJFPX-coolify-compose-compat/decisions.md"
+    ],
+    "summary": "F01 D001에서 테스트 실행 기록으로 연결하고 코드 커밋을 명시했다.",
+    "changedProductCode": false,
+    "remainingFindings": [],
+    "evidence": "../decisions.md"
+  }
+}

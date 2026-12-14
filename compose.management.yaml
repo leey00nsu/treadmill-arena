@@ -20,16 +20,19 @@ services:
     networks: [database, proxy]
     expose: ["3100"]
     labels:
+      # Coolify의 외부 name에는 단순 치환만 두고 필수값은 여기서 검증한다.
+      io.treadmill-arena.database-network: ${RUNTIME_DB_NETWORK:?RUNTIME_DB_NETWORK}
+      io.treadmill-arena.controller-volume: ${RUNTIME_CONTROLLER_VOLUME:?RUNTIME_CONTROLLER_VOLUME}
       traefik.docker.network: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
 
 networks:
   database:
     external: true
-    name: ${RUNTIME_DB_NETWORK:?RUNTIME_DB_NETWORK}
+    name: ${RUNTIME_DB_NETWORK}
   proxy:
     external: true
-    name: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
+    name: ${RUNTIME_PROXY_NETWORK}
 volumes:
   controller:
     external: true
-    name: ${RUNTIME_CONTROLLER_VOLUME:?RUNTIME_CONTROLLER_VOLUME}
+    name: ${RUNTIME_CONTROLLER_VOLUME}

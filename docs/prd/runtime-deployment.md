@@ -13,6 +13,8 @@
 | 관리자 | `compose.management.yaml`의 `RUNTIME_MANAGER_IMAGE`를 검증된 GHCR 이미지의 전체 `@sha256` 참조로 고정한다. 전용 외부 볼륨 `RUNTIME_CONTROLLER_VOLUME`을 유지한다. 두 볼륨은 서로 다른 이름을 쓰고 이미지의 node 사용자가 쓸 수 있어야 한다. 관리 포트 3100은 별도 HTTPS 프록시로만 연결하고 `X-Forwarded-Proto`를 덮어쓴다. |
 | 관리자 권한 | `RUNTIME_REPOSITORY`는 Actions의 `GITHUB_REPOSITORY`와 동일한 소유자/저장소 값이다. 관리자는 GitHub 자격 증명을 사용하지 않는다. `COOLIFY_ORIGIN`, 앱의 `COOLIFY_APP_UUID`, 이력 조회 및 배포용 `COOLIFY_TOKEN`, 앱의 `RUNTIME_ORIGIN`과 `RUNTIME_DEPLOY_TOKEN`을 설정한다. 관리용 `RUNTIME_MANAGER_TOKEN`은 Actions와 공유한다. 두 제어 토큰은 서로 다른 32자 이상의 임의 값으로 만든다. |
 
+두 Compose 파일에서 외부 네트워크와 볼륨의 `name`은 Coolify가 허용하는 단순 치환 형식 `${NAME}`으로 둔다. 관리자의 `manager`와 앱의 `web` 레이블에서 DB 네트워크, 프록시 네트워크, 각 리소스의 전용 볼륨 이름을 `${NAME:?NAME}`으로 검사한다. 하나라도 누락되거나 빈 값이면 Compose가 서비스 시작 전에 해당 변수명을 포함한 오류를 반환한다. 이름 검사는 외부 자원의 존재를 확인하지 않으므로 설치 전에 네트워크와 볼륨을 준비한다.
+
 주소 설정은 경로 없는 HTTPS 원점을 쓴다. 관리자 DB 계정은 최초에 관리 스키마를 만들고 이후 런타임 상태와 준비 신호를 읽고 전이를 적용할 수 있어야 한다. 민감한 설정은 각 리소스의 런타임 비밀값으로만 주입한다. 관리 리소스는 단일 인스턴스로 유지하고 교체 시 기존 프로세스를 먼저 종료한다. 진행 중에는 관리 이미지를 교체하지 않는다.
 
 ### 권한 설정과 기존 관리자 교체

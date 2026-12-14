@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coolify 외부 자원 호환성</title>
+<style>body{background:#101112;color:#eee;font:17px/1.7 system-ui;margin:6vw auto;max-width:920px;padding:20px;word-break:keep-all}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px}section{padding:20px;background:#202124;border-top:4px solid #efac44}section+section{border-color:#76dfaa}p{padding:12px;background:#111;text-align:center}b{color:#76dfaa}small{color:#ccc}</style>
+<small>TREADMILL ARENA / 배포 호환성 검토</small><h1>같은 외부 볼륨을 다시 연결하기</h1>
+운영자가 controller 볼륨을 arena-log로 지정해 관리자를 배포하는 경우를 예로 들었다.
+<main><section><h2>As-Is · 실제 거부 확인</h2><p>Compose 읽기<br>↓<br>${NAME:?NAME}<br>↓<br>외부 볼륨 이름 검증 실패</p>관리자 시작 전에 배포가 중단된다. 경기 서비스의 replays에도 같은 표현이 있다.</section>
+<section><h2>To-Be · 수정 제안</h2><p>필수값 확인<br>↓<br>${NAME}<br>↓<br><b>arena-log → /data/controller</b></p>두 서비스에서 외부 자원 이름을 허용 형식으로 해석한다. 누락·빈 값은 시작 전에 차단한다.</section></main>
+<h2>검증 범위</h2>AC-1 정상 입력 시 이름과 연결 경로 유지 · AC-2 누락 시 중단. 새 볼륨을 임의 생성하지 않는다.
+<br><small>근거 · compose.management.yaml, compose.prod.yaml, Coolify 오류 “Invalid external Docker Compose volume controller”. 앱 원격 로드와 실제 기동은 미검증.</small></html>

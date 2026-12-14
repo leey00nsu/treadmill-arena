@@ -12,19 +12,19 @@
 - **기능 ID**: 261214130139TPJFPX
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-14
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261214130139TPJFPX-coolify-compose-compat/decisions.md
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested — 서비스별 쓰기 권한 대조 필요
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: b726e5747e9295d449ad9049c8ae259f5636a6b339e235b472a2caff9a09e650
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: cf560121407715562c24cec346377fe0295829580d4d93bdcac378a82c46d7c9
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
@@ -33,120 +33,78 @@
 
 | 구분 | 선택 | 이유 |
 | ---- | ---- | ---- |
-
----
+| 운영 | Docker Compose v2, Coolify | 기존 외부 볼륨과 프록시 유지 |
+| 검사 | Node test, docker compose config | 격리된 설정 해석 결과 확인 |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+관리자와 앱의 외부 database, proxy 및 controller 또는 replays 이름은 Coolify 오류 메시지가 명시한 단순 변수 형식 `${NAME}`으로 제한한다. 비어 있는 경우 Compose가 자체 생성 이름으로 대체하지 않도록 서비스 레이블 값 등 이름 검증 대상 밖에서 각각 `${NAME:?NAME}` 검증을 유지한다. 프록시 레이블 기존 검사를 활용하고 필요시 비밀이 아닌 자원 이름만 추가한다. 환경변수 이름, 외부 속성, 마운트 경로, 접근 권한, 이미지 고정과 교체 절차를 유지한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- compose.management.yaml, compose.prod.yaml
+- tests/race-compose-compat.test.ts
+- docs/prd/runtime-deployment.md
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: D001에서 호스트 이름 검증과 필수값 검증의 분리 근거를 남긴다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: NONE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 자원 연결 구조와 게임 정책은 유지하고 운영 문서에 허용 표현과 누락 검증을 설명한다.
+- **Targets**: docs:prd/runtime-deployment.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| ---- | ---- | ---- | ---- |
+| release-deployment | UPDATE | docs:prd/runtime-deployment.md | 외부 자원 검사 기준 |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: BUG_FIX
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 두 Compose의 외부 이름 6곳이 단순 치환되고 필수 설정이 검증된다.
+- **전제조건**: Docker Compose v2 사용. 실제 자원 생성 없이 합성 입력만 사용한다.
+- **성공 후 보장**: 각 볼륨과 네트워크의 기존 이름 및 연결, 서비스별 마운트 유지.
+- **중요한 실패 후 보장**: 누락 또는 빈 값은 구성 해석 중 오류로 끝나며 잘못된 자원에 연결하지 않는다.
+- **의도적으로 지원하지 않는 사례**: 미리 생성되지 않은 외부 자원 자동 생성과 기존 데이터 이전.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| FR-1 AC-1 | ADD | 통합 | Coolify의 외부 이름 거부 및 자원 뒤바뀜 | 오류가 허용한 원본 단순 표현과 명시적 키별 기대값, config JSON의 external, 네트워크 연결, 마운트 source/target 및 read_only 비교 (web 읽기 전용, runner·manager 볼륨 쓰기 가능, manager 루트 읽기 전용, migrate 마운트 없음) |
+| FR-1 AC-2 | ADD | 통합 | 빈 이름 자동 대체 | 각 파일에서 각 자원 이름을 하나씩 삭제 또는 빈 값으로 설정한 12건이 비정상 종료하며 해당 키가 오류에 포함 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+실제 호스트 자원 생성과 원격 배포는 코드 검증에서 제외한다. 로컬 성공만으로 Coolify 실행 성공을 판정하지 않는다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: pnpm exec tsx --test tests/race-compose-compat.test.ts. node child_process에서 환경을 명시적으로 제한하고 빈 env 파일과 임시 폴더에서 docker compose config --format json 사용. 실제 .env 로드 및 원문 출력 금지. 정상 및 누락·빈 값 외에 동일한 외부 DB·프록시 이름도 확인한다.
+- **태스크 완료 전**: pnpm exec tsx --test tests/race-compose-compat.test.ts tests/race-deployment.test.ts, pnpm typecheck, git diff --check.
+- **Feature 완료 전**: pnpm lint, pnpm typecheck, pnpm build, pnpm test:auth, pnpm test:props, pnpm test:race, pnpm test:wallet, pnpm test:betting.
+- **수동/UI 검증**: UI 변경 없음. 운영 문서와 compose 설정 대조 후 실제 배포 단계에서 거부 재발 여부 확인.
+- **전체 테스트 필요 여부**: Yes — 운영 배포 경로와 이미지 고정 검사 영향 확인.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+[Spec](spec.md) · [Tasks](tasks.md) · [Decisions](decisions.md)

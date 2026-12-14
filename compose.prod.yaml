@@ -48,6 +48,9 @@ services:
     # Coolify에서 이 포트에만 HTTPS 도메인을 연결한다. SSE에 버퍼링·압축을 적용하지 않는다.
     expose: ["3000"]
     labels:
+      # Coolify의 외부 name에는 단순 치환만 두고 필수값은 여기서 검증한다.
+      io.treadmill-arena.database-network: ${RUNTIME_DB_NETWORK:?RUNTIME_DB_NETWORK}
+      io.treadmill-arena.replay-volume: ${RUNTIME_REPLAY_VOLUME:?RUNTIME_REPLAY_VOLUME}
       traefik.docker.network: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
     healthcheck:
       # 실행기 시작 조건은 웹 생존이다. 배포 완료는 별도로 /api/runtime/ready에서 확인한다.
@@ -84,12 +87,12 @@ networks:
     internal: true
   database:
     external: true
-    name: ${RUNTIME_DB_NETWORK:?RUNTIME_DB_NETWORK}
+    name: ${RUNTIME_DB_NETWORK}
   proxy:
     external: true
-    name: ${RUNTIME_PROXY_NETWORK:?RUNTIME_PROXY_NETWORK}
+    name: ${RUNTIME_PROXY_NETWORK}
 
 volumes:
   replays:
     external: true
-    name: ${RUNTIME_REPLAY_VOLUME:?RUNTIME_REPLAY_VOLUME}
+    name: ${RUNTIME_REPLAY_VOLUME}
