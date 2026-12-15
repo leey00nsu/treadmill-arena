@@ -20,7 +20,7 @@ export function createViewReporter(send = post, visible = () => !document.hidden
   let reported = new Map<string, Promise<boolean>>();
 
   return function reportView(
-    scope: string | undefined, race: Round, audience: Pick<AudienceStore, "getProof" | "subscribe">, now: () => number,
+    scope: string | undefined, race: Round, audience: Pick<AudienceStore, "getProof" | "subscribe" | "getAdmission">, now: () => number,
   ) {
     const { raceId, status, raceStartsAt, raceEndsAt } = race;
     const countdown = status === "LOCKED" && race.sequence === 3;
@@ -46,16 +46,30 @@ export function createViewReporter(send = post, visible = () => !document.hidden
       }
       const proof = audience.getProof();
       if (!proof) {
-        // GET /current can render the race before audience-self arrives.
+        // GET /current can render the race before audience-pending or a direct audience-self.
         unsubscribe ??= audience.subscribe(check);
         return;
       }
       unsubscribe?.();
+      unsubscribe = undefined;
+      const admission = audience.getAdmission();
       const attempt = send(scope, { raceId, proof });
       scopes.set(scope, attempt);
-      void attempt.then(ok => {
-        if (!ok) scopes.delete(scope);
-      }, () => scopes.delete(scope));
+      const failed = () => {
+        scopes.delete(scope);
+        if (stopped || reported !== scopes || now() >= end) return;
+        // A suspended connection keeps its proof. Retry only after a fresh
+        // self snapshot, including one received before this request settled.
+        const onAdmission = () => {
+          if (audience.getAdmission() === admission) return;
+          unsubscribe?.();
+          unsubscribe = undefined;
+          check();
+        };
+        unsubscribe = audience.subscribe(onAdmission);
+        onAdmission();
+      };
+      void attempt.then(ok => { if (!ok) failed(); }, failed);
     };
 
     // Playback starts on the published schedule, possibly before the next SSE poll.

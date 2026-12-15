@@ -158,7 +158,7 @@ async function verify() {
   await latency(lab, () => players.A.bet(id, "milk-carton", 1));
   feed = await stream(lab.proxy, players.A.cookie);
   ui = await spectators(lab, players.B);
-  await feed.seats(1 + (ui?.count ?? 0));
+  await feed.seats(1 + (ui?.viewers ?? 0));
   if (ui) await ui.placeBet();
   else await players.B.bet(id, "instant-noodle-cup", 10);
   const same = await candidate("a");
@@ -211,7 +211,7 @@ async function verify() {
 
   // Repeat without the injected delay, this time crossing a build boundary.
   ui = await spectators(lab, players.B);
-  await feed.seats(1 + (ui?.count ?? 0));
+  await feed.seats(1 + (ui?.viewers ?? 0));
   const b = await candidate();
   await ui?.notice("이번 경기 후 업데이트합니다.");
   await closeBets(16);
@@ -239,7 +239,7 @@ async function verify() {
   assert.deepEqual((await board(lab)).queue, started.queue);
   ui = await spectators(lab, players.B);
   feed = await stream(lab.proxy);
-  await feed.seats(1 + (ui?.count ?? 0));
+  await feed.seats(1 + (ui?.viewers ?? 0));
   const before = await ledger();
   const killedAt = performance.now();
   await docker("kill", b.id);
@@ -285,7 +285,7 @@ async function verify() {
   assert.deepEqual(await ledger(), paidBeforePause);
   assert.equal((await compare(3)).raceId, round.raceId);
   ui = await spectators(lab, players.B);
-  await feed.seats(1 + (ui?.count ?? 0));
+  await feed.seats(1 + (ui?.viewers ?? 0));
   await closeBets();
   const last = await feed.wait("race", race => race.status === "RACING");
   await shift(lab, last.raceId, 1);
@@ -307,7 +307,7 @@ async function verify() {
   await ui?.close();
   await players.C.bet(fourth.raceId, fourth.entries[0].racerId, 10);
   ui = await spectators(lab, players.B);
-  await feed.seats(1 + (ui?.count ?? 0));
+  await feed.seats(1 + (ui?.viewers ?? 0));
   const final = await candidate();
   await blockCredit();
   await closeBets(16);

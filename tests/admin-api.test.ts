@@ -13,6 +13,7 @@ import { GET as users } from "../src/app/api/admin/users/route";
 import { GET as wallet } from "../src/app/api/wallet/route";
 import type { AdminAchievements, AdminAchievementReceipt, AdminLogs, AdminOverview, AdminPointReceipt, AdminPoints } from "../src/entities/admin/types";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
+import { audienceLogin } from "../src/app/api/races/events/observer";
 import { raceFeed } from "../src/features/race-lifecycle/current.server";
 import { getAuth } from "../src/shared/auth/server";
 import { racers } from "../src/shared/db/schema";
@@ -194,15 +195,26 @@ test("관전 연결과 표시 좌석만 세고 베팅 참여자와 공개 전 �
   ) insert into bets(user_id,race_id,entry_id,amount) select 'member',race_id,id,10 from entry`);
   const streams: Response[] = [];
   try {
-    for (let i = 0; i < 2; i++) {
-      const response = await raceFeed.events(new Request(origin + "/api/races/events"));
+    for (const login of [false, false, true, true, true]) {
+      const headers = new Headers(login ? ordinary : undefined);
+      headers.set("accept", "text/event-stream");
+      headers.set("referer", origin + "/arena");
+      const request = new Request(origin + "/api/races/events", { headers, signal: AbortSignal.timeout(5000) });
+      const response = await raceFeed.events(request, undefined, audienceLogin(request));
       streams.push(response);
       assert.equal(response.status, 200);
+      const reader = response.body!.getReader();
+      for (;;) {
+        const chunk = await reader.read();
+        assert.ok(!chunk.done);
+        if (new TextDecoder().decode(chunk.value).includes("event: audience-self")) break;
+      }
+      reader.releaseLock();
     }
     for (let i = 0; i < 2; i++) {
       const live = await read();
-      assert.equal(live.viewerCount, 2);
-      assert.equal(live.seatCount, 2);
+      assert.equal(live.viewerCount, 5);
+      assert.equal(live.seatCount, 3);
       assert.equal(live.seatCapacity, 46);
       assert.equal(live.participantCount, 1);
       assert.ok(live.roundNumber);
@@ -212,7 +224,12 @@ test("관전 연결과 표시 좌석만 세고 베팅 참여자와 공개 전 �
       assert.doesNotMatch(JSON.stringify(race), /winnerRacerId|RACE_FINISHED|RACE_STARTED/);
     }
     await streams.pop()!.body!.cancel();
-    assert.equal((await read()).viewerCount, 1);
+    const remaining = await read();
+    assert.deepEqual([remaining.viewerCount, remaining.seatCount], [4, 3]);
+    await streams.pop()!.body!.cancel();
+    await streams.pop()!.body!.cancel();
+    const guests = await read();
+    assert.deepEqual([guests.viewerCount, guests.seatCount], [2, 2]);
   } finally {
     for (const stream of streams) await stream.body?.cancel();
   }

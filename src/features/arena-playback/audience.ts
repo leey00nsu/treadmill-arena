@@ -1,7 +1,7 @@
-import type { AudienceEvent, AudienceMember, AudienceSelf } from "../../shared/audience";
+import type { AudienceEvent, AudienceMember, AudiencePending, AudienceSelf, AudienceTransition } from "../../shared/audience";
 
 export type AudienceState = {
-  selfKey: string;
+  selfKey: string | undefined;
   sequence: number;
   members: readonly AudienceMember[];
 };
@@ -12,10 +12,14 @@ function validMember(member: AudienceMember) {
     typeof member.avatar === "string" && (member.title === null || typeof member.title === "string");
 }
 
-// Feed both events from the existing EventSource. A false result needs a fresh subscription.
+// Private events change the local identity. Both roster channels share a cursor.
 export function createAudienceStore() {
   const listeners = new Set<() => void>();
-  let self: AudienceSelf | null = null;
+  let proof: string | undefined;
+  let confirmed = false;
+  let selfKey: string | undefined;
+  let awaitingSnapshot = false;
+  let admission = 0;
   let state: AudienceState | null = null;
 
   function publish(next: AudienceState | null) {
@@ -25,9 +29,11 @@ export function createAudienceStore() {
 
   function receive(value: unknown) {
     const event = value as AudienceEvent;
-    if (!self || !event || !Number.isSafeInteger(event.sequence) || event.sequence < 1) return false;
+    if (!proof || !event || !Number.isSafeInteger(event.sequence) || event.sequence < 0) return false;
     const { sequence } = event;
-    if (state && sequence <= state.sequence) return true;
+    if (awaitingSnapshot && event.type !== "snapshot") return false;
+    if (state && sequence < state.sequence) return !awaitingSnapshot;
+    if (state && sequence === state.sequence && !awaitingSnapshot) return true;
     let members: AudienceMember[];
     if (event.type === "snapshot") {
       members = event.members;
@@ -35,26 +41,36 @@ export function createAudienceStore() {
         return false;
       }
       const keys = new Set(members.map(m => m.key));
-      if (keys.size !== members.length || !keys.has(self.key)) return false;
+      if (keys.size !== members.length || (selfKey && !keys.has(selfKey))) return false;
     } else {
       if (!state || sequence !== state.sequence + 1) return false;
       members = [...state.members];
       if (event.type === "leave") {
         const index = members.findIndex(m => m.key === event.key);
-        if (index < 0 || event.key === self.key) return false;
+        if (index < 0 || event.key === selfKey) return false;
         members.splice(index, 1);
       } else {
         if (!validMember(event.member)) return false;
         const index = members.findIndex(m => m.key === event.member.key);
         if (event.type === "join") {
-          if (index !== -1 || event.member.order <= members[members.length - 1].order) return false;
+          if (index !== -1 || event.member.order <= (members.at(-1)?.order ?? 0)) return false;
           members.push(event.member);
         } else if (event.type === "appearance" && members[index]?.order === event.member.order) {
           members[index] = event.member;
         } else return false;
       }
     }
-    publish({ selfKey: self.key, sequence, members });
+    if (awaitingSnapshot && selfKey) admission++;
+    awaitingSnapshot = false;
+    publish({ selfKey, sequence, members });
+    return true;
+  }
+
+  function changeKey(key: string | undefined) {
+    selfKey = key;
+    awaitingSnapshot = true;
+    // Drop a revoked marker immediately. Only the following snapshot can seat the new key.
+    publish(state?.selfKey ? { ...state, selfKey: undefined } : state);
     return true;
   }
 
@@ -64,19 +80,34 @@ export function createAudienceStore() {
       return () => { listeners.delete(listener); };
     },
     getSnapshot: () => state,
-    getProof: () => self?.proof,
-    receiveSelf(value: unknown) {
-      const next = value as AudienceSelf;
-      if (self || !next || typeof next.key !== "string" || !next.key ||
-          typeof next.proof !== "string" || !next.proof) return false;
-      self = next;
+    getProof: () => proof,
+    getAdmission: () => admission,
+    getCheerProof: () => state?.selfKey ? proof : undefined,
+    receivePending(value: unknown) {
+      const next = value as AudiencePending;
+      if (proof || !next || typeof next.proof !== "string" || !next.proof) return false;
+      proof = next.proof;
       publish(state);
       return true;
     },
+    receiveSelf(value: unknown) {
+      const next = value as AudienceSelf;
+      if (confirmed || !next || typeof next.key !== "string" || !next.key ||
+          typeof next.proof !== "string" || !next.proof || (proof && proof !== next.proof)) return false;
+      proof = next.proof;
+      confirmed = true;
+      return changeKey(next.key);
+    },
+    receiveTransition(value: unknown) {
+      const next = value as AudienceTransition;
+      if (!confirmed || !next || (next.key !== null && (typeof next.key !== "string" || !next.key))) return false;
+      return changeKey(next.key ?? undefined);
+    },
     receive,
     clear() {
-      if (!self && !state) return;
-      self = null;
+      if (!proof && !state) return;
+      proof = selfKey = undefined;
+      confirmed = awaitingSnapshot = false;
       publish(null);
     },
   };
@@ -125,11 +156,11 @@ export type AudiencePlacement = {
 
 // Seat indices reference audienceSeats(). The roster always arrives in admission order.
 export function seatAudience(
-  members: readonly AudienceMember[], selfKey: string, priority: readonly number[], previous?: AudiencePlacement,
+  members: readonly AudienceMember[], selfKey: string | undefined, priority: readonly number[], previous?: AudiencePlacement,
 ): AudiencePlacement {
   const capacity = priority.length;
   const selected = new Map(members.slice(0, capacity).map(member => [member.key, member]));
-  if (capacity > 0 && !selected.has(selfKey)) {
+  if (capacity > 0 && selfKey && !selected.has(selfKey)) {
     const self = members.find(member => member.key === selfKey);
     if (self) {
       selected.delete(members[capacity - 1].key);

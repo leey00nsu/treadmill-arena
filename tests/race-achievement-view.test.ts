@@ -148,7 +148,10 @@ test("홈·타 세션·만료 증명을 거절하고 외형 조회 전 즉시 �
   assert.equal(await audience.viewProof(login, home.proof), undefined);
   assert.deepEqual(await audience.viewProof(login, arena.proof), { closedAt: undefined });
   await audience.refresh();
-  assert.equal(audience.audienceKey(login, home.proof), home.key);
+  assert.ok(arena.key);
+  assert.equal(home.key, arena.key);
+  assert.equal(audience.audienceKey(login, home.proof), undefined);
+  assert.equal(audience.audienceKey(login, arena.proof), arena.key);
   now = 2000;
   audience.leave(arena.proof);
   assert.equal(audience.audienceKey(login, arena.proof), undefined);
@@ -157,6 +160,45 @@ test("홈·타 세션·만료 증명을 거절하고 외형 조회 전 즉시 �
   assert.deepEqual(await audience.viewProof(login, arena.proof), { closedAt: start + 2000 });
   now = 6000;
   assert.equal(await audience.viewProof(login, arena.proof), undefined);
+});
+
+test("한 자리의 여러 세션과 탭에서 관전 유예는 퇴장한 경기장 증명과 원래 만료 기한에만 적용한다", async () => {
+  let now = 0;
+  const second = { ...login, token: "second" };
+  const audience = createAudience(() => now, async () => [login, second].map(owner => ({
+    ...owner, avatar: "default", title: null, remainingMs: owner === login ? 2000 : 10_000,
+  })));
+  const a = audience.join(null, async () => login, start);
+  const tab = audience.join(null, async () => login, start);
+  const b = audience.join(null, async () => second, start);
+  const home = audience.join(null, async () => second);
+  await audience.viewProof(login, a.proof);
+  await audience.refresh();
+  assert.ok(a.key);
+  const key = a.key;
+  assert.deepEqual([tab.key, b.key, home.key], [key, key, key]);
+  assert.equal(new Set([a.proof, tab.proof, b.proof, home.proof]).size, 4);
+  now = 1000;
+  audience.leave(a.proof);
+  audience.leave(home.proof);
+  for (const [owner, proof] of [[login, b.proof], [second, a.proof], [second, home.proof], [login, key]] as const) {
+    assert.equal(await audience.viewProof(owner, proof), undefined);
+  }
+  now = 1999;
+  assert.deepEqual(await audience.viewProof(login, a.proof), { closedAt: start + 1000 });
+  assert.deepEqual(await audience.viewProof(login, tab.proof), { closedAt: undefined });
+  now = 2000;
+  assert.equal(await audience.viewProof(login, a.proof), undefined);
+  assert.equal(await audience.viewProof(login, tab.proof), undefined);
+  await audience.refresh();
+  assert.equal(tab.key, undefined);
+  assert.equal(b.key, key);
+  assert.deepEqual(await audience.viewProof(second, b.proof), { closedAt: undefined });
+  audience.leave(b.proof);
+  now = 5999;
+  assert.deepEqual(await audience.viewProof(second, b.proof), { closedAt: start + 2000 });
+  now = 6000;
+  assert.equal(await audience.viewProof(second, b.proof), undefined);
 });
 
 test("경기 ID와 증명만 허용하고 이전 구간 보고와 클라이언트 시각을 거절한다", () => {
@@ -183,4 +225,37 @@ test("새 연결이 대기하는 동안 이전 요청이 실패하면 새 증명
   fail();
   await Promise.resolve();
   assert.deepEqual(sent, [proof, "other"]);
+});
+
+test("같은 연결에서 인증이 복구되면 주행 중 실패한 보고만 한 번 재시도한다", async () => {
+  for (const recovery of ["before", "after", "ended", "hidden"]) {
+    const audience = createAudienceStore();
+    const failed = Promise.withResolvers<boolean>();
+    const sent: ViewReport[] = [];
+    let time = start;
+    let visible = true;
+    const report = createViewReporter(async (_, body) => {
+      sent.push(body);
+      return sent.length === 1 ? failed.promise : true;
+    }, () => visible);
+    const member = { key: "shared", avatar: "default", title: null, order: 1 };
+    const snapshot = { type: "snapshot", sequence: 1, members: [member] };
+    audience.receiveSelf({ key: member.key, proof });
+    audience.receive(snapshot);
+    audience.receiveTransition({ key: null });
+    audience.receive(snapshot);
+    const stop = report("login", race, audience, () => time);
+    const settle = async () => { failed.resolve(false); await new Promise(resolve => setImmediate(resolve)); };
+    if (recovery !== "before") await settle();
+    if (recovery === "ended") time = end;
+    if (recovery === "hidden") visible = false;
+    audience.receiveTransition({ key: member.key });
+    assert.equal(sent.length, 1);
+    audience.receive(snapshot);
+    if (recovery === "before") await settle();
+    await Promise.resolve();
+    audience.receive({ ...snapshot, sequence: 2 });
+    assert.equal(sent.length, visible && time < end ? 2 : 1, recovery);
+    stop?.();
+  }
 });

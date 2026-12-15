@@ -1,0 +1,5 @@
+{"scenario":"duplicate","live":5,"viewers":3,"roster":3,"connections":5,"seats":3,"identical":true,"waiting":5,"marquee":5,"endedWithOpeningOnly":0,"errors":0,"confirmedOnce":true,"distinctProofs":5}
+{"scenario":"first cancel","live":4,"viewers":3,"roster":3,"connections":4,"seats":3,"identical":true,"waiting":4,"marquee":4,"endedWithOpeningOnly":0,"errors":0}
+{"scenario":"last account cancel","live":2,"viewers":2,"roster":2,"connections":2,"seats":2,"identical":true,"waiting":2,"marquee":2,"endedWithOpeningOnly":0,"errors":0}
+{"scenario":"all cancelled","connections":0,"seats":0,"publicClean":true}
+{"scenario":"unbound managed deployment","http":200,"handoffOnly":true,"closed":true,"connectionsBefore":0,"connectionsAfter":0,"seats":0}

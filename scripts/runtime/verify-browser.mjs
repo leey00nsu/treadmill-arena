@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { until } from "./verify-direct.mjs";
 
+// The two signed-in contexts use one fixture account. Every guest has its own seat.
+export function spectatorCount(tabs) {
+  return tabs.filter(tab => !tab.loggedIn).length + Number(tabs.some(tab => tab.loggedIn));
+}
+
 // Optional local Chrome pass. Only screenshots are retained, outside the checkout.
 export async function spectators(lab, account) {
   if (!process.env.RUNTIME_TEST_PLAYWRIGHT) return;
@@ -20,9 +25,9 @@ export async function spectators(lab, account) {
   let recovered, receiptReleased = false, placed = false;
   // Retain the boundary outside the document even when a new build reloads.
   const cues = new WeakMap();
-  function observe(page, name) {
+  function observe(page, name, loggedIn = false) {
     cues.set(page, { switched: false, effects: 0, replays: 0 });
-    const tab = { page, name, documents: 0, statuses: [], posts: [], reads: [], streams: 0, ready: 0, events: [] };
+    const tab = { page, name, loggedIn, documents: 0, statuses: [], posts: [], reads: [], streams: 0, ready: 0, events: [] };
     const attempts = new WeakMap();
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
@@ -102,6 +107,9 @@ export async function spectators(lab, account) {
                 data.seats++;
                 times.peak = Math.max(times.peak, window.openFeeds().filter(feed => feed.key).length);
               });
+              this.addEventListener("audience-transition", event => {
+                data.key = JSON.parse(event.data).key;
+              });
               this.addEventListener("metrics", event => { data.viewers = JSON.parse(event.data).viewerCount; });
               this.addEventListener("marquee", () => { data.sign = true; });
               this.addEventListener("cheer", () => { data.cheers++; });
@@ -121,7 +129,7 @@ export async function spectators(lab, account) {
         });
         const page = await context.newPage();
         const name = (path === "/" ? "home" : "arena") + "-" + width;
-        tabs.push(observe(page, name));
+        tabs.push(observe(page, name, loggedIn));
         page.setDefaultTimeout(15000);
         await page.goto(lab.proxy + path, { waitUntil: "domcontentloaded" });
         assert.equal(await page.evaluate(async () => (await fetch("/api/bets")).status), loggedIn ? 200 : 401);
@@ -132,7 +140,7 @@ export async function spectators(lab, account) {
       path: join(dir, name + "-" + stage + ".png"), animations: "disabled", fullPage: true,
     }));
     return {
-      count: tabs.length, notice, capture, close: () => browser.close(),
+      viewers: spectatorCount(tabs), notice, capture, close: () => browser.close(),
       async displayed(cancelled = false) {
         await each(async ({ page, name, documents }) => {
           await page.locator('[data-handoff="waiting"]').waitFor();
@@ -232,9 +240,12 @@ export async function spectators(lab, account) {
           await page.locator("canvas").first().waitFor();
           await page.getByRole("heading", { name: /^베팅 마감까지/ }).first().waitFor();
         }));
-        await feed.seats(1 + all.length);
+        // The external probe is a guest or a different fixture account.
+        const viewers = 1 + spectatorCount(all);
+        await feed.seats(viewers);
         await sleep(2000);
         const keys = new Set([feed.latest("audience-self").key]);
+        let accountKey;
         for (const tab of all) {
           const { page, name, documents, streams, events, statuses } = tab;
           const feeds = await page.evaluate(() => window.openFeeds());
@@ -251,7 +262,12 @@ export async function spectators(lab, account) {
           const [live] = feeds;
           assert.deepEqual(live.race, [race.raceId, race.runtime.version, race.bettingEndsAt, race.totalBetPool]);
           assert.equal(live.seats, 1);
-          assert.equal(live.viewers, all.length + 1);
+          assert.equal(live.viewers, viewers);
+          assert.ok(live.key);
+          if (tab.loggedIn) {
+            accountKey ??= live.key;
+            assert.ok(live.key === accountKey, "signed-in tabs must share one seat");
+          }
           assert.equal(live.sign, true);
           assert.equal(live.cheers, 0);
           await page.evaluate(() => window.recordCue("flush"));
@@ -268,6 +284,7 @@ export async function spectators(lab, account) {
           assert.equal(events.at(-1)?.status, 200);
           if (outage) assert.ok(events.some(e => e.at >= outage.end && e.status === 200));
         }
+        assert.equal(keys.size, viewers);
         assert.deepEqual(keys, feed.members);
         assert.deepEqual(all.flatMap(tab => tab.posts), placed ? ["/api/bets"] : []);
         await capture("resumed");

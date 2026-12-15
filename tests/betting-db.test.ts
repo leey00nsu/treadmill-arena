@@ -852,10 +852,18 @@ test("두 계정의 창별 응원 권한을 조회 중에도 검증하고 베팅
     const session = async () => ({ ...viewer.owner, session: { token, expiresAt: new Date(Date.now() + 60000) } });
     const { scope } = await (await betsRequest(new Request(arenaOrigin + "/api/bets"), { ...viewer.api, session })).json();
     const req = viewer.request();
-    const stream = await channel.events(req, undefined, audienceLogin(req, session));
+    const observer = arenaObserver(req, { ...viewer.api, session });
+    assert.ok(observer);
+    const stream = await channel.events(req, observer, audienceLogin(req, session));
     const reader = stream.body!.getReader();
     t.after(() => reader.cancel());
-    const initial = new TextDecoder().decode((await reader.read()).value);
+    let initial = "";
+    const timeout = delay(3000, null, { ref: false });
+    do {
+      const chunk = await Promise.race([reader.read(), timeout]);
+      assert.ok(chunk && !chunk.done, "missing audience confirmation");
+      initial += new TextDecoder().decode(chunk.value);
+    } while (!initial.includes("event: audience-self"));
     assert.doesNotMatch(initial, /nickname|관객#|코드오랑우탄|빨간사과|event: cheer/);
     const { key, proof } = JSON.parse(initial.split("event: audience-self\ndata: ")[1].split("\n")[0]);
     const events: CheerEvent[] = [];
@@ -888,7 +896,9 @@ test("두 계정의 창별 응원 권한을 조회 중에도 검증하고 베팅
   const tabs = [first, second, third, revoked, valid];
   for (let i = 0; i < 100 && !tabs.every(tab => tab.ready()); i++) await delay(20);
   assert.ok(tabs.every(tab => tab.ready()));
-  assert.equal(new Set(tabs.map(tab => tab.key)).size, 5);
+  assert.equal(new Set(tabs.map(tab => tab.proof)).size, 5);
+  assert.ok(first.key === second.key && second.key === third.key);
+  assert.ok(revoked.key === valid.key && valid.key !== first.key);
 
   // Pause after PostgreSQL returned the first snapshot, before the final session check.
   let barrier: (() => Promise<void>) | undefined;
@@ -974,7 +984,9 @@ test("두 계정의 창별 응원 권한을 조회 중에도 검증하고 베팅
   const hover = (key: string) => channel.audienceName(new Request(arenaOrigin + "/api/races/audience?key=" + key));
   assert.deepEqual(await (await hover(second.key)).json(), { nickname: "코드오랑우탄" });
   assert.deepEqual(await (await hover(valid.key)).json(), { nickname: alias });
-  assert.equal((await hover(revoked.key)).status, 204);
+  assert.deepEqual(await (await hover(revoked.key)).json(), { nickname: alias });
+  for (let i = 0; i < 250 && revoked.ready(); i++) await delay(20);
+  assert.ok(!revoked.ready() && valid.ready());
   await oracle.query("update player_profile set nickname='빨간사과', changed_at=now() where user_id=$1", [a.owner.user.id]);
   await valid.close();
   const reconnected = await enter(b, token);

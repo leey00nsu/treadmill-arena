@@ -1,0 +1,41 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관중석 · 계정별 좌석 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:5vw 4vw;background:#101010;color:#fff9ee;max-width:1120px;font:16px/1.65 system-ui;word-break:keep-all}small,strong{color:#ffda47}h1{line-height:1.23;font-size:clamp(26px,4.5vw,42px)}h2{font-size:19px}button{font:inherit;font-weight:700;color:white;background:#32302e;padding:8px 12px;border:2px solid #65625b;cursor:pointer;margin:4px 0}button[aria-pressed=true]{color:black;background:#ffda47;border-color:#ffda47}main{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0}section{padding:16px;border:2px solid #55524c;background:#201e1c}section+section{border-color:#7eeabe}svg{display:block;width:100%;background:#101010}b{color:#7eeabe}footer{font-size:14px;color:#d3cec8}output{display:block;padding-top:12px}button:focus-visible{outline:3px solid white}@media(max-width:680px){main{grid-template-columns:1fr}button{font-size:14px}section{padding:10px}h2{margin:4px 0 8px}}
+</style>
+<small>TREADMILL ARENA　 /　로컬 구현 검증</small>
+<h1>같은 계정이라면 관중석 한 자리</h1>
+<p>노랑은 같은 계정으로 접속한 관중, 회색은 비로그인 관중입니다. 게스트 두 창은 계속 열어 둔 상태입니다.</p>
+<nav aria-label="관전 상황"><button>첫 로그인 확인 중</button> <button>홈 입장</button> <button>두 번째 창 확인 중</button> <button>경기장 추가</button> <button>다른 기기 추가</button> <button>첫 창 닫기</button> <button>계정 퇴장</button></nav>
+<output aria-live="polite"></output>
+<main><section><h2>변경 전 · 연결마다 한 자리</h2><div></div></section><section><h2>변경 후 · 계정마다 한 자리</h2><div></div></section></main>
+<p id="policy">SC-01 · 로그인 계정은 한 명, 게스트는 창마다 한 명입니다. SC-02 · 로그인 확인 중에도 영상은 바로 재생됩니다. 확인이 끝날 때까지 해당 연결은 공개 인원과 좌석, 대기열에서 제외합니다.</p>
+<h2>실제 경기장 · 로컬 Chrome</h2>
+<p>사진을 누르면 원본을 볼 수 있습니다. 로컬 계정과 실제 중계 연결을 사용했습니다.</p>
+<main><section><h2>연결 5개 · 좌석 3개</h2><a href="t02-cheer.png"><img style="width:100%" src="t02-cheer.png" alt="공유 좌석에서 보낸 응원이 표시된 경기장"></a>
+<p>계정 창 3개와 게스트 창 2개로 시작했습니다. 첫 창을 닫고 한 세션을 만료시켜도 다른 창의 좌석이 유지됐습니다. 남은 경기장 창에서 보낸 응원은 각 경기장에 한 번씩 도착했습니다.</p><a style="color:#7eeabe" href="t02-live.log">세션별 관찰 기록</a></section>
+<section><h2>관전 48명 · 좌석 46개</h2><a href="t02-queue.png"><img style="width:100%" src="t02-queue.png" alt="관전 인원 48명이 표시된 만석 경기장"></a>
+<p>47번째 관중의 두 창은 대기 순번을 공유했습니다. 중복 창을 닫아도 순번은 그대로였고, 두 자리가 나자 47번과 48번이 순서대로 들어갔습니다.</p><a style="color:#7eeabe" href="t02-queue.log">대기 순번 관찰 기록</a></section></main>
+<p>동시 입장 확인 · 46개 연결을 동시에 여는 검사를 다섯 번 반복했습니다. 230개 모두 연결이 유지됐고 회차별로 같은 관중 명단을 받았습니다. <a style="color:#7eeabe" href="t03-burst.log">시험 기록</a></p><footer><h2>확인한 동작</h2>
+<p>US-1 · FR-1 · AC-1~3　같은 계정을 여러 창에서 열고 첫 창부터 닫습니다. 마지막 창이 닫혀야 자리가 비고 만석일 때 대기자가 들어옵니다. 관리자 화면의 연결 수는 실제 구독 수로 유지합니다.</p>
+<p>FR-2·3 · AC-4~6　두 경기장 창에서 번갈아 응원해 같은 관중에서 한 번씩 보이는지 확인합니다. 한 세션이 만료되어도 다른 세션의 자리와 호버 이름표는 남아야 합니다. 타인의 세션이나 종료된 연결로 응원할 수 없습니다.</p>
+<p>실제 좌석 배치는 중앙·좌·우 총 46석입니다. 위의 그림은 인원 변화를 설명하는 목업입니다. 실제 캡처는 별도 표시했습니다. 게스트 추적과 아나운서 변경은 포함하지 않습니다.</p></footer>
+<script>
+const steps=['홈 로그인 확인 중 · 영상 재생 중','로그인 계정의 홈 1개','경기장 로그인 확인 중 · 영상 재생 중','같은 계정의 홈 1개와 경기장 1개','같은 계정의 홈 1개와 경기장 2개','홈을 닫고 경기장 2개만 유지','로그인 계정의 마지막 창까지 종료']
+const buttons=[...document.querySelectorAll('button')]
+function render(n){
+ const count=[1,1,2,2,3,2,0][n]
+ const pending=n===0||n===2
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+ document.querySelector('output').textContent=steps[n]+' · 관리자 관전 연결 '+(count+2)+'개'
+ document.querySelectorAll('section div').forEach((node,i)=>{
+ const accounts=i?Math.min(1,count-Number(pending)):count
+ const seats=[0,0,...(n===5&&!i?[null]:[]),...Array(accounts-Number(!i&&pending)).fill(1),...(!i&&pending?[2]:[])]
+ const people=Array.from({length:5},(_,j)=>{
+ const who=seats[j],c=who===1?'#ffda47':'#b7b7b7'
+ return '<g transform="translate('+(j*78+9)+' 15)"><path fill="#772f35" d="M4 30h62v49H4z"/><path fill="#de5241" d="M0 70h70v12H0z"/>'+(who==null?'':'<path fill="'+c+'" d="M12 18h8v-8h30v8h8v30h-8v8H20v-8h-8zM16 60h38v10H16z"/><path fill="#161616" d="M17 24h36v20H17z"/><path fill="white" d="M25 29h5v9h-5zM41 29h5v9h-5z"/><text x="35" y="108" fill="'+c+'" text-anchor="middle" font-size="15">'+(who===2?'임시':who?'나':'게스트')+'</text>')+'</g>'}).join('')
+ node.innerHTML='<svg role="img" aria-label="총 관중 '+(accounts+2)+'명" viewBox="0 0 400 144">'+people+'</svg><p><strong>관전 '+(accounts+2)+'명</strong>　좌석 '+(accounts+2)+'개</p>'+(pending?(i?'확인 중인 창은 좌석을 차지하지 않습니다.':'임시 게스트가 먼저 표시됩니다.'):i&&count>1?'<b>내 아바타는 하나만 보입니다.</b>':count?'내 자리 '+accounts+'개':'게스트 두 명만 남았습니다.')
+ })
+}
+buttons.forEach((b,i)=>b.onclick=()=>render(i));render(3)
+</script></html>

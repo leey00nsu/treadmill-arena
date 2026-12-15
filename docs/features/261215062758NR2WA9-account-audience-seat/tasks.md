@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261215062758NR2WA9-account-audience-seat`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261215062758NR2WA9-account-audience-seat/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 인증 지연 응답과 업적 복구
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: e3a457744ca2208a428f86bfb0e40215b4a9a1bc
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 71ea9b9b9123f8d468410c2fcb9a5dfaa80fd126
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,54 @@
 
 ---
 
+- [DONE][PRD-LIVE-AUDIENCE] T-261215062758NR2WA9-account-audience-seat-01 계정별 관중 등록과 연결별 권한 및 지표 분리
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1·2·4·5·6. 확인 전 공개 제외, 계정별 1명과 게스트별 1명, 관리자 연결 수·좌석 수 분리, 마지막 퇴장과 권한 만료 처리
+  - Checklist:
+    - [x] 서버 인증·공유 관중·증표와 SSE 명단 및 관리자 집계, 닉네임·반응·관전 유예를 구현하고 PRD와 중계 문서에 반영
+    - [x] 같은 계정의 세션 교체와 장애·퇴장 경합을 race-stream, race-achievement-view 테스트로 검증하고 lint와 typecheck 실행
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-AUDIENCE] T-261215062758NR2WA9-account-audience-seat-02 창별 본인 표시와 만석·응원·재접속 연동 검증
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1~6. 미확정 상태와 개인 키 갱신을 처리하고 여러 창의 본인 표시, 대기 승계·응원 및 업적·배포 복귀를 확인한다
+  - Checklist:
+    - [x] 클라이언트 명단과 개인 상태를 동기화하고 배포 점검 스크립트 및 관련 PRD·중계·배포 문서를 갱신한다
+    - [x] 계획의 집중 테스트와 DB 격리 검사, 빌드, 브라우저 다중 탭·대기열·복귀 시나리오를 수행하고 증거를 전달한다
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-AUDIENCE] T-261215062758NR2WA9-account-audience-seat-03 동시 입장 시 첫 명단 전송과 연결 유지 검증
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1·5·6. 게스트 46개 동시 구독의 첫 전송과 인증·명단 변경이 겹쳐도 정상 소비자가 끊기지 않고 동일 명단과 관전 수에 수렴한다. 실제 정체 구독은 유한한 시간 안에 회수한다.
+  - Checklist:
+    - [x] 기존 race-stream 테스트에서 초기 수신과 명단 변경 경합을 재현하고 서버의 첫 전송과 정체 처리를 보완한다. 대기 중계·경기 이벤트와 발신자 검증은 보존한다.
+    - [x] 격리된 로컬 실제 SSE에서 46개 동시 진입 5회, 계정 중복과 취소·대기 중계 회귀, lint·typecheck·build·test:race 확인 후 원시 집계 전달
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +137,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +148,16 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| pnpm exec tsx --test tests/race-stream.test.ts tests/race-achievement-view.test.ts | 2026-12-15 | PASS 40 |
+| pnpm lint | 2026-12-15 | PASS |
+| pnpm typecheck | 2026-12-15 | PASS |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+| pnpm test:race | 2026-12-15 | PASS 326+8 |
+| pnpm build | 2026-12-15 | PASS 기존 Edge Runtime 경고 7건 |
+| pnpm exec tsx --conditions=react-server --test tests/admin-api.test.ts | 2026-12-15 | PASS 7 |
+| pnpm test:betting:db | 2026-12-15 | PASS 25 |
+| pnpm test:achievements:db | 2026-12-15 | PASS 22 |
+| 로컬 Chrome·SSE와 배포 검사 입력 | 2026-12-15 | PASS [계정·세션·응원](artifacts/t02-live.log), [만석 승계](artifacts/t02-queue.log). 동시 입장 추가 검사는 T03 추적 |
+| 46개 동시 SSE 입장 5회 | 2026-12-15 | PASS [230개 유지](artifacts/t03-burst.log) |
+<!-- lee-spec-kit:workflow-sync sha256:ca869ff5ec15c5147f4c0dd886fce1a301455cb5955e3b38fed55acfe72a0d28 -->

@@ -96,7 +96,7 @@ export function createArenaSync() {
     receiveMetrics(value: unknown) {
       const next = value as RaceMetrics;
       if (!current || pausedAt !== null || !next || next.raceId !== current.snapshot.raceId ||
-        !Number.isSafeInteger(next.viewerCount) || next.viewerCount < 1 ||
+        !Number.isSafeInteger(next.viewerCount) || next.viewerCount < 0 ||
         !Number.isSafeInteger(next.participantCount) || next.participantCount < 0 ||
         (next.raceId === null && next.participantCount !== 0)) return;
       const previous = metrics.getSnapshot();

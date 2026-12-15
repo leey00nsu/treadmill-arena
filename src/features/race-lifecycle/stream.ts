@@ -1,3 +1,4 @@
+import type { AudiencePending, AudienceSelf, AudienceTransition } from "../../shared/audience";
 import type { MarqueeEvent } from "../../shared/marquee";
 import { CHEER_LIFETIME_MS, type CheerEvent } from "../../shared/cheers";
 import { createAudience, type AudienceLogin, type ReadAudience, type ReadAudienceName } from "./audience";
@@ -5,6 +6,7 @@ import { handoffFrame } from "./handoff";
 import { displayDeadline, raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
 
 const POLL_MS = 200;
+const OPENING_DRAIN_MS = 1000;
 const KEEPALIVE_MS = 15_000;
 const cacheHeaders = { "Cache-Control": "no-store, no-transform" };
 const unavailable = { code: "RACE_UNAVAILABLE", retryable: true };
@@ -129,10 +131,11 @@ export function createRaceFeed(
     for (const { listener } of connections.values()) listener(pending);
   }
 
-  async function overview() {
+  async function overview(seatCapacity: number) {
     const { snapshot, participantCount } = await latest(() => true);
     return {
       asOf: snapshot.serverTime, status: snapshot.status, viewerCount: connections.size,
+      seatCount: Math.min(audience.count, seatCapacity), seatCapacity,
       roundNumber: snapshot.raceId ? snapshot.roundNumber : null,
       participantCount: snapshot.raceId ? participantCount : null,
     };
@@ -191,16 +194,20 @@ export function createRaceFeed(
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         let lastSent = monotonic();
+        let opening = true;
+        let pendingState: FeedState | undefined;
         let previous = initial.snapshot;
         let participantCount = initial.participantCount;
         let viewerCount = 0;
         let cursor = 0;
+        let lastKey: string | undefined;
+        let firstKey: string | undefined;
         let signRevision = -1;
         let pendingSign: Sign | undefined;
         let signBuffered = false;
 
         function metrics() {
-          viewerCount = connections.size;
+          viewerCount = audience.count;
           const value: RaceMetrics = { raceId: previous.raceId, viewerCount, participantCount };
           return `event: metrics\ndata: ${JSON.stringify(value)}\n\n`;
         }
@@ -220,10 +227,26 @@ export function createRaceFeed(
           controller.close();
         }
 
-        function roster() {
-          const changes = audience.changesAfter(cursor);
+        // Legacy clients listen only to audience-self (once) and audience (requires
+        // that same key). Keep other snapshots and deltas on a separate channel.
+        function roster(initial = false) {
+          const { key, proof } = self;
+          const changed = key !== lastKey;
+          let personal = "";
+          if (initial && !key) {
+            personal = `event: audience-pending\ndata: ${JSON.stringify({ proof } satisfies AudiencePending)}\n\n`;
+          } else if (key && !firstKey) {
+            firstKey = key;
+            personal = `event: audience-self\ndata: ${JSON.stringify({ key, proof } satisfies AudienceSelf)}\n\n`;
+          } else if (changed) {
+            const transition: AudienceTransition = { key: key ?? null };
+            personal = `event: audience-transition\ndata: ${JSON.stringify(transition)}\n\n`;
+          }
+          const channel = key && key === firstKey ? "audience" : "audience-preview";
+          const changes = initial || changed ? audience.snapshot(channel) : audience.changesAfter(cursor, channel);
           cursor = audience.sequence;
-          return changes;
+          lastKey = key;
+          return personal + changes;
         }
 
         function drain() {
@@ -252,9 +275,16 @@ export function createRaceFeed(
         // A sender may have joined between polls. Deliver its public key first.
         flush = () => {
           if ((controller.desiredSize ?? 0) <= 0) return;
+          opening = false;
+          if (pendingState) {
+            const state = pendingState;
+            pendingState = undefined;
+            receive(state);
+            if ((controller.desiredSize ?? 0) <= 0) return;
+          }
           signBuffered = false;
           const live = drain();
-          if (live.length) enqueue(roster(), live);
+          if (live.length) enqueue(roster(), live, viewerCount !== audience.count ? metrics() : "");
           if (pendingSign && controller.desiredSize) {
             controller.enqueue(pendingSign.frame);
             signBuffered = !controller.desiredSize;
@@ -291,10 +321,17 @@ export function createRaceFeed(
             // the seat. Never forward a new owner's state on the previous subscription.
             const switching = next.runtime?.phase === "SWITCHING";
             if (switching || next.runtime?.version !== previous.runtime?.version) {
-              if ((controller.desiredSize ?? 0) > 0 || signBuffered) {
+              if ((controller.desiredSize ?? 0) > 0 || signBuffered || opening) {
                 controller.enqueue(encoder.encode((switching ? frame(next) : "") + handoffFrame));
               }
               return close();
+            }
+            // HTTP may not have pulled the opening chunk when a shared poll finishes.
+            // Keep only the latest state and compute roster changes on the first pull.
+            if (opening && (controller.desiredSize ?? 0) <= 0) {
+              if (monotonic() - lastSent >= OPENING_DRAIN_MS) return close();
+              pendingState = state;
+              return;
             }
             const changed = changedAfter(previous, next);
             const sameRace = next.raceId === previous.raceId;
@@ -304,8 +341,8 @@ export function createRaceFeed(
               sameRace && next.totalBetPool > previous.totalBetPool;
             const newRace = changed && !sameRace;
             const moreBettors = sameRace && state.participantCount > participantCount;
-            const updateMetrics = viewerCount !== connections.size || newRace || moreBettors;
-            if (!changed && !runtimeChanged && !increased && !updateMetrics && cursor === audience.sequence &&
+            const updateMetrics = viewerCount !== audience.count || newRace || moreBettors;
+            if (!changed && !runtimeChanged && !increased && !updateMetrics && cursor === audience.sequence && lastKey === self.key &&
                 monotonic() - lastSent < KEEPALIVE_MS) return;
             // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
             // Never let a sign chunk consume the one slot reserved for race updates.
@@ -338,6 +375,7 @@ export function createRaceFeed(
         unsubscribe = () => {
           // 연결이 끝날 때까지 원본 요청을 유지해 중단 신호를 받는다.
           request.signal.removeEventListener("abort", close);
+          pendingState = undefined;
           cheers.length = 0;
           audience.leave(self.proof);
           if (!connections.size) {
@@ -348,10 +386,7 @@ export function createRaceFeed(
         };
         if (signal.aborted) return close();
         signal.addEventListener("abort", close, { once: true });
-        cursor = audience.sequence;
-        // 한 번의 조회에서 나온 이벤트는 한 청크로 전송해 큐를 하나만 사용한다.
-        const personal = `event: audience-self\ndata: ${JSON.stringify(self)}\n\n`;
-        controller.enqueue(encoder.encode(frame(previous) + personal + audience.snapshot() + metrics()));
+        controller.enqueue(encoder.encode(frame(previous) + roster(true) + metrics()));
         observe(previous, "ENTER");
         void pollSign();
         timer ??= setInterval(poll, POLL_MS);

@@ -106,7 +106,7 @@ function accepted(time: number): CheerDecision {
 
 export function createCheerReceiver(
   store: Read | CheerStore,
-  audienceKey: (login: CheerLogin, proof: string, arenaOnly: boolean) => string | undefined,
+  audienceKey: (login: CheerLogin, proof: string) => string | undefined,
   broadcast: (event: CheerEvent, onSent?: (at: Date) => void) => void,
   monotonic = () => performance.now(),
 ) {
@@ -126,7 +126,7 @@ export function createCheerReceiver(
         // Snapshot-only feeds have no transactional wallet.
         if (typeof store === "function") return { status: 503, body: { code: "CHEER_UNAVAILABLE" } };
       }
-      const senderKey = audienceKey(login, proof, !!input.golden);
+      const senderKey = audienceKey(login, proof);
       if (!senderKey && !input.golden) return { status: 403, body: { code: "INVALID_AUDIENCE" } };
 
       const decide = (state: CheerState, previous?: Receipt, until = 0): CheerDecision => {
@@ -135,7 +135,7 @@ export function createCheerReceiver(
           return { status: 401, body: { code: "LOGIN_REQUIRED" } };
         }
         if (previous) return replayCheer(previous, input);
-        if (!senderKey || audienceKey(login, proof, !!input.golden) !== senderKey) {
+        if (!senderKey || audienceKey(login, proof) !== senderKey) {
           return { status: 403, body: { code: "INVALID_AUDIENCE" } };
         }
         const { raceStartsAt, raceEndsAt, endTick, eliminations, nickname } = state;

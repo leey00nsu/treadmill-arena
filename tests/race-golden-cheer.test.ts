@@ -316,11 +316,11 @@ for (const order of ["HTTP", "SSE", "late"]) {
     assert.deepEqual(board.draw(frame(4000)).visible, []);
     assert.equal(board.receive(event, 0), false);
     assert.deepEqual(board.draw(frame(4500)).started, []);
-    const other = { ...cheer(2), senderKey: "other-tab" };
+    const other = { ...cheer(2), senderKey: local.senderKey };
     assert.ok(board.receive(other, 0));
     assert.equal(board.receive(other, 0), false);
     const after = board.draw(frame(5000));
-    assert.deepEqual(keys(after), ["other-tab"]);
+    assert.deepEqual(keys(after), [local.senderKey]);
     assert.equal(after.started.length, 1);
     assert.equal(after.visible[0].item.self, false);
     assert.deepEqual(board.draw(frame(5001)).started, []);

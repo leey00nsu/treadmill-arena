@@ -13,10 +13,8 @@ export async function adminRead(request: Request, view: "overview" | "users" | "
     const params = new URL(request.url).searchParams;
     if (view === "overview") {
       if (params.size) return invalid();
-      const live = await raceFeed.overview();
-      return json(200, {
-        ...live, seatCount: Math.min(live.viewerCount, seats.length), seatCapacity: seats.length,
-      } satisfies AdminOverview);
+      const live = await raceFeed.overview(seats.length);
+      return json(200, live satisfies AdminOverview);
     }
     if (view === "achievements") {
       const userId = userQuery(params)?.userId;

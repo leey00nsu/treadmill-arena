@@ -49,7 +49,7 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
     return [{ ...outfit(catalog, member), name, key: member.key, self: member.key === state?.selfKey }];
   }) ?? [];
   const self = occupied.find(s => s.self);
-  const current = occupied.find(s => s.key === selected) ?? self;
+  const current = occupied.find(s => s.key === selected) ?? self ?? occupied[0];
 
   useImperativeHandle(ref, () => ({
     draw(frame, popups, lights) {
@@ -107,7 +107,7 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
     },
   }));
 
-  if (!self || !current) return null;
+  if (!current || (home && !self)) return null;
   function icon(item: Catalog[number], size: number) {
     if (!failed) return <Avatar item={item} size={size} />;
     return (
@@ -127,7 +127,7 @@ export function AudienceLayer({ audience, ref, home = false, hidden, hover, onHo
   }
   return (
     <div hidden={hidden} className={styles.layer} aria-label="관중석" role="group" onErrorCapture={() => setFailed(true)}>
-      {home ? (
+      {home && self ? (
         <button className={styles.home} onClick={() => inspect(self.key)} aria-label="내 자리와 관중석 확인">
           {icon(self.avatar, 24)} 내 자리
         </button>

@@ -147,7 +147,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   selection: CheerSelection;
   sync: ArenaSync;
 }) {
-  const connected = useSyncExternalStore(audience.subscribe, audience.getProof);
+  const connected = useSyncExternalStore(audience.subscribe, audience.getCheerProof);
   const [previous, select] = selection;
   const [message, report] = useState("");
   const [sending, setSending] = useState(false);
@@ -208,7 +208,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   }
 
   async function send(phrase: Phrase) {
-    const proof = audience.getProof();
+    const proof = audience.getCheerProof();
     if (!proof || proof !== connected) return;
     if (!scope || !selected || available() === undefined) return;
     const attempt = new AbortController();

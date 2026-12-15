@@ -1063,6 +1063,11 @@ async function goldenRound(t: TestContext, points: number) {
   const tabs = [1, 2].map(() => audience.join(null, async () => login, Date.now()));
   await Promise.all(tabs.map(tab => audience.viewProof(login, tab.proof)));
   await audience.refresh();
+  assert.equal(audience.count, 1);
+  assert.ok(home.key && tabs.every(tab => tab.key === home.key));
+  assert.equal(new Set([home, ...tabs].map(tab => tab.proof)).size, 3);
+  assert.equal(audience.audienceKey(login, home.proof), undefined);
+  assert.ok(tabs.every(tab => audience.audienceKey(login, tab.proof) === home.key));
   const action = (actor: Player) => ({
     raceId, racerId: "tennis-ball", requestId: randomUUID(), phrase: "PUSH", proof: tabs[0].proof,
     golden: true, expectedPrice: 10, scope: scopeOf(actor),

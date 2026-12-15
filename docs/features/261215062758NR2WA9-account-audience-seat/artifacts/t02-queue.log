@@ -1,0 +1,7 @@
+queue
+first seated 1 1
+live 47
+queue before tabs 46 46
+48 viewers, 46 seats, duplicate closed { positions: [ 47, 47, 48 ], selfPerTab: 1 }
+successive promotions and reentry { positions: [ 45, 45, 46 ], newKeyAtBack: true }
+PASS { pageErrors: 0, publicClean: true }

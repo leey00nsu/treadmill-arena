@@ -97,7 +97,7 @@ export function GoldenControls({ audience, book, race, selected, live, busy, coo
   const current = account && state.scope === account.scope && state.raceId === race.raceId;
   const pending = current && state.pending;
   const reason = !live ? "경주 중에만 전송할 수 있습니다"
-    : !current ? "계정 확인 중…" : !self || !audience.getProof() ? "좌석 확인 중…"
+    : !current ? "계정 확인 중…" : !self || !audience.getCheerProof() ? "좌석 확인 중…"
     : state.goldenUsed ? "이번 경기 사용 완료"
     : account.points < GOLDEN_CHEER_PRICE ? "포인트가 부족합니다"
     : !target ? "응원 대상을 선택하세요" : cooldown ? "전송 대기 중" : busy ? "전송 중…" : "";
@@ -132,9 +132,10 @@ export function GoldenControls({ audience, book, race, selected, live, busy, coo
         <Phrases choice={choice} points={account?.points} close={() => choose(undefined)}
           reason={changed ? "대상이나 좌석이 바뀌었습니다. 닫고 다시 선택하세요" : reason}
           submit={(phrase, key, nickname) => {
-            const proof = audience.getProof();
+            const proof = audience.getCheerProof();
             const now = available();
-            const person = audience.getSnapshot()?.members.find(m => m.key === choice.senderKey);
+            const latest = audience.getSnapshot();
+            const person = latest?.selfKey === choice.senderKey && latest.members.find(m => m.key === choice.senderKey);
             if (now === undefined || !account || !proof || !person || changed || reason) {
               choose(undefined);
               report("대상과 좌석을 다시 확인하세요");

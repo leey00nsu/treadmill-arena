@@ -1,5 +1,7 @@
-// Only the opening stream receives this pair. Never include it in public updates.
-export type AudienceSelf = { key: string; proof: string };
+// Private to one subscription. Only the confirmed key may be shared between tabs.
+export type AudiencePending = { proof: string };
+export type AudienceSelf = AudiencePending & { key: string };
+export type AudienceTransition = { key: string | null };
 
 export type AudienceMember = {
   key: string;
@@ -8,6 +10,7 @@ export type AudienceMember = {
   title: string | null;
 };
 
+// Both audience-preview and audience use the same public roster and sequence.
 export type AudienceEvent =
   | { type: "snapshot"; sequence: number; members: AudienceMember[] }
   | { type: "join" | "appearance"; sequence: number; member: AudienceMember }

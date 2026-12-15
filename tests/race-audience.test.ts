@@ -156,3 +156,54 @@ test("이름표는 실측 폭으로 양 가장자리 안쪽에 맞추고 위가 
   assert.deepEqual(seatLabelPosition(276, 12, 44, 288, 220, 192, 22), { left: 92, right: 284, top: 49, bottom: 71 });
   assert.deepEqual(seatLabelPosition(135, 80, 104, 288, 220, 332, 22), { left: 4, right: 284, top: 53, bottom: 75 });
 });
+
+test("46석 중복 창과 대기자 두 명은 마지막 퇴장 때만 한 자리씩 승계한다", () => {
+  const roster = Array.from({ length: 48 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  // In geometry order: 22 front seats, then 12 left/right pairs. The front fills after 11 cycles.
+  const expected = [
+    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44,
+    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 45, 46,
+  ];
+  const tabs = [1, 1, 2, 3, 47, 47, 48].map((id, index) => {
+    const tab = createSeatedAudience();
+    const proof = "tab-" + index;
+    assert.ok(tab.receivePending({ proof }));
+    const snapshot = { type: "snapshot", sequence: 48, members: roster };
+    assert.ok(tab.receive(snapshot));
+    assert.deepEqual(tab.getPlacement()!.seats.map(m => m?.order), expected);
+    assert.equal(tab.getCheerProof(), undefined);
+    assert.ok(tab.receiveSelf({ key: String(id), proof }));
+    assert.ok(tab.receive(snapshot));
+    assert.equal(tab.getCheerProof(), proof);
+    return tab;
+  });
+  const observer = tabs[3];
+  const check = (waiting: string[]) => {
+    assert.deepEqual(observer.getPlacement()!.seats.map(m => m?.order), expected);
+    assert.deepEqual([...observer.getPlacement()!.waiting.keys()], waiting);
+    for (const tab of tabs) {
+      const state = tab.getSnapshot();
+      if (!state) continue;
+      const seated = tab.getPlacement()!.seats.map(m => m?.key);
+      assert.equal(new Set(seated).size, 46);
+      assert.equal(seated.filter(key => key === state.selfKey).length, 1);
+    }
+  };
+  check(["47", "48"]);
+  tabs[0].clear();
+  check(["47", "48"]);
+  for (const id of [1, 2]) {
+    tabs[id].clear();
+    for (const tab of tabs.slice(id + 1)) {
+      assert.ok(tab.receive({ type: "leave", sequence: 48 + id, key: String(id) }));
+    }
+    expected[id === 1 ? 0 : 22] = 46 + id;
+    check(id === 1 ? ["48"] : []);
+  }
+  const returning = { ...roster[0], key: "new", order: 49 };
+  for (const tab of tabs.slice(3)) assert.ok(tab.receive({ type: "join", sequence: 51, member: returning }));
+  assert.ok(tabs[0].receiveSelf({ key: "new", proof: "new-tab" }));
+  assert.ok(tabs[0].receive({ type: "snapshot", sequence: 51, members: [...roster.slice(2), returning] }));
+  check(["new"]);
+  assert.deepEqual([...tabs[0].getPlacement()!.waiting.keys()], ["48"]);
+});

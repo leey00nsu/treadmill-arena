@@ -342,8 +342,10 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
         }
         measured = true;
         if (streaming) delaySeconds = 1;
+        // Even when the arena renders GET immediately, an equal or older opening
+        // race frame must acknowledge the stream and cancel the startup timeout.
+        if (!streaming) pending = sync;
         if (streaming || (arena && !body.runtime)) playback.update(sync);
-        else pending = sync;
       } catch {
         if (!stale()) retry();
       }
@@ -394,18 +396,23 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
             retry();
           }
         });
+        const audienceEvents = new Map([
+          ["audience-pending", audience.receivePending],
+          ["audience-self", audience.receiveSelf],
+          ["audience-transition", audience.receiveTransition],
+          ["audience-preview", audience.receive],
+          ["audience", audience.receive],
+        ]);
         function receiveAudience(event: MessageEvent) {
           if (stale()) return;
-          const receive = event.type === "audience-self" ? audience.receiveSelf : audience.receive;
           try {
-            if (receive(JSON.parse(event.data))) return;
+            if (audienceEvents.get(event.type)?.(JSON.parse(event.data))) return;
           } catch {
             // Recover malformed frames and sequence gaps with a fresh private key and roster.
           }
           retry();
         }
-        source.addEventListener("audience-self", receiveAudience);
-        source.addEventListener("audience", receiveAudience);
+        for (const type of audienceEvents.keys()) source.addEventListener(type, receiveAudience);
         if (arena) source.addEventListener("pool", event => {
           if (stale()) return;
           try {

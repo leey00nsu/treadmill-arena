@@ -1,0 +1,16 @@
+opening guest
+opening delayed login
+pending { ms: 553, publicViewers: 1, others: 1, own: 0, race: 'RESULT' }
+opening two arenas and guest
+5 tabs / 3 viewers / 3 seats { sameSeat: true, ownPerTab: 1, distinctConnections: 5 }
+first close and nickname
+session check { sameKey: true, sameSeat: true, confirmations: 1 }
+one session expired { revokedMarkers: 0, otherMarkers: 1, viewers: 3 }
+different account re-login { viewers: 4, distinct: true }
+stable account after other re-login { sameKey: true, sameSeat: true, confirmations: 1 }
+idle account { sameKey: true, sameSeat: true, confirmations: 1 }
+waiting for live race
+same key and physical seat through race { confirmations: 1 }
+remaining arena reaction { status: 200, deliveredPerArena: 1, sameSeat: true, nickname: true }
+last account close { viewers: 2, seats: 2 }
+PASS { pageErrors: 0, publicClean: true }

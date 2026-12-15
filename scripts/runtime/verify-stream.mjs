@@ -34,7 +34,7 @@ export async function stream(origin, cookie, waiting = false) {
       const data = JSON.parse(/^data: (.+)$/m.exec(frame)[1]);
       if (!frames.length) req.setTimeout(20000);
       frames.push({ type, data, at: performance.now() });
-      if (type === "audience") {
+      if (type === "audience" || type === "audience-preview") {
         if (data.type === "snapshot") {
           members.clear();
           for (const member of data.members) members.add(member.key);
@@ -51,7 +51,8 @@ export async function stream(origin, cookie, waiting = false) {
     if (data && predicate(data)) return data;
     assert.ok(!res.destroyed, "premature stream close before " + type);
   }, timeout);
-  await wait(waiting ? "handoff" : "audience-self", () => true, 4500);
+  if (waiting) await wait("handoff", () => true, 4500);
+  else await wait("audience-self", data => !!data.key && !!data.proof && members.has(data.key), 4500);
   assert.ok(frames[0].at - start <= 4500);
   assert.equal(frames[0].type, waiting ? "handoff" : "race");
   if (waiting) assert.deepEqual(frames[0].data, { waiting: true });

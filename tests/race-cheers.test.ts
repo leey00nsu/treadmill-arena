@@ -38,7 +38,7 @@ function fixture(transactional = false) {
     },
   };
   const receive = createCheerReceiver(transactional ? store : read, ({ userId }, proof) => {
-    if (proof === "other-proof") return "other-seat";
+    if (proof === "other-proof") return "seat-" + userId;
     if (active && proof === input.proof) return "seat-" + userId;
   }, event => sent.push(event), () => clock);
   return {
@@ -88,13 +88,13 @@ for (const [first, next] of [["WIN", "BOO"], ["TIRED", "PUSH"]]) {
     assert.equal(f.sent.length, 1);
     f.time(3000);
     assert.equal((await f.send("one", second, "other-device")).status, 200);
-    assert.deepEqual(f.sent.map(e => [e.senderKey, e.phrase]), [["seat-one", first], ["other-seat", next]]);
+    assert.deepEqual(f.sent.map(e => [e.senderKey, e.phrase]), [["seat-one", first], ["seat-one", next]]);
   });
 }
 
 test("두 기기에서 동시 접수는 한 번만 성공하고 대상·문구를 바꿔도 3000ms까지 기다린다", async () => {
   const f = fixture();
-  const results = await Promise.all([f.send("one"), f.send("one", survivor, "other-device")]);
+  const results = await Promise.all([f.send("one"), f.send("one", { ...survivor, proof: "other-proof" }, "other-device")]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 429]);
   assert.equal(f.sent.length, 1);
   f.time(2999);
@@ -195,7 +195,7 @@ for (const invalid of ["disconnect", "revoke"]) {
     assert.equal(f.sent.length, 0);
     f.race.expiresAt = expires;
     assert.equal((await f.send("one", { ...input, proof: "other-proof" })).status, 200);
-    assert.deepEqual(f.sent.map(e => e.senderKey), ["other-seat"]);
+    assert.deepEqual(f.sent.map(e => e.senderKey), ["seat-one"]);
   });
 }
 

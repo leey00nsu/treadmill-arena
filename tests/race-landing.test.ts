@@ -572,8 +572,10 @@ test("대기 heartbeat 유실과 오류는 16초 상한으로 재시도하고 �
 });
 
 test("다른 빌드와 오래된 문서의 자동 새로고침은 대상당 한 번으로 제한한다", async t => {
-  const { sources, requests, window, states, active, stop } = browser(t, directA);
+  const { sources, requests, window, states, active, stop, live } = browser(t, directA);
   sources[0].emit("race", { ...betting, runtime: { ...activeRuntime, version: directA } });
+  const previous = live().audience;
+  sources[0].emit("audience-pending", { proof: "old" });
   await answer(requests, "runtime/ready", build(directA, "old"));
   sources[0].emit("race", nextRace);
   await answer(requests, "runtime/ready", build(directB, "new"));
@@ -581,6 +583,7 @@ test("다른 빌드와 오래된 문서의 자동 새로고침은 대상당 한 
   assert.equal(window.location.reload.mock.callCount(), 1);
   assert.equal(active(), 0);
   stop();
+  assert.equal(previous.getProof(), undefined);
   const leave = watchLanding(state => states.push(state), directA);
   sources.at(-1)!.emit("race", nextRace);
   await answer(requests, "runtime/ready", build(directB));
@@ -590,6 +593,16 @@ test("다른 빌드와 오래된 문서의 자동 새로고침은 대상당 한 
   assert.equal(window.location.reload.mock.callCount(), 1);
   assert.equal(active(), 0);
   leave();
+  const rollback = { ...nextRace, runtime: { ...activeRuntime, version: directA } };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const end = watchLanding(state => states.push(state), directB);
+    sources.at(-1)!.emit("race", rollback);
+    await answer(requests, "runtime/ready", build(directA, "old"));
+    await answer(requests, "races/current", rollback);
+    assert.equal(window.location.reload.mock.callCount(), 2);
+    assert.equal(active(), 0);
+    end();
+  }
 });
 
 test("GET으로 발견한 버전 변경은 준비 버전과 실제 송출이 일치해야 하고 저장소가 차단되면 수동 갱신한다", async t => {
@@ -677,4 +690,83 @@ test("복귀 확인이 1초를 넘어도 정상 중계를 유지하고 시각 �
     assert.equal(sources.length, 2);
   }
   stop();
+});
+
+test("인증 대기와 같은 순번의 본인 전환 중에도 중계를 유지하고 재로그인 때 이전 구독을 버린다", t => {
+  const { sources, window, active, live, stop } = browser(t);
+  const source = sources[0];
+  source.emit("race", betting);
+  const { audience } = live();
+  const proof = "view";
+  source.emit("audience-pending", { proof });
+  source.emit("audience-preview", { type: "snapshot", sequence: 0, members: [] });
+  source.emit("metrics", { ...counts, viewerCount: 0 });
+  assert.equal(live().metrics.getSnapshot()?.viewerCount, 0);
+  assert.deepEqual(audience.getSnapshot()?.members, []);
+  assert.equal(audience.getProof(), proof);
+  assert.equal(audience.getCheerProof(), undefined);
+  const member = { key: "A", order: 1, avatar: "default", title: null };
+  const snapshot = { type: "snapshot", sequence: 1, members: [member] };
+  source.emit("audience-preview", { type: "join", sequence: 1, member });
+  source.emit("metrics", counts);
+  assert.equal(audience.getPlacement()?.seats[0]?.key, "A");
+  assert.equal(audience.getSnapshot()?.selfKey, undefined);
+  source.emit("audience-self", { key: "A", proof });
+  assert.equal(audience.getCheerProof(), undefined);
+  source.emit("audience", snapshot);
+  assert.equal(audience.getSnapshot()?.selfKey, "A");
+  assert.equal(audience.getCheerProof(), proof);
+  source.emit("audience-transition", { key: null });
+  assert.equal(audience.getSnapshot()?.selfKey, undefined);
+  assert.equal(audience.getCheerProof(), undefined);
+  source.emit("audience-preview", snapshot);
+  source.emit("race", racing);
+  assert.equal(live().sync.snapshot.status, "RACING");
+  assert.equal(audience.getPlacement()?.seats[0]?.key, "A");
+  source.emit("audience-transition", { key: "A" });
+  source.emit("audience", snapshot);
+  assert.equal(audience.getCheerProof(), proof);
+  source.emit("audience-transition", { key: "replacement" });
+  source.emit("audience-preview", { ...snapshot, sequence: 2, members: [{ ...member, key: "replacement", order: 2 }] });
+  assert.equal(audience.getSnapshot()?.selfKey, "replacement");
+  assert.equal(audience.getProof(), proof);
+  assert.equal(sources.length, 1);
+  window.dispatchEvent(new Event("arena-session-changed"));
+  const rollback = sources[1];
+  rollback.emit("race", racing);
+  rollback.emit("audience-self", { key: "B", proof: "fresh" });
+  rollback.emit("audience", { ...snapshot, sequence: 2, members: [member, { ...member, key: "B", order: 2 }] });
+  rollback.emit("metrics", { ...counts, viewerCount: 2 });
+  source.emit("audience-pending", { proof });
+  source.emit("audience-transition", { key: null });
+  source.emit("audience-preview", snapshot);
+  assert.equal(audience.getCheerProof(), "fresh");
+  assert.equal(audience.getSnapshot()?.selfKey, "B");
+  assert.deepEqual(audience.getPlacement()?.seats.slice(0, 1), [member]);
+  assert.equal(live().metrics.getSnapshot()?.viewerCount, 2);
+  assert.equal(active(), 1);
+  assert.equal(sources.length, 2);
+  stop();
+});
+
+test("경기장 current가 첫 중계와 같은 시각에 먼저 도착해도 10초 후 본인 구독을 다시 열지 않는다", async t => {
+  const { sources, requests, stop, active } = browser(t);
+  stop();
+  const arena: ArenaState[] = [];
+  const leave = watchArena(state => arena.push(state), () => {}, () => {});
+  await answer(requests, "races/current", betting);
+  const state = arena.at(-1)!;
+  assert.equal(state.status, "live");
+  const source = sources[1];
+  source.emit("race", betting);
+  source.emit("audience-pending", { proof: "current" });
+  source.emit("audience-preview", { type: "snapshot", sequence: 0, members: [] });
+  source.emit("audience-self", { key: "A", proof: "current" });
+  source.emit("audience", { type: "snapshot", sequence: 1,
+    members: [{ key: "A", order: 1, avatar: "default", title: null }] });
+  t.mock.timers.tick(15_000);
+  assert.equal(sources.length, 2);
+  assert.equal(active(), 1);
+  assert.equal(state.audience.getSnapshot()?.selfKey, "A");
+  leave();
 });

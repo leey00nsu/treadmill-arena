@@ -194,7 +194,7 @@ test("지표는 시계와 베팅 풀을 유지하고 단절과 경기 변경 때
   const counts = { raceId: betting.raceId, viewerCount: 2, participantCount: 1 };
   clock.receiveMetrics(counts);
   clock.receiveMetrics({ ...counts, viewerCount: 1 });
-  for (const patch of [{ viewerCount: 1 }, { viewerCount: 0 }, { participantCount: -1 },
+  for (const patch of [{ viewerCount: 1 }, { viewerCount: -1 }, { participantCount: -1 },
     { participantCount: 0 }, { viewerCount: 1.2 }, { raceId: "r42" }]) {
     clock.receiveMetrics({ ...counts, ...patch });
   }
