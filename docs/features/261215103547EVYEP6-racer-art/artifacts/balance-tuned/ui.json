@@ -1,0 +1,1018 @@
+[
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "cola-can",
+    "values": [
+      "0.52",
+      "0.4",
+      "0.41",
+      "76",
+      "43"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "blue-duct-tape",
+    "values": [
+      "0.78",
+      "0.65",
+      "0.23",
+      "69",
+      "60"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "instant-noodle-cup",
+    "values": [
+      "0.5",
+      "0.49",
+      "0.2",
+      "48",
+      "52"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "watermelon",
+    "values": [
+      "1.04",
+      "0.46",
+      "0.32",
+      "87",
+      "37"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "tennis-ball",
+    "values": [
+      "0.84",
+      "0.31",
+      "0.47",
+      "95",
+      "22"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "egg",
+    "values": [
+      "0.57",
+      "0.32",
+      "0.31",
+      "71",
+      "28"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "brick",
+    "values": [
+      "1.29",
+      "0.85",
+      "0.46",
+      "10",
+      "94"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "milk-carton",
+    "values": [
+      "1.15",
+      "0.5",
+      "0.17",
+      "22",
+      "72"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "smartphone",
+    "values": [
+      "1.24",
+      "0.12",
+      "0.2",
+      "9",
+      "91"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "banana",
+    "values": [
+      "0.58",
+      "0.41",
+      "0.2",
+      "35",
+      "33"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "rubber-duck",
+    "values": [
+      "0.85",
+      "0.57",
+      "0.37",
+      "27",
+      "64"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "gallery",
+    "id": "toy-car",
+    "values": [
+      "0.4",
+      "0.24",
+      "0.56",
+      "43",
+      "79"
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "toy-car",
+    "values": [
+      0.4,
+      0.24,
+      0.56,
+      43,
+      79
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "smartphone",
+    "values": [
+      1.24,
+      0.12,
+      0.2,
+      9,
+      91
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "egg",
+    "values": [
+      0.57,
+      0.32,
+      0.31,
+      71,
+      28
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "blue-duct-tape",
+    "values": [
+      0.78,
+      0.65,
+      0.23,
+      69,
+      60
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "tennis-ball",
+    "values": [
+      0.84,
+      0.31,
+      0.47,
+      95,
+      22
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "brick",
+    "values": [
+      1.29,
+      0.85,
+      0.46,
+      10,
+      94
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "instant-noodle-cup",
+    "values": [
+      0.5,
+      0.49,
+      0.2,
+      48,
+      52
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "watermelon",
+    "values": [
+      1.04,
+      0.46,
+      0.32,
+      87,
+      37
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "cola-can",
+    "values": [
+      0.52,
+      0.4,
+      0.41,
+      76,
+      43
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "rubber-duck",
+    "values": [
+      0.85,
+      0.57,
+      0.37,
+      27,
+      64
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "banana",
+    "values": [
+      0.58,
+      0.41,
+      0.2,
+      35,
+      33
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "betting",
+    "id": "milk-carton",
+    "values": [
+      1.15,
+      0.5,
+      0.17,
+      22,
+      72
+    ]
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 0,
+      "speed": "2.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 20,
+      "speed": "10.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 60,
+      "speed": "14.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 65,
+      "speed": "15.5\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 0,
+      "speed": "1.3\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 20,
+      "speed": "7.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 60,
+      "speed": "11.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 65,
+      "speed": "13.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "cola-can",
+    "values": [
+      "0.52",
+      "0.4",
+      "0.41",
+      "76",
+      "43"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "blue-duct-tape",
+    "values": [
+      "0.78",
+      "0.65",
+      "0.23",
+      "69",
+      "60"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "instant-noodle-cup",
+    "values": [
+      "0.5",
+      "0.49",
+      "0.2",
+      "48",
+      "52"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "watermelon",
+    "values": [
+      "1.04",
+      "0.46",
+      "0.32",
+      "87",
+      "37"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "tennis-ball",
+    "values": [
+      "0.84",
+      "0.31",
+      "0.47",
+      "95",
+      "22"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "egg",
+    "values": [
+      "0.57",
+      "0.32",
+      "0.31",
+      "71",
+      "28"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "brick",
+    "values": [
+      "1.29",
+      "0.85",
+      "0.46",
+      "10",
+      "94"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "milk-carton",
+    "values": [
+      "1.15",
+      "0.5",
+      "0.17",
+      "22",
+      "72"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "smartphone",
+    "values": [
+      "1.24",
+      "0.12",
+      "0.2",
+      "9",
+      "91"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "banana",
+    "values": [
+      "0.58",
+      "0.41",
+      "0.2",
+      "35",
+      "33"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "rubber-duck",
+    "values": [
+      "0.85",
+      "0.57",
+      "0.37",
+      "27",
+      "64"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "gallery",
+    "id": "toy-car",
+    "values": [
+      "0.4",
+      "0.24",
+      "0.56",
+      "43",
+      "79"
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "toy-car",
+    "values": [
+      0.4,
+      0.24,
+      0.56,
+      43,
+      79
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "smartphone",
+    "values": [
+      1.24,
+      0.12,
+      0.2,
+      9,
+      91
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "egg",
+    "values": [
+      0.57,
+      0.32,
+      0.31,
+      71,
+      28
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "blue-duct-tape",
+    "values": [
+      0.78,
+      0.65,
+      0.23,
+      69,
+      60
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "tennis-ball",
+    "values": [
+      0.84,
+      0.31,
+      0.47,
+      95,
+      22
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "brick",
+    "values": [
+      1.29,
+      0.85,
+      0.46,
+      10,
+      94
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "instant-noodle-cup",
+    "values": [
+      0.5,
+      0.49,
+      0.2,
+      48,
+      52
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "watermelon",
+    "values": [
+      1.04,
+      0.46,
+      0.32,
+      87,
+      37
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STANDARD",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "cola-can",
+    "values": [
+      0.52,
+      0.4,
+      0.41,
+      76,
+      43
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "rubber-duck",
+    "values": [
+      0.85,
+      0.57,
+      0.37,
+      27,
+      64
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "banana",
+    "values": [
+      0.58,
+      0.41,
+      0.2,
+      35,
+      33
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "betting",
+    "id": "milk-carton",
+    "values": [
+      1.15,
+      0.5,
+      0.17,
+      22,
+      72
+    ]
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "STEEP_INCLINE",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 3,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 0,
+      "speed": "2.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 20,
+      "speed": "10.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 60,
+      "speed": "14.0\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "HIGH_SPEED",
+    "values": {
+      "sec": 65,
+      "speed": "15.5\nm/s",
+      "angle": 2,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 0,
+      "speed": "1.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 20,
+      "speed": "7.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 60,
+      "speed": "11.0\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "BRAWL",
+    "values": {
+      "sec": 65,
+      "speed": "12.5\nm/s",
+      "angle": 1,
+      "width": 2.6
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 0,
+      "speed": "1.3\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 20,
+      "speed": "7.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 60,
+      "speed": "11.5\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  },
+  {
+    "width": 390,
+    "kind": "hud",
+    "id": "SLIPPERY",
+    "values": {
+      "sec": 65,
+      "speed": "13.0\nm/s",
+      "angle": 1,
+      "width": 5
+    }
+  }
+]

@@ -12,7 +12,7 @@ const catalog = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-
   process.stdout.write(JSON.stringify(getBaseRacerSeedRows().slice(0, 10)));
 `], { encoding: "utf8" }));
 const entrants = catalog.slice(0, 8);
-const input = { entrants, seed: 42, track: "STANDARD" };
+const input = { entrants, seed: 28, track: "STANDARD" };
 
 const root = mkdtempSync(join(tmpdir(), "race-worker-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -20,6 +20,8 @@ const rapier = "node_modules/@dimforge/rapier3d-compat";
 cpSync(realpathSync(rapier), join(root, rapier), { recursive: true });
 cpSync("out/race", join(root, "build"), { recursive: true });
 const load = createRequire(join(root, "caller.cjs"));
+const { getTrackSettings } = load("./build/shared/replay/track.js");
+const { getBaseRacerSeedRows } = load("./build/entities/racer/base-racers.js");
 const { runRace } = load("./build/features/race-simulation/server.js");
 const { decodeReplayGzip } = load("./build/shared/replay/decode-replay.js");
 
@@ -85,17 +87,23 @@ async function observe(t, call, { error, timeoutOrder, expectedErrors } = {}) {
 }
 
 test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주의 Gzip을 한 번에 받는다", async (t) => {
-  for (const [preset, seed, start, rampEnd, regulationMax, incline, width, friction] of [
-    ["STANDARD", 42, 1, 7, 11, 1, 5, 0.75],
+  for (const [preset, seed, start, rampEnd, regulationMax, incline, width, friction, overtime] of [
+    ["STANDARD", 42, 1, 7, 11, 1, 5, 0.75, { survivors: 2, endTick: 5400, speed: 14 }],
     ["STEEP_INCLINE", 42, 1, 7, 11, 5, 5, 0.75],
     ["HIGH_SPEED", 42, 1.75, 9, 13, 1, 5, 0.75],
     ["BRAWL", 42, 1, 7, 11, 1, 2.75, 0.75],
     ["SLIPPERY", 42, 1, 7, 11, 1, 5, 0.12],
-    ["STANDARD", 9, 1, 7, 11, 1, 5, 0.75],
-    ["STANDARD", 72, 1, 7, 11, 1, 5, 0.75],
+    ["STANDARD", 23, 1, 7, 11, 1, 5, 0.75, { survivors: 1, endTick: 4720, speed: 12.867 }],
+    ["STANDARD", 28, 1, 7, 11, 1, 5, 0.75],
   ]) {
-    const racers = preset === "BRAWL" ? catalog : entrants;
-    const { result, replayGzip } = await observe(t, () => runRace({ track: preset, seed, entrants: racers }));
+    // 조정 전 arcade-v2 출전은 신형 충돌체와 이전 물리 스탯으로 계산한다.
+    const legacy = getBaseRacerSeedRows("base");
+    const racers = (preset === "BRAWL" ? catalog : entrants).map((r, i) => {
+      const { mass, friction, restitution } = legacy[i];
+      return { ...r, mass, friction, restitution };
+    });
+    const trackConfig = getTrackSettings(preset, "legacy");
+    const { result, replayGzip } = await observe(t, () => runRace({ track: preset, trackConfig, seed, entrants: racers }));
     assert.equal(replayGzip.byteOffset, 0);
     assert.equal(replayGzip.buffer.byteLength, replayGzip.byteLength);
     const replay = await decodeReplayGzip(replayGzip);
@@ -109,7 +117,7 @@ test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주
     assert.deepEqual(metadata.racerIds, racers.map(({ id }) => id));
     assert.deepEqual(rankings.map(({ rank }) => rank), racers.map((_, i) => i + 1));
     assert.deepEqual(rankings.map(({ racerId }) => racerId).sort(), [...metadata.racerIds].sort());
-    assert.equal(eliminations.length, racers.length - (seed === 72 ? 2 : 1));
+    assert.equal(eliminations.length, racers.length - (overtime?.survivors ?? 1));
     assert.deepEqual(eliminations.map(({ racerId, tick }) => [racerId, tick]).sort(),
       rankings.filter(({ eliminatedAtTick }) => eliminatedAtTick !== null)
         .map(({ racerId, eliminatedAtTick }) => [racerId, eliminatedAtTick]).sort());
@@ -140,13 +148,15 @@ test("일반 Node에서 각 트랙의 설정, 순위, 이벤트와 같은 경주
         assert.ok(Math.abs(frame.beltSpeedMetersPerSecond - expected) <= 0.0005);
       }
     }
-    if (seed === 9 || seed === 72) {
-      assert.equal(header.endTick, seed === 9 ? 5059 : 5400);
+    if (overtime) {
+      assert.equal(header.endTick, overtime.endTick);
       assert.equal(header.overtimeStartTick, 3600);
       assert.equal(header.overtimePlaybackRate, 3);
       assert.deepEqual([2400, 3597, 3600, 3603, 4050, 4500].map((tick) => frames[tick / 3].beltSpeedMetersPerSecond),
         [9, 10.995, 11, 11.005, 11.75, 12.5]);
-      assert.equal(frames.at(-1).beltSpeedMetersPerSecond, seed === 9 ? 13.432 : 14);
+      assert.equal(frames.at(-1).beltSpeedMetersPerSecond, overtime.speed);
+    } else {
+      assert.equal(header.overtimeStartTick, null);
     }
   }
 });
@@ -238,6 +248,46 @@ for (const [fault, error, steps] of [
     assert.equal(result.rankings.length, 8);
     assert.equal(result.falls.length, 7);
     assert.equal(result.falls[1].racerId, "cola-can");
-    assert.equal((await decodeReplayGzip(replayGzip)).endTick, 2410);
+    assert.equal((await decodeReplayGzip(replayGzip)).endTick, 3326);
   });
 }
+
+test("신형의 다섯 프리셋과 저장한 설정을 동일하게 재생하고 혼합 설정을 거절한다", async () => {
+  for (const [preset, start, ramp, max, incline, width, friction] of [
+    ["STANDARD", 1, 7, 11, 1, 5, 0.84],
+    ["STEEP_INCLINE", 1, 7, 11, 3, 5, 0.84],
+    ["HIGH_SPEED", 2, 10, 14, 2, 5, 0.84],
+    ["BRAWL", 1, 7, 11, 1, 2.6, 0.84],
+    ["SLIPPERY", 1.25, 7.5, 11.5, 1, 5, 0.12],
+  ]) {
+    const trackConfig = {
+      preset, version: 3, lengthMeters: 9, widthMeters: width, beltFriction: friction,
+      beltSpeedMetersPerSecond: start, rampEndSpeedMetersPerSecond: ramp, accelerationSeconds: 20,
+      postRampAccelerationMetersPerSecondSquared: 0.1, regulationMaxSpeedMetersPerSecond: max,
+      startInclineDegrees: incline, regulationEndInclineDegrees: incline,
+    };
+    const race = { track: preset, seed: 42, entrants: preset === "BRAWL" ? catalog : entrants };
+    const output = await runRace(race);
+    const saved = await runRace({ ...race, trackConfig });
+    assert.deepEqual(output.result.track, trackConfig);
+    assert.deepEqual(output.result, saved.result);
+    assert.deepEqual(output.replayGzip, saved.replayGzip);
+    for (const frame of (await decodeReplayGzip(saved.replayGzip)).frames) {
+      const seconds = frame.tick / 60;
+      const speed = seconds <= 20 ? start + (ramp - start) * seconds / 20
+        : seconds <= 60 ? ramp + (seconds - 20) / 10 : max + (seconds - 60) * 0.4;
+      assert.ok(Math.abs(frame.beltSpeedMetersPerSecond - speed) < 0.000501);
+      assert.equal(frame.inclineDegrees, incline);
+    }
+  }
+  const current = getTrackSettings("HIGH_SPEED");
+  const previous = getTrackSettings("HIGH_SPEED", "legacy");
+  for (const trackConfig of [
+    { ...current, version: 4 },
+    { ...current, beltFriction: previous.beltFriction },
+    { ...previous, beltFriction: current.beltFriction },
+    { ...previous, version: 2 },
+  ]) {
+    await assert.rejects(runRace({ ...input, track: "HIGH_SPEED", trackConfig }), /Invalid race track settings/);
+  }
+});

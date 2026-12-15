@@ -1,0 +1,780 @@
+{
+  "all": {
+    "v1": {
+      "ends": [
+        669,
+        2511.0,
+        5400
+      ],
+      "meanEnd": 2757.47,
+      "meanOut": 7.35,
+      "out": 441,
+      "overtime": 12,
+      "cap": 3,
+      "multipleSurvivors": 3,
+      "allOut": 0,
+      "minStartUm": [
+        2000,
+        130000,
+        120000
+      ],
+      "wins": [
+        6,
+        5,
+        8,
+        8,
+        2,
+        4,
+        13,
+        2,
+        0,
+        6,
+        0,
+        6
+      ]
+    },
+    "v2": {
+      "ends": [
+        419,
+        2501.5,
+        5400
+      ],
+      "meanEnd": 2623.47,
+      "meanOut": 7.383,
+      "out": 443,
+      "overtime": 8,
+      "cap": 1,
+      "multipleSurvivors": 1,
+      "allOut": 0,
+      "minStartUm": [
+        2000,
+        160000,
+        139431
+      ],
+      "wins": [
+        7,
+        4,
+        3,
+        5,
+        2,
+        2,
+        13,
+        4,
+        3,
+        2,
+        5,
+        10
+      ]
+    },
+    "winnerChanged": 53,
+    "orderChanged": 60,
+    "endChanged": 60
+  },
+  "ids": [
+    "cola-can",
+    "blue-duct-tape",
+    "instant-noodle-cup",
+    "watermelon",
+    "tennis-ball",
+    "egg",
+    "brick",
+    "milk-carton",
+    "smartphone",
+    "banana",
+    "rubber-duck",
+    "toy-car"
+  ],
+  "byTrack": {
+    "STANDARD": {
+      "v1": {
+        "ends": [
+          1925,
+          2670.5,
+          5400
+        ],
+        "meanEnd": 3140.08,
+        "meanOut": 6.833,
+        "out": 82,
+        "overtime": 3,
+        "cap": 2,
+        "multipleSurvivors": 2,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          385000,
+          120000
+        ],
+        "wins": [
+          1,
+          2,
+          3,
+          0,
+          0,
+          1,
+          1,
+          2,
+          0,
+          1,
+          0,
+          1
+        ]
+      },
+      "v2": {
+        "ends": [
+          1082,
+          2747.5,
+          5384
+        ],
+        "meanEnd": 2806.5,
+        "meanOut": 7,
+        "out": 84,
+        "overtime": 2,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          160000,
+          139431
+        ],
+        "wins": [
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          4,
+          2,
+          0,
+          0,
+          0,
+          2
+        ]
+      },
+      "winnerChanged": 10,
+      "orderChanged": 12,
+      "endChanged": 12
+    },
+    "STEEP_INCLINE": {
+      "v1": {
+        "ends": [
+          1135,
+          2842.5,
+          3660
+        ],
+        "meanEnd": 2583.08,
+        "meanOut": 7,
+        "out": 84,
+        "overtime": 1,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          385000,
+          120000
+        ],
+        "wins": [
+          1,
+          1,
+          3,
+          2,
+          0,
+          2,
+          1,
+          0,
+          0,
+          1,
+          0,
+          1
+        ]
+      },
+      "v2": {
+        "ends": [
+          1619,
+          2530.0,
+          5400
+        ],
+        "meanEnd": 2631.33,
+        "meanOut": 6.917,
+        "out": 83,
+        "overtime": 1,
+        "cap": 1,
+        "multipleSurvivors": 1,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          160000,
+          139431
+        ],
+        "wins": [
+          2,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2,
+          1,
+          1,
+          0,
+          2,
+          3
+        ]
+      },
+      "winnerChanged": 11,
+      "orderChanged": 12,
+      "endChanged": 12
+    },
+    "HIGH_SPEED": {
+      "v1": {
+        "ends": [
+          1579,
+          2410.0,
+          3959
+        ],
+        "meanEnd": 2657.58,
+        "meanOut": 7,
+        "out": 84,
+        "overtime": 2,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          385000,
+          120000
+        ],
+        "wins": [
+          2,
+          1,
+          1,
+          1,
+          1,
+          0,
+          3,
+          0,
+          0,
+          2,
+          0,
+          1
+        ]
+      },
+      "v2": {
+        "ends": [
+          1352,
+          2386.5,
+          4533
+        ],
+        "meanEnd": 2547.25,
+        "meanOut": 7,
+        "out": 84,
+        "overtime": 1,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          160000,
+          139431
+        ],
+        "wins": [
+          2,
+          0,
+          0,
+          2,
+          0,
+          0,
+          3,
+          0,
+          0,
+          2,
+          2,
+          1
+        ]
+      },
+      "winnerChanged": 10,
+      "orderChanged": 12,
+      "endChanged": 12
+    },
+    "BRAWL": {
+      "v1": {
+        "ends": [
+          788,
+          2004.5,
+          3700
+        ],
+        "meanEnd": 2077.5,
+        "meanOut": 9,
+        "out": 108,
+        "overtime": 1,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          130000,
+          120000
+        ],
+        "wins": [
+          1,
+          1,
+          0,
+          2,
+          0,
+          0,
+          5,
+          0,
+          0,
+          1,
+          0,
+          2
+        ]
+      },
+      "v2": {
+        "ends": [
+          1304,
+          2706.5,
+          3820
+        ],
+        "meanEnd": 2663.33,
+        "meanOut": 9,
+        "out": 108,
+        "overtime": 1,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          235000,
+          140000
+        ],
+        "wins": [
+          0,
+          0,
+          0,
+          3,
+          1,
+          2,
+          0,
+          0,
+          1,
+          0,
+          1,
+          4
+        ]
+      },
+      "winnerChanged": 12,
+      "orderChanged": 12,
+      "endChanged": 12
+    },
+    "SLIPPERY": {
+      "v1": {
+        "ends": [
+          669,
+          3065.5,
+          5400
+        ],
+        "meanEnd": 3329.08,
+        "meanOut": 6.917,
+        "out": 83,
+        "overtime": 5,
+        "cap": 1,
+        "multipleSurvivors": 1,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          385000,
+          120000
+        ],
+        "wins": [
+          1,
+          0,
+          1,
+          3,
+          1,
+          1,
+          3,
+          0,
+          0,
+          1,
+          0,
+          1
+        ]
+      },
+      "v2": {
+        "ends": [
+          419,
+          2159.5,
+          5353
+        ],
+        "meanEnd": 2468.92,
+        "meanOut": 7,
+        "out": 84,
+        "overtime": 3,
+        "cap": 0,
+        "multipleSurvivors": 0,
+        "allOut": 0,
+        "minStartUm": [
+          2000,
+          160000,
+          139431
+        ],
+        "wins": [
+          0,
+          3,
+          3,
+          0,
+          0,
+          0,
+          4,
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "winnerChanged": 10,
+      "orderChanged": 12,
+      "endChanged": 12
+    }
+  },
+  "byId": {
+    "cola-can": {
+      "v1": {
+        "starts": 42,
+        "wins": 6,
+        "winPct": 14.29,
+        "out": 36,
+        "outMedianTick": 1197.5,
+        "firstOut": 3,
+        "outBy600": 8,
+        "meanRank": 4.21
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 7,
+        "winPct": 16.67,
+        "out": 35,
+        "outMedianTick": 775,
+        "firstOut": 4,
+        "outBy600": 13,
+        "meanRank": 4.86
+      }
+    },
+    "blue-duct-tape": {
+      "v1": {
+        "starts": 42,
+        "wins": 5,
+        "winPct": 11.9,
+        "out": 36,
+        "outMedianTick": 1192.5,
+        "firstOut": 4,
+        "outBy600": 6,
+        "meanRank": 4.4
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 4,
+        "winPct": 9.52,
+        "out": 38,
+        "outMedianTick": 1317.5,
+        "firstOut": 1,
+        "outBy600": 6,
+        "meanRank": 4.24
+      }
+    },
+    "instant-noodle-cup": {
+      "v1": {
+        "starts": 42,
+        "wins": 8,
+        "winPct": 19.05,
+        "out": 34,
+        "outMedianTick": 886.0,
+        "firstOut": 6,
+        "outBy600": 14,
+        "meanRank": 4.83
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 3,
+        "winPct": 7.14,
+        "out": 39,
+        "outMedianTick": 804,
+        "firstOut": 7,
+        "outBy600": 13,
+        "meanRank": 5.31
+      }
+    },
+    "watermelon": {
+      "v1": {
+        "starts": 42,
+        "wins": 8,
+        "winPct": 19.05,
+        "out": 34,
+        "outMedianTick": 1781.5,
+        "firstOut": 2,
+        "outBy600": 7,
+        "meanRank": 3.48
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 5,
+        "winPct": 11.9,
+        "out": 37,
+        "outMedianTick": 1164,
+        "firstOut": 2,
+        "outBy600": 11,
+        "meanRank": 3.95
+      }
+    },
+    "tennis-ball": {
+      "v1": {
+        "starts": 42,
+        "wins": 2,
+        "winPct": 4.76,
+        "out": 40,
+        "outMedianTick": 399.0,
+        "firstOut": 18,
+        "outBy600": 23,
+        "meanRank": 6.6
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 2,
+        "winPct": 4.76,
+        "out": 40,
+        "outMedianTick": 384.5,
+        "firstOut": 19,
+        "outBy600": 29,
+        "meanRank": 6.52
+      }
+    },
+    "egg": {
+      "v1": {
+        "starts": 42,
+        "wins": 4,
+        "winPct": 9.52,
+        "out": 37,
+        "outMedianTick": 698,
+        "firstOut": 9,
+        "outBy600": 17,
+        "meanRank": 5.52
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 2,
+        "winPct": 4.76,
+        "out": 40,
+        "outMedianTick": 568.5,
+        "firstOut": 5,
+        "outBy600": 20,
+        "meanRank": 5.62
+      }
+    },
+    "brick": {
+      "v1": {
+        "starts": 42,
+        "wins": 13,
+        "winPct": 30.95,
+        "out": 29,
+        "outMedianTick": 1794,
+        "firstOut": 0,
+        "outBy600": 3,
+        "meanRank": 2.74
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 13,
+        "winPct": 30.95,
+        "out": 29,
+        "outMedianTick": 1447,
+        "firstOut": 0,
+        "outBy600": 5,
+        "meanRank": 3.1
+      }
+    },
+    "milk-carton": {
+      "v1": {
+        "starts": 42,
+        "wins": 2,
+        "winPct": 4.76,
+        "out": 40,
+        "outMedianTick": 1671.0,
+        "firstOut": 0,
+        "outBy600": 7,
+        "meanRank": 4.17
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 4,
+        "winPct": 9.52,
+        "out": 38,
+        "outMedianTick": 1051.5,
+        "firstOut": 4,
+        "outBy600": 9,
+        "meanRank": 4.43
+      }
+    },
+    "smartphone": {
+      "v1": {
+        "starts": 42,
+        "wins": 0,
+        "winPct": 0.0,
+        "out": 42,
+        "outMedianTick": 976.5,
+        "firstOut": 5,
+        "outBy600": 7,
+        "meanRank": 5.5
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 3,
+        "winPct": 7.14,
+        "out": 39,
+        "outMedianTick": 966,
+        "firstOut": 2,
+        "outBy600": 10,
+        "meanRank": 5.07
+      }
+    },
+    "banana": {
+      "v1": {
+        "starts": 42,
+        "wins": 6,
+        "winPct": 14.29,
+        "out": 35,
+        "outMedianTick": 893,
+        "firstOut": 4,
+        "outBy600": 10,
+        "meanRank": 5.1
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 2,
+        "winPct": 4.76,
+        "out": 40,
+        "outMedianTick": 936.5,
+        "firstOut": 7,
+        "outBy600": 16,
+        "meanRank": 5.17
+      }
+    },
+    "rubber-duck": {
+      "v1": {
+        "starts": 42,
+        "wins": 0,
+        "winPct": 0.0,
+        "out": 42,
+        "outMedianTick": 788.5,
+        "firstOut": 6,
+        "outBy600": 11,
+        "meanRank": 5.88
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 5,
+        "winPct": 11.9,
+        "out": 37,
+        "outMedianTick": 881,
+        "firstOut": 7,
+        "outBy600": 17,
+        "meanRank": 4.79
+      }
+    },
+    "toy-car": {
+      "v1": {
+        "starts": 42,
+        "wins": 6,
+        "winPct": 14.29,
+        "out": 36,
+        "outMedianTick": 1409.0,
+        "firstOut": 3,
+        "outBy600": 8,
+        "meanRank": 4.43
+      },
+      "v2": {
+        "starts": 42,
+        "wins": 10,
+        "winPct": 23.81,
+        "out": 31,
+        "outMedianTick": 878,
+        "firstOut": 2,
+        "outBy600": 11,
+        "meanRank": 3.81
+      }
+    }
+  },
+  "measurement": {
+    "base": {
+      "glb_bytes": 2758280,
+      "png_bytes": 1523809,
+      "triangles": 107158
+    },
+    "final": {
+      "glb_bytes": 625628,
+      "png_bytes": 272395,
+      "triangles": 9768
+    },
+    "percentReduction": {
+      "glb_bytes": 77.3182,
+      "png_bytes": 82.1241,
+      "triangles": 90.8845
+    },
+    "staticAddedBytes": 898023
+  },
+  "landing": {
+    "v1": {
+      "n": 441,
+      "hullFloorRangeUm": [
+        -556,
+        0
+      ],
+      "glbFloorRangeUm": [
+        -29182,
+        -2
+      ],
+      "worstGlbUmHullUmRacerTrackSeed": [
+        -29182,
+        -327,
+        "cola-can",
+        "HIGH_SPEED",
+        8
+      ],
+      "over5mmModelToHullCountById": {
+        "watermelon": 14,
+        "blue-duct-tape": 4,
+        "tennis-ball": 16,
+        "egg": 13,
+        "rubber-duck": 8,
+        "banana": 7,
+        "cola-can": 5,
+        "instant-noodle-cup": 4,
+        "toy-car": 1
+      },
+      "maxGlbHullDifferenceUm": 28855
+    },
+    "v2": {
+      "n": 443,
+      "hullFloorRangeUm": [
+        -549,
+        -1
+      ],
+      "glbFloorRangeUm": [
+        -549,
+        -1
+      ],
+      "worstGlbUmHullUmRacerTrackSeed": [
+        -549,
+        -549,
+        "banana",
+        "HIGH_SPEED",
+        3
+      ],
+      "over5mmModelToHullCountById": {},
+      "maxGlbHullDifferenceUm": 1
+    }
+  }
+}

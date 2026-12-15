@@ -6,7 +6,7 @@ export type { TrackHud } from "../../shared/replay/format.js";
 export {
   FALL_TICK_CAP,
   FRAME_INTERVAL_TICKS,
-  OVERTIME_PLAYBACK_RATE,
+  tickCap,
   PHYSICS_TICKS_PER_SECOND,
   RACE_TICK_CAP,
   raceTiming,

@@ -6,6 +6,7 @@ import {
   HEADER_BYTES,
   HUD_CHANNELS,
   HUD_SCALE,
+  LEGACY_VERSION,
   MAGIC,
   MAX_REPLAY_BYTES,
   POSE_CHANNELS,
@@ -45,12 +46,13 @@ export function decodeReplay(bytes: Uint8Array): ReplayData {
     throw new RangeError("Invalid replay size.");
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, true) !== MAGIC || view.getUint8(4) !== VERSION) {
+  const version = view.getUint8(4);
+  if (view.getUint32(0, true) !== MAGIC || (version !== VERSION && version !== LEGACY_VERSION)) {
     throw new Error("Invalid replay signature or version.");
   }
   const racerCount = view.getUint8(5);
   checkRacerCount(racerCount);
-  const timing = raceTiming(view.getUint16(8, true));
+  const timing = raceTiming(view.getUint16(8, true), version === VERSION ? 2 : 3);
   const frameCount = view.getUint16(10, true);
   if (view.getUint8(6) !== timing.ticksPerSecond || view.getUint8(7) !== timing.frameIntervalTicks
     || frameCount !== frameCountFor(timing.endTick) || view.getUint16(12, true) !== (timing.overtimeStartTick ?? 0)

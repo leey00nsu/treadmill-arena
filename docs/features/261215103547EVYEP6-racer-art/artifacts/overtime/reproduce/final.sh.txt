@@ -1,0 +1,7 @@
+set -eu
+cd "$O"
+python3 instrument.py final
+for set in paired holdout; do
+ SET=$set BUILD=finalHash node final.cjs final-$set all 9
+ SET=$set BUILD=final node final.cjs repeat-$set repeat 9
+done

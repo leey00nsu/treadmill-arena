@@ -8,12 +8,12 @@ import { audienceTitles } from "../src/features/arena-playback/audience-titles";
 import { accountCatalog, avatarSymbol, outfit } from "../src/features/collection/catalog";
 
 const avatars = [
-  "구명조끼", "불타는 주사위", "부서진 지갑", "황금 주사위", "픽셀 불사조", "확성기 로봇", "유령 관전자",
+  "천사 유령", "구명조끼", "불타는 주사위", "부서진 지갑", "황금 주사위", "픽셀 불사조", "확성기 로봇", "유령 관전자",
   "황금 돼지", "아케이드 머신", "무지개 러버덕", "황금 수박", "폭발하는 콜라 캔", "제독 러버덕", "성벽 기사",
   "바나나 킹", "갓 깬 병아리", "깨진 스마트폰", "불꽃 미니카", "왕관 테니스공", "픽셀 젖소", "김이 나는 컵라면", "테이프 미라",
 ];
 const titles = [
-  "감 좋은데?", "승리 수집가", "예언자", "미래에서 온 자", "역배의 신", "올인의 화신", "도감 완성", "동전 한 닢", "본전 사수",
+  "유일한 목격자", "신의 가호", "감 좋은데?", "승리 수집가", "예언자", "미래에서 온 자", "역배의 신", "올인의 화신", "도감 완성", "동전 한 닢", "본전 사수",
   "만년 2등", "은메달 수집가", "순위 수집가", "계단식 투자자",
   "수박 팬", "수박 협회장", "콜라 캔 팬", "탄산 중독자", "러버덕 팬", "오리 대장", "벽돌 팬", "철벽 수비수",
   "바나나 팬", "바나나 원숭이", "달걀 팬", "무정란의 기적", "스마트폰 팬", "배터리 1%", "미니카 팬", "무면허 레이서",
@@ -27,7 +27,7 @@ const titles = [
   "3분은 너무 길어", "데굴데굴", "취향 확실",
 ];
 
-test("owner outfits resolve all 22 avatars and 90 titles without changing the public store", () => {
+test("owner outfits resolve all 23 avatars and 92 titles without changing the public store", () => {
   const catalog = accountCatalog(publicCatalog, {
     points: 0, equipped: { avatar: "default", title: null }, owned: extraRewards.map(item => item.id), extraItems: extraRewards,
   });
@@ -46,8 +46,8 @@ test("owner outfits resolve all 22 avatars and 90 titles without changing the pu
 test("each public seat uses the matching sprite or grade badge, with opaque hidden appearances", () => {
   const svg = readFileSync("public/pixel/collection.svg", "utf8");
   const symbols = [...svg.matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]+?)<\/symbol>/g)];
-  assert.equal(symbols.length, 40);
-  assert.equal(new Set(symbols.map(match => match[2])).size, 40);
+  assert.equal(symbols.length, 41);
+  assert.equal(new Set(symbols.map(match => match[2])).size, 41);
   assert.ok(symbols.length < 8 * 8); // spectators.ts reserves the first tile for a fallback helmet.
   for (const item of [...publicCatalog, ...extraRewards]) {
     const id = audienceItemId(item.kind, item.id, true);
@@ -79,11 +79,11 @@ test("filters keep anonymous locks, while profile slots retain earned order only
   const items = visibleAchievements(new Set(featured)).map(goal => "locked" in goal ? goal : {
     ...goal, current: 0, earnedPercent: 25, completedAt: featured.includes(goal.id) ? "2026-12-14T00:00:00Z" : null,
   });
-  assert.equal(filterItems(items, "all", "all").length, 112);
+  assert.equal(filterItems(items, "all", "all").length, 115);
   assert.equal(filterItems(items, "all", "earned").length, 3);
   assert.equal(filterItems(items, "fandom", "earned").length, 0);
   assert.equal(filterItems(items, "fandom", "pending").length, 36);
-  assert.deepEqual(filterItems(items, "hidden", "pending"), Array(9).fill({ locked: true, category: "hidden" }));
+  assert.deepEqual(filterItems(items, "hidden", "pending"), Array(12).fill({ locked: true, category: "hidden" }));
   assert.deepEqual(featuredGoals({ items, featured }).map(goal => goal.id), featured);
   assert.deepEqual(featuredGoals({ items, featured: ["secret", "future"] }), []);
   assert.equal(percent(25), "25%");

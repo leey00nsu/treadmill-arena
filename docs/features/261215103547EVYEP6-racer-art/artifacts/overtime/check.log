@@ -1,0 +1,16 @@
+starting lint Tue Dec 15 14:20:43 UTC 2026
+lint success
+starting typecheck Tue Dec 15 14:20:58 UTC 2026
+typecheck success
+starting test:racers Tue Dec 15 14:21:04 UTC 2026
+test:racers success
+starting test:betting Tue Dec 15 14:21:06 UTC 2026
+test:betting success
+starting test:wallet Tue Dec 15 14:21:07 UTC 2026
+test:wallet success
+starting build:init Tue Dec 15 14:21:08 UTC 2026
+build:init success
+starting test:race Tue Dec 15 14:21:12 UTC 2026
+test:race success
+starting build Tue Dec 15 14:22:07 UTC 2026
+build success

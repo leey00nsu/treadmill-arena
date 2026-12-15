@@ -1,5 +1,5 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { getBaseRacerSeedRows } from "../../entities/racer/base-racers";
+import { getBaseRacerSeedRows, modelVersion, type RacerAssetVersion } from "../../entities/racer/base-racers";
 import { disposeMeshes, loadRacer } from "../../entities/racer/model";
 
 type Entry = { racerId: string; glbUrl: string; name: string };
@@ -11,6 +11,10 @@ type Slot = {
   ready?: Racer;
   users: number;
 };
+
+function cacheKey(entry: Entry) {
+  return JSON.stringify([entry.racerId, entry.glbUrl]);
+}
 
 function idle(run: () => void) {
   if (typeof window.requestIdleCallback === "function") {
@@ -25,7 +29,7 @@ function idle(run: () => void) {
 // geometry, materials or textures shared by the static GLB clones.
 export class RacerCache {
   private slots = new Map<string, Slot>();
-  private entrants = new Set<string>();
+  private version?: RacerAssetVersion;
   private remaining?: Entry[];
   private cancelIdle?: () => void;
   private warming = false;
@@ -35,7 +39,7 @@ export class RacerCache {
   constructor(private loader: Pick<GLTFLoader, "parseAsync"> = new GLTFLoader(), private schedule = idle) {}
 
   private get(entry: Entry) {
-    const key = JSON.stringify([entry.racerId, entry.glbUrl]);
+    const key = cacheKey(entry);
     const existing = this.slots.get(key);
     if (existing) return existing;
 
@@ -64,8 +68,13 @@ export class RacerCache {
     this.canWarm = false;
     this.cancelIdle?.();
     this.cancelIdle = undefined;
+    // 편성이 바뀌면 같은 세대의 미사용 모델만 예열한다. 이미 읽은 두 세대의 캐시는 유지한다.
+    const version = entries.length ? modelVersion(entries[0].glbUrl) : undefined;
+    if (version !== this.version) {
+      this.version = version;
+      this.remaining = undefined;
+    }
     const slots = entries.map(entry => {
-      this.entrants.add(entry.racerId);
       const slot = this.get(entry);
       slot.users++;
       return slot;
@@ -99,9 +108,9 @@ export class RacerCache {
     if (this.page.signal.aborted || !this.canWarm || this.cancelIdle || this.warming || this.remaining?.length === 0) return;
     this.cancelIdle = this.schedule(() => {
       this.cancelIdle = undefined;
-      this.remaining ??= getBaseRacerSeedRows().map(({ id, name, glbUrl }) => ({ racerId: id, name, glbUrl }));
+      this.remaining ??= getBaseRacerSeedRows(this.version).map(({ id, name, glbUrl }) => ({ racerId: id, name, glbUrl }));
       let next = this.remaining.shift();
-      while (next && this.entrants.has(next.racerId)) next = this.remaining.shift();
+      while (next && this.slots.has(cacheKey(next))) next = this.remaining.shift();
       if (!next) return;
       this.warming = true;
       void this.get(next).promise.catch(() => {

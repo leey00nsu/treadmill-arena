@@ -130,12 +130,12 @@ function targets(race: ArenaRace, now: number) {
   if (race.status !== "RACING" || now >= Date.parse(race.raceEndsAt)) return null;
   const start = Date.parse(race.raceStartsAt);
   if (now < start) return null;
-  const tick = simulationTickAtViewingTime((now - start) / 1000, race.timing.endTick);
+  const tick = simulationTickAtViewingTime((now - start) / 1000, race.timing.endTick, race.timing.overtimePlaybackRate);
   const out = race.eliminations.filter(item => item.tick <= tick);
   const next = race.eliminations[out.length];
   return {
     out: new Set(out.map(item => item.racerId)),
-    until: next ? start + viewingSecondsAtTick(next.tick) * 1000 : Date.parse(race.raceEndsAt),
+    until: next ? start + viewingSecondsAtTick(next.tick, race.timing.overtimePlaybackRate) * 1000 : Date.parse(race.raceEndsAt),
   };
 }
 

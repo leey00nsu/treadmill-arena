@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inventoryCatalog, onSale, publicCatalog, unreleasedRewards } from "../src/entities/collection/catalog";
 
-test("135 public items, 112 live rewards and two unreleased items", () => {
-  assert.equal(inventoryCatalog.length, 145);
-  assert.equal(new Set(inventoryCatalog.map(i => i.id)).size, 145);
-  assert.equal(inventoryCatalog.filter(i => i.source === "achievement").length, 112);
+test("135 public items, 115 live rewards and two unreleased items", () => {
+  assert.equal(inventoryCatalog.length, 148);
+  assert.equal(new Set(inventoryCatalog.map(i => i.id)).size, 148);
+  assert.equal(inventoryCatalog.filter(i => i.source === "achievement").length, 115);
   assert.equal(new Set(publicCatalog.map(item => item.id)).size, 135);
   assert.equal(publicCatalog.filter(i => i.kind === "avatar").length, 39);
   assert.equal(publicCatalog.filter(i => i.kind === "title").length, 96);

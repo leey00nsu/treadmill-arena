@@ -1,5 +1,6 @@
 "use client";
 
+import { betStatusLabel } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
@@ -22,7 +23,6 @@ import styles from "./profile.module.css";
 const time = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short",
 });
-const labels = { PENDING: "정산 대기", WON: "지급 · 승", DRAW: "지급 · 무승부", LOST: "미지급 · 패", REFUNDED: "취소 환불" };
 
 function points(amount: number, signed = false) {
   return (signed && amount > 0 ? "+" : "") + amount.toLocaleString("ko-KR") + "P";
@@ -54,7 +54,7 @@ function BetRow({ bet }: { bet: Bets["history"][number] }) {
     <li data-result={bet.status}>
       <div>
         <strong>#{bet.roundNumber} {bet.name} {bet.finalRank && bet.finalRank + "위"}</strong>
-        <span>{labels[bet.status]}</span>
+        <span>{betStatusLabel(bet)}</span>
       </div>
       <div>
         <span>베팅 {points(bet.amount)}</span>

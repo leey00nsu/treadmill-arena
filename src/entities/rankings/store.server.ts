@@ -27,7 +27,7 @@ function scores({ category, startsAt, asOf }: RankingQuery) {
 
   const decisions = sql`
     from bets b join races r on r.id = b.race_id
-    where b.status in ('WON','LOST') and r.status <> 'CANCELLED' and ${during(sql`b.settled_at`)}`;
+    where b.status in ('WON','LOST') and r.status <> 'CANCELLED' and r.result_reason is null and ${during(sql`b.settled_at`)}`;
   // 30 decimal places separate distinct ratios even at the integer counter limit.
   if (category === "hitRate") return sql`
     select user_id, wins::numeric(50,30) / (wins + losses) as score, wins, losses

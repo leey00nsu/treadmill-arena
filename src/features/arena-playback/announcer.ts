@@ -1,12 +1,12 @@
 import { ANNOUNCER_VERSION, announcementPriority, matchesGroupSize, type AnnouncerCue } from "../../shared/announcer/planner";
-import { RACE_TICK_CAP, REGULATION_END_TICK, viewingSecondsAtTick } from "../../shared/replay/timing";
+import { ALL_OUT_MS, DISPLAY_MS, tickCap, REGULATION_END_TICK, viewingSecondsAtTick } from "../../shared/replay/timing";
 import { motion } from "../../shared/ui/pixel/effect-timeline";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { announcerGaps, announcerLines as lines, countdownSegments, racerCalls, type AnnouncerClip } from "./audio-catalog";
 import type { ArenaView } from "./camera";
 import type { ArenaFrame } from "./playback";
 
-type Sample = Pick<ArenaFrame, "raceId" | "roundNumber" | "tick" | "ended" | "complete" | "eliminations">;
+type Sample = Pick<ArenaFrame, "raceId" | "roundNumber" | "tick" | "ended" | "complete" | "eliminations" | "allOut">;
 
 export type AnnouncerInput = {
   race: RaceSnapshot;
@@ -66,14 +66,19 @@ function matchesEvent(race: Exclude<RaceSnapshot, { status: "WAITING" | "CANCELL
   const start = Date.parse(race.raceStartsAt);
   if (kind === "countdown") return cueIndex !== undefined && at === start - (3 - cueIndex) * 1000;
   if (kind === "raceStart") return at === start && (cueIndex === 3 || single(lines.raceStart));
-  if (kind === "winner") return race.status === "RESULT" && at === Date.parse(race.raceEndsAt) &&
+  if (kind === "allOut" || kind === "refund") {
+    if (race.status !== "RESULT" || !("resultReason" in race) || tick !== undefined || !single(lines[kind])) return false;
+    const end = Date.parse(race.raceEndsAt);
+    return at >= end && cue.deadline === (kind === "allOut" ? at + ALL_OUT_MS : end + DISPLAY_MS);
+  }
+  if (kind === "winner") return race.status === "RESULT" && "winnerRacerId" in race && at === Date.parse(race.raceEndsAt) &&
     race.rankings[0]?.rank === 1 && race.rankings[0].racerId === race.winnerRacerId &&
     parts.length === 3 && matches(0, lines.winnerIntro) && matches(2, lines.winnerEnd) &&
     parts[1].clipId === racerCalls.get(race.winnerRacerId)?.win.id;
   if (at < start || at >= Date.parse(race.raceEndsAt)) return false;
   if (kind === "atmosphere") return single(lines.atmosphere) || single(lines.acceleration);
-  if (!tick || !Number.isSafeInteger(tick) || tick < 0 || tick > RACE_TICK_CAP || tick >= race.timing?.endTick ||
-    Math.abs(at - start - viewingSecondsAtTick(tick) * 1000) >= 1) return false;
+  if (!tick || !Number.isSafeInteger(tick) || tick < 0 || !race.timing || tick > tickCap(race.timing.overtimePlaybackRate) || tick >= race.timing.endTick ||
+    Math.abs(at - start - viewingSecondsAtTick(tick, race.timing.overtimePlaybackRate) * 1000) >= 1) return false;
   if (kind === "impact") return single(lines.impact);
   if (kind === "overtime") return tick === REGULATION_END_TICK + 1 && single(lines.overtime);
   if (!Array.isArray(race.eliminations)) return false;
@@ -84,7 +89,7 @@ function matchesEvent(race: Exclude<RaceSnapshot, { status: "WAITING" | "CANCELL
   if (kind === "finalThree") return left === 3 && single(lines.finalThree);
   const size = kind === "group" ? 1 : 2;
   if (left < 3 || (parts.length !== size && !(left === 3 && parts.length === size + 1 && matches(size, lines.finalThree)))) return false;
-  if (kind === "group") return matchesGroupSize(race.eliminations, tick, parts[0].clipId) &&
+  if (kind === "group") return matchesGroupSize(race.eliminations, tick, parts[0].clipId, race.timing.overtimePlaybackRate) &&
     (matches(0, lines.doubleElimination) || matches(0, lines.multiElimination));
   return parts[0].clipId === racerCalls.get(race.eliminations[out].racerId)?.normal.id && matches(1, lines.elimination);
 }
@@ -102,6 +107,9 @@ function schedule(race: RaceSnapshot): readonly AnnouncerCue[] {
     end = cue.at + Math.round(cue.duration * 1e6) / 1000;
     if (end > cue.deadline) return [];
   }
+  const result = plan.cues.filter(cue => cue.kind === "allOut" || cue.kind === "refund");
+  if (result.length && (result.length !== 2 || result[0].kind !== "allOut" || result[1].kind !== "refund" ||
+    result[0].deadline !== result[1].at)) return [];
   return plan.cues;
 }
 
@@ -113,7 +121,9 @@ function visible(cue: AnnouncerCue, { race, view, goVisible }: AnnouncerInput, s
     case "tenSecondsLeft": return race.status === "BETTING" && race.bettingOpen;
     case "bettingClosed":
     case "countdown": return race.status === "LOCKED";
-    case "winner": return race.status === "RESULT" && sample?.complete && view.mode === "winner" &&
+    case "allOut":
+    case "refund": return sample?.complete && sample.allOut?.kind === cue.kind && sample.allOut.at === cue.at;
+    case "winner": return race.status === "RESULT" && "winnerRacerId" in race && sample?.complete && view.mode === "winner" &&
       race.entries[view.lane]?.racerId === race.winnerRacerId;
     case "raceStart": return sample && !sample.ended && goVisible && !sample.eliminations.length;
     default:
@@ -138,6 +148,7 @@ export function advanceAnnouncer(previous: AnnouncerState | null, input: Announc
     sampled: !!sample || (!reset && !!prior?.sampled),
   };
   let stop = !!reset || !same || !cues.length || (!!playing && !cues.some(cue => cue.key === playing.key));
+  if ("resultReason" in race && playing && playing.kind !== "allOut" && playing.kind !== "refund") stop = true;
   let speech: AnnouncerCue | null = null;
   if (reset || now < state.now) return { state, stop, speech };
 

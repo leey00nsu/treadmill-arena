@@ -1,0 +1,25 @@
+A {'n': 1191, 'forced': 59, 'naturalPct': 95.04617968094038, 'allOut': 0, 'atCap': {0: 0, 1: 0}, 'overtime': 1191, 'viewSeconds': {'mean': 88.14122586062133, 'median': 83.825, 'p95': 119.8, 'max': 120.0, 'sd': 12.157888890423024}, 'hitsPerEntry': 10.94754740313273, 'changedWinner': 595, 'changedRank': 632}
+B {'n': 1191, 'forced': 38, 'naturalPct': 96.80940386230058, 'allOut': 2, 'atCap': {0: 0, 1: 0}, 'overtime': 1191, 'viewSeconds': {'mean': 77.20323957458719, 'median': 73.18333333333334, 'p95': 109.60833333333333, 'max': 120.0, 'sd': 14.152914068104831}, 'hitsPerEntry': 10.673948887056884, 'changedWinner': 692, 'changedRank': 790}
+C {'n': 1191, 'forced': 0, 'naturalPct': 100.0, 'allOut': 1, 'atCap': {0: 0, 1: 0}, 'overtime': 1191, 'viewSeconds': {'mean': 65.98327036104114, 'median': 66.78333333333333, 'p95': 68.88333333333333, 'max': 69.8, 'sd': 2.4135910456142193}, 'hitsPerEntry': 10.403338829348723, 'changedWinner': 643, 'changedRank': 772}
+D {'n': 1191, 'forced': 0, 'naturalPct': 100.0, 'allOut': 5, 'atCap': {0: 0, 1: 0}, 'overtime': 1191, 'viewSeconds': {'mean': 65.67945004198153, 'median': 65.95833333333333, 'p95': 68.45, 'max': 71.39166666666667, 'sd': 1.9874583792179776}, 'hitsPerEntry': 10.27184666117065, 'changedWinner': 675, 'changedRank': 781}
+old n 1191 forced 1191 allout 0 view {'mean': 70.0, 'median': 70.0, 'p95': 70.0, 'max': 70.0, 'sd': 0.0} changed winner None rank None
+A n 1191 forced 59 allout 0 view {'mean': 88.14122586062133, 'median': 83.825, 'p95': 119.8, 'max': 120.0, 'sd': 12.157888890423024} changed winner 595 rank 632
+winPct ALL 2.2052761747732896
+winPct STANDARD 3.070898598516076
+payoutP ALL 0.2565952184666115
+payoutP STANDARD 0.3483099752679308
+B n 1191 forced 38 allout 2 view {'mean': 77.20323957458719, 'median': 73.18333333333334, 'p95': 109.60833333333333, 'max': 120.0, 'sd': 14.152914068104831} changed winner 692 rank 790
+winPct ALL 2.164056059356966
+winPct STANDARD 3.3800494641384997
+payoutP ALL 0.2328936521022256
+payoutP STANDARD 0.36788953009068437
+C n 1191 forced 0 allout 1 view {'mean': 65.98327036104114, 'median': 66.78333333333333, 'p95': 68.88333333333333, 'max': 69.8, 'sd': 2.4135910456142193} changed winner 643 rank 772
+winPct ALL 2.1846661170651274
+winPct STANDARD 2.7823577906018135
+payoutP ALL 0.31121187139324
+payoutP STANDARD 0.39056059356966205
+D n 1191 forced 0 allout 5 view {'mean': 65.67945004198153, 'median': 65.95833333333333, 'p95': 68.45, 'max': 71.39166666666667, 'sd': 1.9874583792179776} changed winner 675 rank 781
+winPct ALL 3.194558944765045
+winPct STANDARD 3.400659521846661
+payoutP ALL 0.4204451772464963
+payoutP STANDARD 0.44208573784006616

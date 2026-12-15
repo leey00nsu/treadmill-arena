@@ -27,6 +27,7 @@ test("third place rounds down once on the aggregate and only positive net counts
 });
 
 test("draw and refund preserve the streak and stay outside the hit rate", () => {
+  assert.deepEqual(settleBet(5 + 10, "ALL_OUT"), { status: "REFUNDED", payout: 15, net: 0 });
   const refund = settleBet(10, "CANCELLED");
   assert.deepEqual(refund, { status: "REFUNDED", payout: 10, net: 0 });
   let record = nextBetRecord(nextBetRecord(empty, "WON"), "WON");

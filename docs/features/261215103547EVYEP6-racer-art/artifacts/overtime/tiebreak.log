@@ -1,0 +1,2 @@
+seed 42 ['f', 'h', 'g', 'e', 'b', 'd', 'a', 'c']
+all eliminated at same tick ['f', 'h', 'a', 'c', 'g', 'b', 'e', 'd'] payouts {'f': 30, 'h': 20, 'a': 15, 'c': 10, 'g': 0, 'b': 0, 'e': 0, 'd': 0}

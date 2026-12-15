@@ -85,12 +85,19 @@ function Broadcast({ cache, frozen, audience, race, selection, sync, pool, metri
   const current = race && !frozen && book.account?.currentRaceId === race.raceId ? book.account.currentBet : null;
   const bet = race && current?.raceId === race.raceId ? current : null;
 
+  const refund = bet && book.account ? {
+    scope: book.account.scope, streak: book.account.record.currentStreak,
+    amount: bet.status === "REFUNDED" && bet.resultReason === "ALL_OUT" && bet.settledAt &&
+      bet.payout === bet.amount && bet.net === 0 ? bet.payout : null,
+  } : undefined;
+
   function update({ at, sample }: RenderedFrame) {
     if (!race || !sample) return;
     const mask = sample.poses.reduce((bits, pose, i) => pose.visible ? bits : bits | (1 << i), 0);
     if (hidden !== mask) setHidden(mask);
     if (out.length !== sample.eliminations.length) setOut(sample.eliminations);
-    if (sample.overtime !== overtime) setOvertime(sample.overtime);
+    const inOvertime = sample.overtime && !sample.ended;
+    if (inOvertime !== overtime) setOvertime(inOvertime);
     if (speed.current) {
       const waiting = race.sequence === 3 && serverTimeAt(sync, at) < Date.parse(race.raceStartsAt);
       const value = waiting ? "0.0" : sample.speed.toFixed(1);
@@ -121,11 +128,11 @@ function Broadcast({ cache, frozen, audience, race, selection, sync, pool, metri
         </PixelPanel>}
         <div className={styles.match}>
           <ArenaStage cache={cache} frozen={frozen} fallbackSign={fallbackSign} marquee={marquee} golden={book.golden.board}
-            audience={audience} cheers={cheers} betRacerId={bet?.racerId} race={race} playback={playback} sync={sync} events={events} audio={audio}
+            audience={audience} cheers={cheers} betRacerId={bet?.racerId} refund={refund} race={race} playback={playback} sync={sync} events={events} audio={audio}
             reduced={feedback.reduced} sound={feedback.sound} setMotor={feedback.setMotor} stopEffects={feedback.stopEffects}
             onFrame={update} ready={ready} onStatus={setStatus} view={view} choose={choose} hidden={hidden} />
           {race && <div className={styles.ticker}>
-            {ready && overtime && <strong>연장 ×3</strong>}
+            {ready && overtime && "timing" in race && <strong>연장 ×{race.timing.overtimePlaybackRate}</strong>}
             {ready ? <Feed race={race} out={out} /> : <span>탈락 피드 대기</span>}
           </div>}
         </div>
@@ -134,8 +141,8 @@ function Broadcast({ cache, frozen, audience, race, selection, sync, pool, metri
         {sync.snapshot.status === "CANCELLED" && <p>전액 환불 대상입니다. 다음 경기 편성을 기다려 주세요.</p>}
         {!frozen && reward}
       </PixelPanel> : frozen ? <PixelPanel className={styles.lineup}>
-        <h2>{race.status === "RESULT" ? "최종 순위" : "출전 레이서"}</h2>
-        {race.status === "RESULT"
+        <h2>{"rankings" in race ? "최종 순위" : "출전 레이서"}</h2>
+        {"rankings" in race
           ? <ol aria-label="최종 순위">{race.rankings.map(({ rank, racerId }) =>
               <li key={racerId}>{rank === 1 ? "우승 · " : rank + "위 · "}{race.entries.find(e => e.racerId === racerId)?.name}</li>)}</ol>
           : <ul>{race.entries.map(entry => <li key={entry.racerId}>{entry.name}</li>)}</ul>}

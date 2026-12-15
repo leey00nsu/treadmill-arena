@@ -1,0 +1,221 @@
+{
+  "checks": [
+    "Pre-tune arcade partial catalog missing one row, init restored the matching former tuple without changing any other row",
+    "Unknown hull rejected before writing any row",
+    "base fixture 8 payouts and settled balances match oracle",
+    "old fixture 8 payouts and settled balances match oracle",
+    "fixed fixture 8 payouts and settled balances match oracle"
+  ],
+  "proof": [
+    {
+      "version": "base",
+      "seed": 1,
+      "paid": [
+        {
+          "racer_id": "cola-can",
+          "final_rank": 3,
+          "payout": 15,
+          "status": "WON",
+          "points": 55,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "blue-duct-tape",
+          "final_rank": 4,
+          "payout": 10,
+          "status": "DRAW",
+          "points": 50,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "instant-noodle-cup",
+          "final_rank": 5,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "watermelon",
+          "final_rank": 6,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "tennis-ball",
+          "final_rank": 8,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "egg",
+          "final_rank": 7,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "brick",
+          "final_rank": 2,
+          "payout": 20,
+          "status": "WON",
+          "points": 60,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "milk-carton",
+          "final_rank": 1,
+          "payout": 30,
+          "status": "WON",
+          "points": 70,
+          "reserved_payout": 0
+        }
+      ]
+    },
+    {
+      "version": "old",
+      "seed": 1,
+      "paid": [
+        {
+          "racer_id": "cola-can",
+          "final_rank": 8,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "blue-duct-tape",
+          "final_rank": 3,
+          "payout": 15,
+          "status": "WON",
+          "points": 55,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "instant-noodle-cup",
+          "final_rank": 6,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "watermelon",
+          "final_rank": 4,
+          "payout": 10,
+          "status": "DRAW",
+          "points": 50,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "tennis-ball",
+          "final_rank": 7,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "egg",
+          "final_rank": 5,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "brick",
+          "final_rank": 2,
+          "payout": 20,
+          "status": "WON",
+          "points": 60,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "milk-carton",
+          "final_rank": 1,
+          "payout": 30,
+          "status": "WON",
+          "points": 70,
+          "reserved_payout": 0
+        }
+      ]
+    },
+    {
+      "version": "fixed",
+      "seed": 1,
+      "paid": [
+        {
+          "racer_id": "cola-can",
+          "final_rank": 5,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "blue-duct-tape",
+          "final_rank": 8,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "instant-noodle-cup",
+          "final_rank": 7,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "watermelon",
+          "final_rank": 3,
+          "payout": 15,
+          "status": "WON",
+          "points": 55,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "tennis-ball",
+          "final_rank": 4,
+          "payout": 10,
+          "status": "DRAW",
+          "points": 50,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "egg",
+          "final_rank": 2,
+          "payout": 20,
+          "status": "WON",
+          "points": 60,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "brick",
+          "final_rank": 1,
+          "payout": 30,
+          "status": "WON",
+          "points": 70,
+          "reserved_payout": 0
+        },
+        {
+          "racer_id": "milk-carton",
+          "final_rank": 6,
+          "payout": 0,
+          "status": "LOST",
+          "points": 40,
+          "reserved_payout": 0
+        }
+      ]
+    }
+  ]
+}

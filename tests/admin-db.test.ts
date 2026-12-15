@@ -110,7 +110,7 @@ test("경기 마감과 출발은 예약 시각과 분리하고 재시도 시 최
   assert.ok(await store.publish(retry, {
     replayUrl: "/replay", fallsUrl: "/falls",
     result: {
-      ...raceTiming(600), racerIds, track: retry.trackConfig, eliminations: [], falls: [],
+      ...raceTiming(600, 2), racerIds, track: retry.trackConfig, eliminations: [], falls: [],
       rankings: racerIds.map((racerId, i) => ({ racerId, rank: i + 1, progressMeters: 8 - i, eliminatedAtTick: null })),
     },
   }));

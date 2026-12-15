@@ -279,12 +279,16 @@ export const races = pgTable(
     strongCollisions: jsonb("strong_collisions").$type<Record<string, number>>(),
     announcerPlan: jsonb("announcer_plan").$type<AnnouncerPlan>(),
     preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
+    // Previous runners and rounds already in progress use the original tie-break.
+    resultRule: text("result_rule", { enum: ["RANKED", "VOID_ALL_OUT"] }).default("RANKED").notNull(),
+    resultReason: text("result_reason", { enum: ["ALL_OUT"] }),
     winnerRacerId: text("winner_racer_id").references(() => racers.id),
     finishedAt: raceTime("finished_at"),
     cancelledAt: raceTime("cancelled_at"),
     cancelReason: text("cancel_reason", { enum: ["PREPARATION_FAILED", "PREPARATION_TIMEOUT"] }),
   },
   (t) => [
+    index("races_all_out_idx").on(t.id, t.finishedAt).where(sql`${t.resultReason} = 'ALL_OUT'`),
     uniqueIndex("races_one_active").on(sql`(1)`).where(sql`${t.status} in ('BETTING', 'LOCKED', 'RACING')`),
     check("races_round_check", sql`
       ${t.status} in ('BETTING', 'LOCKED', 'RACING', 'FINISHED', 'CANCELLED')
@@ -306,13 +310,23 @@ export const races = pgTable(
         ${t.status} in ('LOCKED', 'RACING', 'FINISHED') and ${t.publishedAt} between ${t.bettingEndsAt} and ${t.attemptExpiresAt}
         and ${t.raceStartsAt} is not null and ${t.raceEndsAt} is not null
         and ${t.raceStartsAt} = greatest(${t.bettingEndsAt} + interval '3 seconds', ${t.publishedAt} + interval '1 second')
-        and ${t.raceEndsAt} > ${t.raceStartsAt} and ${t.raceEndsAt} <= ${t.raceStartsAt} + interval '70 seconds'
+        and ${t.raceEndsAt} > ${t.raceStartsAt} and ${t.raceEndsAt} <= ${t.raceStartsAt} +
+          case when ${t.trackConfig}->>'version' = '3' then interval '120 seconds' else interval '70 seconds' end
         and ${t.replayUrl} is not null and ${t.fallsUrl} is not null and ${t.preparedResult} is not null
       end
     `),
     check("races_outcome_check", sql`
       (${t.status} = 'FINISHED') = (${t.finishedAt} is not null)
-      and (${t.status} = 'FINISHED') = (${t.winnerRacerId} is not null)
+      and ${t.resultRule} in ('RANKED', 'VOID_ALL_OUT')
+      and (${t.status} = 'FINISHED' and ${t.resultReason} is null) = (${t.winnerRacerId} is not null)
+      and (${t.resultReason} is null or (
+        ${t.resultReason} = 'ALL_OUT' and ${t.status} = 'FINISHED' and ${t.resultRule} = 'VOID_ALL_OUT'
+      ))
+      and case when ${t.status} = 'FINISHED' and ${t.resultRule} = 'VOID_ALL_OUT' then
+        coalesce(jsonb_array_length(${t.preparedResult}->'racerIds') >= 2
+          and (${t.resultReason} is not null) = (jsonb_array_length(${t.preparedResult}->'eliminations')
+            = jsonb_array_length(${t.preparedResult}->'racerIds')), false)
+      else true end
       and (${t.finishedAt} is null or ${t.finishedAt} = ${t.raceEndsAt})
       and (${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null)
       and (${t.status} = 'CANCELLED') = (${t.cancelReason} is not null)
@@ -350,9 +364,9 @@ export const raceEntries = pgTable(
     index("race_entries_racer_idx").on(t.racerId),
     check("race_entries_lane_check", sql`${t.laneIndex} between 0 and 9 and ${t.seedPool} >= 0 and ${t.userBetPool} >= 0`),
     check("race_entries_result_check", sql`
-      ${t.finalRank} between 1 and 10 and (${t.eliminatedAtTick} is null) = (${t.eliminatedAtMs} is null)
+      (${t.finalRank} is null or ${t.finalRank} between 1 and 10) and (${t.eliminatedAtTick} is null) = (${t.eliminatedAtMs} is null)
       and (${t.eliminatedAtTick} is null or (
-        ${t.finalRank} is not null and ${t.eliminatedAtTick} between 1 and 5400 and ${t.eliminatedAtMs} between 1 and 70000
+        ${t.eliminatedAtTick} between 1 and 10800 and ${t.eliminatedAtMs} between 1 and 120000
       ))
     `),
   ],
@@ -438,6 +452,7 @@ export const achievementActivity = pgTable(
   },
   (t) => [
     uniqueIndex("achievement_activity_source_unique").on(t.userId, t.kind, t.sourceId),
+    index("achievement_activity_view_idx").on(t.sourceId, t.userId).where(sql`${t.kind} = 'view'`),
     index("achievement_activity_pending_idx").on(t.userId, t.id).where(sql`${t.processedAt} is null`),
     check("achievement_activity_state_check", sql`
       (${t.processedAt} is null) = (${t.payload} is not null)
@@ -546,7 +561,7 @@ export const achievementReaction = pgTable(
     index("achievement_reaction_broadcast_idx").on(t.broadcastAt, t.userId).where(sql`${t.golden} and ${t.broadcastAt} is not null`),
     index("achievement_reaction_cooldown_idx").on(t.userId, t.acceptedAt),
     index("achievement_reaction_pending_idx").on(t.raceId, t.userId).where(sql`${t.processedAt} is null`),
-    check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 70000`),
+    check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 120000`),
   ],
 );
 

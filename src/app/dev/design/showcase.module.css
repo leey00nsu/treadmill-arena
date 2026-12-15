@@ -27,24 +27,12 @@
 .line { justify-content: space-between; }
 
 .art {
-  --scale: 1.3;
   width: 100%;
   aspect-ratio: 1;
   display: block;
   pointer-events: none;
   filter: drop-shadow(0 3px 0 #000b);
 }
-.art img {
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  transform: rotate(var(--angle, 0deg)) scale(var(--scale));
-  filter: saturate(1.35) contrast(1.08);
-}
-.art[data-racer="cola-can"] { --angle: 15deg; --scale: 1; }
-.art[data-racer="brick"] { --scale: 1.05; }
-.art[data-racer="milk-carton"] { --scale: 1.14; }
-.art[data-racer="toy-car"] { --scale: 1.2; }
 .roster, .gallery { display: grid; gap: clamp(10px, 1vw, 16px); }
 .roster { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }

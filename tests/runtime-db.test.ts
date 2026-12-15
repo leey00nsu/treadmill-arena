@@ -157,7 +157,7 @@ async function publish(lease: Awaited<ReturnType<typeof lockRound>>, order: stri
   assert.equal(await createRaceStore(second.db).publish(lease, {
     replayUrl: "/replay.gz", fallsUrl: "/falls.json",
     result: {
-      ...raceTiming(1200), racerIds: lease.input.entrants.map(e => e.id), track: lease.trackConfig,
+      ...raceTiming(1200, 2), racerIds: lease.input.entrants.map(e => e.id), track: lease.trackConfig,
       eliminations: [], falls: [], rankings: order.map((racerId, i) =>
         ({ racerId, rank: i + 1, progressMeters: order.length - i, eliminatedAtTick: null })),
     },

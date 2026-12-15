@@ -1,0 +1,43 @@
+{
+  "inputHash": "89eddee35b2a01b91358bcf00d6c3a1ba47f630f958faf527fd8c4f72cca1d36",
+  "rawSHA256": "6fb5a35d32e11feec3e113ecfe1681d362d66a4506b92b4c0b3f918efb9fa750",
+  "attempted": 12000,
+  "simulationErrors": 0,
+  "validationErrors": 0,
+  "rankedUniqueAndComplete": 12000,
+  "finiteFrameAndFallPoses": 12000,
+  "orderedEliminations": 12000,
+  "uniqueSeeds": 2400,
+  "sharedSchedule": true,
+  "uniqueTrackSeed": 12000,
+  "duplicatesTrackSeed": 0,
+  "distinctLaneSequences": {
+    "STANDARD": 2400,
+    "STEEP_INCLINE": 2400,
+    "HIGH_SPEED": 2400,
+    "BRAWL": 2400,
+    "SLIPPERY": 2400
+  },
+  "positionCells": 504,
+  "positionMin": 200,
+  "positionMax": 200,
+  "scheduledStarts": 100800,
+  "validStarts": 100800,
+  "scheduledPerId": {
+    "cola-can": 8400,
+    "blue-duct-tape": 8400,
+    "instant-noodle-cup": 8400,
+    "watermelon": 8400,
+    "tennis-ball": 8400,
+    "egg": 8400,
+    "brick": 8400,
+    "milk-carton": 8400,
+    "smartphone": 8400,
+    "banana": 8400,
+    "rubber-duck": 8400,
+    "toy-car": 8400
+  },
+  "deterministicReruns": 25,
+  "exactResultAndGzipMatches": 25,
+  "pass": true
+}

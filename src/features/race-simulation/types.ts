@@ -1,5 +1,5 @@
 import type { ColliderData } from "../../entities/racer/collider.js";
-import type { TrackPreset } from "../../shared/replay/track";
+import type { TrackPreset, TrackSettings } from "../../shared/replay/track";
 import type { Position, Rotation } from "../../shared/replay/format.js";
 
 export type { RacerFall, RaceSimulationResult } from "../../shared/replay/result";
@@ -18,6 +18,8 @@ export type RaceEntrant = {
 export type RaceInput = {
   entrants: readonly RaceEntrant[];
   track: TrackPreset;
+  /** 편성된 경기는 저장된 설정을 사용한다. */
+  trackConfig?: TrackSettings;
   /** 기본 배치의 출발 속도와 동률 판정에 쓰는 부호 없는 32비트 시드다. */
   seed: number;
 };

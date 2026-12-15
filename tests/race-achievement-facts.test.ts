@@ -36,7 +36,7 @@ function winner(pools: number[], contacts: number) {
   const { strongCollisions } = prepareFalls({ ...race, collisions });
   return advanceAchievements(initialAchievementProgress(), {
     type: "settlement", amount: pools[1], entryId: "second", firstEquipment: null,
-    balanceAfter: 30, hasPendingBet: false, receipts: [], track: "STANDARD", endTick: 5400,
+    balanceAfter: 30, hasPendingBet: false, receipts: [], track: "STANDARD", endTick: 5400, overtimePlaybackRate: 3,
     entries: race.racerIds.map((racerId, i) => ({
       id: ["first", "second", "third"][i], racerId, finalRank: [3, 1, 2][i],
       userBetPool: pools[i], eliminatedAtTick: null, strongCollisions: strongCollisions![racerId],
@@ -58,4 +58,14 @@ test("only funded pools count, including ties at the positive minimum", () => {
   ] as const) {
     assert.equal(winner([...pools], 0).includes("underdog"), expected);
   }
+});
+
+test("연장 마지막 틱까지의 충돌만 업적과 공개 효과에 반영한다", () => {
+  const last: CollisionRow = [10800, 1, 2, 0, 0, 0, 600];
+  const input = { ...race, endTick: 10800, collisions: [last] };
+  const prepared = prepareFalls(input);
+  assert.deepEqual(prepared.impactTicks, [10800]);
+  assert.equal(prepared.strongCollisions?.brick, 1);
+  assert.throws(() => prepareFalls({ ...input, endTick: 10799 }));
+  assert.throws(() => prepareFalls({ ...input, collisions: [last, last] }));
 });

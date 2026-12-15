@@ -23,7 +23,7 @@ const waiting = { roundNumber: 0, sequence: 6, status: "WAITING", raceId: null,
   bettingOpen: false, serverTime: iso(0) } satisfies RaceSnapshot;
 const betting = { roundNumber: 1, sequence: 1, status: "BETTING", raceId: "race",
   bettingOpen: true, serverTime: iso(-63_000), bettingEndsAt: iso(-3000),
-  track: getTrackSettings("STANDARD"), totalBetPool: 0, entries } satisfies RaceSnapshot;
+  track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0, entries } satisfies RaceSnapshot;
 const locked = { ...betting, sequence: 2, status: "LOCKED", bettingOpen: false } satisfies RaceSnapshot;
 const cancelled = { ...locked, status: "CANCELLED", sequence: 5, cancelReason: "PREPARATION_TIMEOUT",
   cancelledAt: iso(-1000), refund: "FULL" } satisfies RaceSnapshot;
@@ -33,7 +33,7 @@ function race(ticks: number[] = [], count = 8, endTick = 5400, endMs = 70_000) {
     tick, racerId: entries[index].racerId, propId: entries[index].racerId, lastValidProgressMeters: 1,
   }));
   return { ...locked, status: "RACING", sequence: 4, entries: entries.slice(0, count),
-    replayUrl: "/race", fallsUrl: "/falls", timing: raceTiming(endTick), eliminations,
+    replayUrl: "/race", fallsUrl: "/falls", timing: raceTiming(endTick, 3), eliminations,
     raceStartsAt: iso(0), raceEndsAt: iso(endMs) } satisfies RaceSnapshot;
 }
 
@@ -65,13 +65,13 @@ for (const [name, ticks, expected] of [
 ] as const) {
   test(name, () => {
     const r = race([...ticks]);
-    assert.deepEqual(plannedGroups(r.eliminations).map(group => group.size), expected);
+    assert.deepEqual(plannedGroups(r.eliminations, 3).map(group => group.size), expected);
   });
 }
 
 const schedule = { raceId: "race", opensAt: -63_000, bettingEndsAt: -3000 };
 const publication = {
-  publishedAt: -3000, raceStartsAt: 0, endTick: 5400, racerCount: 8,
+  publishedAt: -3000, raceStartsAt: 0, endTick: 5400, overtimePlaybackRate: 3, racerCount: 8,
   eliminations: race().eliminations, impactTicks: [] as number[],
 };
 function planned(input: Partial<Parameters<typeof planRace>[1]> = {}) {
@@ -274,7 +274,7 @@ test("정면 30fps·탑뷰 60fps에서 베팅부터 공식 결과까지 사건·
       const now = i * 1000 / fps;
       const snapshot = now < -3000 ? open : now < 0 ? confirmed : now < 70_000 ? live : result;
       const complete = now >= 70_300;
-      const tick = simulationTickAtViewingTime(now / 1000, 5400);
+      const tick = simulationTickAtViewingTime(now / 1000, 5400, 3);
       const { speech } = read(snapshot, now, tick, {
         view: complete ? { mode: "winner", lane: 7 } : { mode }, goVisible: now > 0 && now < 500,
         sample: now < -3000 ? null : frame(live, tick, complete),
@@ -413,4 +413,61 @@ test("세 명 탈락을 두 명으로 알리는 손상된 중계표는 플레이
   const read = viewer();
   read(live, 1000, 60);
   assert.equal(read(live, group.at, 140).speech, null);
+});
+
+test("2배속 중계의 한 묶음은 최대 120틱이고 5,400틱 이후에도 정상 속도로 알린다", () => {
+  for (const delta of [120, 121]) {
+    const { eliminations } = race([5400, 5400 + delta]);
+    assert.equal(plannedGroups(eliminations, 2).length, delta === 120 ? 1 : 2);
+  }
+  const plan = planned({ endTick: 10800, overtimePlaybackRate: 2,
+    eliminations: race([6000]).eliminations });
+  assert.equal(plan.cues.find(c => c.kind === "overtime")?.at, 60009);
+  assert.equal(plan.cues.find(c => c.tick === 6000)?.at, 80000);
+  assert.ok(plan.cues.every(c => c.deadline <= 120000));
+});
+
+test("전원 탈락 음성 2×2 조합은 공식 착지 화면과 무효 화면에서만 한 번씩 재생한다", () => {
+  const live = race([300, 660, 690, 1800, 2100, 3960, 5400, 5400]);
+  const running = planned({ eliminations: live.eliminations });
+  const official = { raceEndsAt: 70_000, winnerRacerId: null, allOutAt: 71_000 };
+  assert.ok(running.cues.every(c => c.tick !== 5400 && c.at + c.duration * 1000 <= 70_000));
+  for (const out of [1, 2]) for (const refund of [1, 2]) {
+    const source = structuredClone(running);
+    source.rotation.allOut = { cycle: 1, last: "all-out-" + (3 - out), remaining: ["all-out-" + out] };
+    source.rotation.refund = { cycle: 1, last: "refund-" + (3 - refund), remaining: ["refund-" + refund] };
+    const plan = planResult(source, official);
+    assert.deepEqual(planResult(JSON.parse(JSON.stringify(source)), official), plan);
+    assert.deepEqual(planResult(plan, official), plan);
+    checkIntervals(plan);
+    assert.equal(byKind(plan, "winner").length, 0);
+    assert.deepEqual(plan.cues.slice(-2).map(c => [c.kind, c.parts[0].clipId, c.at, c.deadline]), [
+      ["allOut", "all-out-" + out, 71_000, 73_400], ["refund", "refund-" + refund, 73_400, 85_000],
+    ]);
+    const result = { ...live, status: "RESULT", sequence: 5, refund: "FULL", resultReason: "ALL_OUT",
+      announcerSchedule: plan } satisfies RaceSnapshot;
+    const picture = frame(result, 5400, true);
+    const outFrame = { ...picture, allOut: { kind: "allOut", at: 71_000 } } as const;
+    const refundFrame = { ...picture, allOut: { kind: "refund", at: 73_400 } } as const;
+    const read = viewer();
+    read(live, 69_900, 5382);
+    assert.equal(read(result, 70_100, 5400).speech, null);
+    assert.equal(read(result, 71_000, 5400, { sample: picture }).speech, null);
+    const first = read(result, 71_020, 5400, { sample: outFrame }).speech;
+    assert.equal(first?.kind, "allOut");
+    assert.equal(read(result, 71_040, 5400, { sample: outFrame }).speech, null);
+    assert.equal(read(result, 73_400, 5400, { sample: outFrame }).speech, null);
+    const next = read(result, 73_420, 5400, { sample: refundFrame, playing: first! });
+    assert.ok(next.stop);
+    assert.equal(next.speech?.kind, "refund");
+    assert.equal(read(result, 73_500, 5400, { sample: refundFrame }).speech, null);
+    const join = viewer();
+    join(result, 71_005);
+    assert.equal(join(result, 71_050, 5400, { sample: outFrame }).speech, null);
+    assert.equal(join(result, 73_420, 5400, { sample: refundFrame }).speech?.kind, "refund");
+    const resumed = viewer();
+    resumed(live, 69_900, 5382);
+    resumed(result, 73_401, 5400, { reset: true });
+    assert.equal(resumed(result, 73_440, 5400, { sample: refundFrame }).speech, null);
+  }
 });

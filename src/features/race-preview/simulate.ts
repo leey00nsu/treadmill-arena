@@ -14,7 +14,7 @@ function prepareRace({ track, layout }: PreviewOptions) {
   const entrants = rows.map(({ id, colliderData, mass, friction, restitution }): RaceEntrant =>
     ({ id, colliderData, mass, friction, restitution }));
   // 연장 예시도 일반 경주와 같은 출전 순서와 규칙으로 계산한다.
-  const input: RaceInput = { track, entrants, seed: layout === "overtime" ? 9 : 42 };
+  const input: RaceInput = { track, entrants, seed: layout === "overtime" ? 13 : 42 };
   const models = rows.map(({ id, name, glbUrl, thumbnailUrl, colliderData }) =>
     ({ id, name, glbUrl, thumbnailUrl, colliderData }));
   return { input, models };

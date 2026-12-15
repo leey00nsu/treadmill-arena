@@ -1,0 +1,186 @@
+{
+  "key": "final",
+  "tracks": [
+    {
+      "preset": "STANDARD",
+      "version": 3,
+      "lengthMeters": 9,
+      "widthMeters": 5,
+      "beltSpeedMetersPerSecond": 1,
+      "rampEndSpeedMetersPerSecond": 7,
+      "postRampAccelerationMetersPerSecondSquared": 0.1,
+      "accelerationSeconds": 20,
+      "startInclineDegrees": 1,
+      "beltFriction": 0.84,
+      "regulationMaxSpeedMetersPerSecond": 11,
+      "regulationEndInclineDegrees": 1
+    },
+    {
+      "preset": "STEEP_INCLINE",
+      "version": 3,
+      "lengthMeters": 9,
+      "widthMeters": 5,
+      "beltSpeedMetersPerSecond": 1,
+      "rampEndSpeedMetersPerSecond": 7,
+      "postRampAccelerationMetersPerSecondSquared": 0.1,
+      "accelerationSeconds": 20,
+      "startInclineDegrees": 3,
+      "beltFriction": 0.84,
+      "regulationMaxSpeedMetersPerSecond": 11,
+      "regulationEndInclineDegrees": 3
+    },
+    {
+      "preset": "HIGH_SPEED",
+      "version": 3,
+      "lengthMeters": 9,
+      "widthMeters": 5,
+      "beltSpeedMetersPerSecond": 2,
+      "rampEndSpeedMetersPerSecond": 10,
+      "postRampAccelerationMetersPerSecondSquared": 0.1,
+      "accelerationSeconds": 20,
+      "startInclineDegrees": 2,
+      "beltFriction": 0.84,
+      "regulationMaxSpeedMetersPerSecond": 14,
+      "regulationEndInclineDegrees": 2
+    },
+    {
+      "preset": "BRAWL",
+      "version": 3,
+      "lengthMeters": 9,
+      "widthMeters": 2.6,
+      "beltSpeedMetersPerSecond": 1,
+      "rampEndSpeedMetersPerSecond": 7,
+      "postRampAccelerationMetersPerSecondSquared": 0.1,
+      "accelerationSeconds": 20,
+      "startInclineDegrees": 1,
+      "beltFriction": 0.84,
+      "regulationMaxSpeedMetersPerSecond": 11,
+      "regulationEndInclineDegrees": 1
+    },
+    {
+      "preset": "SLIPPERY",
+      "version": 3,
+      "lengthMeters": 9,
+      "widthMeters": 5,
+      "beltSpeedMetersPerSecond": 1.25,
+      "rampEndSpeedMetersPerSecond": 7.5,
+      "postRampAccelerationMetersPerSecondSquared": 0.1,
+      "accelerationSeconds": 20,
+      "startInclineDegrees": 1,
+      "beltFriction": 0.12,
+      "regulationMaxSpeedMetersPerSecond": 11.5,
+      "regulationEndInclineDegrees": 1
+    }
+  ],
+  "stats": [
+    {
+      "id": "cola-can",
+      "name": "콜라 캔",
+      "mass": 0.52,
+      "friction": 0.4,
+      "restitution": 0.41,
+      "glbUrl": "/racers/arcade-v2/cola-can.glb",
+      "hullSHA256": "155984ed27a224b981ebfe2e07345aa4bc8465efd178e75a1f2aa680cfaa6701"
+    },
+    {
+      "id": "blue-duct-tape",
+      "name": "청테이프",
+      "mass": 0.78,
+      "friction": 0.65,
+      "restitution": 0.23,
+      "glbUrl": "/racers/arcade-v2/blue-duct-tape.glb",
+      "hullSHA256": "4e2fcbec4c077336a505bd27f76e31d04a2d2a8092420050e12d0dbdb7b42211"
+    },
+    {
+      "id": "instant-noodle-cup",
+      "name": "컵라면",
+      "mass": 0.5,
+      "friction": 0.49,
+      "restitution": 0.2,
+      "glbUrl": "/racers/arcade-v2/instant-noodle-cup.glb",
+      "hullSHA256": "74250b86594540d69a995da20ac4c8cd3f4c95cdd95c777946a1b86b4d675da6"
+    },
+    {
+      "id": "watermelon",
+      "name": "수박",
+      "mass": 1.04,
+      "friction": 0.46,
+      "restitution": 0.32,
+      "glbUrl": "/racers/arcade-v2/watermelon.glb",
+      "hullSHA256": "15b93ac512fbf9d49ff202e0fba1bef98bb2af47a00fdd5e0e8b6e00b3b1cf2b"
+    },
+    {
+      "id": "tennis-ball",
+      "name": "테니스공",
+      "mass": 0.84,
+      "friction": 0.31,
+      "restitution": 0.47,
+      "glbUrl": "/racers/arcade-v2/tennis-ball.glb",
+      "hullSHA256": "8c795a8411542dd4cdd7de643b07d8a2b6a3893f2a7fecf0dd0d783228ef0aeb"
+    },
+    {
+      "id": "egg",
+      "name": "달걀",
+      "mass": 0.57,
+      "friction": 0.32,
+      "restitution": 0.31,
+      "glbUrl": "/racers/arcade-v2/egg.glb",
+      "hullSHA256": "4fb48248c615ed384efee31cc511549824d749640aa0fec1bfe37c1249d9013d"
+    },
+    {
+      "id": "brick",
+      "name": "벽돌",
+      "mass": 1.29,
+      "friction": 0.85,
+      "restitution": 0.46,
+      "glbUrl": "/racers/arcade-v2/brick.glb",
+      "hullSHA256": "d1bebb6a67c045dd0e68e3c1b033194eb49f61b4f589444f22e62ea2e4453adb"
+    },
+    {
+      "id": "milk-carton",
+      "name": "우유팩",
+      "mass": 1.15,
+      "friction": 0.5,
+      "restitution": 0.17,
+      "glbUrl": "/racers/arcade-v2/milk-carton.glb",
+      "hullSHA256": "62cc644f63df60e341833f393cc5b09adc76fb0b6f5fea99be811bc19fa08fea"
+    },
+    {
+      "id": "smartphone",
+      "name": "스마트폰",
+      "mass": 1.24,
+      "friction": 0.12,
+      "restitution": 0.2,
+      "glbUrl": "/racers/arcade-v2/smartphone.glb",
+      "hullSHA256": "dbaff4253a3991afc20b7fbb7d7f08e6db3d615203533e9cb8d64c87892ce0a8"
+    },
+    {
+      "id": "banana",
+      "name": "바나나",
+      "mass": 0.58,
+      "friction": 0.41,
+      "restitution": 0.2,
+      "glbUrl": "/racers/arcade-v2/banana.glb",
+      "hullSHA256": "998f0fc7d8d939fc6b968ec08c6a7dc8684031c220da3a29f8084859009eb71b"
+    },
+    {
+      "id": "rubber-duck",
+      "name": "러버덕",
+      "mass": 0.85,
+      "friction": 0.57,
+      "restitution": 0.37,
+      "glbUrl": "/racers/arcade-v2/rubber-duck.glb",
+      "hullSHA256": "a08ad04df894aad6bfa6461b38c65720dc53f942a803d0eb0b2970c9f1cd181a"
+    },
+    {
+      "id": "toy-car",
+      "name": "미니카",
+      "mass": 0.4,
+      "friction": 0.24,
+      "restitution": 0.56,
+      "glbUrl": "/racers/arcade-v2/toy-car.glb",
+      "hullSHA256": "eda87e1307729d031e9305374e1e6aff78d9a704573a6d4e9190b44255b39eef"
+    }
+  ],
+  "node": "v22.23.2"
+}

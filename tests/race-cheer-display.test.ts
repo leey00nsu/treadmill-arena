@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { raceTiming } from "../src/shared/replay/timing";
+import { getTrackSettings } from "../src/shared/replay/track";
 import { audienceTitles } from "../src/features/arena-playback/audience-titles";
 import { audienceSeatOrder, audienceSeats, seatAudience } from "../src/features/arena-playback/audience";
 import { bubblePosition, CheerBoard } from "../src/features/arena-playback/cheer-board";
@@ -15,7 +17,7 @@ const sync = createArenaSync().receive({
   raceId: "race", roundNumber: 1, sequence: 4, status: "RACING", serverTime: new Date(0).toISOString(),
   raceStartsAt: new Date(0).toISOString(), raceEndsAt: new Date(60000).toISOString(),
   bettingOpen: false, bettingEndsAt: new Date(0).toISOString(),
-  track: { preset: "STANDARD", startInclineDegrees: 1 },
+  track: getTrackSettings("STANDARD"), timing: raceTiming(3600, 2),
   entries: ["수박", "러버덕", "미니카", "콜라 캔"].map((name, laneIndex) => ({ name, racerId: name, laneIndex })),
 }, 0)!;
 

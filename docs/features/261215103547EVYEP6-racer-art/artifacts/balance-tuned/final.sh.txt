@@ -1,0 +1,9 @@
+set -eu
+cd "$(dirname "$0")"
+for task in tuned independent after25 before25; do echo '{}' > "$task.json"; done
+export CHECK=1 KEY=arcade-v2/12x200/v1
+ONLY=before node run.cjs before25 200 3
+export BUILD=fixed
+ONLY=sample node run.cjs after25 200 8
+node run.cjs tuned 200 8
+KEY=tune/holdout1 node run.cjs independent 50 8

@@ -6,6 +6,15 @@ export const PAYOUT_MULTIPLIERS = [3, 2, 1.5, 1, 0] as const;
 type BetStatus = Exclude<typeof bets.$inferSelect.status, "PENDING">;
 export type BetRecord = Pick<typeof user.$inferSelect, "betWins" | "betLosses" | "currentStreak" | "maxWinStreak">;
 
+const labels = { PENDING: "정산 대기", WON: "지급 · 승", DRAW: "지급 · 무승부", LOST: "미지급 · 패", REFUNDED: "취소 환불" };
+
+export function betStatusLabel(bet: { status: keyof typeof labels; resultReason?: "ALL_OUT" }) {
+  if (bet.resultReason === "ALL_OUT") {
+    return bet.status === "REFUNDED" ? "전원 탈락 · 환불 완료" : "전원 탈락 · 환불 중";
+  }
+  return labels[bet.status];
+}
+
 export function maximumPayout(amount: number) {
   return amount * PAYOUT_MULTIPLIERS[0];
 }
@@ -22,11 +31,11 @@ export function canReserveBet(
 }
 
 // Settle the single accumulated stake once, including the principal in payout.
-export function settleBet(total: number, result: number | "CANCELLED") {
+export function settleBet(total: number, result: number | "CANCELLED" | "ALL_OUT") {
   if (!Number.isInteger(total) || total <= 0 || maximumPayout(total) > MAX_POINTS) {
     throw new RangeError("Invalid total stake");
   }
-  if (result === "CANCELLED") {
+  if (result === "CANCELLED" || result === "ALL_OUT") {
     return { status: "REFUNDED", payout: total, net: 0 } as const;
   }
   if (!Number.isInteger(result) || result < 1 || result > 10) {

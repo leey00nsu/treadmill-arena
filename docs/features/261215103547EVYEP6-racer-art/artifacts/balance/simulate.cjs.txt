@@ -1,0 +1,333 @@
+// Run in the project root: pnpm build:race && node /path/to/simulate.cjs [output-directory] [1..6]
+// Default output: results/ next to this script. Re-run to resume. No network or database.
+'use strict';
+const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
+const {createHash}=require('node:crypto'), {fork,execFileSync}=require('node:child_process');
+const root=path.resolve('out/race'), out=path.resolve(process.argv[2]||path.join(__dirname,'results'));
+const file=name=>path.join(out,name), built=name=>require(path.join(root,name));
+const {getBaseRacerSeedRows}=built('entities/racer/base-racers');
+const {trackPresets:tracks}=built('shared/replay/track');
+const {raceTiming,RACE_TICK_CAP:cap,REGULATION_END_TICK:reg}=built('shared/replay/timing');
+const {simulateRace}=built('features/race-simulation/simulate-race');
+const {encodeReplayGzip}=built('features/race-simulation/encode-replay');
+const {decodeReplayGzip}=built('shared/replay/decode-replay');
+const {validateResults}=built('features/race-simulation/validate-results');
+const rows=getBaseRacerSeedRows('arcade-v2'), ids=rows.map(r=>r.id);
+assert.equal(new Set(ids).size,12); assert.equal(rows.length,12);
+assert(rows.every(r=>r.glbUrl.includes('/arcade-v2/') && /^[a-z0-9-]+$/.test(r.id)));
+assert.deepEqual(tracks,['STANDARD','STEEP_INCLINE','HIGH_SPEED','BRAWL','SLIPPERY']);
+assert.equal(cap,5400); assert.equal(reg,3600);
+const N=t=>t==='BRAWL'?10:8;
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const stamp=()=>new Date().toISOString();
+const clean=e=>String(e?.message??e).replaceAll(process.cwd(),'.').replaceAll(out,'<out>').replaceAll(__dirname,'<script>').replaceAll(process.env.HOME||'\0','~').slice(0,1000);
+const write=(name,s)=>{fs.writeFileSync(file(name+'.tmp'),s);fs.renameSync(file(name+'.tmp'),file(name))};
+const json=(name,v)=>write(name,JSON.stringify(v,null,2)+'\n');
+const append=(name,v)=>fs.appendFileSync(file(name),JSON.stringify(v)+'\n');
+const log=msg=>{const line=stamp()+' '+msg;fs.appendFileSync(file('progress.log'),line+'\n');console.log(line)};
+const key='arcade-v2/12x200/v1';
+function draw(label,n=2**32){
+  for(let attempt=0;;attempt++){
+    const x=createHash('sha256').update([key,label,attempt].join('/')).digest().readUInt32BE(0);
+    if(x<Math.floor(2**32/n)*n)return x%n;
+  }
+}
+const permutations=Array.from({length:200},(_,b)=>{
+  const a=[...ids];
+  for(let i=11;i>0;i--){const j=draw('shuffle/'+b+'/'+i,i+1);[a[i],a[j]]=[a[j],a[i]]}
+  return a;
+});
+const seeds=Array.from({length:2400},(_,i)=>draw('race/'+i));
+assert.equal(new Set(seeds).size,2400);assert.equal(new Set(permutations.map(a=>a.join('|'))).size,200);
+function design(i){
+  const track=tracks[i%5], j=Math.floor(i/5), block=Math.floor(j/12), rotation=j%12;
+  const a=permutations[block], lane=a.concat(a).slice(rotation,rotation+N(track));
+  return {i,track,block,rotation,seed:seeds[j],lane};
+}
+const sample=i=>[0,599,1199,1800,2399].includes(Math.floor(i/5));
+const entrants=new Map(rows.map(({id,colliderData,mass,friction,restitution})=>[id,{id,colliderData,mass,friction,restitution}]));
+const finite=({position:p,rotation:q})=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.z)&&Number.isFinite(q.w);
+async function one(i){
+  const d=design(i),{track,seed,lane}=d, models=lane.map(id=>entrants.get(id));
+  const r=await simulateRace({track,seed,entrants:models});
+  const rank=r.rankings.map(q=>q.racerId), ticks=r.rankings.map(q=>q.eliminatedAtTick);
+  const end=r.endTick, survivors=lane.length-r.eliminations.length;
+  const reason=survivors===0?'all_out':survivors===1?'one_left':'cap_multiple';
+  const rec={...d,rank,ticks,end,survivors,reason};
+  try{
+    assert.equal(r.track.preset,track);assert.deepEqual(r.racerIds,lane);
+    assert.deepEqual([...rank].sort(),[...lane].sort()); assert.equal(new Set(rank).size,lane.length);
+    for(const [k,v] of Object.entries(raceTiming(end)))assert.equal(r[k],v);
+    assert.equal(r.frames.at(-1).tick,end); assert(end===cap||survivors<=1);
+    assert(r.frames.every(f=>f.poses.length===lane.length && f.poses.every(finite)));
+    assert(r.falls.every(f=>f.samples.every(finite)));
+    assert.equal(r.eliminations.length,r.falls.length);
+    const events=new Map();
+    for(const [k,e] of r.eliminations.entries()){
+      assert(!events.has(e.racerId)&&lane.includes(e.racerId));events.set(e.racerId,e);
+      assert(Number.isInteger(e.tick)&&e.tick>=1&&e.tick<=end&&(!k||e.tick>=r.eliminations[k-1].tick));
+      assert.equal(r.falls[k].racerId,e.racerId);assert.equal(r.falls[k].startTick,e.tick);
+    }
+    if(end<cap)assert.equal(r.eliminations.at(-1).tick,end);
+    for(const [k,q] of r.rankings.entries()){
+      const e=events.get(q.racerId);assert.equal(q.rank,k+1);assert.equal(ticks[k],e?.tick??null);
+      assert(Number.isFinite(q.progressMeters));if(e)assert.equal(e.lastValidProgressMeters,q.progressMeters);
+      if(k)assert((ticks[k-1]??Infinity)>(ticks[k]??Infinity) ||
+        (ticks[k-1]===ticks[k]&&r.rankings[k-1].progressMeters>=q.progressMeters));
+    }
+    if(sample(i)){
+      const gzip=encodeReplayGzip(r), replay=await decodeReplayGzip(gzip);
+      await validateResults({models,result:r,replay});
+      rec.resultSHA256=sha(JSON.stringify(r));rec.gzipSHA256=sha(gzip);
+    }
+  }catch(e){rec.validationError=clean(e)}
+  return rec;
+}
+const chunk=b=>'checkpoints/'+String(b).padStart(3,'0')+'.jsonl';
+function readChunk(b){
+  let f=file(chunk(b));if(!fs.existsSync(f))return [];
+  let s=fs.readFileSync(f,'utf8');
+  if(s&&!s.endsWith('\n')){
+    const start=s.lastIndexOf('\n')+1; append('interruptions.jsonl',{at:stamp(),b,tail:s.slice(start)});
+    s=s.slice(0,start);fs.writeFileSync(f,s);
+  }
+  const records=s.trim()?s.trim().split('\n').map(x=>JSON.parse(x)):[];
+  assert(records.length<=120);
+  records.forEach((r,k)=>assert.equal(r.i,b*120+k));return records;
+}
+async function worker(b){
+  const start=readChunk(b).length;
+  for(let j=start;j<120;j++){
+    const i=b*120+j;
+    let rec;
+    try{rec=await one(i)}catch(e){rec={...design(i),simulationError:clean(e)}}
+    append(chunk(b),rec);
+    const error=rec.simulationError||rec.validationError;
+    process.send({i,error,rss:process.memoryUsage().rss});
+    if(error&&j-start>=2&&readChunk(b).slice(-3).every(x=>x.simulationError||x.validationError))throw Error('Three consecutive failed cases. Inspect checkpoints.');
+  }
+}
+const fingerprint=()=>sha(JSON.stringify([key,rows,tracks,seeds,permutations,
+  ...Object.keys(require.cache).filter(p=>p.startsWith(root+'/')).sort().map(p=>[p.slice(root.length),sha(fs.readFileSync(p))]),
+  sha(fs.readFileSync('node_modules/@dimforge/rapier3d-compat/dist/rapier.cjs'))]));
+async function run(){
+  const jobs=Number(process.argv[3]||6);assert(Number.isInteger(jobs)&&jobs>=1&&jobs<=6);
+  fs.mkdirSync(file('checkpoints'),{recursive:true});
+  const inputHash=fingerprint(), manifest={key,inputHash,tracks,ids,permutations,seeds,
+    stats:rows.map(({id,name,mass,friction,restitution,glbUrl,colliderData})=>({id,name,mass,friction,restitution,glbUrl,hullSHA256:sha(JSON.stringify(colliderData))}))};
+  if(fs.existsSync(file('inputs.json')))assert.equal(JSON.parse(fs.readFileSync(file('inputs.json'))).inputHash,inputHash);
+  else json('inputs.json',manifest);
+  const meta={at:stamp(),node:process.version,platform:process.platform,arch:process.arch,jobs,inputHash,
+    head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
+    rapier:JSON.parse(fs.readFileSync('node_modules/@dimforge/rapier3d-compat/package.json')).version};
+  append('runs.jsonl',meta);
+  const queue=[];let done=0,errors=0,maxRSS=0,stop=false;
+  for(let b=0;b<100;b++){const rs=readChunk(b);done+=rs.length;errors+=rs.filter(r=>r.simulationError||r.validationError).length;if(rs.length<120)queue.push(b)}
+  const initial=done,t=Date.now();
+  function status(){
+    const elapsed=(Date.now()-t)/1000, rate=(done-initial)/elapsed;
+    return done+'/12000 errors='+errors+' elapsed_s='+elapsed.toFixed(1)+' races/s='+rate.toFixed(3)+' eta_s='+(rate>0?Math.round((12000-done)/rate):'?')+' peak_child_MiB='+Math.ceil(maxRSS/1048576);
+  }
+  log('START '+JSON.stringify(meta)+' resumed='+done+' 100 chunks x 120 races');
+  async function slot(){
+    while(queue.length&&!stop){
+      const b=queue.shift(), start=stamp();
+      const child=fork(__filename,[out,String(jobs),'child',String(b)],{silent:true});
+      let warning='',count=0,peak=0;
+      for(const stream of [child.stderr,child.stdout])stream.on('data',v=>{if(warning.length<1500)warning+=v.toString()});
+      child.on('message',({i,error,rss})=>{
+        done++;count++;maxRSS=Math.max(maxRSS,rss);peak=Math.max(peak,rss);
+        if(error){errors++;log('ERROR i='+i+' '+error)}
+        if(done%60===0)log(status());
+      });
+      const result=await new Promise(resolve=>child.on('exit',(code,signal)=>resolve({code,signal})));
+      append('workers.jsonl',{b,start,end:stamp(),count,peak,...result,warning:clean(warning)});
+      if(result.code!==0||readChunk(b).length!==120){stop=true;log('ABORT chunk='+b+' '+clean(warning));}
+    }
+  }
+  const timer=setInterval(()=>log('heartbeat '+status()),30000);
+  try{await Promise.all(Array.from({length:jobs},slot))}finally{clearInterval(timer)}
+  log('BATCH END '+status());
+  assert(!stop);assert.equal(done,12000);assert.equal(inputHash,fingerprint());
+  await analyze(api);
+}
+async function analyze(api){
+  const fs=require('node:fs'),assert=require('node:assert/strict');
+  const {one,design,tracks,ids,rows,sample,readChunk,sha,write,json,log,file,raceTiming,cap,reg,N,fingerprint,stamp}=api;
+  const read=name=>fs.readFileSync(file(name),'utf8');
+  const manifest=JSON.parse(read('inputs.json'));
+  assert.equal(manifest.inputHash,fingerprint());
+  const races=Array.from({length:100},(_,b)=>readChunk(b)).flat();
+  assert.equal(races.length,12000);
+  const error=r=>r.simulationError?'simulation_error':r.validationError?'validation_error':'';
+  const sum=a=>a.reduce((s,x)=>s+x,0), mean=a=>sum(a)/a.length, round=x=>+x.toFixed(6);
+  const pct=(a,b)=>b?round(100*a/b):null;
+  function csv(name,table){
+    const fields=Object.keys(table[0]);
+    const lines=table.map(row=>fields.map(field=>{
+      const cell=String(row[field]??'');assert(!/[,\r\n"]/.test(cell));return cell;
+    }).join(','));
+    write(name,[fields.join(','),...lines].join('\n')+'\n');
+  }
+  const failures=races.filter(error);
+  json('failures.json',failures);
+  csv('raw.csv',races.map(r=>({
+    track:r.track,block:r.block,rotation:r.rotation,seed:r.seed,lane_ids:r.lane.join('|'),
+    ranking:r.rank?.join('|'),end_tick:r.end,survivors:r.survivors,reason:r.reason,
+    elimination_ticks_by_rank:r.ticks?.map(v=>v??'-').join('|'),status:error(r)||'ok'
+  })));
+  log('raw.csv saved, failures='+failures.length);
+  const raw=read('raw.csv'), lines=raw.trimEnd().split('\n').slice(1);assert.equal(lines.length,12000);
+  const unique=new Set(), matched=new Map(), seenLanes=new Map(), slots=new Map();
+  const cases=lines.map((line,i)=>{
+    const v=line.split(',');assert.equal(v.length,11);
+    const [track,b,k,s,l,q,t,surv,reason,exit,status]=v;
+    const block=+b,rotation=+k,seed=+s,lane=l.split('|'),rank=q?q.split('|'):[],
+      end=+t,survivors=+surv,ticks=exit?exit.split('|').map(a=>a==='-'?null:+a):[];
+    assert.deepEqual({i,track,block,rotation,seed,lane},design(i));
+    assert(Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff);
+    const n=N(track), index=12*block+rotation, perm=manifest.permutations[block];
+    assert.equal(manifest.seeds[index],seed);
+    assert.equal(lane.length,n);assert.equal(new Set(lane).size,n);
+    assert(lane.every((id,j)=>ids.includes(id)&&id===perm[(rotation+j)%12]));
+    assert(!unique.has(track+'/'+seed));unique.add(track+'/'+seed);
+    if(!matched.has(seed))matched.set(seed,{index,base:lane.slice(0,8),tracks:[]});
+    const m=matched.get(seed);
+    assert.equal(m.index,index);assert.deepEqual(m.base,lane.slice(0,8));m.tracks.push(track);
+    if(!seenLanes.has(track))seenLanes.set(track,new Set());
+    seenLanes.get(track).add(l);
+    for(const [j,id] of lane.entries()){
+      const key=track+'/'+id+'/'+j;slots.set(key,(slots.get(key)||0)+1);
+    }
+    assert.equal(status,error(races[i])||'ok');
+    if(status==='ok'){
+      assert.deepEqual(rank,races[i].rank);assert.deepEqual(ticks,races[i].ticks);
+      assert.equal(end,races[i].end);assert.equal(survivors,races[i].survivors);
+      assert.equal(rank.length,n);assert.deepEqual([...rank].sort(),[...lane].sort());
+      assert.equal(ticks.length,n);assert.equal(ticks.filter(v=>v===null).length,survivors);
+      assert(Number.isInteger(end)&&end>0&&end<=cap);
+      assert(ticks.every((v,j)=>(v===null||(v>0&&Number.isInteger(v)&&v<=end))&&
+        (!j||(v??Infinity)<=(ticks[j-1]??Infinity))));
+      assert(end===cap||(survivors<=1&&ticks.includes(end)));
+      assert.equal(reason,survivors===0?'all_out':survivors===1?'one_left':'cap_multiple');
+    }
+    return {track,block,rotation,seed,lane,rank,ticks,end,survivors,reason,status};
+  });
+  assert.equal(matched.size,2400);for(const m of matched.values())assert.deepEqual(m.tracks,tracks);
+  assert.equal(slots.size,12*42);assert([...slots.values()].every(v=>v===200));
+  const replay=[];
+  for(const r of races.filter(r=>sample(r.i))){
+    const item={i:r.i,track:r.track,block:r.block,rotation:r.rotation,seed:r.seed,
+      resultSHA256:r.resultSHA256,gzipSHA256:r.gzipSHA256};
+    try{
+      const other=await one(r.i);item.rerunResultSHA256=other.resultSHA256;item.rerunGzipSHA256=other.gzipSHA256;
+      item.identical=!!r.resultSHA256&&!!r.gzipSHA256&&!error(other)&&!error(r)&&JSON.stringify(r)===JSON.stringify(other);
+      if(error(other))item.problem=error(other);
+    }catch(e){item.identical=false;item.problem=e.name}
+    replay.push(item);json('replay.json',replay);
+  }
+  assert.equal(replay.length,25);
+  const valid=cases.filter(r=>r.status==='ok');
+  const checks={
+    inputHash:manifest.inputHash,rawSHA256:sha(raw),attempted:cases.length,
+    simulationErrors:races.filter(r=>r.simulationError).length,validationErrors:races.filter(r=>r.validationError).length,
+    rankedUniqueAndComplete:valid.length,finiteFrameAndFallPoses:valid.length,orderedEliminations:valid.length,
+    uniqueSeeds:matched.size,sharedSchedule:true,uniqueTrackSeed:unique.size,duplicatesTrackSeed:cases.length-unique.size,
+    distinctLaneSequences:Object.fromEntries([...seenLanes].map(([t,set])=>[t,set.size])),
+    positionCells:slots.size,positionMin:Math.min(...slots.values()),positionMax:Math.max(...slots.values()),
+    scheduledStarts:sum(cases.map(r=>r.lane.length)),validStarts:sum(valid.map(r=>r.lane.length)),
+    scheduledPerId:Object.fromEntries(ids.map(id=>[id,cases.filter(r=>r.lane.includes(id)).length])),
+    deterministicReruns:replay.length,exactResultAndGzipMatches:replay.filter(r=>r.identical).length
+  };
+  checks.pass=valid.length===12000&&checks.exactResultAndGzipMatches===25;
+  json('validation.json',checks);
+  log('Replay and validation '+JSON.stringify(checks));
+  const sort=a=>[...a].sort((a,b)=>a-b);
+  function quant(sorted,p){
+    if(!sorted.length)return null;
+    const x=(sorted.length-1)*p, lo=Math.floor(x),f=x-lo;
+    return round((1-f)*sorted[lo]+f*sorted[Math.ceil(x)]);
+  }
+  function distribution(a){
+    const b=sort(a);return {mean:round(mean(a)),median:quant(b,.5),p10:quant(b,.1),p90:quant(b,.9),p95:quant(b,.95),min:b[0],max:b.at(-1)};
+  }
+  const metrics=[],timing=[],positions=[],grouped={};
+  const histogram=a=>a.reduce((o,k)=>{o[k]=(o[k]||0)+1;return o},{});
+  const labels=Object.fromEntries(rows.map(r=>[r.id,r.name]));
+  for(const track of [...tracks,'ALL']){
+    const all=cases.filter(r=>track==='ALL'||r.track===track), group=all.filter(r=>r.status==='ok'), count=group.length;
+    if(!count)continue;
+    const ends=group.map(r=>r.end),overtime=ends.filter(t=>t>reg).length,atCap=ends.filter(t=>t===cap).length;
+    const multiple=group.filter(r=>r.survivors>1).length,allOut=group.filter(r=>r.survivors===0).length;
+    const time=ends.map(raceTiming),physical=distribution(time.map(x=>x.simulationDurationSeconds)),viewing=distribution(time.map(x=>x.viewingDurationSeconds));
+    const tie=group.filter(r=>new Set(r.ticks.slice(r.survivors)).size<r.rank.length-r.survivors).length;
+    const firstTie=group.filter(r=>r.ticks.at(-1)!=null&&r.ticks.at(-1)===r.ticks.at(-2)).length;
+    const totals={track,scheduled:all.length,races:count,starts:sum(group.map(r=>r.rank.length)),
+      eliminated:sum(group.map(r=>r.rank.length-r.survivors)),overtime,overtimePct:pct(overtime,count),
+      tickCap:atCap,tickCapPct:pct(atCap,count),multipleSurvivors:multiple,allOut,oneLeft:count-multiple-allOut,
+      anyTiedExit:tie,earliestExitTie:firstTie,under15s:ends.filter(t=>t<900).length,
+      minTick:Math.min(...ends),maxTick:Math.max(...ends)};
+    const fastest=group.find(r=>r.end===totals.minTick);
+    timing.push({...totals,...Object.fromEntries([['physical',physical],['viewing',viewing]].flatMap(([prefix,a])=>
+      Object.entries(a).map(([k,v])=>[prefix+'_'+k,round(v)])))});
+    const racers={};
+    for(const id of ids){
+      const starts=group.filter(r=>r.lane.includes(id)), n=starts.length;if(!n)continue;
+      const rank=starts.map(r=>r.rank.indexOf(id)+1);
+      const out=starts.map((r,j)=>r.ticks[rank[j]-1]).filter(v=>v!==null);
+      const wins=rank.filter(v=>v===1).length,last=starts.filter((r,j)=>rank[j]===r.rank.length).length;
+      const firstOut=starts.filter((r,j)=>r.ticks.at(-1)!==null&&r.ticks[rank[j]-1]===r.ticks.at(-1)).length;
+      const lastOut=starts.filter((r,j)=>r.ticks[r.survivors]!=null&&r.ticks[rank[j]-1]===r.ticks[r.survivors]).length;
+      const baseline=mean(starts.map(r=>1/r.lane.length));
+      const hist=Array.from({length:track==='BRAWL'||track==='ALL'?10:8},(_,j)=>rank.filter(k=>k===j+1).length);
+      const blockWins=Array(200).fill(0);
+      for(const r of starts)if(r.rank[0]===id)blockWins[r.block]++;
+      const blockSE=count===all.length?round(100/(n/200)*Math.sqrt(sum(blockWins.map(w=>(w-wins/200)**2))/(199*200))):null;
+      const row={track,id,name:labels[id],starts:n,wins,winPct:pct(wins,n),baselinePct:round(100*baseline),
+        deltaPp:round(100*(wins/n-baseline)),blockSEpp:blockSE,meanRank:round(mean(rank)),medianRank:quant(sort(rank),.5),
+        first:wins,last,lastPct:pct(last,n),eliminated:out.length,eliminationPct:pct(out.length,n),
+        firstOut,firstOutPct:pct(firstOut,n),lastOut,lastOutPct:pct(lastOut,n),medianExitTick:quant(sort(out),.5),
+        wonWhileEliminated:starts.filter(r=>r.rank[0]===id&&r.survivors===0).length,
+        capWins:starts.filter(r=>r.rank[0]===id&&r.end===cap).length};
+      racers[id]={...row,rankHistogram:hist};
+      metrics.push({...row,rankHistogram:hist.join('|')});
+      if(count===all.length)assert.equal(n,track==='ALL'?8400:N(track)*200);
+    }
+    const results=Object.values(racers);
+    assert.equal(sum(results.map(r=>r.wins)),count);assert.equal(sum(results.map(r=>r.last)),count);
+    assert.equal(sum(results.map(r=>r.eliminated)),totals.eliminated);
+    assert.equal(sum(results.map(r=>r.starts)),totals.starts);
+    if(track!=='ALL')for(let j=0;j<N(track);j++){
+      const wins=group.filter(r=>r.lane[j]===r.rank[0]).length;
+      positions.push({track,laneIndex:j,starts:count,wins,winPct:pct(wins,count),
+        meanRank:round(mean(group.map(r=>r.rank.indexOf(r.lane[j])+1))),scheduledPerRacer:200});
+    }
+    grouped[track]={...totals,physicalSeconds:physical,viewingSeconds:viewing,
+      survivorHistogram:histogram(group.map(r=>r.survivors)),fastest,racers};
+  }
+  if(metrics.length){
+    csv('racers.csv',metrics);csv('timing.csv',timing);csv('lanes.csv',positions);
+    const spread=ids.map(id=>{
+      const byRate=tracks.map(t=>grouped[t]?.racers[id]).filter(Boolean).sort((a,b)=>a.winPct-b.winPct);
+      if(!byRate.length)return null;
+      const lo=byRate[0],hi=byRate.at(-1);
+      return {id,name:labels[id],minTrack:lo.track,minWinPct:lo.winPct,maxTrack:hi.track,maxWinPct:hi.winPct,
+        rangePp:round(100*(hi.wins/hi.starts-lo.wins/lo.starts)),deltaRangePp:round(Math.max(...byRate.map(x=>x.deltaPp))-Math.min(...byRate.map(x=>x.deltaPp)))};
+    }).filter(Boolean);
+    csv('spread.csv',spread);
+    json('summary.json',{checks,method:{
+      schedule:'200 keyed SHA256 Fisher-Yates blocks, rotations 0..11, same seed and first 8 IDs across tracks. BRAWL adds positions 8 and 9.',
+      raw:'0-based block, rotation, lane order. Ranking winner first. Elimination ticks in rank order, dash = survivor. Derived reason by survivor count, tick cap independently end_tick=5400.',
+      rates:'Percent of valid starts for racers or valid races for times. Baseline = mean 1/N across starts. Pooled 1000/8400 when complete. First/last are final ranks. FirstOut/lastOut count all ties at earliest/latest elimination tick.',
+      uncertainty:'blockSEpp = sample SD of 200 block win percentages / sqrt(200), in percentage points. Pooled blocks retain paired tracks. Descriptive, no multiple-test correction.',
+      time:'seconds at 60 ticks/s. Overtime >3600, viewing at 3x thereafter. No pre/post race display. Linear quantiles at (n-1)p. Median exit tick excludes survivors.',
+      replay:'Five scheduled indices (0,599,1199,1800,2399) per track. Re-simulate, compare full JSON and gzip SHA-256, decode gzip and validateResults both runs.'
+    },groups:grouped,spread});
+  }
+  log('ANALYSIS '+(checks.pass?'PASS':'CHECK FAILURES')+' rawSHA256='+checks.rawSHA256);
+  if(!checks.pass)process.exitCode=1;
+};
+
+const api={one,design,tracks,ids,rows,sample,readChunk,sha,write,json,log,file,raceTiming,cap,reg,N,fingerprint,stamp};
+module.exports=api;
+if(require.main===module)(process.argv[4]==='child'?worker(+process.argv[5]):run()).catch(e=>{console.error(clean(e));process.exitCode=1});

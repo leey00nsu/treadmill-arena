@@ -9,6 +9,8 @@ const pools = {
   atmosphere: [...lines.atmosphere, ...lines.acceleration],
   elimination: lines.elimination,
   group: [...lines.doubleElimination, ...lines.multiElimination],
+  allOut: lines.allOut,
+  refund: lines.refund,
   winnerIntro: lines.winnerIntro,
   winnerEnd: lines.winnerEnd,
 };

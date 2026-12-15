@@ -161,7 +161,7 @@ export function createScene(host: HTMLElement, recording: Recording, onContextLo
       }));
     },
     show(frame: RaceSample, colliders: boolean) {
-      track.update(frame.incline, frame.distance, frame.speed);
+      track.update(frame.incline, frame.distance, frame.speed, frame.tick);
       racers.forEach(({ racer, hull }, i) => {
         const pose = frame.poses[i];
         racer.visible = pose.visible;

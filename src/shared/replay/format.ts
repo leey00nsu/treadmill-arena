@@ -14,10 +14,12 @@ export type ReplayData = ReturnType<typeof raceTiming> & {
   frames: RaceFrame[];
 };
 
-// v1은 리틀엔디언이다. 헤더에 이어 UTF-8 ID(길이 1바이트) 목록과 채널별 바이트열을 둔다.
+// v1과 v2는 리틀엔디언이다. 헤더에 이어 UTF-8 ID(길이 1바이트) 목록과 채널별 바이트열을 둔다.
 // 헤더: TRPL, 버전·출전자 수·물리 Hz·표본 간격(u8), 종료 틱·프레임 수·연장 시작 틱(없으면 0)·배율(u16).
 export const MAGIC = 0x4c505254;
-export const VERSION = 1;
+// 같은 바이트 배치를 사용하되 버전별로 허용하는 배율과 최대 길이가 다르다.
+export const LEGACY_VERSION = 1;
+export const VERSION = 2;
 export const HEADER_BYTES = 16;
 export const MAX_ID_BYTES = 255;
 const MAX_RACERS = 10;

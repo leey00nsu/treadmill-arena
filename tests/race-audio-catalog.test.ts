@@ -44,7 +44,7 @@ test("기본 레이서 ID마다 원본의 일반 호명과 우승 호명을 한 
   assert.equal(fingerprint("announcer", names), "b8a5774888bd811383d14a6a41bd4211c7e666a0935a692970a404b00fefa04f");
 });
 
-test("상황 45개를 용도별로 구분하고 호명과 함께 승인된 69개만 배포한다", () => {
+test("상황 49개를 용도별로 구분하고 호명과 함께 승인된 73개만 배포한다", () => {
   const roles = Object.entries(announcerLines).map(([role, clips]) => [role, clips.map(c => c.id)]);
   assert.deepEqual(Object.fromEntries(roles), {
     bettingOpen: ["open-1", "open-2", "open-3", "open-4"],
@@ -61,10 +61,18 @@ test("상황 45개를 용도별로 구분하고 호명과 함께 승인된 69개
     atmosphere: ["late-3", "late-4", "late-5"],
     acceleration: ["late-6"],
     overtime: ["extra-1", "extra-2", "extra-3"],
+    allOut: ["all-out-1", "all-out-2"],
+    refund: ["refund-1", "refund-2"],
     winnerIntro: ["intro-1", "intro-2", "intro-3", "intro-4"],
     winnerEnd: ["end-1", "end-2", "end-3", "end-4"],
   });
-  assert.equal(lines.length, 45);
+  assert.equal(lines.length, 49);
+  const added = [...announcerLines.allOut, ...announcerLines.refund];
+  assert.deepEqual(added.map(clip => clip.text), [
+    "어어어?! 다 떨어졌어요!!", "아니, 아무도 안 남았어요!!",
+    "이번 경기는 무효! 포인트 돌려드릴게요!", "다행이죠? 베팅 포인트 전액 반환!",
+  ]);
+  assert.equal(fingerprint("announcer", added), "aadafb5e2c01c9f84ca87e18603ed1ecc3f9bab399f4ef53ecceee6817ff72dc");
   checkFiles("announcer", [...names, ...lines]);
   const replacements = new Set([
     "open-3", "last-3", "start-2", "start-3", "start-4", "hit-1", "hit-2", "hit-4",
@@ -72,7 +80,7 @@ test("상황 45개를 용도별로 구분하고 호명과 함께 승인된 69개
     "late-1", "late-3", "late-4", "late-5", "late-6", "extra-1", "extra-2", "end-1", "end-2", "end-3", "end-4",
   ]);
   const updated = lines.filter(line => replacements.has(line.id));
-  const retained = lines.filter(line => !replacements.has(line.id));
+  const retained = lines.filter(line => !replacements.has(line.id) && !added.includes(line));
   assert.equal(updated.length, 28);
   assert.equal(retained.length + names.length, 41);
   assert.equal(updated.find(line => line.id === "out-5")?.text, "아쉽게 탈락!");

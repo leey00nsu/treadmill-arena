@@ -1,0 +1,2 @@
+set -e
+for l in A B C D; do BUILD=try$l node run.cjs $l subset 9; done

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { maximumPayout, PAYOUT_MULTIPLIERS, settleBet } from "@/entities/betting/rules";
+import { betStatusLabel, maximumPayout, PAYOUT_MULTIPLIERS, settleBet } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { MAX_POINTS } from "@/entities/wallet/limits";
 import { PixelButton } from "@/shared/ui/pixel/pixel-ui";
@@ -68,14 +68,13 @@ function Stats({ entry }: { entry: Entry }) {
   );
 }
 
-const labels = { PENDING: "정산 대기", WON: "지급 · 승", DRAW: "지급 · 무승부", LOST: "미지급 · 패", REFUNDED: "취소 환불" };
 
 function Result({ bet }: { bet: Bet }) {
   return (
     <div className={styles.result} data-status={bet.status}>
       <div>
         <span>#{bet.roundNumber} {bet.name} {bet.finalRank && bet.finalRank + "위"}</span>
-        <strong>{labels[bet.status]}</strong>
+        <strong>{betStatusLabel(bet)}</strong>
       </div>
       <div>
         <span>베팅 {points(bet.amount)}</span>

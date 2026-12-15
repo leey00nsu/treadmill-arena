@@ -7,6 +7,7 @@ import { AudienceLayer } from "./audience-layer";
 import type { SeatedAudience } from "./seating";
 import type { ArenaView } from "./camera";
 import { watchLanding, type LandingState } from "./controller";
+import { AllOut, useAllOut } from "./all-out";
 import { useScene } from "./use-scene";
 import type { ArenaPlayback } from "./playback";
 import { DrainNotice, UpdateNotice } from "./update-notice";
@@ -23,12 +24,14 @@ function Track({ cache, frozen, audience, race, playback, reduced, sync }: {
   sync: ArenaSync;
   audience: SeatedAudience; race: ArenaRace | null; playback: ArenaPlayback; reduced: boolean;
 }) {
+  const { banner, drawBanner } = useAllOut(!frozen && !!race && "resultReason" in race && playback.status === "ready");
   const [camera, setCamera] = useState<{ id: string; view: ArenaView }>();
   const view: ArenaView = camera && camera.id === race?.raceId ? camera.view : { mode: "front" };
   const { host, overlay, visible, matches, delayed, failed, graphics, retry, previousLabel } = useScene(cache,
     { frozen, audience, race, playback, reduced, sync, view, sound: () => {} },
-    (frame, _, plates) => {
+    (frame, first, plates) => {
       if (race && frame.view !== view) setCamera({ id: race.raceId, view: frame.view });
+      drawBanner(frame.sample, first);
       plates.draw(frame);
     });
   const [introduced, setIntroduced] = useState(false);
@@ -49,6 +52,8 @@ function Track({ cache, frozen, audience, race, playback, reduced, sync }: {
         </div>
       </div>
       <AudienceLayer home audience={audience} hidden={frozen || !visible} />
+      {!frozen && matches && !failed && banner &&
+        <AllOut banner={banner} reduced={reduced} home />}
       {delayed && <span className={styles.previous} role="status">중계 자료 수신이 지연되고 있습니다.</span>}
       {previousLabel && <span className={styles.previous}>{previousLabel}</span>}
       {failed ? <div role="alert">
@@ -137,7 +142,7 @@ export function LandingBroadcast({ reduced, version }: { reduced: boolean; versi
             {race.status !== "WAITING" && <span>{race.roundNumber.toLocaleString("ko-KR")}라운드</span>}
             {(live || race.status === "RESULT" || race.status === "CANCELLED") && <RaceStatus sync={frame.sync} />}
             {!live && race.status === "CANCELLED" && <b>전액 환불 대상입니다.</b>}
-            {race.status === "RESULT" && <b>우승 {race.entries.find(entry => entry.racerId === race.winnerRacerId)?.name}</b>}
+            {"winnerRacerId" in race && <b>우승 {race.entries.find(entry => entry.racerId === race.winnerRacerId)?.name}</b>}
           </>
         )}
       </div>

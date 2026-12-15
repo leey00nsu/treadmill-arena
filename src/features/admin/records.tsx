@@ -27,6 +27,7 @@ export function RecordRow({ item, ledger }: { item: AdminLog; ledger: boolean })
   const summary = [
     roundNumber != null && roundNumber.toLocaleString("ko-KR") + " R",
     nickname || userId, detail.itemName, detail.achievementName, item.summary,
+    detail.resultReason === "ALL_OUT" && "전원 탈락 · 경기 무효",
     detail.winnerRacerId && detail.winnerRacerId + " 우승",
   ].filter(Boolean).join(" · ");
 
@@ -80,6 +81,6 @@ export function Totals({ totals }: { totals: AdminTotals }) {
       <span>관리자 차감 {points(-BigInt(adminDebit))}</span>
       <b className={styles.gold}>잔액 총변동 {points(net, true)}</b>
     </div>
-    <p>정산 지급은 원금과 무승부를 포함합니다. 환급은 경기 취소 {points(byType.REFUND)} · 전광판 {points(byType.MARQUEE_REFUND)}입니다.</p>
+    <p>정산 지급은 원금과 무승부를 포함합니다. 환급은 경기 취소·무효 {points(byType.REFUND)} · 전광판 {points(byType.MARQUEE_REFUND)}입니다.</p>
   </>;
 }

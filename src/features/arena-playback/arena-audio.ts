@@ -20,6 +20,7 @@ const noFrame: Picture = { sample: null, view: { mode: "front" }, goVisible: fal
 
 function resultMusic(race: Extract<RaceSnapshot, { status: "RESULT" }>, now: number,
   audioTime: number, finished?: string): Track | undefined {
+  if (!("winnerRacerId" in race)) return arenaBgm.waiting;
   const winner = race.winnerRacerId;
   if (!winner || race.rankings[0]?.racerId !== winner || race.rankings[0].rank !== 1 ||
     !race.entries.some(entry => entry.racerId === winner)) return arenaBgm.waiting;
@@ -36,7 +37,8 @@ function prepare(race: RaceSnapshot, music: Track | undefined, voice: boolean) {
     const pair = racerCalls.get(racerId);
     return pair ? [pair.normal, pair.win] : [];
   }) : [];
-  const imminent = race.status === "BETTING" ? [...lines.tenSecondsLeft, ...lines.bettingClosed]
+  const imminent = "resultReason" in race ? [...lines.allOut, ...lines.refund]
+    : race.status === "BETTING" ? [...lines.tenSecondsLeft, ...lines.bettingClosed]
     : race.status === "LOCKED" ? [...lines.countdown, ...lines.raceStart]
     : race.status === "RACING" ? [...lines.overtime, ...lines.finalTwo] : lines.bettingOpen;
   return [

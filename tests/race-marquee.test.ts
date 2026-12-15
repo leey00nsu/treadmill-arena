@@ -221,7 +221,7 @@ test("정지 경기장의 기본·활성·종료·재접속·중단은 같은 �
     cameras.resize(w / h, h);
     const board = new MarqueeBoard();
     const camera = cameras.overview([], 0);
-    const sign = update(0, 0, 0, null, camera);
+    const sign = update(0, 0, 0, 0, null, camera);
     const map = sign.material.map!;
     const scale = sign.scale.toArray();
     const fov = camera.fov;
@@ -234,7 +234,7 @@ test("정지 경기장의 기본·활성·종료·재접속·중단은 같은 �
     }
     function frame(at: number, expected: (string | number)[][]) {
       const view = cameras.overview([], at);
-      assert.equal(update(0, 0, 0, board.current(at, at), view), sign);
+      assert.equal(update(0, 0, 0, 0, board.current(at, at), view), sign);
       assert.equal(view.fov, fov);
       assert.deepEqual(sign.position.toArray(), [0, 5.65, 9]);
       assert.deepEqual(sign.scale.toArray(), scale);

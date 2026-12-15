@@ -19,7 +19,7 @@ async function checkRoundTrip(track: "STANDARD" | "BRAWL", count: number) {
     frameIntervalTicks: 3,
     endTick: result.endTick,
     overtimeStartTick: result.overtimeStartTick,
-    overtimePlaybackRate: 3,
+    overtimePlaybackRate: 2,
     simulationDurationSeconds: result.simulationDurationSeconds,
     viewingDurationSeconds: result.viewingDurationSeconds,
   });
@@ -48,7 +48,7 @@ async function checkRoundTrip(track: "STANDARD" | "BRAWL", count: number) {
 
   assert.ok(result.eliminations.length > 0);
   for (const event of result.eliminations) {
-    const seconds = viewingSecondsAtTick(event.tick);
+    const seconds = viewingSecondsAtTick(event.tick, 2);
     const atExit = replayAtViewingTime(replay, result.eliminations, seconds);
     assert.equal(atExit.tick, event.tick);
     assert.ok(atExit.eliminations.includes(event));

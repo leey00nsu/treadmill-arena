@@ -223,7 +223,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
     let crowd = new SpectatorMotion();
     let last: {
       id: string; camera: THREE.Camera; close: boolean; front: boolean;
-      update: ReturnType<typeof createStadium>; incline: number; distance: number; speed: number;
+      update: ReturnType<typeof createStadium>; incline: number; distance: number; speed: number; tick: number;
     } | undefined;
     let interrupted = false;
     let held = false;
@@ -259,12 +259,12 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
         // clock. Never sample the previous race against a new server clock.
         interrupt();
         if (!last) return;
-        const { update, incline, distance, speed } = last;
+        const { update, incline, distance, speed, tick } = last;
         // During a round gap the camera controls are unavailable. Keep the
         // live marquee in view even if the previous shot was a close-up.
         const standby = !held && (!race || last.id !== race.raceId);
         const camera = standby && currentCameras ? currentCameras.overview([], at) : last.camera;
-        const sign = update(incline, distance, speed, ad, camera);
+        const sign = update(incline, distance, speed, tick, ad, camera);
         crowd.update({ at, remaining: null, status: sync.snapshot.status, sample: null, impacts: [],
           occupied: audience.getPlacement()?.seats ?? [], reduced });
         spectators.update(camera, height, crowd, audience);
@@ -288,7 +288,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       const first = interrupted;
       interrupted = false;
       const sample = hide ? null : replay;
-      const winner = !announced && race.status === "RESULT" && sample?.complete
+      const winner = !announced && race.status === "RESULT" && "winnerRacerId" in race && sample?.complete
         ? race.entries.findIndex(entry => entry.racerId === race.winnerRacerId) : null;
       const view = nextView(selected, poses, winner);
       const podium = view.mode === "winner";
@@ -311,11 +311,11 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       const close = view.mode === "follow" || podium;
       const camera = close ? cameras.follow(racers[view.lane].model.position, podium)
         : view.mode === "top" ? cameras.top : cameras.overview(poses, at, approach);
-      const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, ad, camera);
+      const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, sample?.tick ?? 0, ad, camera);
       last = { id: race.raceId, camera, close, front: view.mode === "front", update: updateStadium,
-        incline, distance: sample?.distance ?? 0, speed: sample?.speed ?? 0 };
+        incline, distance: sample?.distance ?? 0, speed: sample?.speed ?? 0, tick: sample?.tick ?? 0 };
       const batches = sample ? timeline.read(sample, reduced, podium) : [];
-      crowd.update({ at, remaining, status: race.status, sample, impacts: batches,
+      crowd.update({ at, remaining, status: race.status, allOut: "resultReason" in race, sample, impacts: batches,
         occupied: audience.getPlacement()?.seats ?? [], reduced });
       spectators.update(camera, height, crowd, audience, cheers);
       renderer.render(camera, width, height, close, view.mode === "front" ? sign : undefined);

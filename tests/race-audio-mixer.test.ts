@@ -189,7 +189,7 @@ test("재생 거부 후 명시적으로 재시도하고 일시 중단은 같은 
   audio.activate();
   await settle();
   assert.deepEqual(contexts.map(c => c.state), ["closed", "running"]);
-  assert.equal(requests.length, 20);
+  assert.equal(requests.length, 22);
   assert.equal(new Set(requests).size, requests.length);
 });
 
@@ -339,4 +339,20 @@ test("발화 중 세 채널만 감쇠하고 취소·발화 종료·아나운서 
   assert.equal(automation.length, count);
   audio.toggle();
   assert.equal(connections.size, 0);
+});
+
+test("무효와 반환 효과음은 효과음 채널에서만 재생하고 무음 구간을 따라잡지 않는다", async t => {
+  const { audio, starts, stops } = fixture(t);
+  audio.toggle();
+  await settle();
+  audio.play("all-out");
+  audio.play("refund-coin");
+  assert.deepEqual(starts.map(s => s.clip), ["all-out.wav", "refund-coin.wav"]);
+  assert.ok(starts.every(s => s.input === audio.mixer!.inputs.effects));
+  audio.setChannel("effects", 0);
+  assert.deepEqual(stops, ["all-out.wav", "refund-coin.wav"]);
+  audio.play("all-out");
+  audio.play("refund-coin");
+  audio.setChannel("effects", 50);
+  assert.equal(starts.length, 2);
 });

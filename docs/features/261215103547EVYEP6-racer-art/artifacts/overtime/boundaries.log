@@ -1,0 +1,7 @@
+{ rate: 3, n: 5401 }
+{ rate: 2, n: 10801 }
+{ preset: 'STANDARD', prev: 59 }
+{ preset: 'STEEP_INCLINE', prev: 59 }
+{ preset: 'HIGH_SPEED', prev: 62 }
+{ preset: 'BRAWL', prev: 59 }
+{ preset: 'SLIPPERY', prev: 59.5 }

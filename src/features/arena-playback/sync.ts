@@ -1,4 +1,5 @@
-import { trackPresets } from "../../shared/replay/track";
+import { matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
+import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
 import { runtimeId } from "../race-lifecycle/runtime-config";
 import { createPoolStore } from "./pool";
@@ -134,19 +135,36 @@ export function readEnvelope(value: unknown) {
 }
 
 function validateDetails(race: RaceSnapshot) {
+  if (race.status !== "RESULT" && ("resultReason" in race || "rankings" in race ||
+      "winnerRacerId" in race || "winnerPropId" in race)) throw new Error("확정 전 경기 결과");
   if (race.status === "WAITING") return;
   if (typeof race.raceId !== "string" || !Number.isFinite(Date.parse(race.bettingEndsAt)) ||
-    typeof race.bettingOpen !== "boolean" || !trackPresets.includes(race.track?.preset) ||
-    !Number.isFinite(race.track.startInclineDegrees) ||
+    typeof race.bettingOpen !== "boolean" || !race.track ||
     !Array.isArray(race.entries) ||
     !race.entries.every(entry => typeof entry?.racerId === "string" &&
       typeof entry.name === "string" && Number.isInteger(entry.laneIndex))) throw new Error("잘못된 편성");
-  if ((race.sequence === 3 || race.sequence === 4 || race.status === "RESULT") &&
-    (!Number.isFinite(Date.parse(race.raceStartsAt)) || !Number.isFinite(Date.parse(race.raceEndsAt)))) {
-    throw new Error("잘못된 경기 시각");
+  resolveTrackSettings(race.track.preset, race.track);
+  if (race.sequence === 3 || race.sequence === 4 || race.status === "RESULT") {
+    const rate = overtimeRate(race.track);
+    if (!matchesRaceTiming(race.timing, rate) ||
+      Date.parse(race.raceEndsAt) - Date.parse(race.raceStartsAt) !== viewingMsAtTick(race.timing.endTick, rate)) {
+      throw new Error("잘못된 경기 시각");
+    }
   }
   if (race.status === "RESULT") {
     const entrants = new Set(race.entries.map(entry => entry.racerId));
+    if ("resultReason" in race) {
+      if (race.resultReason !== "ALL_OUT" || race.refund !== "FULL" || entrants.size !== race.entries.length ||
+        Date.parse(race.serverTime) < Date.parse(race.raceEndsAt) ||
+        "rankings" in race || "winnerRacerId" in race || "winnerPropId" in race ||
+        !Array.isArray(race.eliminations) || race.eliminations.length !== entrants.size ||
+        !race.eliminations.every(e => entrants.delete(e?.racerId) && Number.isInteger(e.tick) &&
+          e.tick > 0 && e.tick <= race.timing.endTick) ||
+        race.eliminations.filter(e => e.tick === race.timing.endTick).length < 2) {
+        throw new Error("잘못된 전원 탈락 결과");
+      }
+      return;
+    }
     if (!entrants.has(race.winnerRacerId) || !Array.isArray(race.rankings) ||
       race.rankings.length !== entrants.size || race.rankings[0]?.racerId !== race.winnerRacerId ||
       !race.rankings.every((row, index) => entrants.delete(row?.racerId) && row.rank === index + 1)) {
@@ -170,7 +188,7 @@ export function raceStatus(race: RaceSnapshot, now: number) {
     case "RACING":
       return now >= Date.parse(race.raceEndsAt) ? "결과 확정 대기"
         : `경기 진행 중 · ${Math.max(0, Math.floor((now - Date.parse(race.raceStartsAt)) / 1000))}초`;
-    case "RESULT": return "공식 결과";
+    case "RESULT": return "resultReason" in race ? "전원 탈락 · 경기 무효" : "공식 결과";
     case "CANCELLED":
       return race.cancelReason === "PREPARATION_TIMEOUT"
         ? "경기 취소 · 준비 시간 초과" : "경기 취소 · 경기 준비 실패";

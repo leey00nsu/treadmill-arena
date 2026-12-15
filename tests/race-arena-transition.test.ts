@@ -60,10 +60,21 @@ test("같은 무대에서 최신 편성만 한 번 교체하고 대기·실패·
   requests[0].finish();
   await setImmediate();
   const first = rounds.commit(initial)!;
-  const sign = first.updateStadium(1, 0, 0, null, first.cameras.top);
+  const sign = first.updateStadium(1, 0, 0, 0, null, first.cameras.top);
   const deck = scene.children.find(child => child instanceof THREE.Group && child.children.some(c => c instanceof THREE.InstancedMesh && c.castShadow))!;
   const surface = deck.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>;
   assert.equal(surface.geometry.parameters.width, 5);
+  const blocks = deck.children.find(c => c instanceof THREE.InstancedMesh && c.castShadow) as THREE.InstancedMesh;
+  const lip = new THREE.Color();
+  const lamp = (tick: number) => {
+    first.updateStadium(1, 0, 0, tick, null, first.cameras.top);
+    blocks.getColorAt(1, lip);
+    return lip.getHex();
+  };
+  assert.equal(lamp(3600), 0xffae38);
+  assert.notEqual(lamp(4200), lamp(3600));
+  assert.equal(lamp(4800), 0x514c52);
+  assert.equal(lamp(0), 0xffae38);
   surface.material.map!.addEventListener("dispose", () => order.push("belt"));
   sign.material.map!.addEventListener("dispose", () => order.push("sign"));
   order.length = 0;
@@ -81,10 +92,10 @@ test("같은 무대에서 최신 편성만 한 번 교체하고 대기·실패·
   assert.equal(order.length, 0);
   const second = rounds.commit(next)!;
   assert.deepEqual(roster(), names(next));
-  assert.equal(second.updateStadium(1, 0, 0, null, second.cameras.top), sign);
+  assert.equal(second.updateStadium(1, 0, 0, 0, null, second.cameras.top), sign);
   assert.equal(deck.parent, null);
   assert.ok(scene.children.some(group => group.children.some(child =>
-    child instanceof THREE.Mesh && child.geometry.parameters?.width === 2.75)));
+    child instanceof THREE.Mesh && child.geometry.parameters?.width === 2.6)));
   assert.deepEqual(order, ["belt", ...names(initial).map(id => "-" + id), ...names(next).map(id => "+" + id)]);
   requests[1].finish();
   await setImmediate();

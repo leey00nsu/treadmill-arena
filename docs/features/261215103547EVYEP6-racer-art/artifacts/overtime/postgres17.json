@@ -1,0 +1,550 @@
+{
+  "identity": "17.12 (Debian 17.12-1.pgdg13+1)",
+  "mode": "local tmpfs, simulated store clock; DB schedules shifted after outcome for settlement; maxSynthetic is store-only, not replayed",
+  "checks": [
+    "Pre-migration BETTING + stakes persisted across migration and initialization",
+    "Both late publications rejected, PREPARATION_TIMEOUT, 8 full refunds"
+  ],
+  "rounds": [
+    {
+      "track": "STANDARD",
+      "seed": 165544332,
+      "lane": [
+        "toy-car",
+        "watermelon",
+        "cola-can",
+        "instant-noodle-cup",
+        "milk-carton",
+        "egg",
+        "brick",
+        "blue-duct-tape"
+      ],
+      "index": 7150,
+      "version": 2,
+      "rank": [
+        "cola-can",
+        "toy-car",
+        "brick",
+        "blue-duct-tape",
+        "milk-carton",
+        "instant-noodle-cup",
+        "watermelon",
+        "egg"
+      ],
+      "maxSynthetic": false,
+      "endTick": 5400,
+      "durationMs": 70000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "5e112d6639ca22a545990dd770401368cf926ab6062d4e22cb5d9fe571072d89",
+      "workerMs": 1325.7085,
+      "prepMs": 1420.613667,
+      "writeMs": 12.97125000000051,
+      "workerStats": {
+        "initializationMs": 59.87920800000006,
+        "physicsMs": 1043.3063750000001,
+        "encodingMs": 40.709249999999884
+      }
+    },
+    {
+      "track": "STEEP_INCLINE",
+      "seed": 332183015,
+      "lane": [
+        "tennis-ball",
+        "egg",
+        "brick",
+        "banana",
+        "smartphone",
+        "instant-noodle-cup",
+        "cola-can",
+        "toy-car"
+      ],
+      "index": 3781,
+      "version": 2,
+      "rank": [
+        "smartphone",
+        "toy-car",
+        "brick",
+        "banana",
+        "instant-noodle-cup",
+        "tennis-ball",
+        "egg",
+        "cola-can"
+      ],
+      "maxSynthetic": false,
+      "endTick": 5400,
+      "durationMs": 70000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "fb0a69d13b191882dca2b7f5ef7fcc50bc80b923a6723cf2bedf175235064c5f",
+      "workerMs": 1247.0240000000003,
+      "prepMs": 1260.632208,
+      "writeMs": 10.996124999999665,
+      "workerStats": {
+        "initializationMs": 49.26537499999995,
+        "physicsMs": 1122.917125,
+        "encodingMs": 25.111917000000176
+      }
+    },
+    {
+      "track": "HIGH_SPEED",
+      "seed": 3446804205,
+      "lane": [
+        "milk-carton",
+        "smartphone",
+        "instant-noodle-cup",
+        "banana",
+        "egg",
+        "brick",
+        "toy-car",
+        "tennis-ball"
+      ],
+      "index": 11707,
+      "version": 2,
+      "rank": [
+        "smartphone",
+        "egg",
+        "tennis-ball",
+        "milk-carton",
+        "instant-noodle-cup",
+        "brick",
+        "banana",
+        "toy-car"
+      ],
+      "maxSynthetic": false,
+      "endTick": 5400,
+      "durationMs": 70000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "e5237de203b75960e34d5471fbdadd432d0da77e9d07ad32bda1d37eb85153b8",
+      "workerMs": 1501.5719999999992,
+      "prepMs": 1514.2791660000003,
+      "writeMs": 10.337250000000495,
+      "workerStats": {
+        "initializationMs": 41.158040999999685,
+        "physicsMs": 1372.5204170000006,
+        "encodingMs": 36.21424999999908
+      }
+    },
+    {
+      "track": "BRAWL",
+      "seed": 1639182992,
+      "lane": [
+        "egg",
+        "blue-duct-tape",
+        "tennis-ball",
+        "rubber-duck",
+        "cola-can",
+        "watermelon",
+        "toy-car",
+        "banana",
+        "instant-noodle-cup",
+        "smartphone"
+      ],
+      "index": 8758,
+      "version": 2,
+      "rank": [
+        "watermelon",
+        "smartphone",
+        "tennis-ball",
+        "blue-duct-tape",
+        "cola-can",
+        "toy-car",
+        "banana",
+        "egg",
+        "rubber-duck",
+        "instant-noodle-cup"
+      ],
+      "maxSynthetic": false,
+      "endTick": 5400,
+      "durationMs": 70000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "4b770e8a117bc3d7fd09c4ddb0763d4ec6032645f4bc902a9eba0a06f53a7ecc",
+      "workerMs": 1714.5695829999986,
+      "prepMs": 1732.3255000000008,
+      "writeMs": 15.099792000000889,
+      "workerStats": {
+        "initializationMs": 58.47045799999978,
+        "physicsMs": 1556.5330000000013,
+        "encodingMs": 34.51479199999994
+      }
+    },
+    {
+      "track": "SLIPPERY",
+      "seed": 3728907462,
+      "lane": [
+        "toy-car",
+        "brick",
+        "egg",
+        "blue-duct-tape",
+        "cola-can",
+        "instant-noodle-cup",
+        "watermelon",
+        "tennis-ball"
+      ],
+      "index": 1484,
+      "version": 2,
+      "rank": [
+        "blue-duct-tape",
+        "cola-can",
+        "egg",
+        "watermelon",
+        "tennis-ball",
+        "toy-car",
+        "brick",
+        "instant-noodle-cup"
+      ],
+      "maxSynthetic": false,
+      "endTick": 5400,
+      "durationMs": 70000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "a6f84591f81dd345ab4aa088f4bc76bf87f22cebd3d00f826dacfb969e7f7d41",
+      "workerMs": 1369.2737919999981,
+      "prepMs": 1403.880709000001,
+      "writeMs": 14.96241700000246,
+      "workerStats": {
+        "initializationMs": 55.276082999998835,
+        "physicsMs": 1204.7881670000006,
+        "encodingMs": 36.33937499999956
+      }
+    },
+    {
+      "track": "STANDARD",
+      "seed": 165544332,
+      "lane": [
+        "toy-car",
+        "watermelon",
+        "cola-can",
+        "instant-noodle-cup",
+        "milk-carton",
+        "egg",
+        "brick",
+        "blue-duct-tape"
+      ],
+      "index": 7150,
+      "version": 3,
+      "rank": [
+        "toy-car",
+        "cola-can",
+        "brick",
+        "blue-duct-tape",
+        "milk-carton",
+        "instant-noodle-cup",
+        "watermelon",
+        "egg"
+      ],
+      "maxSynthetic": false,
+      "endTick": 4736,
+      "durationMs": 69467,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "6bb7b148b182bdfed7342d1ccd9b5892b3dbb62ff03cad2d0eb4b37d1d185767",
+      "workerMs": 1336.0265,
+      "prepMs": 1351.044833,
+      "writeMs": 11.503333000000566,
+      "workerStats": {
+        "initializationMs": 78.23541699999987,
+        "physicsMs": 928.6540410000016,
+        "encodingMs": 30.800083999998606
+      }
+    },
+    {
+      "track": "STEEP_INCLINE",
+      "seed": 332183015,
+      "lane": [
+        "tennis-ball",
+        "egg",
+        "brick",
+        "banana",
+        "smartphone",
+        "instant-noodle-cup",
+        "cola-can",
+        "toy-car"
+      ],
+      "index": 3781,
+      "version": 3,
+      "rank": [
+        "toy-car",
+        "smartphone",
+        "brick",
+        "banana",
+        "instant-noodle-cup",
+        "tennis-ball",
+        "egg",
+        "cola-can"
+      ],
+      "maxSynthetic": false,
+      "endTick": 4750,
+      "durationMs": 69584,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "c885e87a5470fe4aa133ef53eb65162d5f926be5a434f3db2ed5d52b366a895a",
+      "workerMs": 852.2861249999987,
+      "prepMs": 872.7557080000006,
+      "writeMs": 20.56145800000013,
+      "workerStats": {
+        "initializationMs": 56.297875000000204,
+        "physicsMs": 709.1820000000007,
+        "encodingMs": 22.672624999999243
+      }
+    },
+    {
+      "track": "HIGH_SPEED",
+      "seed": 3446804205,
+      "lane": [
+        "milk-carton",
+        "smartphone",
+        "instant-noodle-cup",
+        "banana",
+        "egg",
+        "brick",
+        "toy-car",
+        "tennis-ball"
+      ],
+      "index": 11707,
+      "version": 3,
+      "rank": [
+        "tennis-ball",
+        "smartphone",
+        "egg",
+        "milk-carton",
+        "instant-noodle-cup",
+        "brick",
+        "banana",
+        "toy-car"
+      ],
+      "maxSynthetic": false,
+      "endTick": 4770,
+      "durationMs": 69750,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "aefa540c864d56d2cf7b8cda06a7049449a480004bf5472077260bf8b88c012e",
+      "workerMs": 1172.9004999999997,
+      "prepMs": 1182.6088339999988,
+      "writeMs": 11.705832999999984,
+      "workerStats": {
+        "initializationMs": 40.065874999996595,
+        "physicsMs": 1049.679333,
+        "encodingMs": 24.212750000002416
+      }
+    },
+    {
+      "track": "BRAWL",
+      "seed": 1639182992,
+      "lane": [
+        "egg",
+        "blue-duct-tape",
+        "tennis-ball",
+        "rubber-duck",
+        "cola-can",
+        "watermelon",
+        "toy-car",
+        "banana",
+        "instant-noodle-cup",
+        "smartphone"
+      ],
+      "index": 8758,
+      "version": 3,
+      "rank": [
+        "tennis-ball",
+        "smartphone",
+        "blue-duct-tape",
+        "watermelon",
+        "cola-can",
+        "toy-car",
+        "banana",
+        "egg",
+        "rubber-duck",
+        "instant-noodle-cup"
+      ],
+      "maxSynthetic": false,
+      "endTick": 4719,
+      "durationMs": 69325,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "4a78cb870b185712e370253202277823ceb4efa149a086c4e55b6d84d715e705",
+      "workerMs": 1575.3937079999996,
+      "prepMs": 1587.5602500000023,
+      "writeMs": 12.028583999999682,
+      "workerStats": {
+        "initializationMs": 40.033541000000696,
+        "physicsMs": 1441.805124999999,
+        "encodingMs": 31.26204200000211
+      }
+    },
+    {
+      "track": "SLIPPERY",
+      "seed": 3728907462,
+      "lane": [
+        "toy-car",
+        "brick",
+        "egg",
+        "blue-duct-tape",
+        "cola-can",
+        "instant-noodle-cup",
+        "watermelon",
+        "tennis-ball"
+      ],
+      "index": 1484,
+      "version": 3,
+      "rank": [
+        "blue-duct-tape",
+        "cola-can",
+        "egg",
+        "watermelon",
+        "tennis-ball",
+        "toy-car",
+        "brick",
+        "instant-noodle-cup"
+      ],
+      "maxSynthetic": false,
+      "endTick": 4776,
+      "durationMs": 69800,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": "dae3b7b1ab0eabbd639808a3a61a14db3185b3c575274d1a77cbb56eae8f1752",
+      "workerMs": 1019.5614590000005,
+      "prepMs": 1045.148165999999,
+      "writeMs": 48.187041000001045,
+      "workerStats": {
+        "initializationMs": 57.91520799999853,
+        "physicsMs": 854.8103750000009,
+        "encodingMs": 35.53037499999846
+      }
+    },
+    {
+      "track": "STANDARD",
+      "seed": 165544332,
+      "lane": [
+        "toy-car",
+        "watermelon",
+        "cola-can",
+        "instant-noodle-cup",
+        "milk-carton",
+        "egg",
+        "brick",
+        "blue-duct-tape"
+      ],
+      "index": 7150,
+      "version": 3,
+      "rank": [
+        "toy-car",
+        "cola-can",
+        "brick",
+        "blue-duct-tape",
+        "milk-carton",
+        "instant-noodle-cup",
+        "watermelon",
+        "egg"
+      ],
+      "maxSynthetic": true,
+      "endTick": 10800,
+      "durationMs": 120000,
+      "payouts": [
+        30,
+        20,
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "replayHash": null,
+      "workerMs": 860.807332999997,
+      "prepMs": 868.4081669999941,
+      "writeMs": 20.9307919999992,
+      "workerStats": {
+        "initializationMs": 57.343917000005604,
+        "physicsMs": 709.7177079999965,
+        "encodingMs": 41.69600000000355
+      }
+    }
+  ]
+}

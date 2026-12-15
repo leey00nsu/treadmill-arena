@@ -1,0 +1,55 @@
+{
+  "version": "17.12 (Debian 17.12-1.pgdg13+1)",
+  "mode": "loopback tmpfs, cf773f1 legacy seed/store, current local runner, simulated clock, volume replay, sorted first 8, seed 42",
+  "checks": [
+    "빈 DB 초기화와 재시드에서 신형 12종 일치, xmin 불변",
+    "구형 실행기 편성 중 신형 초기화 후 구 카탈로그와 출전 보존",
+    "알 수 없는 경로, 신형 PNG 누락, 마지막 행 갱신 오류에서 편성 중단 및 롤백",
+    "구형 → 신형 → 원복 후 3경기 순위와 전적, 스탯·우선권·계정·소유·장착 및 구형 재생 파일 해시 확인",
+    "원복 뒤 저장 출전·경기 원문 불변, 세 경기 createArenaPlayback 시작·종료·낙하 완료"
+  ],
+  "rounds": [
+    {
+      "version": "base",
+      "round": 1,
+      "winner": "egg",
+      "endTick": 3214,
+      "entries": 8,
+      "egg": "/racers/base/egg.glb",
+      "sha256": {
+        "entries": "f9cf84a8384ba6037c5e791973c4a2e1d4e70d2a92e290273ab997ae2cfd209e",
+        "replay": "9ed5e8e4afa8145e1ed7ed946cfa1c009d3290b7a4f76d4bc0464d8c29c80cb5",
+        "falls": "433612c7f2b7e7c4634d8b189d0a57335ecedf3be018410af723077f96f7e7c7"
+      },
+      "playback": "ready, complete"
+    },
+    {
+      "version": "arcade-v2",
+      "round": 2,
+      "winner": "rubber-duck",
+      "endTick": 1783,
+      "entries": 8,
+      "egg": "/racers/arcade-v2/egg.glb",
+      "sha256": {
+        "entries": "a78e710e015a08f228ee36cf207e1880026bc2fd0763f269ea90e742d542adb3",
+        "replay": "15967440c724d30303e74bce62c91516bde30fd5519a7a1b52ecd31c29800c5c",
+        "falls": "9af6a8fe4567d8e29d509aec40dbd7f999a0dc2c7a870b725f64c693dab0f46b"
+      },
+      "playback": "ready, complete"
+    },
+    {
+      "version": "base",
+      "round": 3,
+      "winner": "egg",
+      "endTick": 3214,
+      "entries": 8,
+      "egg": "/racers/base/egg.glb",
+      "sha256": {
+        "entries": "6a8be9e7476c0d9304b90e428dcf7cf40ebf80b20e5ed5a4860e9e05bb3d919c",
+        "replay": "9ed5e8e4afa8145e1ed7ed946cfa1c009d3290b7a4f76d4bc0464d8c29c80cb5",
+        "falls": "433612c7f2b7e7c4634d8b189d0a57335ecedf3be018410af723077f96f7e7c7"
+      },
+      "playback": "ready, complete"
+    }
+  ]
+}

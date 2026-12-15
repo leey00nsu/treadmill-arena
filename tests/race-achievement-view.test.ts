@@ -51,7 +51,7 @@ test("출발·중간 입장·연장 복귀·종료 직전 첫 표시마다 한 �
     assert.equal(calls.length, 1);
     calls.length = 0;
   }
-  assert.equal(simulationTickAtViewingTime(61, 5400) - simulationTickAtViewingTime(60, 5400), 180);
+  assert.equal(simulationTickAtViewingTime(61, 5400, 3) - simulationTickAtViewingTime(60, 5400, 3), 180);
 });
 
 test("출발 예약 후 주행 SSE가 늦어져도 출발 전에는 0회, 출발과 동시에 1회만 보고한다", t => {

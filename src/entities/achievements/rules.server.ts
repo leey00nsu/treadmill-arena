@@ -1,9 +1,9 @@
 import type { ReactionKind } from "../../shared/cheers";
-import { PHYSICS_TICKS_PER_SECOND, RACE_TICK_CAP, REGULATION_END_TICK } from "../../shared/replay/timing";
+import { LEGACY_TICK_CAP, PHYSICS_TICKS_PER_SECOND, REGULATION_END_TICK, tickCap } from "../../shared/replay/timing";
 import type { TrackPreset } from "../../shared/replay/track";
 import { nextBetRecord, settleBet, type BetRecord } from "../betting/rules";
 import type { CollectionItem, Equipment, Grade } from "../collection/types";
-import { achievements, fanClubs, rewardById, type Achievement } from "./catalog.server";
+import { ACHIEVEMENT_VERSION, ALL_OUT_AWARD_VERSION, achievements, fanClubs, rewardById, type Achievement } from "./catalog.server";
 
 // One official, non-refunded settlement per account and race. Entry IDs are
 // race-local. Racer IDs (used for fandom and consecutive picks) are permanent.
@@ -20,6 +20,7 @@ export type SettledPrediction = {
   }[];
   track: TrackPreset;
   endTick: number;
+  overtimePlaybackRate: 2 | 3;
   amount: number;
   receipts: readonly { allIn: boolean; amount: number }[];
   firstEquipment: Equipment | null;
@@ -29,7 +30,7 @@ export type SettledPrediction = {
 
 export type ReactionResult = {
   type: "reaction-result";
-  winnerRacerId: string;
+  winnerRacerId: string | null;
   betRacerId: string | null;
   reactions: readonly {
     kind: ReactionKind;
@@ -47,7 +48,9 @@ export type AchievementActivity =
   | { type: "reaction"; raceId: string; kind: ReactionKind; golden?: boolean }
   | { type: "marquee" }
   | { type: "view" }
-  | { type: "refund"; balanceAfter: number }
+  | { type: "all-out-view" }
+  | { type: "all-out-refund"; allIn: boolean }
+  | { type: "refund"; balanceAfter: number; allOut?: { raceId: string; amount: number; allIn: boolean } }
   | { type: "daily"; kstDate: string; balanceAfter: number }
   | { type: "relief"; balanceAfter: number }
   | { type: "purchase"; grade: Grade; balanceAfter: number }
@@ -83,7 +86,17 @@ function increment(values: Record<string, number>, key: string) {
   values[key] = (values[key] ?? 0) + 1;
 }
 
-function predict(state: AchievementProgress, bet: SettledPrediction) {
+function newtonThreshold(bet: SettledPrediction, activityVersion: number) {
+  // V1–4 settlements have no stored playback rate and retain the 5,400-tick rule.
+  if (activityVersion < 5) return LEGACY_TICK_CAP;
+  const { endTick, overtimePlaybackRate } = bet;
+  if (!Number.isInteger(endTick) || endTick < 1 || endTick > tickCap(overtimePlaybackRate)) {
+    throw new Error("Invalid settlement timing");
+  }
+  return REGULATION_END_TICK + 9 * PHYSICS_TICKS_PER_SECOND * overtimePlaybackRate;
+}
+
+function predict(state: AchievementProgress, bet: SettledPrediction, activityVersion: number) {
   const v = state.values;
   const entry = bet.entries.find(e => e.id === bet.entryId);
   const winner = bet.entries.find(e => e.finalRank === 1);
@@ -142,7 +155,7 @@ function predict(state: AchievementProgress, bet: SettledPrediction) {
     v.overtime = 1;
     increment(v, "survivor");
   }
-  if (bet.endTick === RACE_TICK_CAP) v["newton-limit"] = 1;
+  if (bet.endTick >= newtonThreshold(bet, activityVersion)) v["newton-limit"] = 1;
   const collisions = entry.strongCollisions ?? 0;
   if (collisions >= 5) v.bulldozer = 1;
   if (racerId === "tennis-ball" && collisions >= 10) v.rolling = 1;
@@ -156,24 +169,38 @@ function predict(state: AchievementProgress, bet: SettledPrediction) {
 
 function reactionResult(v: Record<string, number>, result: ReactionResult) {
   const { reactions, winnerRacerId, betRacerId } = result;
+  if (reactions.some(r => r.kind === "boo" && r.eliminatedAtMs !== null &&
+    r.eliminatedAtMs >= r.viewingMs && r.eliminatedAtMs - r.viewingMs <= 3000)) increment(v, "curse");
+  if (winnerRacerId === null) return;
   const winners = reactions.filter(r => r.racerId === winnerRacerId);
   if (winners.some(r => r.kind === "cheer")) increment(v, "cheer-power");
   if (winners.some(r => r.kind === "boo")) v.backfire = 1;
-  if (reactions.some(r => r.kind === "boo" && r.eliminatedAtMs !== null &&
-    r.eliminatedAtMs >= r.viewingMs && r.eliminatedAtMs - r.viewingMs <= 3000)) increment(v, "curse");
   if (betRacerId === winnerRacerId && winners.some(r => r.kind === "cheer" &&
     r.viewingMs >= REGULATION_END_TICK * 1000 / PHYSICS_TICKS_PER_SECOND)) v.together = 1;
 }
 
-function applyActivity(state: AchievementProgress, event: AchievementActivity) {
+function returnedBet(values: Record<string, number>, allIn: boolean) {
+  values["close-call"] = 1;
+  if (allIn) values["divine-aid"] = 1;
+}
+
+function applyActivity(state: AchievementProgress, event: AchievementActivity, version: number) {
   const v = state.values;
   let credit = false;
   switch (event.type) {
     case "settlement":
-      credit = predict(state, event) > 0;
+      credit = predict(state, event, version) > 0;
+      break;
+    case "all-out-view":
+      v["empty-track"] = 1;
+      break;
+    case "all-out-refund":
+      // Older settlements contribute only the missing facts, never a second credit.
+      returnedBet(v, event.allIn);
       break;
     case "refund":
       credit = true;
+      if (version >= ALL_OUT_AWARD_VERSION && event.allOut) returnedBet(v, event.allOut.allIn);
       break;
     case "daily": {
       const day = Date.parse(event.kstDate + "T00:00:00Z") / 86400000;
@@ -241,6 +268,7 @@ function applyActivity(state: AchievementProgress, event: AchievementActivity) {
 export type AchievementContext = {
   // Positive, increasing activity row ID in account processing order (JSON-safe bigint).
   sequence: string;
+  activityVersion?: number;
   completed: readonly string[];
   disabledAt?: ReadonlyMap<string, Date>;
   occurredAt?: Date;
@@ -260,7 +288,7 @@ export function advanceAchievements(
   // own keys, even when a qualifying condition sets the same value again.
   const v = progress.values;
   progress.values = Object.create(v);
-  applyActivity(progress, event);
+  applyActivity(progress, event, context.activityVersion ?? ACHIEVEMENT_VERSION);
   const related = new Set(Object.keys(progress.values));
   progress.values = Object.assign(v, progress.values);
 

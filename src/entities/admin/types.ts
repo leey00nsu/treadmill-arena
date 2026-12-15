@@ -6,7 +6,7 @@ export type AdminPeriod = "today" | "week" | "custom" | "all";
 export const pointTypes = {
   DAILY: "일일 출석 보상", RELIEF: "파산 구제", COLLECTION_PURCHASE: "상점 구매",
   GOLDEN_CHEER: "황금 확성기", MARQUEE_PURCHASE: "전광판 신청", BET: "경기 베팅",
-  PAYOUT: "경기 정산 지급", REFUND: "경기 취소 환급", MARQUEE_REFUND: "전광판 환급",
+  PAYOUT: "경기 정산 지급", REFUND: "베팅 환급", MARQUEE_REFUND: "전광판 환급",
   ADMIN_CREDIT: "관리자 지급", ADMIN_DEBIT: "관리자 차감",
 } as const;
 export type AdminPointType = keyof typeof pointTypes;
@@ -48,7 +48,7 @@ export type AdminLog = {
   roundNumber: number | null;
   ledgerId: string | null;
   detail: {
-    scheduledAt?: string; winnerRacerId?: string; racerId?: string; count?: number;
+    scheduledAt?: string; resultReason?: "ALL_OUT"; winnerRacerId?: string; racerId?: string; count?: number;
     itemId?: string; itemName?: string; achievementId?: string; achievementName?: string;
     action?: AdminAction; pointType?: AdminPointType; amount?: number; balanceAfter?: number;
   };

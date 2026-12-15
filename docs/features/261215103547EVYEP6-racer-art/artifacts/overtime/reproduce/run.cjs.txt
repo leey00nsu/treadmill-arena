@@ -1,0 +1,96 @@
+// Search using pre-change build in old/ or verify with fixed/. Run final.sh in this scratch directory.
+'use strict';
+const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
+const {createHash}=require('node:crypto'), {fork,execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,process.env.BUILD||'old'), out=path.resolve(process.argv[2]||path.join(__dirname,'results'));
+const file=name=>path.join(out,name), built=name=>require(path.join(root,name));
+const {getBaseRacerSeedRows}=built('entities/racer/base-racers');
+const {trackPresets:tracks}=built('shared/replay/track');
+const {raceTiming,RACE_TICK_CAP:cap,REGULATION_END_TICK:reg}=built('shared/replay/timing');
+const {simulateRace}=built('features/race-simulation/simulate-race');
+const {encodeReplayGzip}=built('features/race-simulation/encode-replay');
+const {decodeReplayGzip}=built('shared/replay/decode-replay');
+const {validateResults}=built('features/race-simulation/validate-results');
+const rows=getBaseRacerSeedRows('arcade-v2'), ids=rows.map(r=>r.id);
+assert.equal(new Set(ids).size,12); assert.equal(rows.length,12);
+assert(rows.every(r=>r.glbUrl.includes('/arcade-v2/') && /^[a-z0-9-]+$/.test(r.id)));
+assert.deepEqual(tracks,['STANDARD','STEEP_INCLINE','HIGH_SPEED','BRAWL','SLIPPERY']);
+ assert.equal(reg,3600);
+const N=t=>t==='BRAWL'?10:8;
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const stamp=()=>new Date().toISOString();
+const clean=e=>String(e?.message??e).replaceAll(process.cwd(),'.').replaceAll(out,'<out>').replaceAll(__dirname,'<script>').replaceAll(process.env.HOME||'\0','~').slice(0,1000);
+const write=(name,s)=>{fs.writeFileSync(file(name+'.tmp'),s);fs.renameSync(file(name+'.tmp'),file(name))};
+const json=(name,v)=>write(name,JSON.stringify(v,null,2)+'\n');
+const append=(name,v)=>fs.appendFileSync(file(name),JSON.stringify(v)+'\n');
+const log=msg=>{const line=stamp()+' '+msg;fs.appendFileSync(file('progress.log'),line+'\n');console.log(line)};
+const T=built('shared/replay/track'),key=process.env.BUILD;
+const dataSet=fs.readFileSync((process.env.SET||'paired')+'.csv','utf8').trim().split('\n').slice(1).map((line,i)=>{
+ const [track,block,rotation,seed,lane,rank,end,survivors]=line.split(',');
+ return {i,track,block:+block,rotation:+rotation,seed:+seed,lane:lane.split('|'),oldEnd:+end,oldSurvivors:+survivors};
+});
+const design=i=>dataSet[i];
+const sample=i=>[0,599,1199,1800,2399].includes(Math.floor(i/5));
+const entrants=new Map(rows.map(({id,colliderData,mass,friction,restitution})=>[id,{id,colliderData,mass,friction,restitution}]));
+const finite=({position:p,rotation:q})=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.z)&&Number.isFinite(q.w);
+async function one(i){
+  const d=design(i),{track,seed,lane}=d, models=lane.map(id=>entrants.get(id));
+  const start=performance.now();const r=await simulateRace({track,seed,entrants:models});
+  const sim=performance.now();const rank=r.rankings.map(q=>q.racerId), ticks=r.rankings.map(q=>q.eliminatedAtTick);
+  const end=r.endTick, survivors=lane.length-r.eliminations.length;
+  const reason=survivors===0?'all_out':survivors===1?'one_left':'cap_multiple';
+  const rec={...d,rank,ticks,end,survivors,reason,hits:r.collisions.filter(c=>c[2]>=0).length,contacts:r.collisions.length};
+  try{
+    assert.equal(r.track.preset,track);assert.deepEqual(r.racerIds,lane);
+    assert.deepEqual([...rank].sort(),[...lane].sort()); assert.equal(new Set(rank).size,lane.length);
+    for(const [k,v] of Object.entries(raceTiming(end)))assert.equal(r[k],v);
+    assert.equal(r.frames.at(-1).tick,end); assert(end===cap||survivors<=1);
+    assert(r.frames.every(f=>f.poses.length===lane.length && f.poses.every(finite)));
+    assert(r.falls.every(f=>f.samples.every(finite)));
+    assert.equal(r.eliminations.length,r.falls.length);
+    const events=new Map();
+    for(const [k,e] of r.eliminations.entries()){
+      assert(!events.has(e.racerId)&&lane.includes(e.racerId));events.set(e.racerId,e);
+      assert(Number.isInteger(e.tick)&&e.tick>=1&&e.tick<=end&&(!k||e.tick>=r.eliminations[k-1].tick));
+      assert.equal(r.falls[k].racerId,e.racerId);assert.equal(r.falls[k].startTick,e.tick);
+    }
+    if(end<cap)assert.equal(r.eliminations.at(-1).tick,end);
+    for(const [k,q] of r.rankings.entries()){
+      const e=events.get(q.racerId);assert.equal(q.rank,k+1);assert.equal(ticks[k],e?.tick??null);
+      assert(Number.isFinite(q.progressMeters));if(e)assert.equal(e.lastValidProgressMeters,q.progressMeters);
+      if(k)assert((ticks[k-1]??Infinity)>(ticks[k]??Infinity) ||
+        (ticks[k-1]===ticks[k]&&r.rankings[k-1].progressMeters>=q.progressMeters));
+    }
+    {const t=performance.now();
+      const gzip=encodeReplayGzip(r);const g=performance.now();const replay=await decodeReplayGzip(gzip);
+      await validateResults({models,result:r,replay});
+      Object.assign(rec,{sim:sim-start,zip:g-t,validation:performance.now()-g,bytes:gzip.length,gzipSHA256:sha(gzip),regularHash:global.regularHash});
+      if(sample(i)){const {frames,...body}=r;rec.workerSHA256=sha(JSON.stringify(body));rec.resultSHA256=sha(JSON.stringify(r));rec.gzipSHA256=sha(gzip);}
+    }
+  }catch(e){rec.validationError=clean(e)}
+  return rec;
+}
+const [name,blocks,jobs='8',worker]=process.argv.slice(2), arr=dataSet.filter(d=>blocks==='subset'?d.oldEnd===5400&&d.oldSurvivors>=2:blocks==='reg'?d.oldEnd>3600:blocks==='repeat'?sample(d.i):true).map(d=>d.i),count=arr.length;
+if(worker===undefined){
+ fs.mkdirSync(out,{recursive:true});
+ json('params.json',{key,tracks:tracks.map(t=>T.getTrackSettings(t)),stats:rows.map(({id,name,mass,friction,restitution,glbUrl,colliderData})=>({id,name,mass,friction,restitution,glbUrl,hullSHA256:sha(JSON.stringify(colliderData))})),node:process.version});
+ log('start '+count);
+ let done=0, alive=+jobs;
+ for(let k=0;k<jobs;k++){
+ const child=fork(__filename,[name,blocks,jobs,k]);
+ child.on('message',()=>{if(++done%120===0)log(done+'/'+count)});
+ child.on('exit',c=>{assert.equal(c,0);if(--alive===0){
+ let data=Array.from({length:+jobs},(_,j)=>fs.readFileSync(file(j+'.jsonl'),'utf8').trim().split('\n').map(x=>JSON.parse(x))).flat().sort((a,b)=>a.i-b.i);
+ json('samples.json',data.filter(r=>sample(r.i)));assert(data.every(r=>!r.validationError));if(!process.env.ONLY)assert.equal(data.length,count);
+ write('raw.csv','track,block,rotation,seed,lane_ids,ranking,end_tick,survivors,reason,elimination_ticks_by_rank,status,racer_hits,contacts\n'+data.map(r=>[r.track,r.block,r.rotation,r.seed,r.lane.join('|'),r.rank.join('|'),r.end,r.survivors,r.reason,r.ticks.map(x=>x??'-').join('|'),'ok',r.hits,r.contacts].join(',')).join('\n')+'\n');log('complete '+data.length);
+ }})
+ }
+}else (async()=>{
+ const dest=worker+'.jsonl';
+ const existing=fs.existsSync(file(dest))?fs.readFileSync(file(dest),'utf8').trim().split('\n').length:0;
+ for(let j=+worker+existing*jobs;j<arr.length;j+=+jobs){
+ let r;
+ try{r=await one(arr[j])}catch(e){append(worker+'.errors',{i:arr[j],error:clean(e)});throw e}
+ append(dest,r);if(r.validationError)throw Error(r.validationError);process.send(1);
+ }
+})();

@@ -8,7 +8,7 @@ type EventInput = Pick<RenderedFrame, "labels" | "view"> & {
   now: number;
   startsAt: number | null;
   entries: readonly { racerId: string; name: string }[];
-  sample: Pick<ArenaFrame, "complete" | "eliminations"> | null;
+  sample: Pick<ArenaFrame, "complete" | "eliminations" | "allOut"> | null;
   winner: string | null;
   first: boolean;
 };
@@ -31,6 +31,23 @@ export class ArenaEvents {
   private heard = new Set<Cue>();
   private active: BroadcastEffect | null = null;
   private until = 0;
+  private pendingScope?: string;
+  private coinPlayed = false;
+
+  // Only a live pending → confirmed transition for the same account earns
+  // a sound. A confirmed balance restored on join is display-only.
+  resultSound(sample: EventInput["sample"], now: number, refund?: { scope: string; amount: number | null }) {
+    if (refund?.amount === null) this.pendingScope = refund.scope;
+    if (!sample?.allOut || !this.sampled) return;
+    if (sample.allOut.kind === "allOut") {
+      if (this.announced) return;
+      this.announced = true;
+      if (this.joined < sample.allOut.at && now - sample.allOut.at < 1000) return "all-out";
+    } else if (!this.coinPlayed && refund?.amount && this.pendingScope === refund.scope) {
+      this.coinPlayed = true;
+      return "refund-coin";
+    }
+  }
 
   // undefined means no change. null removes the current overlay.
   read({ round, now, startsAt, entries, sample, labels, view, winner, first }: EventInput): BroadcastEffect | null | undefined {
@@ -40,9 +57,11 @@ export class ArenaEvents {
       this.round = round;
       this.heard.clear();
       this.announced = false;
+      this.coinPlayed = false;
     }
     if (changed || first) {
       this.joined = now;
+      this.pendingScope = undefined;
       this.sampled = false;
       this.count = out.length;
       this.active = null;
@@ -54,6 +73,13 @@ export class ArenaEvents {
       this.sampled = true;
       this.count = out.length;
       if (winner) this.announced = true;
+    }
+
+    if (sample?.allOut) {
+      this.count = out.length;
+      if (!this.active) return;
+      this.active = null;
+      return null;
     }
 
     if (sample?.complete && view.mode === "winner" && entries[view.lane]?.racerId === winner) {

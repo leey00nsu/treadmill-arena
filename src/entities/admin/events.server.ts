@@ -51,9 +51,9 @@ const achievements = sql`
   from achievement_transition t
   left join admin_action a on a.id=t.action_id and a.target_id=t.user_id
   left join achievement_activity s on s.id=t.activity_id and s.user_id=t.user_id
-  left join bets b on s.kind in ('settlement','refund') and b.user_id=t.user_id and b.id::text=s.source_id
+  left join bets b on s.kind in ('settlement','refund','all-out-refund') and b.user_id=t.user_id and b.id::text=s.source_id
   left join achievement_reaction g on s.kind='reaction' and g.user_id=t.user_id and g.request_id::text=s.source_id
-  left join races r on s.kind in ('view','relief','reaction-result') and r.id::text=s.source_id`;
+  left join races r on s.kind in ('view','all-out-view','relief','reaction-result') and r.id::text=s.source_id`;
 
 const usage = sql`
   select 'purchase:' || l.id, l.created_at, 'usage', 'PURCHASE', l.user_id, null::uuid, 'SUCCESS',
@@ -109,7 +109,10 @@ export function eventPage(query: AdminQuery) {
     with events(key,occurred_at,category,kind,user_id,race_id,result,ledger_id,detail) as (${sources(query)})
     select e.key, to_char(e.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "occurredAt",
       e.category,e.kind,e.user_id as "userId",p.nickname,r.round_number::float8 as "roundNumber",
-      e.result,e.ledger_id as "ledgerId",e.detail
+      e.result,e.ledger_id as "ledgerId",
+      e.detail || case when r.result_reason='ALL_OUT' and r.finished_at <= statement_timestamp()
+        and (e.kind in ('RACE_FINISHED','SETTLEMENT') or e.detail->>'pointType'='REFUND')
+        then jsonb_build_object('resultReason',r.result_reason) else '{}'::jsonb end as detail
     from events e left join player_profile p on p.user_id=e.user_id left join races r on r.id=e.race_id
     where ${sql.join(conditions, sql` and `)}
     order by e.occurred_at desc,e.key collate "C" desc limit ${limit + 1}`;

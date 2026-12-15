@@ -165,3 +165,21 @@ test("페이지 종료 시 fetch를 중단하고 뒤늦은 응답은 파싱하�
   assert.deepEqual(releases, { geometry: 1, material: 1, texture: 1 });
   await assert.rejects(cache.prepare([entries[0]], signal()), aborted);
 });
+
+test("구형과 신형 경기 사이의 예열과 재사용은 같은 ID라도 모델 주소를 구분한다", async t => {
+  const { cache, requests, warmOne, releases } = fixture(t);
+  const old = { ...entries[0], glbUrl: "/racers/base/cola-can.glb" };
+  const [first] = await cache.prepare([old], signal());
+  cache.warm();
+  await warmOne();
+  const [second] = await cache.prepare([entries[0]], signal());
+  cache.warm();
+  await warmOne();
+  const [third] = await cache.prepare([old], signal());
+  const geometry = (r: typeof first) => (r.model.children[0] as THREE.Mesh).geometry;
+  assert.notEqual(geometry(first), geometry(second));
+  assert.equal(geometry(first), geometry(third));
+  assert.deepEqual(requests, [old.glbUrl, "/racers/base/blue-duct-tape.glb", entries[0].glbUrl, entries[1].glbUrl]);
+  cache.dispose();
+  assert.deepEqual(releases, { geometry: 4, material: 4, texture: 4 });
+});

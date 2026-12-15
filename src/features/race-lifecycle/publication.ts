@@ -8,7 +8,7 @@ import { decodeReplayGzip } from "../../shared/replay/decode-replay";
 import { MAX_COLLISION_BYTES, validCollisions } from "../../shared/replay/collisions";
 import { MAX_FALL_BYTES, publicFalls } from "../../shared/replay/falls";
 import { raceTiming } from "../../shared/replay/timing";
-import { getTrackSettings } from "../../shared/replay/track";
+import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import { runRace, type RaceOutput } from "../race-simulation/server";
 import { validateResults } from "../race-simulation/validate-results";
 import { checkVolume, replayFiles, replayVolume, type ReplayFile } from "./replay-volume";
@@ -28,7 +28,7 @@ async function verifyOutput({ input, trackConfig }: Preparation, { result, repla
   const prepared = { ...result };
   delete prepared.collisions;
   const { racerIds, rankings, eliminations, falls } = prepared;
-  const expected = { track: trackConfig, racerIds: replay.racerIds, ...raceTiming(replay.endTick), rankings, eliminations, falls };
+  const expected = { track: trackConfig, racerIds: replay.racerIds, ...raceTiming(replay.endTick, overtimeRate(trackConfig)), rankings, eliminations, falls };
   if (!isDeepStrictEqual(prepared, expected) || !isDeepStrictEqual(racerIds, input.entrants.map(({ id }) => id))) {
     throw new Error("Inconsistent replay.");
   }
@@ -174,10 +174,11 @@ function createStorage(env: Record<string, string | undefined>) {
 export function createPublisher(env: Record<string, string | undefined>, execute = runRace) {
   const storage = createStorage(env);
   async function prepare(job: Preparation, timeoutMs: number, signal: AbortSignal): Promise<Publication> {
-    if (!isDeepStrictEqual(job.trackConfig, getTrackSettings(job.input.track))) {
+    const trackConfig = resolveTrackSettings(job.input.track, job.trackConfig);
+    if (job.input.trackConfig !== undefined && !isDeepStrictEqual(job.input.trackConfig, trackConfig)) {
       throw new Error("Track settings changed.");
     }
-    const output = await execute(job.input, timeoutMs, signal);
+    const output = await execute({ ...job.input, trackConfig }, timeoutMs, signal);
     signal.throwIfAborted();
     const { prepared, falls, external, strongCollisions, impactTicks } = await verifyOutput(job, output);
     signal.throwIfAborted();

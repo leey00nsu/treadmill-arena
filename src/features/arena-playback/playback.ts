@@ -2,13 +2,13 @@ import { MathUtils, Quaternion, Vector3 } from "three";
 import { decodeReplayGzip } from "@/shared/replay/decode-replay";
 import { decodeExternalCollisions, MAX_COLLISION_BYTES, type Collision } from "@/shared/replay/collisions";
 import { decodeFalls, MAX_FALL_BYTES } from "@/shared/replay/falls";
-import colliders from "../../entities/racer/base-colliders.json";
+import { replayCollider } from "../../entities/racer/base-racers";
 import { FLOOR_Y_METERS } from "../race-simulation/track";
-import { beltSpeedAtTick } from "../../shared/replay/track";
-import { HUD_SCALE, MAX_REPLAY_BYTES, type ReplayData } from "@/shared/replay/format";
+import { validateTrackReplay } from "../../shared/replay/track";
+import { MAX_REPLAY_BYTES, type ReplayData } from "@/shared/replay/format";
 import { sampleReplay } from "@/shared/replay/interpolate";
 import type { RacerFall } from "@/shared/replay/result";
-import { RACE_TICK_CAP, simulationTickAtViewingTime } from "@/shared/replay/timing";
+import { ALL_OUT_MS, allOutTime, tickCap, simulationTickAtViewingTime } from "@/shared/replay/timing";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { serverTimeAt, type ArenaSync } from "./sync";
 
@@ -22,6 +22,7 @@ export type ArenaFrame = ReturnType<typeof sampleReplay> & {
   collisions: readonly Collision[];
   /** 마지막 착지 표시까지 끝나 공식 결과 연출로 넘어갈 수 있다. */
   complete: boolean;
+  allOut?: { kind: "allOut" | "refund"; at: number };
 };
 
 export type ArenaPlayback =
@@ -89,14 +90,9 @@ function validate(race: PublishedRace, { replay, falls }: Files) {
     entries.length !== replay.racerIds.length ||
     entries.some(({ racerId, laneIndex }, i) => laneIndex !== i || racerId !== replay.racerIds[i]) ||
     !Array.isArray(eliminations) || eliminations.length !== falls.length ||
-    (replay.endTick < RACE_TICK_CAP && entries.length - falls.length > 1)) throw invalid;
+    (replay.endTick < tickCap(replay.overtimePlaybackRate) && entries.length - falls.length > 1)) throw invalid;
 
-  // 속도와 경사는 기록 파일의 정수 양자화 오차만 허용한다.
-  for (const frame of replay.frames) {
-    const speed = beltSpeedAtTick(race.track, frame.tick);
-    if (!Number.isFinite(speed) || Math.abs(speed - frame.beltSpeedMetersPerSecond) > 0.50001 / HUD_SCALE
-      || Math.abs(race.track.startInclineDegrees - frame.inclineDegrees) > 0.50001 / HUD_SCALE) throw invalid;
-  }
+  validateTrackReplay(race.track, replay);
   const starts = new Map(falls.map(fall => [fall.racerId, fall]));
   let previous = 0;
   for (const { racerId, tick, lastValidProgressMeters } of eliminations) {
@@ -104,16 +100,18 @@ function validate(race: PublishedRace, { replay, falls }: Files) {
     if (!fall || tick !== fall.startTick || tick < previous || !Number.isFinite(lastValidProgressMeters)) throw invalid;
     starts.delete(racerId);
     previous = tick;
-    // v1의 첫 이탈 프레임과 낙하 원점은 양자화 오차 안에서 같은 자세다.
-    const frozen = replay.frames[Math.ceil(tick / replay.frameIntervalTicks)].poses[replay.racerIds.indexOf(racerId)];
+    // 리플레이의 첫 이탈 프레임과 낙하 원점은 양자화 오차 안에서 같은 자세다.
+    const lane = replay.racerIds.indexOf(racerId);
+    const frozen = replay.frames[Math.ceil(tick / replay.frameIntervalTicks)].poses[lane];
     const origin = fall.samples[0];
     const rotation = new Quaternion().copy(origin.rotation).normalize();
     if (new Vector3().copy(origin.position).distanceTo(frozen.position) > 0.01 ||
       rotation.angleTo(new Quaternion().copy(frozen.rotation)) > MathUtils.degToRad(0.1)) throw invalid;
 
     // 현재 공개 편성은 기본 레이서만 사용한다. 표본 간격이 맞아도 착지 전에 잘렸을 수 있다.
-    if (!Object.hasOwn(colliders, racerId)) throw invalid;
-    const points = colliders[racerId as keyof typeof colliders].points;
+    const collider = replayCollider(racerId, entries[lane].glbUrl);
+    if (!collider) throw invalid;
+    const { points } = collider;
     const landing = fall.samples.at(-1)!;
     rotation.copy(landing.rotation);
     const point = new Vector3();
@@ -129,16 +127,21 @@ function ready(sync: ArenaSync, race: PublishedRace, files: Files): ArenaPlaybac
   validate(race, files);
   const start = Date.parse(race.raceStartsAt);
   const { replay, falls } = files;
+  // The picture also works with muted, missing or unsupported commentary.
+  const at = "resultReason" in race ? allOutTime(Date.parse(race.raceEndsAt), replay.endTick, falls) : undefined;
   return {
     status: "ready",
     sample(monotonicMs) {
-      const seconds = (serverTimeAt(sync, monotonicMs) - start) / 1000;
+      const now = serverTimeAt(sync, monotonicMs);
+      const seconds = (now - start) / 1000;
       // Before GO the entrance blends toward the exact first sample. Keep
       // the deck stationary until the published race clock starts.
       const frame = sampleReplay(replay, race.eliminations, falls, Math.max(0, seconds));
       if (seconds < 0) frame.speed = 0;
       const complete = frame.ended && falls.every(fall => !frame.poses[replay.racerIds.indexOf(fall.racerId)].visible);
-      return { ...frame, collisions: files.collisions, roundNumber: race.roundNumber, raceId: race.raceId, complete };
+      const allOut: ArenaFrame["allOut"] = !complete || at === undefined || now < at ? undefined
+        : now < at + ALL_OUT_MS ? { kind: "allOut", at } : { kind: "refund", at: at + ALL_OUT_MS };
+      return { ...frame, ...(allOut && { allOut }), collisions: files.collisions, roundNumber: race.roundNumber, raceId: race.raceId, complete };
     },
   };
 }
@@ -189,7 +192,7 @@ export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPl
       racerIds: files.replay.racerIds, endTick: files.replay.endTick, falls: files.falls,
     });
     const seconds = (serverTimeAt(session.sync, performance.now()) - Date.parse(raceStartsAt)) / 1000;
-    const tick = simulationTickAtViewingTime(seconds, files.replay.endTick);
+    const tick = simulationTickAtViewingTime(seconds, files.replay.endTick, files.replay.overtimePlaybackRate);
     files.collisions = collisions.filter(collision => collision.tick > tick);
   }
 

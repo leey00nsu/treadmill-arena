@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { betReceipts, bets, raceEntries, races, user } from "../../shared/db/schema";
+import { overtimeRate } from "../../shared/replay/track";
 import { recordAchievementActivity } from "../achievements/store.server";
 import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../wallet/ledger";
 import { maximumPayout, nextBetRecord, settleBet } from "./rules";
@@ -14,9 +15,9 @@ const confirmed = sql<boolean>`(
 async function settleOldest(tx: WalletTransaction, userId: string) {
   const account = await lockWallet(tx, userId);
   const [bet] = await tx.select({
-    id: bets.id, amount: bets.amount, raceStatus: races.status, confirmed,
+    id: bets.id, amount: bets.amount, raceStatus: races.status, resultReason: races.resultReason, confirmed,
     raceId: bets.raceId, entryId: bets.entryId, firstEquipment: bets.firstEquipment,
-    track: races.trackCondition, strongCollisions: races.strongCollisions,
+    track: races.trackCondition, trackConfig: races.trackConfig, strongCollisions: races.strongCollisions,
     endTick: sql<number | null>`(${races.preparedResult}->>'endTick')::integer`,
     rank: raceEntries.finalRank, betWins: user.betWins, betLosses: user.betLosses,
     currentStreak: user.currentStreak, maxWinStreak: user.maxWinStreak,
@@ -27,7 +28,7 @@ async function settleOldest(tx: WalletTransaction, userId: string) {
     .where(and(eq(bets.userId, userId), eq(bets.status, "PENDING")))
     .orderBy(asc(races.roundNumber)).limit(1);
   if (!bet?.confirmed) return false;
-  const result = bet.raceStatus === "CANCELLED" ? "CANCELLED" : bet.rank;
+  const result = bet.raceStatus === "CANCELLED" ? "CANCELLED" : bet.resultReason ?? bet.rank;
   if (result === null) throw new Error("Missing final rank");
   const { status, payout } = settleBet(bet.amount, result);
   const [settled] = await tx.update(bets).set({ status, payout, firstEquipment: null, settledAt: sql`clock_timestamp()` })
@@ -43,14 +44,23 @@ async function settleOldest(tx: WalletTransaction, userId: string) {
     const refund = status === "REFUNDED";
     const credit = await changePoints(tx, {
       userId, type: refund ? "REFUND" : "PAYOUT", referenceId: bet.id,
-      description: refund ? "경기 취소 환불" : "경기 베팅 지급",
+      description: result === "ALL_OUT" ? "전원 탈락 · 경기 무효 환불" : refund ? "경기 취소 환불" : "경기 베팅 지급",
       direction: "credit", amount: payout, createdAt: settled.at,
     });
     if (!credit.applied) throw new Error("Unexpected credit for pending bet");
     balanceAfter = credit.points;
   }
   if (status === "REFUNDED") {
-    await recordAchievementActivity(tx, userId, bet.id, { type: "refund", balanceAfter }, settled.at);
+    // Only an explicit ALL-IN receipt qualifies, including an additional stake.
+    let allOut;
+    if (result === "ALL_OUT") {
+      const [receipt] = await tx.select({ id: betReceipts.requestId }).from(betReceipts).where(and(
+        eq(betReceipts.userId, userId), eq(betReceipts.raceId, bet.raceId), eq(betReceipts.allIn, true),
+      )).limit(1);
+      allOut = { raceId: bet.raceId, amount: bet.amount, allIn: !!receipt };
+    }
+    const recorded = await recordAchievementActivity(tx, userId, bet.id, { type: "refund", balanceAfter, allOut }, settled.at);
+    if (!recorded) throw new Error("Unexpected refund activity for pending bet");
     return true;
   }
 
@@ -68,6 +78,7 @@ async function settleOldest(tx: WalletTransaction, userId: string) {
   if (!bet.endTick || !entries.some(e => e.finalRank === 1)) throw new Error("Missing race outcome");
   await recordAchievementActivity(tx, userId, bet.id, {
     type: "settlement", entryId: bet.entryId, track: bet.track, endTick: bet.endTick,
+    overtimePlaybackRate: overtimeRate(bet.trackConfig),
     amount: bet.amount, receipts, firstEquipment: bet.firstEquipment, balanceAfter, hasPendingBet: !!pending,
     entries: entries.map(({ finalRank, ...entry }) => {
       if (finalRank === null) throw new Error("Missing final rank");

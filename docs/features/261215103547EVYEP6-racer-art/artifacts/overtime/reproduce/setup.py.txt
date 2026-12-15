@@ -1,0 +1,18 @@
+from pathlib import Path
+import shutil
+for letter in 'ABCD':
+ root=Path('try'+letter)
+ shutil.copytree('old',root,dirs_exist_ok=True)
+ def fix(name,*pairs):
+  p=root/(name+'.js');s=p.read_text()
+  for a,b in pairs:
+   assert a in s,a
+   s=s.replace(a,b)
+  p.write_text(s)
+ fix('shared/replay/timing',('= 90 *','= 180 *'),('OVERTIME_PLAYBACK_RATE = 3','OVERTIME_PLAYBACK_RATE = 2'))
+ if letter!='A':fix('shared/replay/track',('const seconds =','if(tick>3600)return beltSpeedAtTick(track,3600)+(Math.min(10800,tick)-3600)/60*0.4; const seconds ='))
+ if letter in 'CD':
+  fix('features/race-simulation/simulate-race',('for (const [index, entrant]', '''const weight=Math.max(0,Math.min(1,(4800-tick)/1200));
+    '''+('if(weight<1 && weight>0)lip.setTranslationWrtParent({x:0,y:(weight-0.5)*track_js_1.LIP_HEIGHT_METERS,z:-(track.lengthMeters+track_js_1.LIP_DEPTH_METERS)/2});' if letter=='D' else '')+'''
+    for (const [index, entrant]'''),('= (0, belt_js_1.reboundAtLip)(entrant, lip, axes);','= weight && (0, belt_js_1.reboundAtLip)(entrant, lip, axes,weight);'))
+ if letter=='C':fix('features/race-simulation/belt',('lip, axes) {','lip, axes,weight) {'),('* alignment;', '* alignment * weight;'))

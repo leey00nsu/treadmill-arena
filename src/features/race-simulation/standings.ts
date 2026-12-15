@@ -1,4 +1,3 @@
-import { RACE_TICK_CAP } from "./track.js";
 import type { Elimination, RaceRanking } from "../../shared/replay/result";
 export type { Elimination, RaceRanking } from "../../shared/replay/result";
 
@@ -21,7 +20,7 @@ export class RaceStandings {
   private readonly events: Elimination[] = [];
   private survivors: number;
 
-  constructor(racerIds: readonly string[], initialProgress: readonly number[], seed: number) {
+  constructor(racerIds: readonly string[], initialProgress: readonly number[], seed: number, private readonly cap: number) {
     const priorities = seededPriorities(racerIds, seed);
     this.entries = racerIds.map((racerId, index) => ({
       racerId,
@@ -52,11 +51,11 @@ export class RaceStandings {
       });
     });
 
-    return this.survivors <= 1 || tick === RACE_TICK_CAP;
+    return this.survivors <= 1 || tick === this.cap;
   }
 
   result() {
-    const survivorOrder = RACE_TICK_CAP + 1;
+    const survivorOrder = this.cap + 1;
     const rankings = [...this.entries].sort((a, b) =>
       (b.eliminatedAtTick ?? survivorOrder) - (a.eliminatedAtTick ?? survivorOrder)
       || b.progressMeters - a.progressMeters

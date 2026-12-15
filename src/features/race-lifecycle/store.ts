@@ -1,10 +1,12 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { syncBaseRacers } from "../../entities/racer/seed";
 import { ANNOUNCER_VERSION, planBetting, planRace, planResult } from "../../shared/announcer/planner";
 import type { createDatabaseConnection } from "../../shared/db/connection";
 import { racers, raceEntries, races, runtimeSignal } from "../../shared/db/schema";
-import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
-import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
+import { allOutTime, matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
+import { getTrackSettings, overtimeRate, resolveTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
 import { lockRuntime, publicPending, signalsReady, type RuntimeState } from "./runtime";
 import { ownsRace, type Runner } from "./runtime-owner";
@@ -46,6 +48,8 @@ function storedPlan(raceId: string, plan: Race["announcerPlan"]) {
 }
 
 async function schedule(tx: Transaction, options?: TestOptions) {
+  // 실행기 소유권과 편성 허가를 확인한 같은 잠금에서만 새 세대의 출전을 만든다.
+  const { version } = await syncBaseRacers(tx, "schedule");
   const candidates = await tx.select().from(racers)
     .where(and(isNull(racers.creatorId), eq(racers.status, "READY"))).orderBy(asc(racers.id));
   if (candidates.length < 8) return;
@@ -63,7 +67,8 @@ async function schedule(tx: Transaction, options?: TestOptions) {
   await tx.insert(races).values({
     id: raceId, announcerPlan: planBetting({ raceId, opensAt: now, bettingEndsAt: now + BETTING_MS }, rotation),
     createdAt: new Date(now), bettingEndsAt: new Date(now + BETTING_MS),
-    status: "BETTING", trackCondition: track, trackConfig: getTrackSettings(track), seed: draw(2 ** 32),
+    status: "BETTING", resultRule: "VOID_ALL_OUT", trackCondition: track, seed: draw(2 ** 32),
+    trackConfig: getTrackSettings(track, version === "base" ? "legacy" : "current"),
   });
 
   await tx.insert(raceEntries).values(selected.map((racer, laneIndex) => {
@@ -84,44 +89,48 @@ async function claim(
   tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt: Date, monotonicDeadline: number, bettingClosedAt?: Date,
 ): Promise<Preparation> {
   const [race] = await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt, bettingClosedAt })
-    .where(eq(races.id, raceId)).returning({ trackConfig: races.trackConfig, seed: races.seed });
+    .where(eq(races.id, raceId)).returning({ track: races.trackCondition, trackConfig: races.trackConfig, seed: races.seed });
   const entries = await tx.select().from(raceEntries)
     .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
   const entrants = entries.map(({ racerId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
     ({ id, colliderData, mass, friction, restitution }));
   return {
     raceId, attempt, expiresAt, monotonicDeadline, trackConfig: race.trackConfig,
-    input: { entrants, track: race.trackConfig.preset, seed: race.seed },
+    input: { entrants, track: race.track, trackConfig: race.trackConfig, seed: race.seed },
   };
 }
 
-function viewingMs(tick: number) {
-  const ms = viewingSecondsAtTick(tick) * 1000;
-  // 정확히 정수인 관전 시간이 부동소수점 오차로 1ms 더 길어지지 않게 한다.
-  return Math.ceil(ms - ms * Number.EPSILON);
-}
-
 async function finish(tx: Transaction, raceId: string) {
-  const [race] = await tx.select({ result: races.preparedResult, endsAt: races.raceEndsAt, plan: races.announcerPlan })
-    .from(races).where(eq(races.id, raceId));
+  const [race] = await tx.select({
+    rule: races.resultRule, result: races.preparedResult, endsAt: races.raceEndsAt, plan: races.announcerPlan,
+  }).from(races).where(eq(races.id, raceId));
   if (!race.result || !race.endsAt) throw new Error("Missing prepared race.");
   const { rankings } = race.result;
-  const winnerRacerId = rankings[0].racerId;
+  // The worker always orders the entire field for deterministic replay checks.
+  // Only the scheduled rule can promote that order to an official result.
+  const allOut = race.rule === "VOID_ALL_OUT" && rankings.every(entry => entry.eliminatedAtTick !== null);
+  const winnerRacerId = allOut ? null : rankings[0].racerId;
   for (const { racerId, rank, eliminatedAtTick } of rankings) {
     const updated = await tx.update(raceEntries).set({
-      finalRank: rank, eliminatedAtTick, eliminatedAtMs: eliminatedAtTick === null ? null : viewingMs(eliminatedAtTick),
+      finalRank: allOut ? null : rank, eliminatedAtTick,
+      eliminatedAtMs: eliminatedAtTick === null ? null : viewingMsAtTick(eliminatedAtTick, race.result.overtimePlaybackRate),
     }).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.racerId, racerId)));
     if (updated.rowCount !== 1) throw new Error("Missing race entry.");
   }
-  const totals = await tx.update(racers).set({
-    totalRaces: sql`${racers.totalRaces} + 1`,
-    totalWins: sql`${racers.totalWins} + case when ${racers.id} = ${winnerRacerId} then 1 else 0 end`,
-  }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(racers.id, raceEntries.racerId)));
-  if (totals.rowCount !== rankings.length) throw new Error("Incomplete race totals.");
+  if (!allOut) {
+    const totals = await tx.update(racers).set({
+      totalRaces: sql`${racers.totalRaces} + 1`,
+      totalWins: sql`${racers.totalWins} + case when ${racers.id} = ${winnerRacerId} then 1 else 0 end`,
+    }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(racers.id, raceEntries.racerId)));
+    if (totals.rowCount !== rankings.length) throw new Error("Incomplete race totals.");
+  }
   const plan = storedPlan(raceId, race.plan);
   await tx.update(races).set({
-    status: "FINISHED", revision, finishedAt: race.endsAt, winnerRacerId,
-    announcerPlan: plan && planResult(plan, { raceEndsAt: race.endsAt.getTime(), winnerRacerId }),
+    status: "FINISHED", revision, finishedAt: race.endsAt, winnerRacerId, resultReason: allOut ? "ALL_OUT" : null,
+    announcerPlan: plan && planResult(plan, {
+      raceEndsAt: race.endsAt.getTime(), winnerRacerId,
+      allOutAt: allOut ? allOutTime(race.endsAt.getTime(), race.result.endTick, race.result.falls) : undefined,
+    }),
   }).where(eq(races.id, raceId));
 }
 
@@ -150,7 +159,9 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,
         raceStartsAt: races.raceStartsAt, raceEndsAt: races.raceEndsAt,
         finishedAt: races.finishedAt, cancelledAt: races.cancelledAt,
-        ...(response?.publication && { announcerPlan: races.announcerPlan }),
+        ...(response?.publication && {
+          announcerPlan: races.announcerPlan, track: races.trackCondition, trackConfig: races.trackConfig,
+        }),
       }).from(races).orderBy(desc(races.roundNumber)).limit(1).for("update");
 
       const publication = response?.publication;
@@ -158,12 +169,22 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         !race.raceStartsAt && race.attempt === response.lease.attempt) {
         const entries = await tx.select({ id: raceEntries.racerId }).from(raceEntries)
           .where(eq(raceEntries.raceId, race.id)).orderBy(asc(raceEntries.laneIndex));
-        const { racerIds, rankings, endTick } = publication.result;
-        raceTiming(endTick);
+        const { racerIds, rankings, endTick, eliminations } = publication.result;
+        const ticks = new Map(eliminations.map(e => [e.racerId, e.tick]));
+        if (!race.track || !race.trackConfig ||
+          !isDeepStrictEqual(publication.result.track, resolveTrackSettings(race.track, race.trackConfig))) {
+          throw new Error("Track settings changed.");
+        }
+        if (!matchesRaceTiming(publication.result, overtimeRate(race.trackConfig))) {
+          throw new Error("Invalid prepared race timing.");
+        }
         if (!publication.replayUrl || !publication.fallsUrl || racerIds.length !== entries.length ||
           entries.some(({ id }, i) => id !== racerIds[i]) || rankings.length !== entries.length ||
+          ticks.size !== eliminations.length || ticks.size !== rankings.filter(r => r.eliminatedAtTick !== null).length ||
+          (ticks.size === entries.length && eliminations.filter(e => e.tick === endTick).length < 2) ||
           new Set(rankings.map(({ racerId }) => racerId)).size !== entries.length ||
           rankings.some(({ rank, racerId, eliminatedAtTick }, i) => rank !== i + 1 || !racerIds.includes(racerId) ||
+            eliminatedAtTick !== (ticks.get(racerId) ?? null) ||
             (eliminatedAtTick !== null && (!Number.isInteger(eliminatedAtTick) || eliminatedAtTick < 1 || eliminatedAtTick > endTick)))) {
           throw new Error("Invalid prepared race.");
         }
@@ -195,9 +216,9 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
             revision, publishedAt: new Date(publishedAt), raceStartsAt: action.startsAt,
             announcerPlan: plan && planRace(plan, {
               publishedAt, raceStartsAt: action.startsAt.getTime(), endTick: result.endTick,
-              racerCount: result.racerIds.length, eliminations: result.eliminations, impactTicks: publication.impactTicks ?? [],
+              overtimePlaybackRate: result.overtimePlaybackRate, racerCount: result.racerIds.length, eliminations: result.eliminations, impactTicks: publication.impactTicks ?? [],
             }),
-            raceEndsAt: new Date(action.startsAt.getTime() + viewingMs(result.endTick)),
+            raceEndsAt: new Date(action.startsAt.getTime() + viewingMsAtTick(result.endTick, result.overtimePlaybackRate)),
             replayUrl, fallsUrl, preparedResult: result, strongCollisions: publication.strongCollisions ?? null,
           }).where(eq(races.id, race.id));
           return true;
@@ -212,7 +233,13 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           break;
         case "finish":
           await finish(tx, race.id);
-          if (action.scheduleNext && await maySchedule(tx, runtime, runner)) await schedule(tx, options);
+          if (action.scheduleNext && await maySchedule(tx, runtime, runner)) {
+            // 늦은 복구에서 다음 편성이 실패해도 이미 끝난 경기의 전적은 확정한다.
+            // 편성 저장점만 되돌리면 다음 순회에서 일반 편성 경로로 재시도한다.
+            await tx.transaction(next => schedule(next, options)).catch(() => {
+              console.error("결과 확정 후 다음 경기 편성에 실패했습니다.");
+            });
+          }
           break;
       }
       return null;
@@ -234,7 +261,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
 
 export async function getRaceOutcome(db: Database, raceId: string) {
   const [race] = await db.select({
-    status: races.status, winnerRacerId: races.winnerRacerId, finishedAt: races.finishedAt,
+    status: races.status, resultReason: races.resultReason, winnerRacerId: races.winnerRacerId, finishedAt: races.finishedAt,
     cancelledAt: races.cancelledAt, cancelReason: races.cancelReason,
   }).from(races).where(eq(races.id, raceId));
   if (race?.status === "CANCELLED" && race.cancelledAt && race.cancelReason) {
@@ -242,7 +269,11 @@ export async function getRaceOutcome(db: Database, raceId: string) {
       raceId, status: race.status, cancelledAt: race.cancelledAt, reason: race.cancelReason, refund: "FULL" as const,
     };
   }
-  if (race?.status !== "FINISHED" || !race.finishedAt || !race.winnerRacerId) return null;
+  if (race?.status !== "FINISHED" || !race.finishedAt) return null;
+  if (race.resultReason === "ALL_OUT") {
+    return { raceId, status: race.status, finishedAt: race.finishedAt, resultReason: race.resultReason, refund: "FULL" as const };
+  }
+  if (!race.winnerRacerId) throw new Error("Missing official winner.");
   const entries = await db.select({
     entryId: raceEntries.id, racerId: raceEntries.racerId, finalRank: raceEntries.finalRank,
     eliminatedAtTick: raceEntries.eliminatedAtTick, eliminatedAtMs: raceEntries.eliminatedAtMs,

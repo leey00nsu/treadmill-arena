@@ -320,7 +320,17 @@ test("선택 회원의 업적만 변경하고 해제 후에도 같은 키로 원
   const operator = await list("operator");
   const member = await list("member");
   assert.equal(member.targetId, "member");
-  assert.equal(member.items.length, 112);
+  assert.equal(member.items.length, 115);
+  assert.equal(member.items.filter(item => item.category === "hidden").length, 13);
+  for (const [id, name, reward] of [
+    ["empty-track", "아무도 없었다", "유일한 목격자"],
+    ["close-call", "구사일생", "천사 유령"],
+    ["divine-aid", "하늘이 도왔다", "신의 가호"],
+  ]) {
+    const goal = member.items.find(item => item.id === id)!;
+    assert.deepEqual([goal.name, goal.rewardName], [name, reward]);
+    assert.match(goal.condition, /전원 탈락/);
+  }
   assert.ok(member.items.every(item => !item.enabled && item.firstCompletedAt === null));
   const hidden = member.items.find(item => item.id === "secret")!;
   assert.equal(hidden.rewardName, "무지개 러버덕");

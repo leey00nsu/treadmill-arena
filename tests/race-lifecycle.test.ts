@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
+import { storedVersion } from "../src/entities/racer/seed";
 import { planBetting, planRace, planResult } from "../src/shared/announcer/planner";
 import { nextTransition, type Attempt, type RaceState } from "../src/features/race-lifecycle/transition";
 
@@ -89,7 +91,7 @@ test("중계표는 채택한 출발 시각을 따르고 재시작 후 공식 결
   const accepted = nextTransition(locked(second), 6000, { ...second, success: true });
   assert.equal(accepted.kind, "publish");
   const input = {
-    publishedAt: 6000, raceStartsAt: +accepted.startsAt, endTick: 1200, racerCount: 8,
+    publishedAt: 6000, raceStartsAt: +accepted.startsAt, endTick: 1200, overtimePlaybackRate: 2, racerCount: 8,
     eliminations: [{ racerId: "egg", tick: 600 }], impactTicks: [240],
   };
   const running = planRace(opening, input);
@@ -107,4 +109,17 @@ test("중계표는 채택한 출발 시각을 따르고 재시작 후 공식 결
   assert.equal(result.cues.at(-1)?.at, 27000);
   assert.equal(result.cues.at(-1)?.parts[1].clipId, "win-brick");
   assert.deepEqual(planResult(JSON.parse(JSON.stringify(result)), outcome), result);
+});
+
+test("편성 전 기존 기본 행은 ID·이름·제작자와 두 파일의 세대가 모두 확인되어야 한다", () => {
+  const [seed] = getBaseRacerSeedRows();
+  const row = { ...seed, totalWins: 4, totalRaces: 10, priorityQueue: true };
+  assert.equal(storedVersion(row, seed), "arcade-v2");
+  const old = { ...row, glbUrl: "/props/base/cola-can.glb", thumbnailUrl: "/racers/base/cola-can.png" };
+  assert.equal(storedVersion(old, seed), "base");
+  for (const bad of [
+    { id: "other" }, { name: "다른 캔" }, { normalizedName: "다른 캔" }, { creatorId: "owner" },
+    { status: "FAILED" as const }, { thumbnailUrl: old.thumbnailUrl }, { glbUrl: "/racers/arcade-v2/egg.glb" },
+    { glbUrl: "https://cdn.example/racers/arcade-v2/cola-can.glb" },
+  ]) assert.throws(() => storedVersion({ ...row, ...bad }, seed), /collision|Unknown asset paths/);
 });

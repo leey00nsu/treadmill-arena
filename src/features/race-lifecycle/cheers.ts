@@ -10,6 +10,7 @@ import type { CurrentRace } from "./snapshot";
 
 export type CheerLogin = { userId: string; token: string; scope?: string };
 export type CheerState = Pick<CurrentRace, "raceStartsAt" | "raceEndsAt" | "endTick" | "eliminations"> & {
+  overtimePlaybackRate: number | null;
   raceId: string | null;
   status: CurrentRace["status"] | null;
   entered: boolean;
@@ -143,9 +144,9 @@ export function createCheerReceiver(
             time < raceStartsAt.getTime() || time >= raceEndsAt.getTime()) {
           return { status: 409, body: { code: "CHEERING_CLOSED" } };
         }
-        if (!endTick || !eliminations) throw new Error("경기 재생 정보가 없습니다.");
+        if (!endTick || !eliminations || !state.overtimePlaybackRate) throw new Error("경기 재생 정보가 없습니다.");
         const viewingMs = time - raceStartsAt.getTime();
-        const tick = simulationTickAtViewingTime(viewingMs / 1000, endTick);
+        const tick = simulationTickAtViewingTime(viewingMs / 1000, endTick, state.overtimePlaybackRate);
         if (!state.entered || eliminations.some(e => e.racerId === racerId && e.tick <= tick)) {
           return { status: 409, body: { code: "RACER_UNAVAILABLE" } };
         }

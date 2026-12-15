@@ -39,7 +39,7 @@ async function initialize() {
     await migrate(db, { migrationsFolder: "./drizzle" });
     console.info("마이그레이션 완료");
     step = "기본 레이서 시드";
-    await seedBaseRacers(db);
+    await seedBaseRacers(db, "initialize");
   } finally {
     await client.end();
   }

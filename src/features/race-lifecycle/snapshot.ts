@@ -3,7 +3,7 @@ import { ANNOUNCER_VERSION, announcementPriority, matchesGroupSize, type Announc
 import type { raceEntries, races } from "../../shared/db/schema";
 import type { Elimination } from "../../shared/replay/result";
 import { raceTiming } from "../../shared/replay/timing";
-import type { TrackSettings } from "../../shared/replay/track";
+import { overtimeRate, type TrackSettings } from "../../shared/replay/track";
 import type { publicRuntime } from "./runtime";
 import { DISPLAY_MS } from "./transition";
 
@@ -16,6 +16,7 @@ export type CurrentRace = Pick<typeof races.$inferSelect,
   "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
 > & {
+  resultReason?: "ALL_OUT" | null;
   announcerPlan?: AnnouncerSchedule | null;
   participantCount: number;
   entries: Entry[];
@@ -43,7 +44,7 @@ function publicTrack(track: TrackSettings): TrackSettings {
   const { preset, lengthMeters, widthMeters, beltSpeedMetersPerSecond, rampEndSpeedMetersPerSecond,
     postRampAccelerationMetersPerSecondSquared, accelerationSeconds, startInclineDegrees, beltFriction,
     regulationMaxSpeedMetersPerSecond, regulationEndInclineDegrees } = track;
-  return { preset, lengthMeters, widthMeters, beltSpeedMetersPerSecond, rampEndSpeedMetersPerSecond,
+  return { preset, ...(track.version !== undefined && { version: track.version }), lengthMeters, widthMeters, beltSpeedMetersPerSecond, rampEndSpeedMetersPerSecond,
     postRampAccelerationMetersPerSecondSquared, accelerationSeconds, startInclineDegrees, beltFriction,
     regulationMaxSpeedMetersPerSecond, regulationEndInclineDegrees };
 }
@@ -73,7 +74,7 @@ function allowedParts({ kind, parts, tick, cueIndex }: AnnouncerCue, race: Curre
       return optionalFinalThree(2) && matches(1, lines.elimination) && race.eliminations?.some(event =>
         event.tick === tick && racerCalls.get(event.racerId)?.normal.id === parts[0].clipId);
     case "group":
-      return optionalFinalThree(1) && matchesGroupSize(race.eliminations ?? [], tick, parts[0].clipId) &&
+      return optionalFinalThree(1) && matchesGroupSize(race.eliminations ?? [], tick, parts[0].clipId, overtimeRate(race.trackConfig)) &&
         (matches(0, lines.doubleElimination) || matches(0, lines.multiElimination));
     case "atmosphere": return single(lines.atmosphere) || single(lines.acceleration);
     case "countdown": return single(lines.countdown) && cueIndex !== undefined && [0, 1, 2].includes(cueIndex);
@@ -90,7 +91,8 @@ function announcements(race: CurrentRace, phase: "betting" | "running" | "result
     if (typeof cue?.kind !== "string" || !Object.hasOwn(announcementPriority, cue.kind)) return {};
     const { kind, at, deadline, tick, cueIndex, duration } = cue;
     if (phase === "betting" && !["bettingOpen", "tenSecondsLeft", "bettingClosed"].includes(kind)) continue;
-    if (kind === "winner" && phase !== "result") continue;
+    if (kind === "winner" && (phase !== "result" || race.resultReason === "ALL_OUT")) continue;
+    if ((kind === "allOut" || kind === "refund") && (phase !== "result" || race.resultReason !== "ALL_OUT")) continue;
     if (!Number.isSafeInteger(at) || !Number.isSafeInteger(deadline) || deadline <= at ||
       !Number.isFinite(duration) || duration <= 0 ||
       (tick !== undefined && (phase === "betting" || !Number.isSafeInteger(tick) || tick < 0 || tick > (race.endTick ?? 0))) ||
@@ -143,7 +145,7 @@ export function raceSnapshot(data: RaceRead) {
 
   const published = {
     ...base, raceStartsAt: raceStartsAt.toISOString(), raceEndsAt: raceEndsAt.toISOString(),
-    replayUrl, fallsUrl, timing: raceTiming(endTick),
+    replayUrl, fallsUrl, timing: raceTiming(endTick, overtimeRate(race.trackConfig)),
     eliminations: eliminations.map(({ racerId, tick, lastValidProgressMeters }) => ({
       racerId, propId: racerId, tick, lastValidProgressMeters,
     })),
@@ -152,9 +154,16 @@ export function raceSnapshot(data: RaceRead) {
     return { ...published, ...announcements(race, "running"), status: "LOCKED", sequence: 3 } as const;
   }
   // 실행기가 늦어져도 확정 트랜잭션이 끝날 때까지 계산 결과를 순위로 사용하지 않는다.
-  if (now < raceEndsAt.getTime() || race.status !== "FINISHED" || !race.finishedAt || !race.winnerRacerId) {
+  if (now < raceEndsAt.getTime() || race.status !== "FINISHED" || !race.finishedAt || now < race.finishedAt.getTime()) {
     return { ...published, ...announcements(race, "running"), status: "RACING", sequence: 4 } as const;
   }
+  if (race.resultReason === "ALL_OUT") {
+    return {
+      ...published, ...announcements(race, "result"), status: "RESULT", sequence: 5,
+      resultReason: race.resultReason, refund: "FULL",
+    } as const;
+  }
+  if (!race.winnerRacerId) throw new Error("경기 우승자가 누락되었습니다.");
   const rankings = race.entries.map(({ racerId, finalRank, eliminatedAtTick, eliminatedAtMs }) => {
     if (!finalRank) throw new Error("경기 순위가 누락되었습니다.");
     return { racerId, propId: racerId, rank: finalRank, eliminatedAtTick, eliminatedAtMs };

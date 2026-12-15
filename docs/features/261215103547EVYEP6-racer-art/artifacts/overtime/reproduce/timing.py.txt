@@ -1,0 +1,16 @@
+from audit import *
+data=[json.loads(r) for r in open('timing.jsonl') if json.loads(r)['round']>0]
+assert len(data)==80
+out={}
+for name in ['old','final',*'ABCD']:
+ out[name]={}
+ for sample in ['regular','long','combined']:
+  d=[r for r in data if r['build']==name and (r['sample']==sample or sample=='combined')]
+  if not d:continue
+  out[name][sample]={k:summary([r[k] for r in d]) for k in ['initializationMs','physicsMs','encodingMs','workerMs','publicationMs','prepMs','bytes','fallBytes']}
+  out[name][sample]['over4s']=sum(r['prepMs']>4000 for r in d)
+  out[name][sample]['n']=len(d)
+  print(name,sample,len(d),out[name][sample]['prepMs'])
+json.dump(out,open('timing.json','w'),indent=2)
+with open('timing.csv','w') as f:
+ w=csv.DictWriter(f,fieldnames=data[0].keys());w.writeheader();w.writerows(data)

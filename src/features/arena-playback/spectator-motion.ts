@@ -50,6 +50,7 @@ type Frame = {
   at: number;
   remaining: number | null;
   status: RaceSnapshot["status"];
+  allOut?: boolean;
   sample: Pick<ArenaFrame, "complete" | "eliminations"> | null;
   impacts: readonly { tick: number; points: readonly ImpactPoint[] }[];
   occupied: AudiencePlacement["seats"];
@@ -67,7 +68,7 @@ export class SpectatorMotion {
   private eliminated?: number;
   private reactions = new Map<string, Reaction>();
 
-  update({ at, remaining, status, sample, impacts, occupied, reduced }: Frame) {
+  update({ at, remaining, status, allOut, sample, impacts, occupied, reduced }: Frame) {
     this.at = Math.max(this.at, at);
     this.quiet = reduced || status === "CANCELLED";
     if (this.quiet) this.reactions.clear();
@@ -85,7 +86,7 @@ export class SpectatorMotion {
     this.eliminated = Math.max(previous, count);
     const start = !this.started && remaining !== null && remaining <= 0;
     if (start) this.started = true;
-    const winner = status === "RESULT" && sample.complete && !this.announced;
+    const winner = status === "RESULT" && !allOut && sample.complete && !this.announced;
     if (winner || (first && status === "RESULT")) this.announced = true;
     if (first || this.quiet) return;
 

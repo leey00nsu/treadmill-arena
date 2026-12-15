@@ -6,14 +6,22 @@ import { simulateFall, type ExitState } from "../src/features/race-simulation/fa
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers.js";
 import {
   initializeRacePhysics,
-  simulateRace,
+  simulateRace as simulate,
+  type RaceInput,
   type RaceEntrant,
   type RaceSimulationResult,
 } from "../src/features/race-simulation/simulate-race.js";
+import { settleBet } from "../src/entities/betting/rules";
+import { springStrengthAtTick } from "../src/shared/replay/track";
 import { RaceStandings } from "../src/features/race-simulation/standings.js";
 import { getTrackSettings, raceTiming, trackHudAtTick } from "../src/features/race-simulation/track.js";
 
-const catalog = getBaseRacerSeedRows();
+// 특정 틱·접지 높이·배치에 고정된 과거 경기의 물리 회귀를 계속 검사한다.
+function simulateRace(input: RaceInput) {
+  return simulate({ ...input, trackConfig: getTrackSettings(input.track, "legacy") });
+}
+
+const catalog = getBaseRacerSeedRows("base");
 const brick = catalog.find(({ id }) => id === "brick")!;
 const seed = 42;
 
@@ -282,7 +290,7 @@ test("연장 상한에 남은 두 종은 종료 위치 순으로 입상하고 �
 
 test("다섯 트랙 모두 20초와 60초 경계를 포함한 모든 틱에서 경사를 유지하고 가속한다", () => {
   for (const fixture of trackFixtures) {
-    const settings = getTrackSettings(fixture.preset);
+    const settings = getTrackSettings(fixture.preset, "legacy");
     let previous = 0;
     for (let tick = 0; tick <= 5400; tick++) {
       const hud = trackHudAtTick(settings, tick);
@@ -309,7 +317,7 @@ const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
 test("3599/3600/3601 end ticks, later exits and same-tick exits use fixed ranking and event order", () => {
   const initial = [0, 0, 9, 28, 27, 26, 25, 24];
   for (const endTick of [3599, 3600, 3601]) {
-    const order = new RaceStandings(ids, initial, seed);
+    const order = new RaceStandings(ids, initial, seed, 5400);
     assert.equal(order.recordTick(200, [0, 0, 9, null, null, null, null, null]), false);
     assert.equal(order.recordTick(endTick - 1, [2, 7, -4, null, null, null, null, null]), false);
     assert.equal(order.recordTick(endTick, [-6, null, null, null, null, null, null, null]), true);
@@ -319,18 +327,18 @@ test("3599/3600/3601 end ticks, later exits and same-tick exits use fixed rankin
     assert.deepEqual(eliminations.map(({ racerId }) => racerId), ["d", "e", "f", "g", "h", "b", "c"]);
     assert.deepEqual(eliminations.slice(-2).map(({ tick, lastValidProgressMeters }) =>
       [tick, lastValidProgressMeters]), [[endTick, 7], [endTick, -4]]);
-    assert.equal(raceTiming(endTick).overtimeStartTick, endTick === 3601 ? 3600 : null);
+    assert.equal(raceTiming(endTick, 3).overtimeStartTick, endTick === 3601 ? 3600 : null);
   }
 });
 
 test("same-tick all-out and the 5399/5400 cap use last valid and final positions with fixed seeded ties", () => {
-  const allOut = new RaceStandings(ids, [9, 1, 8, 7, 6, 5, 4, 3], seed);
+  const allOut = new RaceStandings(ids, [9, 1, 8, 7, 6, 5, 4, 3], seed, 5400);
   assert.equal(allOut.recordTick(36, [1, 10, 8, 7, 6, 5, 4, 3]), false);
   assert.equal(allOut.recordTick(37, ids.map(() => null)), true);
   assert.deepEqual(allOut.result().rankings.map(({ racerId }) => racerId), ["b", "c", "d", "e", "f", "g", "h", "a"]);
 
   const cap = (order: string[], tieSeed: number) => {
-    const standings = new RaceStandings(order, ids.map(() => 0), tieSeed);
+    const standings = new RaceStandings(order, ids.map(() => 0), tieSeed, 5400);
     const progress = new Map([["a", 9], ["b", 1], ["c", 9], ["d", null], ["e", null], ["f", 9], ["g", 3], ["h", 9]]);
     assert.equal(standings.recordTick(3599, order.map(() => 0)), false);
     assert.equal(standings.recordTick(3600, order.map(() => 0)), false);
@@ -347,8 +355,8 @@ test("same-tick all-out and the 5399/5400 cap use last valid and final positions
   assert.deepEqual(result.rankings.map(({ rank }) => rank), ids.map((_, index) => index + 1));
   assert.ok(result.rankings.slice(0, 6).every(({ eliminatedAtTick }) => eliminatedAtTick === null));
   assert.deepEqual(result.eliminations.map(({ tick }) => tick), [5399, 5400]);
-  assert.equal(raceTiming(5400).simulationDurationSeconds, 90);
-  assert.equal(raceTiming(5400).viewingDurationSeconds, 70);
+  assert.equal(raceTiming(5400, 3).simulationDurationSeconds, 90);
+  assert.equal(raceTiming(5400, 3).viewingDurationSeconds, 70);
 });
 
 test("start rotations produce unit poses and invalid inputs reject before yielding a result", async () => {
@@ -489,7 +497,7 @@ test("모서리 정체·안쪽 반동·측면 이탈에서 60Hz 원점과 20Hz �
 
   for (const [kind, exit] of [["정체", front(0.05, 1)], ["반동", front(0.01, 3)], ["측면", side]] as const) {
     const isSide = kind === "측면";
-    const track = getTrackSettings(isSide ? "BRAWL" : "STANDARD");
+    const track = getTrackSettings(isSide ? "BRAWL" : "STANDARD", "legacy");
     const states: ReturnType<typeof motion>[] = [];
     const rejected: ReturnType<typeof motion>[] = [];
     let landed = false;
@@ -558,6 +566,49 @@ test("모서리 정체·안쪽 반동·측면 이탈에서 60Hz 원점과 20Hz �
       const previous = new Vector3().copy(fall.samples[i - 1].position);
       for (const alpha of [0.25, 0.5, 0.75]) outside(previous.clone().lerp(point, alpha));
       if (i < fall.samples.length - 1) close(point.distanceTo(states[sample.tick - 1].position), 0);
+    }
+  }
+});
+
+test("10,800틱의 복수 생존과 자연 종료는 마지막 진행 거리와 시드 순으로 판정한다", () => {
+  // 시드 42의 독립 셔플에서 거리 동점인 f, h, a, c 순이다.
+  const positions = [3, 1, 3, -1, 0, 3, 2, 3];
+  for (const end of [3601, 5401, 10800]) {
+    for (const count of [0, 1, 2]) {
+      const standings = new RaceStandings(ids, positions, 42, 10800);
+      assert.equal(standings.recordTick(end - 1, positions), false);
+      const remaining = ids.map((id, i) => ["f", "h"].slice(0, count).includes(id) ? positions[i] : null);
+      const finished = standings.recordTick(end, remaining);
+      assert.equal(finished, count <= 1 || end === 10800);
+      if (!finished) continue;
+      const { rankings, eliminations } = standings.result();
+      assert.equal(eliminations.length, 8 - count);
+      assert.equal(rankings.filter(r => r.eliminatedAtTick === null).length, count);
+      assert.deepEqual(rankings.map(r => r.racerId), ["f", "h", "a", "c", "g", "b", "e", "d"]);
+      assert.ok(eliminations.every(e => e.tick === end));
+      const paid = Object.fromEntries(rankings.map(({ racerId, rank }) => [racerId, settleBet(10, rank).payout]));
+      assert.deepEqual(paid, { f: 30, h: 20, a: 15, c: 10, g: 0, b: 0, e: 0, d: 0 });
+    }
+  }
+});
+
+test("출발부터 60초까지 v2와 같고 연장 속도는 끝까지 u16 범위 안이다", () => {
+  for (const preset of ["STANDARD", "STEEP_INCLINE", "HIGH_SPEED", "BRAWL", "SLIPPERY"] as const) {
+    const old = getTrackSettings(preset, "v2");
+    const track = getTrackSettings(preset);
+    assert.deepEqual([3600, 3601, 4200, 4799, 4800, 10800].map(tick => springStrengthAtTick(track, tick)),
+      [1, 1199 / 1200, 0.5, 1 / 1200, 0, 0]);
+    assert.equal(springStrengthAtTick(old, 5400), 1);
+    const start = preset === "HIGH_SPEED" ? 14 : preset === "SLIPPERY" ? 11.5 : 11;
+    for (let tick = 0; tick <= 10800; tick++) {
+      const hud = trackHudAtTick(track, tick);
+      if (tick <= 3600) assert.deepEqual(hud, trackHudAtTick(old, tick));
+      else {
+        const speed = start + (tick - 3600) / 150;
+        assert.ok(Math.abs(hud.beltSpeedMetersPerSecond - speed) < 1e-10);
+        assert.ok(hud.beltSpeedMetersPerSecond <= 65.535);
+        assert.equal(hud.inclineDegrees, old.startInclineDegrees);
+      }
     }
   }
 });

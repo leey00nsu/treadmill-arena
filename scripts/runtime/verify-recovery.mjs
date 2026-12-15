@@ -14,8 +14,9 @@ export async function assets(lab, race) {
     files[path] = hash(bytes);
     return bytes;
   }
-  await Promise.all(race.entries.map(async ({ glbUrl }) => {
-    assert.match(glbUrl, /^\/racers\/base\/[\w-]+\.glb$/);
+  await Promise.all(race.entries.map(async ({ racerId, glbUrl }) => {
+    assert.match(glbUrl, /^\/racers\/(base|arcade-v2)\/[\w-]+\.glb$/);
+    assert.equal(glbUrl.split("/").at(-1), racerId + ".glb");
     const data = await get(glbUrl);
     assert.equal(data.toString("ascii", 0, 4), "glTF");
     assert.equal(files[glbUrl], hash(await readFile("public" + glbUrl)));

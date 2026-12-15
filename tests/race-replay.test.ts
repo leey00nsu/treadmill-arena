@@ -123,10 +123,10 @@ test("viewing time selects the same poses, HUD and exact exit ticks through over
     assert.equal(state.frame.inclineDegrees, 1);
     assert.deepEqual(state.eliminations, exits.slice(0, count));
   }
-  assert.equal(viewingSecondsAtTick(4500), 65);
-  assert.equal(viewingSecondsAtTick(5400), 70);
+  assert.equal(viewingSecondsAtTick(4500, 3), 65);
+  assert.equal(viewingSecondsAtTick(5400, 3), 70);
   for (let tick = 0; tick <= 5400; tick++) {
-    assert.equal(simulationTickAtViewingTime(viewingSecondsAtTick(tick), 5400), tick);
+    assert.equal(simulationTickAtViewingTime(viewingSecondsAtTick(tick, 3), 5400, 3), tick);
   }
 });
 
@@ -194,14 +194,14 @@ test("decoder rejects malformed headers, forged counts, IDs, lengths, rotations 
   await assert.rejects(decodeReplayGzip(gzip));
 });
 
-test("ten 255-byte IDs at 90 seconds fit exactly and excess raw or inflated bytes are refused", async () => {
-  const maxBytes = 16 + 10 * 256 + 1801 * (4 + 10 * 14);
+test("ten 255-byte IDs at 180 seconds fit exactly and excess raw or inflated bytes are refused", async () => {
+  const maxBytes = 16 + 10 * 256 + 3601 * (4 + 10 * 14);
   const longIds = Array.from({ length: 10 }, (_, index) => String(index).repeat(255));
-  const raw = encodeReplay(fixture(5400, longIds));
+  const raw = encodeReplay({ ...fixture(10800, longIds), overtimePlaybackRate: 2, viewingDurationSeconds: 120 });
   assert.equal(raw.length, maxBytes);
   const decoded = await decodeReplayGzip(gzipSync(raw));
   assert.deepEqual(decoded.racerIds, longIds);
-  assert.equal(decoded.frames.at(-1)?.tick, 5400);
+  assert.equal(decoded.frames.at(-1)?.tick, 10800);
   const excess = new Uint8Array(maxBytes + 1);
   assert.throws(() => decodeReplay(excess), /size/);
   await assert.rejects(decodeReplayGzip(gzipSync(excess)), /decompression limit/);
@@ -239,4 +239,39 @@ test("기존·신규 낙하 JSON은 v1 ID 순서를 따르고 두 표기가 충�
     { ...current, falls: [{ ...fall, racerId: "unknown" }] },
     { ...current, falls: [{ ...fall, samples: [] }] },
   ]) assert.throws(() => decodeFalls(bad, replay), /낙하/);
+});
+
+test("세대별 연장 시계는 마지막 부분 프레임과 배속·상한을 함께 검증한다", () => {
+  for (const [rate, cap, version] of [[3, 5400, 1], [2, 10800, 2]]) {
+    for (let tick = 0; tick <= cap; tick++) {
+      const seconds = Math.min(tick, 3600) / 60 + Math.max(0, tick - 3600) / (60 * rate);
+      assert.ok(Math.abs(viewingSecondsAtTick(tick, rate) - seconds) < 1e-10);
+      assert.equal(simulationTickAtViewingTime(seconds, cap, rate), tick);
+    }
+    for (const end of [3599, 3600, 3601, 5399, 5400, 5401, 10799, 10800, 10801]) {
+      const data = { ...fixture(end), overtimePlaybackRate: rate,
+        viewingDurationSeconds: Math.min(end, 3600) / 60 + Math.max(0, end - 3600) / (60 * rate) };
+      if (end > cap) {
+        assert.throws(() => encodeReplay(data));
+        assert.throws(() => viewingSecondsAtTick(end, rate));
+        continue;
+      }
+      const bytes = encodeReplay(data);
+      assert.equal(bytes[4], version);
+      const replay = decodeReplay(bytes);
+      assert.equal(replay.frames.at(-1)?.tick, end);
+      assert.equal(replay.frames.length, Math.ceil(end / 3) + 1);
+      assert.equal(replay.overtimeStartTick, end > 3600 ? 3600 : null);
+      assert.ok(Math.abs(replay.viewingDurationSeconds - data.viewingDurationSeconds) < 1e-10);
+      for (const [offset, wrong] of [[4, 3], [4, 3 - version], [14, 5 - rate], [14, 4]]) {
+        const bad = bytes.slice();
+        bad[offset] = wrong;
+        assert.throws(() => decodeReplay(bad));
+      }
+      assert.throws(() => decodeReplay(bytes.subarray(0, -1)));
+    }
+  }
+  assert.equal(viewingSecondsAtTick(5400, 2), 75);
+  assert.equal(viewingSecondsAtTick(10800, 2), 120);
+  assert.throws(() => viewingSecondsAtTick(1, 4));
 });

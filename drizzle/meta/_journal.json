@@ -134,6 +134,27 @@
       "when": 1797325109994,
       "tag": "0018_announcer_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797343290838,
+      "tag": "0019_overtime_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797346374660,
+      "tag": "0020_all_out",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797348076625,
+      "tag": "0021_all_out_achievements",
+      "breakpoints": true
     }
   ]
 }

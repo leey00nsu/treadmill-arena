@@ -1,6 +1,6 @@
 type RacerCareerTotals = { totalRaces: number; totalWins: number };
 
-type FinishedRacerRace = { raceId: string; status: "FINISHED"; finishedAt: Date; finalRank: number };
+type FinishedRacerRace = { raceId: string; status: "FINISHED"; finishedAt: Date; finalRank: number | null };
 
 export type RacerRaceResult = FinishedRacerRace | {
   raceId: string;
@@ -18,7 +18,8 @@ export function projectRacerCareer(
   }
 
   const recentRaces = results
-    .filter((race) => race.status === "FINISHED")
+    .filter((race): race is FinishedRacerRace & { finalRank: number } =>
+      race.status === "FINISHED" && race.finalRank !== null)
     .sort((a, b) => {
       const byFinishedAt = b.finishedAt.getTime() - a.finishedAt.getTime();
       if (byFinishedAt !== 0) return byFinishedAt;

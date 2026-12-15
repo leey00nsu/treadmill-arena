@@ -21,7 +21,7 @@ import { getTrackSettings } from "../src/shared/replay/track";
 
 const { runRace }: typeof import("../src/features/race-simulation/server") =
   createRequire(import.meta.url)("../out/race/features/race-simulation/server.js");
-const input: RaceInput = { entrants: getBaseRacerSeedRows().slice(0, 8), track: "STANDARD", seed: 42 };
+const input: RaceInput = { entrants: getBaseRacerSeedRows().slice(0, 8), track: "STANDARD", seed: 0 };
 const first: Preparation = {
   input, raceId: "race", attempt: 1, trackConfig: getTrackSettings(input.track),
   monotonicDeadline: 4000, expiresAt: new Date(4000),
@@ -85,9 +85,10 @@ test.before(async () => {
 
 test("게시된 두 파일이 같은 출전자와 종료 틱의 워커 원본이고 연장도 관전 시간으로 끝난다", async (t) => {
   const { publisher, files, requests } = await storage(t);
-  for (const [seed, endTick, ms] of [[42, 2410, 40167], [9, 5059, 68106], [72, 5400, 70000]]) {
-    const job = { ...first, input: { ...input, seed } };
-    const output = seed === 42 ? original : await runRace(job.input);
+  for (const [seed, endTick, ms] of [[0, 3220, 53667], [52, 5174, 68745], [22, 5400, 70000]]) {
+    const trackConfig = getTrackSettings(input.track, "v2");
+    const job = { ...first, trackConfig, input: { ...input, trackConfig, seed } };
+    const output = await runRace(job.input);
     const prepare = publisher(async () => output);
     const { replayUrl, fallsUrl, result } = await prepare(job, 4000, AbortSignal.timeout(4000));
     const bytes = (url: string) => files.get(new URL(url).pathname.slice("/public/".length))!;
@@ -107,11 +108,13 @@ test("게시된 두 파일이 같은 출전자와 종료 틱의 워커 원본이
     const decoded = decodeFalls(published, replay);
     assert.deepEqual(decoded.falls, output.result.falls);
     assert.equal(decoded.collisions?.length, collisions.length);
-    assert.deepEqual(decoded.collisions?.[0], {
-      tick: collisions[0][0], racerId: replay.racerIds[collisions[0][1]],
-      target: { kind: "racer", racerId: replay.racerIds[collisions[0][2]] },
-      point: { x: collisions[0][3] / 100, y: collisions[0][4] / 100, z: collisions[0][5] / 100 },
-      strength100: collisions[0][6],
+    // 첫 충격이 레일일 수도 있으므로 실제 레이서끼리 부딪힌 행을 비교한다.
+    const index = collisions.findIndex(row => row[2] >= 0);
+    assert.ok(index >= 0);
+    const [tick, a, b, x, y, z, strength100] = collisions[index];
+    assert.deepEqual(decoded.collisions?.[index], {
+      tick, racerId: replay.racerIds[a], target: { kind: "racer", racerId: replay.racerIds[b] },
+      point: { x: x / 100, y: y / 100, z: z / 100 }, strength100,
     });
     assert.ok(!("propIds" in result) && result.falls.every((fall) => !("propId" in fall)));
     assert.deepEqual(result, prepared);
@@ -138,7 +141,13 @@ test("설정·출전 순서·시각·순위·탈락·낙하 또는 Gzip이 어�
     (data) => data.result.collisions!.reverse(),
     (data) => { data.result.collisions = [[1, 0, 8, 1, 2, 3, 150]]; },
     (data) => { data.result.collisions = [[1, 0, 1, 1, 2, 3, 29]]; },
-    (data) => { data.result.collisions = [[2409, 0, 1, 1, 2, 3, 150]]; },
+    (data) => {
+      // 경기 종료 전이지만 이미 탈락한 레이서와의 충돌은 허용하지 않는다.
+      const { racerId, tick } = data.result.eliminations[0];
+      const lane = data.result.racerIds.indexOf(racerId);
+      const other = lane === 0 ? 1 : 0;
+      data.result.collisions = [[tick + 1, Math.min(lane, other), Math.max(lane, other), 1, 2, 3, 150]];
+    },
     (data) => data.replayGzip[0]++,
   ];
   for (const defect of defects) {
@@ -225,7 +234,8 @@ for (const failure of ["워커", "PUT", "GET"]) {
       return original;
     });
     await loop.run(prepare);
-    assert.deepEqual(inputs, [input, input]);
+    const saved = { ...input, trackConfig: first.trackConfig };
+    assert.deepEqual(inputs, [saved, saved]);
     assert.deepEqual(loop.failed, [1]);
     assert.equal(loop.published.length, 1);
     const puts = requests.filter((request) => request.startsWith("PUT"));
@@ -323,10 +333,10 @@ test("충돌 기록이 없는 이전 워커도 두 파일과 기존 레이서 �
   assert.deepEqual(decodeFalls(json, result).falls, result.falls);
 });
 
-// 첫 탈락은 359틱이다. 그 전에 각 틱의 가능한 52쌍을 순서대로 채운다.
+// 첫 탈락 전에 각 틱의 가능한 52쌍을 순서대로 채운다.
 function withRows(count: number) {
   const collisions: CollisionRow[] = [];
-  for (let tick = 1; tick <= 358; tick++) {
+  for (let tick = 1; tick < original.result.eliminations[0].tick; tick++) {
     for (let a = 0; a < 8; a++) {
       for (let b = -3; b < 8; b++) {
         if (b >= 0 && b <= a) continue;
@@ -538,4 +548,36 @@ test("DB 종료·취소 24시간 경계와 미게시 파일 참조를 재확인�
   assert.equal(reads, 2);
   assert.deepEqual((await readdir(root)).sort(), [early, active, external, publishing, fresh, unknown, linked, extra, resumed].sort());
   assert.equal(await readFile(join(root, linked, "replay.gz"), "utf8"), "{}");
+});
+
+test("편성 시점의 설정만 워커에 전달하고 미등록 조합은 계산 전에 차단한다", async t => {
+  const { publisher, requests } = await storage(t);
+  const previous = getTrackSettings("STANDARD", "legacy");
+  const current = getTrackSettings("STANDARD");
+  let calls = 0;
+  const prepare = publisher(async (job, timeout, signal) => {
+    calls++;
+    assert.deepEqual(job.trackConfig, previous);
+    return runRace(job, timeout, signal);
+  });
+  const signal = AbortSignal.timeout(10000);
+  for (const trackConfig of [
+    { ...previous, beltFriction: current.beltFriction },
+    { ...current, beltFriction: previous.beltFriction },
+    { ...current, version: 99 } as unknown as typeof current,
+  ]) {
+    await assert.rejects(prepare({ ...first, trackConfig }, 4000, signal), /Invalid race track settings/);
+  }
+  await assert.rejects(prepare({ ...first, input: { ...input, trackConfig: previous } }, 4000, signal));
+  assert.equal(calls, 0);
+  assert.deepEqual(requests, []);
+  const older = getBaseRacerSeedRows("base");
+  const entrants = input.entrants.map((r, i) => {
+    const { mass, friction, restitution } = older[i];
+    return { ...r, mass, friction, restitution };
+  });
+  const { result } = await prepare({ ...first, input: { ...input, entrants }, trackConfig: previous }, 4000, signal);
+  assert.equal(calls, 1);
+  assert.deepEqual(result.track, previous);
+  assert.equal(result.endTick, 2131);
 });

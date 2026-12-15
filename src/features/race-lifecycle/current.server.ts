@@ -51,7 +51,7 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
       case when jsonb_typeof(r.announcer_plan) = 'object' then r.announcer_plan - 'rotation' end as "announcerPlan",
       (r.prepared_result ->> 'endTick')::integer as "endTick",
       r.prepared_result -> 'eliminations' as eliminations,
-      r.winner_racer_id as "winnerRacerId", r.finished_at as "finishedAt",
+      r.result_reason as "resultReason", r.winner_racer_id as "winnerRacerId", r.finished_at as "finishedAt",
       r.cancelled_at as "cancelledAt", r.cancel_reason as "cancelReason",
       (select json_agg(json_build_object(
         'racerId', e.racer_id, 'laneIndex', e.lane_index, 'snapshot', e.snapshot,
@@ -79,6 +79,7 @@ async function cheerSnapshot(client: Client | PoolClient, login: CheerLogin, rac
       r.id as "raceId", r.status, r.race_starts_at as "raceStartsAt", r.race_ends_at as "raceEndsAt",
       (r.prepared_result ->> 'endTick')::integer as "endTick",
       r.prepared_result -> 'eliminations' as eliminations,
+      (r.prepared_result ->> 'overtimePlaybackRate')::integer as "overtimePlaybackRate",
       exists(select 1 from race_entries where race_id=r.id and racer_id=$3) as entered
     from (values (1)) as anchor(n)
     left join session s on s.user_id=$1 and s.token=$2

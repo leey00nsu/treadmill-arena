@@ -16,6 +16,7 @@ test("career totals stay independent of the newest five finished results", () =>
   const at = (minute: string) => new Date(`2026-12-11T10:${minute}:00.000Z`);
   const results: readonly RacerRaceResult[] = [
     { raceId: "r01", status: "FINISHED", finishedAt: at("01"), finalRank: 7 },
+    { raceId: "void", status: "FINISHED", finishedAt: at("08"), finalRank: null },
     { raceId: "r08", status: "RACING", finishedAt: at("09"), finalRank: 1 },
     { raceId: "r06", status: "FINISHED", finishedAt: at("04"), finalRank: 6 },
     { raceId: "r02", status: "FINISHED", finishedAt: at("04"), finalRank: 2 },
@@ -37,6 +38,6 @@ test("career totals stay independent of the newest five finished results", () =>
     ],
   };
   assert.deepEqual(projectRacerCareer(totals, results), career);
-  assert.deepEqual(results.map(({ raceId }) => raceId), ["r01", "r08", "r06", "r02", "r07", "r04", "r05", "r03", "r09"]);
+  assert.deepEqual(results.map(({ raceId }) => raceId), ["r01", "void", "r08", "r06", "r02", "r07", "r04", "r05", "r03", "r09"]);
   assert.deepEqual(projectRacerCareer(totals), { ...career, recentRaces: [] });
 });

@@ -310,3 +310,34 @@ test("취소와 동작 줄이기는 진행 중인 반응까지 정지하고 지�
     for (const m of occupied) assert.deepEqual(cancelled.pose(m.key), still);
   }
 });
+
+test("전원 착지 후 KO를 지우고 반환을 확인한 같은 계정만 동전음을 한 번 듣는다", () => {
+  const out = { ...falling, now: 74_000, sample: { ...falling.sample, complete: true,
+    allOut: { kind: "allOut", at: 74_000 } as const } };
+  const refund = { ...out, now: 76_400, sample: { ...out.sample, allOut: { kind: "refund", at: 76_400 } as const } };
+  const pending = { scope: "owner", amount: null };
+  const confirmed = { scope: "owner", amount: 15 };
+  const events = new ArenaEvents();
+  events.read(racing);
+  assert.equal(events.read(falling)?.frame.kind, "knockout");
+  assert.equal(events.resultSound(falling.sample, falling.now, pending), undefined);
+  assert.equal(events.read(out), null);
+  assert.equal(events.resultSound(out.sample, out.now, pending), "all-out");
+  assert.equal(events.resultSound(out.sample, out.now + 1, confirmed), undefined);
+  events.read(refund);
+  assert.equal(events.resultSound(refund.sample, refund.now), undefined);
+  assert.equal(events.resultSound(refund.sample, refund.now, pending), undefined);
+  assert.equal(events.resultSound(refund.sample, refund.now, { ...confirmed, scope: "other" }), undefined);
+  assert.equal(events.resultSound(refund.sample, refund.now + 2000, confirmed), "refund-coin");
+  assert.equal(events.resultSound(refund.sample, refund.now + 2010, confirmed), undefined);
+  const join = new ArenaEvents();
+  join.read(out);
+  assert.equal(join.resultSound(out.sample, out.now, confirmed), undefined);
+  join.read(refund);
+  assert.equal(join.resultSound(refund.sample, refund.now, confirmed), undefined);
+  const reconnect = new ArenaEvents();
+  reconnect.read(out);
+  reconnect.resultSound(out.sample, out.now, pending);
+  reconnect.read({ ...refund, first: true });
+  assert.equal(reconnect.resultSound(refund.sample, refund.now, confirmed), undefined);
+});

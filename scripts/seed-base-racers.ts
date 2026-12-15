@@ -10,7 +10,7 @@ async function main() {
 
   const { db, close } = createDatabaseConnection(url);
   try {
-    await seedBaseRacers(db);
+    await seedBaseRacers(db, "seed");
   } finally {
     await close();
   }

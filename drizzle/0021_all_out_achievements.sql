@@ -1,0 +1,2 @@
+CREATE INDEX "achievement_activity_view_idx" ON "achievement_activity" USING btree ("source_id","user_id") WHERE "achievement_activity"."kind" = 'view';--> statement-breakpoint
+CREATE INDEX "races_all_out_idx" ON "races" USING btree ("id","finished_at") WHERE "races"."result_reason" = 'ALL_OUT';

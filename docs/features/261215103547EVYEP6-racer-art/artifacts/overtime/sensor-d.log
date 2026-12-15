@@ -1,0 +1,8 @@
+(node:86985) [THREE_CJS_DEPRECATED] DeprecationWarning: `require("three")` is deprecated and will be removed.
+Replace `const THREE = require("three")` with `import * as THREE from "three"`.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+STANDARD 3.8114722258434185e-7 inactive and hidden at 4800
+STEEP_INCLINE 4.4595296708614395e-7 inactive and hidden at 4800
+HIGH_SPEED 3.1175610093039827e-7 inactive and hidden at 4800
+BRAWL 3.8114722258434185e-7 inactive and hidden at 4800
+SLIPPERY 3.8114722258434185e-7 inactive and hidden at 4800

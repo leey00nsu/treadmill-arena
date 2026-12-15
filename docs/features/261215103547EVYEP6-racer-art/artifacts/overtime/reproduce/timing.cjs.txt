@@ -1,0 +1,56 @@
+'use strict'
+const {createHash}=require('node:crypto'),fs=require('node:fs'),http=require('node:http'),{once}=require('node:events'),assert=require('node:assert/strict')
+const root=__dirname,dir=fs.mkdtempSync(root+'/timing-volume-'),data=[]
+const server=http.createServer((req,res)=>{assert.match(req.url,/^\/api\/replays\/[a-f0-9-]+\/(replay\.gz|falls\.json)$/);res.end(fs.readFileSync(dir+req.url.slice(12)))})
+const sha=b=>createHash('sha256').update(b).digest('hex')
+const runs=name=>fs.readdirSync(name).filter(f=>f.endsWith('.jsonl')).flatMap(f=>fs.readFileSync(name+'/'+f,'utf8').trim().split('\n').map(JSON.parse))
+const tracks=require('./final/shared/replay/track').trackPresets
+const rows=require('./final/entities/racer/base-racers').getBaseRacerSeedRows('arcade-v2')
+const all=runs('final-paired'),old=runs('old-paired')
+const projected=tracks.flatMap(track=>{
+ const long=all.filter(r=>r.track===track&&r.oldSurvivors>1).sort((a,b)=>b.end-a.end||a.i-b.i)[0]
+ const regular=all.filter(r=>r.track===track&&r.oldEnd<=3600).sort((a,b)=>a.i-b.i)[0]
+ return [{sample:'regular',d:regular},{sample:'long',d:long}]
+})
+const trials=Object.fromEntries([...'ABCD'].map(k=>[k,runs(k)]))
+async function test({sample,d},build,round){
+ const {seed,lane,track,i}=d
+ const modulePath=build.length===1?'try'+build:build
+ const {createPublisher}=require('./'+modulePath+'/features/race-lifecycle/publication')
+ const {runRace}=require('./'+modulePath+'/features/race-simulation/server')
+ const trackConfig=require('./'+modulePath+'/shared/replay/track').getTrackSettings(track)
+ const input={track,seed,trackConfig,entrants:lane.map(id=>{
+  const {mass,friction,restitution,colliderData}=rows.find(r=>r.id===id)
+  return {id,mass,friction,restitution,colliderData}
+ })}
+ let output,workerMs
+ const publisher=createPublisher({RACE_STORAGE_MODE:'volume',RACE_VOLUME_DIR:dir,RACE_INTERNAL_ORIGIN:'http://127.0.0.1:'+server.address().port},async(...args)=>{
+  const begin=performance.now()
+  output=await runRace(...args)
+  workerMs=performance.now()-begin
+  return output
+ })
+ const start=performance.now()
+ const pub=await publisher.prepare({input,trackConfig},14000,AbortSignal.timeout(14000))
+ const prepMs=performance.now()-start
+ publisher.close()
+ const {result,replayGzip,timings}=output,gzipSHA256=sha(replayGzip)
+ const ref=build==='old'?old.find(r=>r.i===i):build==='final'?d:trials[build].find(r=>r.i===i)
+ if(ref)assert.equal(gzipSHA256,ref.gzipSHA256)
+ if(sample==='regular')assert.equal(result.endTick,d.oldEnd)
+ const record={round,sample,i,track,seed,build,end:result.endTick,...timings,workerMs,publicationMs:prepMs-workerMs,prepMs,bytes:replayGzip.length,fallBytes:fs.statSync(dir+pub.fallsUrl.slice(12)).size,gzipSHA256}
+ console.log(build,track,sample,round,prepMs.toFixed(2))
+ data.push(record)
+ fs.appendFileSync(root+'/timing.jsonl',JSON.stringify(record)+'\n')
+}
+async function main(){
+ server.listen(0,'127.0.0.1');await once(server,'listening')
+ fs.writeFileSync(root+'/timing.jsonl','')
+ for(const version of ['old','final'])await test(projected[0],version,0)
+ for(let round=1;round<=3;round++)for(const item of projected){
+  for(const build of (round+item.d.i)%2?['old','final']:['final','old'])await test(item,build,round)
+ }
+ for(const item of projected.filter(d=>d.sample==='long'))for(const build of 'ABCD')await test(item,build,1)
+ assert.equal(data.length,82)
+}
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close())

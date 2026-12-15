@@ -1,0 +1,334 @@
+[
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초",
+        "출전 레이서"
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초",
+        "출전 레이서"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "duration": 70000,
+      "winner": "콜라 캔",
+      "eliminations": 6,
+      "announcements": [
+        60006
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초"
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "duration": 70000,
+      "winner": "콜라 캔",
+      "eliminations": 6,
+      "announcements": [
+        60006
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초",
+        "출전 레이서"
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초",
+        "출전 레이서"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "duration": 69467,
+      "winner": "미니카",
+      "eliminations": 7,
+      "announcements": [
+        60009
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초"
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "duration": 69467,
+      "winner": "미니카",
+      "eliminations": 7,
+      "announcements": [
+        60009
+      ]
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "preview",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "tick": 4200,
+      "hud": "15.00 m/s"
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초",
+        "출전 레이서"
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초",
+        "출전 레이서"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 3,
+    "values": {
+      "duration": 70000,
+      "winner": "콜라 캔",
+      "eliminations": 6,
+      "announcements": [
+        60006
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초"
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 3,
+    "values": {
+      "duration": 70000,
+      "winner": "콜라 캔",
+      "eliminations": 6,
+      "announcements": [
+        60006
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초",
+        "출전 레이서"
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초",
+        "출전 레이서"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 390,
+    "kind": "arena",
+    "id": 2,
+    "values": {
+      "duration": 69467,
+      "winner": "미니카",
+      "eliminations": 7,
+      "announcements": [
+        60009
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "elapsed": 61,
+      "clock": "RAF with real 2-second advance from 59, mocked server",
+      "phase": [
+        "경기 진행 중 · 61초"
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "join": true,
+      "status": [
+        "경기 진행 중 · 65초"
+      ],
+      "visible": true
+    }
+  },
+  {
+    "width": 390,
+    "kind": "home",
+    "id": 2,
+    "values": {
+      "duration": 69467,
+      "winner": "미니카",
+      "eliminations": 7,
+      "announcements": [
+        60009
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "kind": "preview",
+    "id": 2,
+    "values": {
+      "elapsed": 65,
+      "tick": 4200,
+      "hud": "15.00 m/s"
+    }
+  }
+]

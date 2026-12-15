@@ -1,11 +1,11 @@
 import type { CollisionRow } from "../replay/collisions";
-import { DISPLAY_MS, REGULATION_END_TICK, viewingSecondsAtTick } from "../replay/timing";
+import { ALL_OUT_MS, DISPLAY_MS, REGULATION_END_TICK, viewingMsAtTick, viewingSecondsAtTick } from "../replay/timing";
 import { announcerGaps, announcerLines as lines, countdownSegments, racerCalls, type AnnouncerClip } from "./catalog";
 import { createRotation, type AnnouncerRotation } from "./rotation";
 
 export const ANNOUNCER_VERSION = 1;
 export const announcementPriority = {
-  winner: 6, raceStart: 5, countdown: 5, overtime: 5,
+  allOut: 6, refund: 6, winner: 6, raceStart: 5, countdown: 5, overtime: 5,
   finalTwo: 4, group: 4, elimination: 3, finalThree: 3, impact: 2, atmosphere: 1,
   bettingOpen: 3, tenSecondsLeft: 3, bettingClosed: 3,
 } as const;
@@ -41,6 +41,7 @@ type PublishedRace = {
   publishedAt: number;
   raceStartsAt: number;
   endTick: number;
+  overtimePlaybackRate: number;
   racerCount: number;
   eliminations: readonly Out[];
   impactTicks: readonly number[];
@@ -52,12 +53,12 @@ export function maxImpactTicks(rows: readonly CollisionRow[] = []) {
   return [...ticks].sort((a, b) => a - b);
 }
 
-export function eliminationGroups(events: readonly Out[]) {
+export function eliminationGroups(events: readonly Out[], rate: number) {
   const groups: { first: Out; last: Out; size: number; through: number }[] = [];
   for (const [index, event] of events.entries()) {
     const group = groups.at(-1);
     // The window stays anchored at the first event and includes the full second.
-    if (!group || viewingSecondsAtTick(event.tick) - viewingSecondsAtTick(group.first.tick) > 1 + 1e-10) {
+    if (!group || viewingSecondsAtTick(event.tick, rate) - viewingSecondsAtTick(group.first.tick, rate) > 1 + 1e-10) {
       groups.push({ first: event, last: event, size: 1, through: index + 1 });
     } else {
       group.size++;
@@ -68,8 +69,8 @@ export function eliminationGroups(events: readonly Out[]) {
   return groups;
 }
 
-export function matchesGroupSize(events: readonly Out[], tick: number | undefined, clipId: string) {
-  const group = eliminationGroups(events).find(item => item.last.tick === tick);
+export function matchesGroupSize(events: readonly Out[], tick: number | undefined, clipId: string, rate: number) {
+  const group = eliminationGroups(events, rate).find(item => item.last.tick === tick);
   return !!group && group.size >= 2 && (group.size === 2 || clipId !== lines.doubleElimination[0].id);
 }
 
@@ -104,7 +105,7 @@ function extend(plan: AnnouncerPlan, phase: AnnouncerPlan["phase"]) {
       at, deadline, ...audio, ...(tick !== undefined && { tick }),
     });
   }
-  function single(kind: "bettingOpen" | "tenSecondsLeft" | "raceStart" | "overtime" | "impact" | "atmosphere",
+  function single(kind: "allOut" | "refund" | "bettingOpen" | "tenSecondsLeft" | "raceStart" | "overtime" | "impact" | "atmosphere",
     at: number, deadline: number, tick?: number) {
     const line = pick(kind, clip => durationMs(clip) <= deadline - at);
     if (!line) return;
@@ -130,19 +131,16 @@ export function planBetting(
 }
 
 const quietMs = 8000;
-const regulationMs = viewingSecondsAtTick(REGULATION_END_TICK) * 1000;
 
 export function planRace(previous: AnnouncerPlan, race: PublishedRace): AnnouncerPlan {
   if (previous.phase !== "betting") return previous;
   const { raceStartsAt: start, endTick, racerCount } = race;
   const { plan, add, single, pick } = extend(previous, "running");
   const { cues } = plan;
-  const atTick = (tick: number) => {
-    const ms = viewingSecondsAtTick(tick) * 1000;
-    return start + Math.ceil(ms - ms * Number.EPSILON);
-  };
+  const atTick = (tick: number) => start + viewingMsAtTick(tick, race.overtimePlaybackRate);
+  const regulationEnd = atTick(REGULATION_END_TICK);
   const end = atTick(endTick);
-  const groups = eliminationGroups(race.eliminations);
+  const groups = eliminationGroups(race.eliminations, race.overtimePlaybackRate);
   const milestone = (tick: number) => {
     const next = groups.find(group => group.last.tick > tick && [2, 3].includes(racerCount - group.through));
     return next ? atTick(next.last.tick) : end;
@@ -215,7 +213,7 @@ export function planRace(previous: AnnouncerPlan, race: PublishedRace): Announce
     const at = atTick(tick);
     const next = groups.find(group => group.last.tick >= tick);
     const boundary = (time: number, group: typeof next) => Math.min(end,
-      group ? atTick(group.last.tick) : end, time <= start + regulationMs ? start + regulationMs : end);
+      group ? atTick(group.last.tick) : end, time <= regulationEnd ? regulationEnd : end);
     quietUntil = Math.max(quietUntil, freeAt() + quietMs);
     while (quietUntil < at && (!next || quietUntil < atTick(next.first.tick))) {
       const mood = single("atmosphere", quietUntil, boundary(quietUntil, next));
@@ -237,10 +235,19 @@ export function planRace(previous: AnnouncerPlan, race: PublishedRace): Announce
   return plan;
 }
 
-export function planResult(previous: AnnouncerPlan, { raceEndsAt, winnerRacerId }: {
-  raceEndsAt: number; winnerRacerId: string | null;
+export function planResult(previous: AnnouncerPlan, { raceEndsAt, winnerRacerId, allOutAt }: {
+  raceEndsAt: number; winnerRacerId: string | null; allOutAt?: number;
 }): AnnouncerPlan {
-  if (previous.phase !== "running" || !winnerRacerId) return previous;
+  if (previous.phase !== "running") return previous;
+  // A missing winner by itself never authorizes a refund announcement.
+  if (!winnerRacerId) {
+    if (allOutAt === undefined) return previous;
+    const { plan, single } = extend(previous, "result");
+    const refundAt = allOutAt + ALL_OUT_MS;
+    single("allOut", allOutAt, refundAt);
+    single("refund", refundAt, raceEndsAt + DISPLAY_MS);
+    return plan;
+  }
   const name = racerCalls.get(winnerRacerId)?.win;
   if (!name) return previous;
   const { plan, add, pick } = extend(previous, "result");

@@ -14,7 +14,7 @@ export async function getBaseRacerCatalog(db: ReturnType<typeof createDatabaseCo
       select json_agg(recent) from (
         select r.id as "raceId", r.finished_at as "finishedAt", e.final_rank as "finalRank"
         from ${raceEntries} e join ${races} r on r.id = e.race_id
-        where e.racer_id = "racers"."id" and r.status = 'FINISHED'
+        where e.racer_id = "racers"."id" and r.status = 'FINISHED' and r.result_reason is null and e.final_rank is not null
         order by r.finished_at desc, r.id asc limit 5
       ) recent
     )`,

@@ -1,0 +1,150 @@
+[
+  {
+    "width": 1280,
+    "kind": "events",
+    "id": 3,
+    "values": {
+      "name": "청테이프",
+      "ms": 64450,
+      "first": "64.45초",
+      "enabledAtMinus300": true,
+      "disabled": true,
+      "voice": [
+        [
+          2006,
+          1,
+          1.29,
+          1.29
+        ]
+      ],
+      "cue": {
+        "kind": "overtime",
+        "key": "31664b98-ed7e-4177-a960-e072fded0067:overtime:1797343892343",
+        "priority": 5,
+        "at": 1797343892343,
+        "deadline": 1797343897093,
+        "duration": 1.29,
+        "tick": 3601,
+        "parts": [
+          {
+            "clipId": "extra-3",
+            "offset": 0,
+            "duration": 1.29,
+            "delay": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "width": 1280,
+    "kind": "events",
+    "id": 2,
+    "values": {
+      "name": "수박",
+      "ms": 67634,
+      "first": "67.63초",
+      "enabledAtMinus300": true,
+      "disabled": true,
+      "voice": [
+        [
+          2009,
+          1,
+          2.23,
+          2.23
+        ]
+      ],
+      "cue": {
+        "kind": "overtime",
+        "key": "d778acbc-1b2f-4e04-818c-7eb4543c8eb6:overtime:1797343907899",
+        "priority": 5,
+        "at": 1797343907899,
+        "deadline": 1797343916124,
+        "duration": 2.23,
+        "tick": 3601,
+        "parts": [
+          {
+            "clipId": "extra-2",
+            "offset": 0,
+            "duration": 2.23,
+            "delay": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "width": 390,
+    "kind": "events",
+    "id": 3,
+    "values": {
+      "name": "청테이프",
+      "ms": 64450,
+      "first": "64.45초",
+      "enabledAtMinus300": true,
+      "disabled": true,
+      "voice": [
+        [
+          2006,
+          1,
+          1.29,
+          1.29
+        ]
+      ],
+      "cue": {
+        "kind": "overtime",
+        "key": "31664b98-ed7e-4177-a960-e072fded0067:overtime:1797343892343",
+        "priority": 5,
+        "at": 1797343892343,
+        "deadline": 1797343897093,
+        "duration": 1.29,
+        "tick": 3601,
+        "parts": [
+          {
+            "clipId": "extra-3",
+            "offset": 0,
+            "duration": 1.29,
+            "delay": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "width": 390,
+    "kind": "events",
+    "id": 2,
+    "values": {
+      "name": "수박",
+      "ms": 67634,
+      "first": "67.63초",
+      "enabledAtMinus300": true,
+      "disabled": true,
+      "voice": [
+        [
+          2009,
+          1,
+          2.23,
+          2.23
+        ]
+      ],
+      "cue": {
+        "kind": "overtime",
+        "key": "d778acbc-1b2f-4e04-818c-7eb4543c8eb6:overtime:1797343907899",
+        "priority": 5,
+        "at": 1797343907899,
+        "deadline": 1797343916124,
+        "duration": 2.23,
+        "tick": 3601,
+        "parts": [
+          {
+            "clipId": "extra-2",
+            "offset": 0,
+            "duration": 2.23,
+            "delay": 0
+          }
+        ]
+      }
+    }
+  }
+]

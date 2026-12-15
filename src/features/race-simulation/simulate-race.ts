@@ -1,5 +1,6 @@
 import RAPIER, { type World } from "@dimforge/rapier3d-compat";
 import { reboundAtLip, driveBelt, GRAVITY_METERS_PER_SECOND_SQUARED, TRACK_THICKNESS_METERS } from "./belt.js";
+import { overtimeRate, resolveTrackSettings, springStrengthAtTick } from "../../shared/replay/track";
 import { BUMPER, LEFT_RAIL, RIGHT_RAIL } from "../../shared/replay/collisions.js";
 import { CollisionRecorder, recordContacts } from "./collisions.js";
 import { createEntrants, validateRaceInput } from "./entrants.js";
@@ -16,7 +17,7 @@ import {
   RAIL_WIDTH_METERS,
   PHYSICS_TICKS_PER_SECOND,
   raceTiming,
-  RACE_TICK_CAP,
+  tickCap,
   trackHudAtTick,
   type TrackSettings,
 } from "./track.js";
@@ -38,7 +39,9 @@ export async function initializeRacePhysics(): Promise<void> {
 
 export async function simulateRace(input: RaceInput): Promise<RaceSimulationResult> {
   validateRaceInput(input);
-  const track = getTrackSettings(input.track);
+  const track = input.trackConfig === undefined
+    ? getTrackSettings(input.track)
+    : resolveTrackSettings(input.track, input.trackConfig);
   await initializeRacePhysics();
 
   const world = new RAPIER.World({ x: 0, y: -GRAVITY_METERS_PER_SECOND_SQUARED, z: 0 });
@@ -85,7 +88,9 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
   entrants.forEach(({ collider }, i) => indices.set(collider.handle, i));
   const recorder = new CollisionRecorder(entrants.map(({ mass }) => mass));
   const initialProgress = entrants.map(({ body }) => dot(body.translation(), axes.forward));
-  const standings = new RaceStandings(racerIds, initialProgress, input.seed);
+  const rate = overtimeRate(track);
+  const cap = tickCap(rate);
+  const standings = new RaceStandings(racerIds, initialProgress, input.seed, cap);
 
   const exits: ExitState[] = [];
   const frames: RaceFrame[] = [];
@@ -95,11 +100,12 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
   saveFrame(0);
 
   let endTick = 0;
-  for (let tick = 1; tick <= RACE_TICK_CAP; tick += 1) {
+  for (let tick = 1; tick <= cap; tick += 1) {
     hud = trackHudAtTick(track, tick);
+    const strength = springStrengthAtTick(track, tick);
     for (const [index, entrant] of entrants.entries()) {
       if (!entrant.exitPose) {
-        const rebound = reboundAtLip(entrant, lip, axes);
+        const rebound = reboundAtLip(entrant, lip, axes, strength);
         if (rebound) recorder.record(tick, index, BUMPER, rebound);
         driveBelt(entrant, surface, axes, hud.beltSpeedMetersPerSecond, track.beltFriction, TIMESTEP);
       }
@@ -136,5 +142,5 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
 
   const result = standings.result();
   const falls = exits.map((exit) => simulateFall(exit, track));
-  return { track, racerIds, frames, ...raceTiming(endTick), ...result, falls, collisions: recorder.finish() };
+  return { track, racerIds, frames, ...raceTiming(endTick, rate), ...result, falls, collisions: recorder.finish() };
 }

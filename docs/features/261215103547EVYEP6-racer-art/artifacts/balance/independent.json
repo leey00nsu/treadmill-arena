@@ -1,0 +1,14 @@
+{
+  "passAll": true,
+  "rawSHA256": "6fb5a35d32e11feec3e113ecfe1681d362d66a4506b92b4c0b3f918efb9fa750",
+  "uniqueTrackSeed": 12000,
+  "uniqueTrackLineup": 12000,
+  "positionsChecked": 504,
+  "each": 200,
+  "starts": 100800,
+  "rankingRows": 12000,
+  "racerSummaries": 72,
+  "timeSummaries": 6,
+  "laneSummaries": 42,
+  "replayHashPairs": 25
+}

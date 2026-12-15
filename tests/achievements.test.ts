@@ -98,32 +98,35 @@ const expected: Record<AchievementCategory, Expected[]> = {
     ["speeding", "과속 단속", "rare", 1], ["waterproof", "방수 불가", "rare", 1],
     ["noodle-time", "3분은 너무 길어", "rare", 1], ["rolling", "데굴데굴", "epic", 1],
     ["taste", "취향 확실", "epic", 1], ["secret", "비밀 수집가", "legendary", 5, "rainbow-duck", "무지개 러버덕"],
+    ["empty-track", "아무도 없었다", "epic", 1, undefined, "유일한 목격자"],
+    ["close-call", "구사일생", "legendary", 1, "winged-ghost", "천사 유령"],
+    ["divine-aid", "하늘이 도왔다", "legendary", 1, undefined, "신의 가호"],
   ],
 };
 
-test("112 goals in 8 groups, 90 titles and 22 avatars with permanent unique IDs", () => {
-  assert.equal(achievements.length, 112);
-  assert.equal(achievementById.size, 112);
+test("115 goals in 8 groups, 92 titles and 23 avatars with permanent unique IDs", () => {
+  assert.equal(achievements.length, 115);
+  assert.equal(achievementById.size, 115);
   assert.deepEqual(getBaseRacerSeedRows().map(r => [r.id, r.name]).sort(), clubs.map(([id, name]) => [id, name]).sort());
   for (const [category, rows] of Object.entries(expected)) {
     const group = achievements.filter(a => a.category === category);
     assert.deepEqual(group.map(a => a.id), rows.map(([id]) => id));
-    for (const [id, name, grade, target, avatarKey, avatarName, avatarGrade] of rows) {
+    for (const [id, name, grade, target, avatarKey, rewardName, avatarGrade] of rows) {
       const a = achievementById.get(id)!;
       assert.deepEqual([a.name, a.grade, a.target], [name, grade, target]);
       assert.ok(a.condition.length > 0);
       const gift = avatarKey
-        ? ["avatar-" + avatarKey, "avatar", avatarName ?? name, avatarGrade ?? grade]
-        : ["title-" + id, "title", name, grade];
+        ? ["avatar-" + avatarKey, "avatar", rewardName ?? name, avatarGrade ?? grade]
+        : ["title-" + id, "title", rewardName ?? name, grade];
       assert.deepEqual(a.rewards.map(r => [r.id, r.kind, r.name, r.grade]), [gift]);
       assert.equal(a.rewards[0].condition, a.condition);
     }
   }
   const rewards = achievements.flatMap(a => a.rewards);
-  assert.equal(rewards.length, 112);
-  assert.equal(rewardById.size, 112);
-  assert.equal(rewards.filter(r => r.kind === "avatar").length, 22);
-  assert.equal(rewards.filter(r => r.kind === "title").length, 90);
+  assert.equal(rewards.length, 115);
+  assert.equal(rewardById.size, 115);
+  assert.equal(rewards.filter(r => r.kind === "avatar").length, 23);
+  assert.equal(rewards.filter(r => r.kind === "title").length, 92);
   assert.ok(rewards.every(r => r.source === "achievement" && !("price" in r)));
 });
 
@@ -145,8 +148,8 @@ test("19 existing preview IDs and grades remain intact, unreleased and locked it
     assert.ok(!rewardById.has(item.id));
   }
   const visible = visibleAchievements(new Set());
-  assert.equal(visible.length, 112);
-  assert.deepEqual(visible.filter(a => a.category === "hidden"), Array(10).fill({ category: "hidden", locked: true }));
+  assert.equal(visible.length, 115);
+  assert.deepEqual(visible.filter(a => a.category === "hidden"), Array(13).fill({ category: "hidden", locked: true }));
   const unlocked = visibleAchievements(new Set(["sliding"])).filter(a => a.category === "hidden" && "id" in a);
   assert.deepEqual(unlocked, [achievementById.get("sliding")]);
   const publicData = JSON.stringify([publicCatalog, visible]);
@@ -192,7 +195,7 @@ function account(owned: AchievementContext["owned"] = free, completed: string[] 
 
 function bet(rank: number, racer = "watermelon", options: Partial<SettledPrediction> = {}): SettledPrediction {
   return {
-    type: "settlement", track: "STANDARD", endTick: 900, amount: 5, receipts: [{ allIn: false, amount: 5 }],
+    type: "settlement", track: "STANDARD", endTick: 900, overtimePlaybackRate: 2, amount: 5, receipts: [{ allIn: false, amount: 5 }],
     balanceAfter: 20, hasPendingBet: false, firstEquipment: null, entryId: "pick",
     entries: [
       { id: "other", racerId: racer === "brick" ? "egg" : "brick", finalRank: rank === 1 ? 2 : 1,
@@ -324,15 +327,29 @@ test("all 12 different racers, all 5 tracks, and five wins on each track", () =>
   assert.equal(b.value("terrain"), 5);
 });
 
-test("regulation, overtime and the simulation tick cap require a winning racer", () => {
+test("뉴턴도 놀랐다는 편성 배속으로 연장 9초가 지난 공식 1위만 인정한다", () => {
+  for (const [overtimePlaybackRate, limit] of [[2, 4680], [3, 5220]] as const) {
+    for (const endTick of [4679, 4680, 4681, 5219, 5220, 5221, 5400]) {
+      const check = account();
+      const at = (rank: number) => bet(rank, "egg", { endTick, overtimePlaybackRate });
+      for (const rank of [2, 3, 4, 5]) check.send(at(rank));
+      check.send({ type: "refund", balanceAfter: 10 });
+      check.missing("newton-limit");
+      assert.equal(check.send(at(1)).includes("newton-limit"), endTick >= limit, `${overtimePlaybackRate}× ${endTick}`);
+      assert.ok(!check.send(at(1)).includes("newton-limit"));
+    }
+  }
+});
+
+test("regulation and shorter overtime wins still count toward their own goals", () => {
   const a = account();
   const at = (endTick: number, rank = 1) => bet(rank, "egg", { endTick });
   a.send(at(5400, 2));
   a.send(at(3600));
   a.boundary("overtime", at(3601));
-  a.send(at(5399), 8);
+  a.send(at(4679), 8);
   a.missing("survivor", "newton-limit");
-  assert.deepEqual(a.send(at(5400)), ["survivor", "newton-limit"]);
+  assert.deepEqual(a.send(at(4680)), ["survivor", "newton-limit"]);
 });
 
 test("bankruptcy needs a loss, no pending stake and zero balance, independent of relief", () => {
@@ -572,4 +589,18 @@ test("only ten completed broadcasts unlock the permanent broadcaster title once"
   a.boundary("broadcaster", { type: "marquee" });
   assert.deepEqual(a.send({ type: "marquee" }), []);
   assert.equal(a.value("broadcaster"), 10);
+});
+
+test("ALL OUT facts combine with other secrets without counting a second view or a win", () => {
+  const a = account(free, ["heavy", "speeding"]);
+  assert.deepEqual(a.send({ type: "view" }), []);
+  assert.deepEqual(a.send({ type: "refund", balanceAfter: 20 }), []);
+  assert.deepEqual(a.send({ type: "all-out-view" }), ["empty-track"]);
+  assert.equal(a.value("witness"), 1);
+  const refund = { type: "refund", balanceAfter: 15, allOut: { raceId: "round", amount: 15, allIn: true } } as const;
+  assert.deepEqual(a.send(refund), ["close-call", "divine-aid", "secret"]);
+  assert.deepEqual(a.send(refund), []);
+  assert.deepEqual(a.send({ type: "all-out-refund", allIn: true }), []);
+  assert.equal(a.value("saver"), 15);
+  a.missing("all-in", "intuition", "life-jacket", "break-even");
 });

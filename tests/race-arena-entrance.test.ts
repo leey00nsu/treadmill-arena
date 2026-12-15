@@ -96,7 +96,7 @@ test("고정 서버 리플레이의 출발 경계와 순위·기록·충돌·탈
   const result = await simulateRace({ entrants: catalog.slice(0, 10), track: "BRAWL", seed: 43 });
   const gz = encodeReplayGzip(result);
   const replay = await decodeReplayGzip(gz);
-  const timing = raceTiming(result.endTick);
+  const timing = raceTiming(result.endTick, 2);
   const start = 63_000;
   const snapshot = {
     ...race, status: "RESULT", sequence: 5, bettingOpen: false, raceStartsAt: iso(start),

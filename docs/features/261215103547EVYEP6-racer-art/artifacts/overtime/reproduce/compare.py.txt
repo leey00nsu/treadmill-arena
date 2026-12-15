@@ -1,0 +1,10 @@
+from audit import *
+out=json.load(open('trials.json'))
+for k,d in out.items():
+ c=d['ALL']
+ print(k, 'n',c['n'],'forced',c['forced'],'allout',c['allOut'],'view',c['viewSeconds'],'changed winner',c.get('changedWinner'),'rank',c.get('changedRank'))
+ if k=='old':continue
+ for field in ('winPct','payoutP'):
+  for tracks in [['ALL'],[t for t in d if t not in ['ALL','cost']]]:
+   delta=[abs(v[field]-out['old'][t]['racers'][id][field])*v['n'] for t in tracks for id,v in d[t]['racers'].items()]
+   print(field,tracks[0],sum(delta)/sum(v['n'] for t in tracks for v in d[t]['racers'].values()))

@@ -92,7 +92,8 @@ async function applyActivity(tx: WalletTransaction, row: typeof activity.$inferS
   // Versions 1 and 2 lack the golden flag and counter. Their pending
   // reactions are free and the new counter starts at zero.
   // Version 3 has no marquee activities. Its missing counter also starts at zero.
-  const compatible = (v: number) => v === 1 || v === 2 || v === 3 || v === version;
+  // Version 5 retains the same settlement timing and progress shape.
+  const compatible = (v: number) => Number.isInteger(v) && v >= 1 && v <= version;
   if (!payload || payload.event.type !== row.kind || !compatible(row.version) ||
       (previous && (!compatible(previous.version) || BigInt(previous.state.sequence) >= row.id))) {
     throw new Error("Incompatible achievement input");
@@ -107,7 +108,7 @@ async function applyActivity(tx: WalletTransaction, row: typeof activity.$inferS
   });
   const { progress, unlocked } = advanceAchievements(
     previous?.state ?? initialAchievementProgress(), payload.event, {
-      sequence: row.id.toString(),
+      sequence: row.id.toString(), activityVersion: row.version,
       completed: [...state.completed],
       disabledAt: state.disabledAt, occurredAt,
       purchaseId: row.kind === "purchase" ? row.sourceId : undefined,

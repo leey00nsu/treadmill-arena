@@ -1,14 +1,11 @@
-import Image from "next/image";
+import { RacerThumbnail } from "@/entities/racer/thumbnail";
 import { useEffect, useRef, useState } from "react";
 import type { GalleryRacer } from "@/entities/racer/gallery";
-import thumbnail from "@/entities/racer/thumbnail.module.css";
 import styles from "./gallery.module.css";
 
 export function Thumbnail({ racer }: { racer: GalleryRacer }) {
   return (
-    <span className={`${thumbnail.art} ${styles.thumb}`} data-racer={racer.id}>
-      <Image unoptimized width={160} height={160} src={racer.thumbnailUrl} alt="" draggable={false} />
-    </span>
+    <RacerThumbnail id={racer.id} src={racer.thumbnailUrl} size={160} className={styles.thumb} />
   );
 }
 

@@ -137,16 +137,19 @@ function historyQuery(tx: WalletTransaction, userId: string, filter?: SQL) {
     raceId: bets.raceId, roundNumber: races.roundNumber, racerId: raceEntries.racerId,
     name: sql<string>`${raceEntries.snapshot}->>'name'`,
     amount: bets.amount, status: bets.status, payout: bets.payout, settledAt: bets.settledAt,
-    finalRank: sql<number | null>`case when ${races.status} = 'FINISHED' and ${races.finishedAt} <= now()
+    resultReason: sql<"ALL_OUT" | null>`case when ${races.status} = 'FINISHED' and ${races.finishedAt} <= now()
+      then ${races.resultReason} end`,
+    finalRank: sql<number | null>`case when ${races.status} = 'FINISHED' and ${races.resultReason} is null and ${races.finishedAt} <= now()
       then ${raceEntries.finalRank} end`,
   }).from(bets).innerJoin(races, eq(races.id, bets.raceId))
     .innerJoin(raceEntries, eq(raceEntries.id, bets.entryId))
     .where(and(eq(bets.userId, userId), filter)).orderBy(desc(races.roundNumber));
 }
 
-function historyItem({ finalRank, ...bet }: Awaited<ReturnType<typeof historyQuery>>[number]) {
+function historyItem({ finalRank, resultReason, ...bet }: Awaited<ReturnType<typeof historyQuery>>[number]) {
   return {
     ...bet, net: bet.payout === null ? null : bet.payout - bet.amount,
+    ...(resultReason && { resultReason }),
     ...(finalRank === null ? {} : { finalRank }),
   };
 }

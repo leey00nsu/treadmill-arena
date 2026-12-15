@@ -1,0 +1,70 @@
+.result {
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  text-align: center;
+  container-type: inline-size;
+}
+.result[data-home="false"] {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, #10090a66, transparent 75%);
+}
+.banner {
+  --accent: #ff5454;
+  color: var(--pixel-ink);
+  line-height: 1.15;
+  font-size: clamp(15px, 4.6cqw, 32px);
+  text-shadow: 0 .1em #000, -.06em 0 #000, .06em 0 #000, 0 -.06em #000;
+}
+.banner strong {
+  display: block;
+  color: var(--accent);
+  font-size: 2.6em;
+  line-height: 1;
+  text-shadow: 0 .065em #9d202c, 0 .12em #280a12, .05em .12em #100709,
+    -.045em .1em #100709, .045em 0 #100709, -.045em 0 #100709, 0 -.045em #100709;
+}
+.banner[data-phase="refund"] strong { color: var(--pixel-ink); font-size: 2.12em; }
+.banner > span {
+  display: flex;
+  gap: .5em;
+  align-items: center;
+  justify-content: center;
+  margin: .65em auto 0;
+  padding: .16em .7em .24em;
+  background: #0c0709ed;
+  box-shadow: 0 3px var(--accent);
+  width: fit-content;
+}
+.banner > span::before, .banner > span::after {
+  content: "";
+  width: 1.2em;
+  height: .46em;
+  transform: skewX(-28deg);
+  background: repeating-linear-gradient(to right, var(--accent) 0 .25em, transparent .25em .45em);
+}
+.receipt {
+  margin: .9em auto 0;
+  width: fit-content;
+  background: var(--pixel-black);
+  box-shadow: 3px 0 #000, -3px 0 #000, 0 3px #000, 0 -3px #000;
+  padding: .35em .8em;
+  font-size: clamp(14px, 3.6cqw, 21px);
+  line-height: 1.45;
+}
+.receipt b { color: var(--pixel-action); white-space: nowrap; }
+.receipt small { display: block; color: var(--pixel-mint); }
+.result[data-home="true"] .banner { margin-block: 12px; font-size: clamp(14px, 3.8cqw, 22px); }
+@media (prefers-reduced-motion: no-preference) {
+  .result[data-reduced="false"] .banner { animation: stamp var(--pixel-pop); }
+}
+@keyframes stamp {
+  from { transform: scale(1.15); }
+  to { transform: scale(1); }
+}
+@media (max-height: 510px) {
+  .banner { font-size: 14px; }
+  .receipt { margin-top: .55em; padding-block: 0; font-size: 12px; }
+}

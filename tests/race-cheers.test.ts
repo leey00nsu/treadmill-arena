@@ -19,7 +19,7 @@ function fixture(transactional = false) {
   const race: CheerState = {
     raceId, status: "RACING", entered: true, nickname: "코드오랑우탄",
     serverTime: new Date(start), sampledAt: 0, expiresAt: new Date(start + 100_000),
-    raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400,
+    raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400, overtimePlaybackRate: 3,
     eliminations: [{ racerId: "ball", tick: 3780, lastValidProgressMeters: 1 }],
   };
   const read = async (_: CheerLogin, racerId: string) => {
@@ -211,7 +211,7 @@ test("요청 키는 동시 재전송과 쿨타임 이후에도 수락·저장·�
       const result = decide({
         raceId, status: "RACING", entered: true, nickname: "코드오랑우탄",
         serverTime: new Date(time), sampledAt: 0, expiresAt: new Date(start + 100_000),
-        raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400, eliminations: [],
+        raceStartsAt: new Date(start), raceEndsAt: new Date(start + 70_000), endTick: 5400, overtimePlaybackRate: 3, eliminations: [],
       }, saved.includes(request.requestId) ? { raceId, racerId: "ball", kind: "cheer", acceptedAt: new Date(start) } : undefined);
       if (result.fresh) {
         if (fail) throw new Error("rollback");
@@ -295,5 +295,18 @@ test("황금 확성기 전용 네 문구는 기존 긍정 코드와 황금 표�
     const f = fixture(true);
     assert.equal((await f.send("a", { ...golden, phrase })).status, 200);
     assert.deepEqual(f.sent.map(e => [e.golden, e.racerId, e.phrase]), [[true, "duck", phrase]]);
+  }
+});
+
+test("신규 연장에서는 3,780틱의 61.5초부터 차단하고 최장 120초 직전까지 생존자를 응원한다", async () => {
+  const f = fixture();
+  f.race.overtimePlaybackRate = 2;
+  f.race.endTick = 10800;
+  f.race.raceEndsAt = new Date(start + 120_000);
+  f.race.expiresAt = new Date(start + 130_000);
+  for (const ms of [61_000, 61_499, 61_500, 119_999, 120_000]) {
+    f.time(ms);
+    const response = await f.send(String(ms), ms > 70_000 ? survivor : input);
+    assert.equal(response.status, ms === 61_500 || ms === 120_000 ? 409 : 200);
   }
 });

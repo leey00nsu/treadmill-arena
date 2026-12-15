@@ -1,0 +1,23 @@
+import sys,shutil
+from pathlib import Path
+root=Path(sys.argv[1]+'Hash')
+shutil.copytree(sys.argv[1],root,dirs_exist_ok=True)
+p=root/'features/race-simulation/simulate-race.js'
+s=p.read_text()
+assert 'saveFrame(0);' in s and 'const finished = standings.recordTick(tick, progress);' in s
+s=s.replace('saveFrame(0);','''saveFrame(0);
+    const hash=require("node:crypto").createHash("sha256").update(JSON.stringify(racerIds));
+    const buf=new Float64Array(entrants.length*8+1);
+    function sample(tick){
+       buf[0]=tick;
+       let j=1;
+       for(const {body,exitPose} of entrants){
+         const {position:p,rotation:q}=exitPose??(0,geometry_js_1.readPose)(body);
+         buf[j++]=p.x;buf[j++]=p.y;buf[j++]=p.z;buf[j++]=q.x;buf[j++]=q.y;buf[j++]=q.z;buf[j++]=q.w;buf[j++]=exitPose?0:1;
+       }
+       hash.update(buf);
+       if(tick===3600)global.regularHash=hash.update(JSON.stringify(standings.result().eliminations)).digest('hex');
+    }
+    global.regularHash=null;sample(0);
+''').replace('const finished = standings.recordTick(tick, progress);','const finished = standings.recordTick(tick, progress);if(tick<=3600)sample(tick);')
+p.write_text(s)

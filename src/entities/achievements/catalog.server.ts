@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import type { Grade } from "../collection/types";
 
-export const ACHIEVEMENT_VERSION = 4;
+export const ALL_OUT_AWARD_VERSION = 6;
+export const ACHIEVEMENT_VERSION = ALL_OUT_AWARD_VERSION;
 export type AchievementCategory =
   | "prediction" | "fandom" | "track" | "misfortune" | "audience" | "attendance" | "collection" | "hidden";
 
@@ -26,21 +27,27 @@ export type Achievement = Readonly<{
   rewards: readonly [AchievementReward];
 }>;
 
+const hiddenTitles: Partial<Record<Grade, string>> = {
+  rare: "art-b24c91", epic: "art-38b72e", legendary: "art-5fd821",
+};
+
 function group(category: AchievementCategory) {
   return (id: string, name: string, condition: string, grade: Grade, target = 1,
-    avatar?: { key: string; name?: string; grade?: Grade },
+    rewardSpec?: { key?: string; name?: string; grade?: Grade; appearanceId?: string },
   ): Achievement => {
+    const avatar = rewardSpec?.key;
     const reward: AchievementReward = {
-      id: avatar ? "avatar-" + avatar.key : "title-" + id,
+      id: avatar ? "avatar-" + avatar : "title-" + id,
       kind: avatar ? "avatar" : "title",
-      name: avatar?.name ?? name,
-      grade: avatar?.grade ?? grade,
+      name: rewardSpec?.name ?? name,
+      grade: rewardSpec?.grade ?? grade,
       source: "achievement", condition,
       // Only an unlocked response links a private item to its public art.
       ...(category === "hidden" && {
-        appearanceId: avatar ? "art-a67dc2" : grade === "epic" ? "art-38b72e" : "art-b24c91",
+        appearanceId: rewardSpec?.appearanceId ?? hiddenTitles[grade],
       }),
     };
+    if (category === "hidden") assert.ok(reward.appearanceId && (!avatar || rewardSpec?.appearanceId));
     return { id, category, name, condition, grade, target, rewards: [reward] };
   };
 }
@@ -104,7 +111,7 @@ export const achievements: readonly Achievement[] = [
   track("overtime", "오버타임", "연장전 우승 적중", "rare"),
   track("survivor", "질긴 생명력", "연장전 우승 10회 적중", "epic", 10),
   track("bulldozer", "불도저", "최고 강도 충돌 5회 이상을 겪은 레이서의 우승 적중", "epic"),
-  track("newton-limit", "뉴턴도 놀랐다", "물리 5,400틱까지 진행된 경기 우승 적중", "legendary"),
+  track("newton-limit", "뉴턴도 놀랐다", "공식 관전 시간 기준 연장 9초 이상 진행된 경기 우승 적중", "legendary"),
   misfortune("indicator", "인간 지표", "5연패", "rare", 5),
   misfortune("broken-wallet", "부서진 지갑", "7연패", "epic", 7, { key: "broken-wallet", grade: "rare" }),
   misfortune("life-jacket", "구명조끼", "패배 정산 후 잔액 0P·미정산 없음 5회", "rare", 5, { key: "life-jacket" }),
@@ -155,7 +162,12 @@ export const achievements: readonly Achievement[] = [
   hidden("noodle-time", "3분은 너무 길어", "선택한 컵라면이 3초 이내 탈락", "rare"),
   hidden("rolling", "데굴데굴", "최고 강도 충돌 10회 이상을 겪은 테니스공 우승 적중", "epic"),
   hidden("taste", "취향 확실", "같은 레이서의 팬덤 아바타와 팬 또는 마스터 칭호를 장착한 채 해당 레이서 우승 적중", "epic"),
-  hidden("secret", "비밀 수집가", "다른 히든 업적 5개 달성", "legendary", 5, { key: "rainbow-duck", name: "무지개 러버덕" }),
+  hidden("secret", "비밀 수집가", "다른 히든 업적 5개 달성", "legendary", 5,
+    { key: "rainbow-duck", name: "무지개 러버덕", appearanceId: "art-a67dc2" }),
+  hidden("empty-track", "아무도 없었다", "전원 탈락으로 무효가 된 경기 관전", "epic", 1, { name: "유일한 목격자" }),
+  hidden("close-call", "구사일생", "전원 탈락으로 무효가 된 경기에서 베팅 원금 반환", "legendary", 1,
+    { key: "winged-ghost", name: "천사 유령", appearanceId: "art-e91c43" }),
+  hidden("divine-aid", "하늘이 도왔다", "전원 탈락으로 반환된 베팅에 ALL-IN 접수 포함", "legendary", 1, { name: "신의 가호" }),
 ];
 
 export const achievementById: ReadonlyMap<string, Achievement> = new Map(achievements.map(a => [a.id, a]));
@@ -165,7 +177,7 @@ export const rewardById: ReadonlyMap<string, AchievementReward> = new Map(
 export const hiddenGoalByItem: ReadonlyMap<string, string> = new Map(
   achievements.filter(a => a.category === "hidden").map(a => [a.rewards[0].id, a.id]),
 );
-assert.equal(achievements.length, 112);
+assert.equal(achievements.length, 115);
 assert.equal(achievementById.size, achievements.length);
 assert.equal(rewardById.size, achievements.length);
 

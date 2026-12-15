@@ -1,0 +1,62 @@
+from pathlib import Path
+import math,csv,statistics as st,json,sys
+from collections import defaultdict,Counter
+def rows(name):
+ with open(name) as f:return list(csv.DictReader(f))
+def raw(name):
+ d=sorted((json.loads(line) for p in Path(name).glob('*.jsonl') for line in p.read_text().splitlines()),key=lambda r:r['i'])
+ assert not any('validationError'in r for r in d)
+ return d
+def summary(vals):
+ x=sorted(vals);return dict(mean=st.mean(x),median=st.median(x),p95=x[math.ceil(len(x)*.95)-1],max=x[-1],sd=st.pstdev(x))
+def key(r):return r['track'],r['block'],r['rotation'],r['seed'],r['lane_ids']
+def end(r):return int(r['end_tick'])
+def live(r):return int(r['survivors'])
+def rank(r):return r['ranking'].split('|')
+def ts(r):return [int(x) if x!='-' else None for x in r['elimination_ticks_by_rank'].split('|')]
+def duration(r,rate):
+ t=end(r)
+ return min(t,3600)/60+max(0,t-3600)/(60*rate)
+def analyze(data,rate,base=None):
+ cap=10800 if rate==2 else 5400
+ if base: assert list(map(key,data))==list(map(key,base))
+ result={}
+ for track in ['ALL','STANDARD','STEEP_INCLINE','HIGH_SPEED','BRAWL','SLIPPERY']:
+  indices=[i for i,r in enumerate(data) if track=='ALL' or r['track']==track]
+  subset=[data[i] for i in indices];n=len(subset)
+  acc=defaultdict(list)
+  for r in subset:
+   assert r['status']=='ok' and len(set(rank(r)))==len(rank(r)) and sorted(rank(r))==sorted(r['lane_ids'].split('|'))
+   assert len(rank(r))==len(ts(r)) and 0<end(r)<=cap and ts(r).count(None)==live(r)
+   assert all(t is None or 0<t<=end(r) for t in ts(r))
+   assert [t or 99999 for t in ts(r)]==sorted([t or 99999 for t in ts(r)],reverse=True)
+   assert (live(r)>=2 and end(r)==cap) or (live(r)<=1 and ts(r)[1]==end(r))
+   assert len(rank(r))==(10 if r['track']=='BRAWL' else 8)
+   for pos,(id,t) in enumerate(zip(rank(r),ts(r))):acc[id].append((pos,(t or end(r))/60))
+  cells={}
+  for id,li in sorted(acc.items()):
+   nr=len(li);wins=sum(p==0 for p,_ in li);money=sum([30,20,15,10,0,0,0,0,0,0][p] for p,_ in li)
+   cells[id]=dict(n=nr,wins=wins,winPct=100*wins/nr,payoutP=money/nr,totalP=money,meanRank=1+st.mean(p for p,t in li),meanSurvival=st.mean(t for p,t in li))
+  assert sum(c['totalP'] for c in cells.values())==75*n
+  forced=sum(live(r)>1 for r in subset)
+  result[track]=dict(n=n,forced=forced,naturalPct=100*(n-forced)/n,allOut=sum(live(r)==0 for r in subset),atCap={k:sum(end(r)==cap and live(r)==k for r in subset) for k in [0,1]},overtime=sum(end(r)>3600 for r in subset),viewSeconds=summary([duration(r,rate) for r in subset]),physicalSeconds=summary([end(r)/60 for r in subset]),hitsPerEntry=sum(int(r['racer_hits']) for r in subset)/sum(len(rank(r)) for r in subset),racers=cells)
+  if base:result[track].update(changedWinner=sum(rank(data[i])[0]!=rank(base[i])[0] for i in indices),changedRank=sum(rank(data[i])!=rank(base[i]) for i in indices))
+ return result
+def measure(name,d):
+ m=raw(name);assert len(m)==len(d)
+ assert all((r['track'],r['seed'],r['end'],r['rank'])==(s['track'],int(s['seed']),end(s),rank(s)) for r,s in zip(m,d))
+ with open(name+'/measure.csv','w') as f:
+  cols='i track seed sim zip validation bytes gzipSHA256 regularHash'.split()
+  w=csv.DictWriter(f,cols,extrasaction='ignore');w.writeheader();w.writerows(m)
+ return {k:summary([r[k] for r in m]) for k in ('sim','zip','validation','bytes')}
+def trials():
+ base=[r for r in rows('paired.csv') if end(r)==5400 and live(r)>1]
+ assert list(Counter(r['track'] for r in base)[t] for t in ['STANDARD','STEEP_INCLINE','HIGH_SPEED','BRAWL','SLIPPERY'])==[204,526,256,88,117]
+ a={'old':analyze(base,3)}
+ for name in 'ABCD':
+  d=rows(name+'/raw.csv');out=analyze(d,2,base)
+  out['cost']=measure(name,d)
+  a[name]=out
+  print(name, {k:v for k,v in out['ALL'].items() if k not in ['racers','physicalSeconds']})
+ json.dump(a,open('trials.json','w'),indent=2)
+if __name__=='__main__':trials()

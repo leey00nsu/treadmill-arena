@@ -1,0 +1,14 @@
+{
+  endTick: 5400,
+  rows: 202500,
+  files: [ 5238, 7737224 ],
+  limits: [ 524288, 20971520 ],
+  impactTicks: 2700
+}
+{
+  endTick: 10800,
+  rows: 405000,
+  files: [ 5239, 15543300 ],
+  limits: [ 524288, 20971520 ],
+  impactTicks: 5400
+}

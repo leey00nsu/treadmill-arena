@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { RacerThumbnail } from "@/entities/racer/thumbnail";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { viewingSecondsAtTick } from "@/shared/replay/timing";
 import { trackNames, type PreviewOptions } from "./contract";
@@ -60,13 +60,13 @@ function Standings({ recording, frame }: { recording: Recording; frame: RaceSamp
           return (
             <li key={racerId} className={rank === 1 ? styles.winner : undefined}>
               <strong>{rank ? `${rank}위` : <span className={styles.dot} />}</strong>
-              <Image src={model.thumbnailUrl} width={38} height={38} alt="" unoptimized />
+              <RacerThumbnail id={racerId} src={model.thumbnailUrl} size={38} className={styles.art} />
               <b>{model.name}</b>
               <div className={styles.outcome}>
                 {rank === 1 && <span className={styles.gold}><Icon name="trophy" />우승</span>}
                 {rank !== 1 && eliminatedAtTick === null && <span className={styles.active}>생존</span>}
                 {eliminatedAtTick !== null && (
-                  <span className={styles.out}>탈락 {viewingSecondsAtTick(eliminatedAtTick).toFixed(2)}초
+                  <span className={styles.out}>탈락 {viewingSecondsAtTick(eliminatedAtTick, recording.replay.overtimePlaybackRate).toFixed(2)}초
                     <small>{eliminatedAtTick}틱</small>
                   </span>
                 )}
@@ -116,7 +116,7 @@ function Player({ recording, scene, options }: { recording: Recording; scene: Sc
 
   function step(direction: -1 | 1) {
     const tick = direction < 0 ? Math.ceil(frame.tick) - 1 : Math.floor(frame.tick) + 1;
-    seek(viewingSecondsAtTick(Math.max(0, Math.min(replay.endTick, tick))));
+    seek(viewingSecondsAtTick(Math.max(0, Math.min(replay.endTick, tick)), replay.overtimePlaybackRate));
   }
 
   const winner = frame.ended && recording.models.find((model) => model.id === frame.rankings[0].racerId);
@@ -128,7 +128,7 @@ function Player({ recording, scene, options }: { recording: Recording; scene: Sc
           <div>
             <strong>{trackNames[options.track]}</strong>
             <span>{frame.ended ? "종료" : playing ? "재생 중" : "일시정지"}</span>
-            {frame.overtime && !frame.ended && <span>연장 {replay.overtimePlaybackRate}×</span>}
+            {frame.overtime && !frame.ended && <span>연장 ×{replay.overtimePlaybackRate}</span>}
           </div>
           <div>
             <span><Icon name="speed" />벨트 <b>{frame.speed.toFixed(2)} m/s</b></span>
@@ -148,7 +148,7 @@ function Player({ recording, scene, options }: { recording: Recording; scene: Sc
         <div className={styles.time}>
           <div><b>{seconds.toFixed(2)}</b> / {duration.toFixed(2)}초</div>
           {overtimeStart !== null && (
-            <button type="button" onClick={() => seek(viewingSecondsAtTick(overtimeStart))}>
+            <button type="button" onClick={() => seek(viewingSecondsAtTick(overtimeStart, replay.overtimePlaybackRate))}>
               연장 시작으로
             </button>
           )}

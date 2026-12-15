@@ -4,7 +4,7 @@ import type { MarqueeDisplay } from "../../shared/marquee";
 import { DEFAULT_MARQUEE } from "./marquee-board";
 import { seats } from "./seating";
 import { FLOOR_Y_METERS, LIP_DEPTH_METERS, LIP_HEIGHT_METERS, RAIL_HEIGHT_METERS, RAIL_WIDTH_METERS } from "../race-simulation/track";
-import type { TrackSettings } from "../../shared/replay/track";
+import { springStrengthAtTick, type TrackSettings } from "../../shared/replay/track";
 
 type Paint = CanvasRenderingContext2D;
 
@@ -178,7 +178,7 @@ function createDeck(track: TrackSettings) {
   deck.add(surface);
 
   box(width, 0.25, length, 0, -0.13, 0, 0x29272c);
-  box(width, LIP_HEIGHT_METERS, LIP_DEPTH_METERS, 0, LIP_HEIGHT_METERS / 2, -half - LIP_DEPTH_METERS / 2, 0xffae38);
+  const lip = box(width, LIP_HEIGHT_METERS, LIP_DEPTH_METERS, 0, LIP_HEIGHT_METERS / 2, -half - LIP_DEPTH_METERS / 2, 0xffae38);
   box(width, 0.58, length - 0.4, 0, -0.56, 0, 0x4c494a);
   box(width, 0.4, 0.27, 0, -0.62, -half + 0.1, 0x29262a);
   box(width - 0.24, 0.25, length - 0.55, 0, -0.94, 0, 0x221f22);
@@ -211,7 +211,11 @@ function createDeck(track: TrackSettings) {
     roller.position.set(0, -0.22, half * side);
     deck.add(roller);
   }
-  batch(new THREE.MeshLambertMaterial()).castShadow = true;
+  const frame = batch(new THREE.MeshLambertMaterial());
+  frame.castShadow = true;
+  const activeLip = new THREE.Color(0xffae38);
+  const idleLip = new THREE.Color(0x514c52);
+  let lastStrength = 1;
 
   const lamps: number[] = [];
   box(width - 0.24, 0.032, 0.03, 0, -0.78, -half - 0.04, 0xf37f45);
@@ -233,7 +237,13 @@ function createDeck(track: TrackSettings) {
   const white = new THREE.Color(0xfffee2);
   const base = new THREE.Color();
   let previous = -1;
-  function update(incline: number, distance: number, speed: number) {
+  function update(incline: number, distance: number, speed: number, tick: number) {
+    const strength = springStrengthAtTick(track, tick);
+    if (lastStrength !== strength) {
+      frame.setColorAt(lip, base.lerpColors(idleLip, activeLip, strength));
+      frame.instanceColor!.needsUpdate = true;
+      lastStrength = strength;
+    }
     deck.rotation.x = -THREE.MathUtils.degToRad(incline);
     belt.offset.y = -distance / 2;
     const step = Math.floor(distance * 12 / length);
@@ -333,7 +343,7 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   stands.traverse(object => object.layers.set(1));
 
   let shown: MarqueeDisplay | null = null;
-  function update(incline: number, distance: number, speed: number, ad: MarqueeDisplay | null, camera: THREE.Camera) {
+  function update(incline: number, distance: number, speed: number, tick: number, ad: MarqueeDisplay | null, camera: THREE.Camera) {
     // The belt can be stationary for the entire advertising interval.
     if (ad?.message !== shown?.message || ad?.nickname !== shown?.nickname || ad?.title !== shown?.title) {
       drawMarquee(boardMap.image.getContext("2d")!, ad);
@@ -341,7 +351,7 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
       shown = ad;
     }
     board.scale.x = signWidth(camera);
-    current.update(incline, distance, speed);
+    current.update(incline, distance, speed, tick);
     return board;
   }
   return Object.assign(update, { replace });

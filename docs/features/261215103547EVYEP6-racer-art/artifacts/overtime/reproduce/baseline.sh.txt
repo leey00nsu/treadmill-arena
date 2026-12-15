@@ -1,0 +1,3 @@
+set -e
+until test -e D/raw.csv; do sleep 4; done
+for set in paired holdout; do SET=$set BUILD=oldHash node run.cjs old-$set reg 9; done

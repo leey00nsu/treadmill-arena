@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
 import type { RacerPose, ReplayData } from "./format";
 import { replayAtViewingTime } from "./playback";
+import { CONTACT_HOLD_TICKS } from "./timing";
 import type { Elimination, RacerFall } from "./result";
 
 function interpolate(a: RacerPose, b: RacerPose, blend: number, visible = true) {
@@ -13,7 +14,7 @@ function interpolate(a: RacerPose, b: RacerPose, blend: number, visible = true) 
 }
 
 // 연장 배속에서도 착지 표본이 보이도록 짧게 유지한 뒤 표시를 끝낸다.
-export const CONTACT_HOLD_TICKS = 9;
+export { CONTACT_HOLD_TICKS };
 
 function sampleFall({ samples }: RacerFall, tick: number, interval: number) {
   const last = samples.at(-1)!;

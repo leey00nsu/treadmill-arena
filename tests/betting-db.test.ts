@@ -521,7 +521,7 @@ type Round = Awaited<ReturnType<typeof race>>;
 async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
   const elapsed = { LOCKED: 1, RACING: 5, FINISHED: 14 }[status];
   const prepared = {
-    endTick: 600, eliminations: [], secret: "hidden-result",
+    endTick: 600, overtimePlaybackRate: 3, eliminations: [], secret: "hidden-result",
     rankings: round.racers.map((racerId, i) => ({ racerId, rank: i + 1 })),
   };
   if (status === "FINISHED") {

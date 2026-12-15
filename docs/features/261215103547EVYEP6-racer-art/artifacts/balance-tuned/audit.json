@@ -1,0 +1,112 @@
+{
+  "baseline": {
+    "blocks": 200,
+    "attempted": 12000,
+    "rawSHA256": "6fb5a35d32e11feec3e113ecfe1681d362d66a4506b92b4c0b3f918efb9fa750",
+    "failures": 0,
+    "laneCells": 504,
+    "laneExposure": 200,
+    "starts": 100800,
+    "perRacer": 8400,
+    "totalPaid": 900000,
+    "finitePosesAndCompleteRankings": 12000,
+    "passed": 6,
+    "failed": [
+      {
+        "id": "watermelon",
+        "name": "수박",
+        "winPct": 17.785714,
+        "payoutP": 12.497024,
+        "win": false,
+        "payout": false,
+        "tracks": "STANDARD|STEEP_INCLINE|HIGH_SPEED|BRAWL",
+        "passAll": false
+      },
+      {
+        "id": "tennis-ball",
+        "name": "테니스공",
+        "winPct": 2.166667,
+        "payoutP": 2.8625,
+        "win": false,
+        "payout": false,
+        "tracks": "",
+        "passAll": false
+      },
+      {
+        "id": "brick",
+        "name": "벽돌",
+        "winPct": 19.380952,
+        "payoutP": 14.195833,
+        "win": false,
+        "payout": false,
+        "tracks": "STANDARD|STEEP_INCLINE|HIGH_SPEED|BRAWL|SLIPPERY",
+        "passAll": false
+      },
+      {
+        "id": "smartphone",
+        "name": "스마트폰",
+        "winPct": 2.178571,
+        "payoutP": 3.818452,
+        "win": false,
+        "payout": false,
+        "tracks": "",
+        "passAll": false
+      },
+      {
+        "id": "rubber-duck",
+        "name": "러버덕",
+        "winPct": 6.119048,
+        "payoutP": 6.945238,
+        "win": false,
+        "payout": false,
+        "tracks": "",
+        "passAll": false
+      },
+      {
+        "id": "toy-car",
+        "name": "미니카",
+        "winPct": 27.5,
+        "payoutP": 13.613095,
+        "win": false,
+        "payout": false,
+        "tracks": "STANDARD|STEEP_INCLINE|HIGH_SPEED|BRAWL|SLIPPERY",
+        "passAll": false
+      }
+    ],
+    "rerunHashesMatched": 25
+  },
+  "tuned": {
+    "blocks": 200,
+    "attempted": 12000,
+    "rawSHA256": "03b0e937c5c9e9e865d30255b59febae1ff184f5dc4317297859a985691b4940",
+    "failures": 0,
+    "laneCells": 504,
+    "laneExposure": 200,
+    "starts": 100800,
+    "perRacer": 8400,
+    "totalPaid": 900000,
+    "finitePosesAndCompleteRankings": 12000,
+    "passed": 12,
+    "failed": [],
+    "rerunHashesMatched": 25
+  },
+  "independent": {
+    "blocks": 50,
+    "attempted": 3000,
+    "rawSHA256": "973b0b237098b62ddb8d9c09decafecd865a0d808fa1706cbf369cea9ab23540",
+    "failures": 0,
+    "laneCells": 504,
+    "laneExposure": 50,
+    "starts": 25200,
+    "perRacer": 2100,
+    "totalPaid": 225000,
+    "finitePosesAndCompleteRankings": 3000,
+    "passed": 12,
+    "failed": []
+  },
+  "seeds": {
+    "baseline": 2400,
+    "search": 216,
+    "independent": 600
+  }
+}

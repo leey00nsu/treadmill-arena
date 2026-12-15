@@ -26,13 +26,14 @@ test("the catalog accepts shipped hulls and rejects a persisted coplanar hull", 
   const db = catalogDb(rows);
 
   // The catalog reads persisted URLs, including externally hosted models and cached legacy paths.
+  rows[0].colliderData = getBaseRacerSeedRows("base")[0].colliderData;
   rows[0].glbUrl = "https://cdn.example/props/base/cola-can.glb";
   rows[0].thumbnailUrl = "/props/base/cola-can.png";
   const catalog = await getBaseRacerCatalog(db);
   assert.equal(catalog[0].glbUrl, "https://cdn.example/props/base/cola-can.glb");
   assert.equal(catalog[0].thumbnailUrl, "/props/base/cola-can.png");
-  assert.equal(catalog[1].glbUrl, "/racers/base/blue-duct-tape.glb");
-  assert.equal(catalog[1].thumbnailUrl, "/racers/base/blue-duct-tape.png");
+  assert.equal(catalog[1].glbUrl, "/racers/arcade-v2/blue-duct-tape.glb");
+  assert.equal(catalog[1].thumbnailUrl, "/racers/arcade-v2/blue-duct-tape.png");
   assert.equal(catalog.length, 12);
   assert.deepEqual(catalog[0].colliderData, rows[0].colliderData);
 
@@ -58,9 +59,9 @@ test("the gallery exposes only public racer fields and ranks, preserving stored 
     name: "콜라 캔",
     thumbnailUrl: "/props/base/cola-can.png",
     glbUrl: "https://cdn.example/props/base/cola-can.glb",
-    mass: 0.55,
-    friction: 0.36,
-    restitution: 0.4,
+    mass: 0.52,
+    friction: 0.4,
+    restitution: 0.41,
     rollingScore: 76,
     stabilityScore: 43,
     tags: ["#잘구름", "#경량"],

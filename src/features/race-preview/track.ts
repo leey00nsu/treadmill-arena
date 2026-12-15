@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { springStrengthAtTick } from "@/shared/replay/track";
 import {
   FLOOR_Y_METERS,
   LIP_DEPTH_METERS,
@@ -125,7 +126,9 @@ export function createTrack(track: TrackSettings) {
   });
   const lip = -(length + LIP_DEPTH_METERS) / 2;
   box(width, LIP_HEIGHT_METERS, LIP_DEPTH_METERS, 0, LIP_HEIGHT_METERS / 2, lip, 0x516078);
-  box(width, 0.012, LIP_DEPTH_METERS / 2, 0, LIP_HEIGHT_METERS, lip, 0xffba52, true);
+  const activeLip = new THREE.Color(0xffba52);
+  const idleLip = new THREE.Color(0x516078);
+  const strip = box(width, 0.012, LIP_DEPTH_METERS / 2, 0, LIP_HEIGHT_METERS, lip, 0xffba52, true);
   box(width, 0.055, 0.02, 0, -0.03, length / 2, 0xffba52, true);
   for (const sign of [-1, 1]) {
     const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, width, 32),
@@ -146,7 +149,8 @@ export function createTrack(track: TrackSettings) {
   return {
     group,
     floor,
-    update(incline: number, distance: number, speed: number) {
+    update(incline: number, distance: number, speed: number, tick: number) {
+      strip.color.lerpColors(idleLip, activeLip, springStrengthAtTick(track, tick));
       const power = Math.min(1, speed / peakSpeed);
       for (const { lamp, trim, glow, base, peak } of rails) {
         lamp.color.lerpColors(base, peak, power);

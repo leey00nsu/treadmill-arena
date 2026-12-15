@@ -81,6 +81,14 @@ export const announcerLines = {
     voice("extra-2", "이제부턴 진짜 한순간이에요!", 2.23),
     voice("extra-3", "끝장을 봐야죠!", 1.29),
   ],
+  allOut: [
+    voice("all-out-1", "어어어?! 다 떨어졌어요!!", 1.99),
+    voice("all-out-2", "아니, 아무도 안 남았어요!!", 1.90),
+  ],
+  refund: [
+    voice("refund-1", "이번 경기는 무효! 포인트 돌려드릴게요!", 2.78),
+    voice("refund-2", "다행이죠? 베팅 포인트 전액 반환!", 2.76),
+  ],
   winnerIntro: [
     voice("intro-1", "이번 경기의 우승은...", 1.54),
     voice("intro-2", "최후의 생존자!", 1.27),

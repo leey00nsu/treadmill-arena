@@ -7,6 +7,7 @@ import {
   HEADER_BYTES,
   HUD_CHANNELS,
   HUD_SCALE,
+  LEGACY_VERSION,
   MAGIC,
   MAX_ID_BYTES,
   POSE_CHANNELS,
@@ -47,7 +48,7 @@ function writePose(sample: Int16Array, offset: number, { position, rotation }: R
 
 export function encodeReplay(replay: ReplayData): Uint8Array<ArrayBuffer> {
   const { racerIds, frames, endTick } = replay;
-  const timing = raceTiming(endTick);
+  const timing = raceTiming(endTick, replay.overtimePlaybackRate);
   if (replay.ticksPerSecond !== timing.ticksPerSecond || replay.frameIntervalTicks !== timing.frameIntervalTicks
     || replay.overtimeStartTick !== timing.overtimeStartTick || replay.overtimePlaybackRate !== timing.overtimePlaybackRate
     || frames.length !== frameCountFor(endTick)) {
@@ -63,7 +64,7 @@ export function encodeReplay(replay: ReplayData): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(HEADER_BYTES + idBytes + frames.length * channels * 2);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, MAGIC, true);
-  view.setUint8(4, VERSION);
+  view.setUint8(4, timing.overtimePlaybackRate === 2 ? VERSION : LEGACY_VERSION);
   view.setUint8(5, ids.length);
   view.setUint8(6, timing.ticksPerSecond);
   view.setUint8(7, timing.frameIntervalTicks);

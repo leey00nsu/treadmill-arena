@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import Image from "next/image";
-import thumbnail from "@/entities/racer/thumbnail.module.css";
+import { RacerThumbnail } from "@/entities/racer/thumbnail";
+import { overtimeRate } from "@/shared/replay/track";
 import { viewingSecondsAtTick } from "@/shared/replay/timing";
 import type { Elimination } from "@/shared/replay/result";
 import pixel from "@/shared/ui/pixel/pixel-ui.module.css";
@@ -103,7 +103,7 @@ export function Feed({ race, out }: BoardProps) {
         <ol className={pixel.scroll} tabIndex={0} aria-label="탈락 기록">
           {out.slice().reverse().map(({ racerId, tick }) => (
             <li key={racerId}>{race.entries.find(e => e.racerId === racerId)?.name}
-              <time>{viewingSecondsAtTick(tick).toFixed(2)}초</time>
+              <time>{viewingSecondsAtTick(tick, overtimeRate(race.track)).toFixed(2)}초</time>
             </li>
           ))}
         </ol>
@@ -138,7 +138,8 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
   const target = race.entries.find(entry => entry.racerId === (bet?.racerId ?? pick?.id));
   const observed = race.entries.find(entry => entry.racerId === pick?.id) ?? target;
   const amounts = useRef<HTMLDivElement>(null);
-  const result = race.status === "RESULT";
+  const result = "rankings" in race;
+  const allOut = "resultReason" in race;
   const entries = result
     ? race.rankings.map(row => race.entries.find(entry => entry.racerId === row.racerId)!)
     : race.entries;
@@ -166,8 +167,10 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                 {!!bets?.highest && <span><PixelArt name="crown" size={16} />최다 베팅</span>}
               </div>
             </div>
-            {!open && <p>{result ? "우승 · " + entries[0].name : ready ? "카드를 눌러 추적하세요" : "레이서 추적 대기"}
-              {result ? <PixelBadge tone="action">확정</PixelBadge> :
+            {!open && <p>
+              {result ? "우승 · " + entries[0].name : allOut ? "전원 탈락 · 경기 무효" :
+                ready ? "카드를 눌러 추적하세요" : "레이서 추적 대기"}
+              {result || allOut ? <PixelBadge tone="action">확정</PixelBadge> :
                 <PixelBadge tone="info">{ready ? "생존 " + (entries.length - out.length) + " / " : ""}{entries.length}종</PixelBadge>}
             </p>}
             <ol className={`${styles.cards} ${pixel.scroll}`} tabIndex={0} aria-label="레이서 명단">
@@ -200,9 +203,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                           requestAnimationFrame(() => amounts.current?.scrollIntoView({ block: "nearest" }));
                         }
                       }}
-                      art={<span className={`${thumbnail.art} ${styles.art}`} data-racer={racerId}>
-                        {thumbnailUrl && <Image unoptimized width={80} height={80} src={thumbnailUrl} alt="" draggable={false} />}
-                      </span>}>
+                      art={<RacerThumbnail id={racerId} src={thumbnailUrl} size={80} className={styles.art} />}>
                       <span className={styles.lane}>
                         {top && <PixelArt name="crown" size={16} />}
                         <b>{result ? i + 1 + "위" : eliminated ? "KO" : String(laneIndex + 1).padStart(2, "0")}</b>
@@ -232,7 +233,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
             {ready && !out.length && <p>탈락 없음</p>}
             {ready && out.map(({ racerId, tick }) => (
               <div key={racerId}>{race.entries.find(e => e.racerId === racerId)?.name}
-                <time>{viewingSecondsAtTick(tick).toFixed(2)}초</time>
+                <time>{viewingSecondsAtTick(tick, overtimeRate(race.track)).toFixed(2)}초</time>
               </div>
             ))}
           </PixelPanel>

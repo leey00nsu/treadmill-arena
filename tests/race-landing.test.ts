@@ -4,18 +4,19 @@ import { test, type TestContext } from "node:test";
 import { watchArena, watchLanding, type ArenaState, type LandingState } from "../src/features/arena-playback/controller";
 import { broadcastWaiting, onBroadcastWaitChange } from "../src/shared/broadcast-wait";
 import { serverTimeAt } from "../src/features/arena-playback/sync";
+import { raceTiming } from "../src/shared/replay/timing";
 import { getTrackSettings } from "../src/shared/replay/track";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const waiting = { status: "WAITING", sequence: 6, roundNumber: 42, raceId: null, serverTime: iso(0) };
 const betting = {
   status: "BETTING", sequence: 1, roundNumber: 43, raceId: "r43", serverTime: iso(1000),
-  track: getTrackSettings("STANDARD"), bettingOpen: true, bettingEndsAt: iso(60_000), totalBetPool: 0,
+  track: getTrackSettings("STANDARD", "v2"), bettingOpen: true, bettingEndsAt: iso(60_000), totalBetPool: 0,
   entries: ["a", "b"].map((racerId, laneIndex) => ({ racerId, laneIndex, name: racerId, userBetPool: 0 })),
 };
 const counts = { raceId: "r43", viewerCount: 1, participantCount: 0 };
 const racing = { ...betting, status: "RACING", sequence: 4, bettingOpen: false,
-  raceStartsAt: iso(63_000), raceEndsAt: iso(133_000), serverTime: iso(124_000),
+  timing: raceTiming(5400, 3), raceStartsAt: iso(63_000), raceEndsAt: iso(133_000), serverTime: iso(124_000),
   replayUrl: "/replay.gz", fallsUrl: "/falls.json" };
 
 function browser(t: TestContext, version?: string) {

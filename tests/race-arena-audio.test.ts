@@ -46,13 +46,13 @@ const official: AnnouncerSchedule = { ...published, cues: [...published.cues,
   cue("winner", 6, 70_000, 85_000, [["intro-1", 1.54], ["win-egg", 0.82, 1.72], ["end-1", 1.05, 2.595]]),
 ] };
 const betting = { raceId: "r", roundNumber: 1, status: "BETTING", sequence: 1, bettingOpen: true,
-  entries, track: getTrackSettings("STANDARD"), totalBetPool: 0,
+  entries, track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0,
   announcerSchedule: initial, serverTime: iso(-65_000), bettingEndsAt: iso(-5000) } satisfies RaceSnapshot;
 const locked = { ...betting, status: "LOCKED", sequence: 2, bettingOpen: false } satisfies RaceSnapshot;
 const cancelled = { ...locked, status: "CANCELLED", sequence: 5, cancelReason: "PREPARATION_TIMEOUT",
   cancelledAt: iso(-1000), refund: "FULL" } satisfies RaceSnapshot;
 const racing = { ...locked, announcerSchedule: published, status: "RACING", sequence: 4, raceStartsAt: iso(0), raceEndsAt: iso(70_000),
-  replayUrl: "/race", fallsUrl: "/falls", timing: raceTiming(5400),
+  replayUrl: "/race", fallsUrl: "/falls", timing: raceTiming(5400, 3),
   eliminations: [300, 3960, 5400].map((tick, i) => ({
     tick, racerId: entries[i].racerId, propId: entries[i].racerId, lastValidProgressMeters: 1,
   })) } satisfies RaceSnapshot;
@@ -409,7 +409,7 @@ test("60초 전후 물리 틱만 3배속이고 Web Audio 시계의 음성은 정
   sync(scheduled, -4000);
   await settle();
   for (const now of [-3000, -2000, -1000, 20, 2000, 5000, 10_000, 59_000, 60_000, 60_006, 61_000, 62_000]) {
-    const tick = simulationTickAtViewingTime(now / 1000, 5400);
+    const tick = simulationTickAtViewingTime(now / 1000, 5400, 3);
     if (now === 59_000) assert.equal(tick, 3540);
     if (now === 60_000) assert.equal(tick, 3600);
     if (now === 61_000) assert.equal(tick, 3780);

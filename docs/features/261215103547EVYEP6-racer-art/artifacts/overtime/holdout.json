@@ -1,0 +1,2167 @@
+{
+  "regularSame": 2003,
+  "regularHashesMatched": 997,
+  "repeated": 25,
+  "before": {
+    "ALL": {
+      "n": 3000,
+      "forced": 278,
+      "naturalPct": 90.73333333333333,
+      "allOut": 2,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 997,
+      "viewSeconds": {
+        "mean": 48.45988148148148,
+        "median": 48.916666666666664,
+        "p95": 70.0,
+        "max": 70.0,
+        "sd": 15.5793556292083
+      },
+      "physicalSeconds": {
+        "mean": 52.23592222222222,
+        "median": 48.916666666666664,
+        "p95": 90.0,
+        "max": 90.0,
+        "sd": 20.86234166132725
+      },
+      "hitsPerEntry": 9.009642857142858,
+      "racers": {
+        "banana": {
+          "n": 2100,
+          "wins": 216,
+          "winPct": 10.285714285714286,
+          "payoutP": 8.114285714285714,
+          "totalP": 17040,
+          "meanRank": 4.946190476190476,
+          "meanSurvival": 27.891111111111112
+        },
+        "blue-duct-tape": {
+          "n": 2100,
+          "wins": 299,
+          "winPct": 14.238095238095237,
+          "payoutP": 10.407142857142857,
+          "totalP": 21855,
+          "meanRank": 4.302380952380952,
+          "meanSurvival": 31.075166666666668
+        },
+        "brick": {
+          "n": 2100,
+          "wins": 221,
+          "winPct": 10.523809523809524,
+          "payoutP": 9.911904761904761,
+          "totalP": 20815,
+          "meanRank": 4.252857142857143,
+          "meanSurvival": 26.55884126984127
+        },
+        "cola-can": {
+          "n": 2100,
+          "wins": 304,
+          "winPct": 14.476190476190476,
+          "payoutP": 8.55,
+          "totalP": 17955,
+          "meanRank": 5.0738095238095235,
+          "meanSurvival": 28.076420634920634
+        },
+        "egg": {
+          "n": 2100,
+          "wins": 297,
+          "winPct": 14.142857142857142,
+          "payoutP": 9.083333333333334,
+          "totalP": 19075,
+          "meanRank": 4.859047619047619,
+          "meanSurvival": 28.097269841269842
+        },
+        "instant-noodle-cup": {
+          "n": 2100,
+          "wins": 281,
+          "winPct": 13.380952380952381,
+          "payoutP": 8.592857142857143,
+          "totalP": 18045,
+          "meanRank": 4.972857142857142,
+          "meanSurvival": 27.666309523809524
+        },
+        "milk-carton": {
+          "n": 2100,
+          "wins": 208,
+          "winPct": 9.904761904761905,
+          "payoutP": 9.459523809523809,
+          "totalP": 19865,
+          "meanRank": 4.425714285714285,
+          "meanSurvival": 26.63026984126984
+        },
+        "rubber-duck": {
+          "n": 2100,
+          "wins": 228,
+          "winPct": 10.857142857142858,
+          "payoutP": 9.030952380952382,
+          "totalP": 18965,
+          "meanRank": 4.637619047619047,
+          "meanSurvival": 28.064603174603175
+        },
+        "smartphone": {
+          "n": 2100,
+          "wins": 171,
+          "winPct": 8.142857142857142,
+          "payoutP": 8.047619047619047,
+          "totalP": 16900,
+          "meanRank": 4.678571428571429,
+          "meanSurvival": 26.949468253968256
+        },
+        "tennis-ball": {
+          "n": 2100,
+          "wins": 212,
+          "winPct": 10.095238095238095,
+          "payoutP": 7.6761904761904765,
+          "totalP": 16120,
+          "meanRank": 5.018571428571429,
+          "meanSurvival": 25.651119047619048
+        },
+        "toy-car": {
+          "n": 2100,
+          "wins": 288,
+          "winPct": 13.714285714285714,
+          "payoutP": 7.928571428571429,
+          "totalP": 16650,
+          "meanRank": 5.300952380952381,
+          "meanSurvival": 26.8615
+        },
+        "watermelon": {
+          "n": 2100,
+          "wins": 275,
+          "winPct": 13.095238095238095,
+          "payoutP": 10.34047619047619,
+          "totalP": 21715,
+          "meanRank": 4.388571428571429,
+          "meanSurvival": 30.636626984126984
+        }
+      },
+      "overtimePct": 33.233333333333334,
+      "winSdPct": 2.0613236469867138,
+      "groups": {
+        "stability": {
+          "winPct": 10.571428571428571,
+          "meanSurvival": 26.75001984126984,
+          "payoutP": 8.836904761904762
+        },
+        "rolling": {
+          "winPct": 12.952380952380953,
+          "meanSurvival": 28.115359126984128,
+          "payoutP": 8.9125
+        },
+        "weakStandard": {
+          "winPct": 10.833333333333332,
+          "meanSurvival": 27.935089285714287,
+          "payoutP": 8.790476190476191
+        }
+      }
+    },
+    "STANDARD": {
+      "n": 600,
+      "forced": 45,
+      "naturalPct": 92.5,
+      "allOut": 0,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 234,
+      "viewSeconds": {
+        "mean": 51.890453703703706,
+        "median": 53.391666666666666,
+        "p95": 70.0,
+        "max": 70.0,
+        "sd": 13.064972571819023
+      },
+      "physicalSeconds": {
+        "mean": 55.85502777777778,
+        "median": 53.391666666666666,
+        "p95": 90.0,
+        "max": 90.0,
+        "sd": 18.362204292532798
+      },
+      "hitsPerEntry": 7.425625,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 57,
+          "winPct": 14.25,
+          "payoutP": 10.6625,
+          "totalP": 4265,
+          "meanRank": 4.1850000000000005,
+          "meanSurvival": 35.62375
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 57,
+          "winPct": 14.25,
+          "payoutP": 11.7125,
+          "totalP": 4685,
+          "meanRank": 3.8675,
+          "meanSurvival": 37.468291666666666
+        },
+        "brick": {
+          "n": 400,
+          "wins": 42,
+          "winPct": 10.5,
+          "payoutP": 11.65,
+          "totalP": 4660,
+          "meanRank": 3.7125,
+          "meanSurvival": 33.221041666666665
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 53,
+          "winPct": 13.25,
+          "payoutP": 7.8,
+          "totalP": 3120,
+          "meanRank": 5.185,
+          "meanSurvival": 28.674625
+        },
+        "egg": {
+          "n": 400,
+          "wins": 38,
+          "winPct": 9.5,
+          "payoutP": 7.625,
+          "totalP": 3050,
+          "meanRank": 5.005,
+          "meanSurvival": 27.783791666666666
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 69,
+          "winPct": 17.25,
+          "payoutP": 10.9375,
+          "totalP": 4375,
+          "meanRank": 4.1899999999999995,
+          "meanSurvival": 35.92120833333333
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 48,
+          "winPct": 12.0,
+          "payoutP": 10.8,
+          "totalP": 4320,
+          "meanRank": 3.91,
+          "meanSurvival": 32.956291666666665
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 49,
+          "winPct": 12.25,
+          "payoutP": 10.275,
+          "totalP": 4110,
+          "meanRank": 4.15,
+          "meanSurvival": 33.29470833333333
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 17,
+          "winPct": 4.25,
+          "payoutP": 5.1875,
+          "totalP": 2075,
+          "meanRank": 5.5175,
+          "meanSurvival": 22.3375
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 10,
+          "winPct": 2.5,
+          "payoutP": 3.55,
+          "totalP": 1420,
+          "meanRank": 5.8975,
+          "meanSurvival": 18.820083333333333
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 106,
+          "winPct": 26.5,
+          "payoutP": 12.6375,
+          "totalP": 5055,
+          "meanRank": 4.0275,
+          "meanSurvival": 38.13404166666667
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 54,
+          "winPct": 13.5,
+          "payoutP": 9.6625,
+          "totalP": 3865,
+          "meanRank": 4.3525,
+          "meanSurvival": 32.546958333333336
+        }
+      },
+      "overtimePct": 39.0,
+      "winSdPct": 5.8282716134373835,
+      "groups": {
+        "stability": {
+          "winPct": 13.3125,
+          "meanSurvival": 31.66221875,
+          "payoutP": 10.06875
+        },
+        "rolling": {
+          "winPct": 9.6875,
+          "meanSurvival": 26.956364583333333,
+          "payoutP": 7.159375
+        },
+        "weakStandard": {
+          "winPct": 8.3125,
+          "meanSurvival": 27.98014583333333,
+          "payoutP": 7.68125
+        }
+      }
+    },
+    "STEEP_INCLINE": {
+      "n": 600,
+      "forced": 128,
+      "naturalPct": 78.66666666666667,
+      "allOut": 1,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 289,
+      "viewSeconds": {
+        "mean": 55.74369444444444,
+        "median": 59.075,
+        "p95": 70.0,
+        "max": 70.0,
+        "sd": 12.822438080025998
+      },
+      "physicalSeconds": {
+        "mean": 62.34897222222222,
+        "median": 59.075,
+        "p95": 90.0,
+        "max": 90.0,
+        "sd": 20.12067255887463
+      },
+      "hitsPerEntry": 9.076041666666667,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 32,
+          "winPct": 8.0,
+          "payoutP": 7.975,
+          "totalP": 3190,
+          "meanRank": 4.785,
+          "meanSurvival": 33.541333333333334
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 28,
+          "winPct": 7.0,
+          "payoutP": 8.7125,
+          "totalP": 3485,
+          "meanRank": 4.46,
+          "meanSurvival": 34.353541666666665
+        },
+        "brick": {
+          "n": 400,
+          "wins": 27,
+          "winPct": 6.75,
+          "payoutP": 9.375,
+          "totalP": 3750,
+          "meanRank": 4.195,
+          "meanSurvival": 31.912416666666665
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 80,
+          "winPct": 20.0,
+          "payoutP": 10.8,
+          "totalP": 4320,
+          "meanRank": 4.3774999999999995,
+          "meanSurvival": 39.626958333333334
+        },
+        "egg": {
+          "n": 400,
+          "wins": 99,
+          "winPct": 24.75,
+          "payoutP": 12.1625,
+          "totalP": 4865,
+          "meanRank": 4.195,
+          "meanSurvival": 40.567458333333335
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 43,
+          "winPct": 10.75,
+          "payoutP": 8.0,
+          "totalP": 3200,
+          "meanRank": 4.8875,
+          "meanSurvival": 33.007375
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 23,
+          "winPct": 5.75,
+          "payoutP": 8.325,
+          "totalP": 3330,
+          "meanRank": 4.465,
+          "meanSurvival": 30.801375
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 27,
+          "winPct": 6.75,
+          "payoutP": 8.2,
+          "totalP": 3280,
+          "meanRank": 4.6425,
+          "meanSurvival": 32.146625
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 17,
+          "winPct": 4.25,
+          "payoutP": 6.9,
+          "totalP": 2760,
+          "meanRank": 4.82,
+          "meanSurvival": 32.33883333333333
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 125,
+          "winPct": 31.25,
+          "payoutP": 14.0875,
+          "totalP": 5635,
+          "meanRank": 3.8275,
+          "meanSurvival": 44.630833333333335
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 59,
+          "winPct": 14.75,
+          "payoutP": 9.0125,
+          "totalP": 3605,
+          "meanRank": 4.734999999999999,
+          "meanSurvival": 36.02491666666667
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 40,
+          "winPct": 10.0,
+          "payoutP": 8.95,
+          "totalP": 3580,
+          "meanRank": 4.609999999999999,
+          "meanSurvival": 35.53308333333333
+        }
+      },
+      "overtimePct": 48.16666666666667,
+      "winSdPct": 8.177713616898062,
+      "groups": {
+        "stability": {
+          "winPct": 7.875,
+          "meanSurvival": 32.769385416666665,
+          "payoutP": 8.403125
+        },
+        "rolling": {
+          "winPct": 21.5,
+          "meanSurvival": 40.08958333333334,
+          "payoutP": 11.5
+        },
+        "weakStandard": {
+          "winPct": 12.3125,
+          "meanSurvival": 35.86745833333333,
+          "payoutP": 9.475
+        }
+      }
+    },
+    "HIGH_SPEED": {
+      "n": 600,
+      "forced": 50,
+      "naturalPct": 91.66666666666667,
+      "allOut": 0,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 223,
+      "viewSeconds": {
+        "mean": 49.58901851851852,
+        "median": 49.233333333333334,
+        "p95": 70.0,
+        "max": 70.0,
+        "sd": 14.995794104575374
+      },
+      "physicalSeconds": {
+        "mean": 53.77488888888889,
+        "median": 49.233333333333334,
+        "p95": 90.0,
+        "max": 90.0,
+        "sd": 20.62399779802256
+      },
+      "hitsPerEntry": 7.566041666666667,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 46,
+          "winPct": 11.5,
+          "payoutP": 9.0375,
+          "totalP": 3615,
+          "meanRank": 4.515000000000001,
+          "meanSurvival": 29.600916666666667
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 34,
+          "winPct": 8.5,
+          "payoutP": 9.45,
+          "totalP": 3780,
+          "meanRank": 4.365,
+          "meanSurvival": 30.134291666666666
+        },
+        "brick": {
+          "n": 400,
+          "wins": 17,
+          "winPct": 4.25,
+          "payoutP": 7.4875,
+          "totalP": 2995,
+          "meanRank": 4.515000000000001,
+          "meanSurvival": 23.160958333333333
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 100,
+          "winPct": 25.0,
+          "payoutP": 12.4375,
+          "totalP": 4975,
+          "meanRank": 4.125,
+          "meanSurvival": 35.456208333333336
+        },
+        "egg": {
+          "n": 400,
+          "wins": 84,
+          "winPct": 21.0,
+          "payoutP": 11.45,
+          "totalP": 4580,
+          "meanRank": 4.29,
+          "meanSurvival": 33.07295833333333
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 62,
+          "winPct": 15.5,
+          "payoutP": 9.0125,
+          "totalP": 3605,
+          "meanRank": 4.7075,
+          "meanSurvival": 27.6115
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 26,
+          "winPct": 6.5,
+          "payoutP": 8.6875,
+          "totalP": 3475,
+          "meanRank": 4.4575,
+          "meanSurvival": 24.19025
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 40,
+          "winPct": 10.0,
+          "payoutP": 8.9125,
+          "totalP": 3565,
+          "meanRank": 4.62,
+          "meanSurvival": 28.077583333333333
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 36,
+          "winPct": 9.0,
+          "payoutP": 9.5,
+          "totalP": 3800,
+          "meanRank": 4.3175,
+          "meanSurvival": 31.484708333333334
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 29,
+          "winPct": 7.25,
+          "payoutP": 6.7375,
+          "totalP": 2695,
+          "meanRank": 4.9825,
+          "meanSurvival": 25.573375
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 70,
+          "winPct": 17.5,
+          "payoutP": 9.1125,
+          "totalP": 3645,
+          "meanRank": 4.8475,
+          "meanSurvival": 29.14275
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 56,
+          "winPct": 14.0,
+          "payoutP": 10.675,
+          "totalP": 4270,
+          "meanRank": 4.2575,
+          "meanSurvival": 32.65266666666667
+        }
+      },
+      "overtimePct": 37.166666666666664,
+      "winSdPct": 5.999131881641987,
+      "groups": {
+        "stability": {
+          "winPct": 9.3125,
+          "meanSurvival": 26.994666666666667,
+          "payoutP": 8.696875
+        },
+        "rolling": {
+          "winPct": 16.8125,
+          "meanSurvival": 31.688802083333336,
+          "payoutP": 10.325
+        },
+        "weakStandard": {
+          "winPct": 8.6875,
+          "meanSurvival": 28.817489583333334,
+          "payoutP": 8.65
+        }
+      }
+    },
+    "BRAWL": {
+      "n": 600,
+      "forced": 25,
+      "naturalPct": 95.83333333333333,
+      "allOut": 1,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 137,
+      "viewSeconds": {
+        "mean": 45.24868518518519,
+        "median": 43.91666666666667,
+        "p95": 68.26666666666667,
+        "max": 70.0,
+        "sd": 13.9953906808027
+      },
+      "physicalSeconds": {
+        "mean": 47.44461111111111,
+        "median": 43.91666666666667,
+        "p95": 84.8,
+        "max": 90.0,
+        "sd": 17.882977412753775
+      },
+      "hitsPerEntry": 16.118166666666667,
+      "racers": {
+        "banana": {
+          "n": 500,
+          "wins": 34,
+          "winPct": 6.8,
+          "payoutP": 5.24,
+          "totalP": 2620,
+          "meanRank": 6.142,
+          "meanSurvival": 21.111133333333335
+        },
+        "blue-duct-tape": {
+          "n": 500,
+          "wins": 42,
+          "winPct": 8.4,
+          "payoutP": 6.75,
+          "totalP": 3375,
+          "meanRank": 5.426,
+          "meanSurvival": 23.477733333333333
+        },
+        "brick": {
+          "n": 500,
+          "wins": 80,
+          "winPct": 16.0,
+          "payoutP": 11.4,
+          "totalP": 5700,
+          "meanRank": 4.2379999999999995,
+          "meanSurvival": 25.685566666666666
+        },
+        "cola-can": {
+          "n": 500,
+          "wins": 35,
+          "winPct": 7.0,
+          "payoutP": 5.2,
+          "totalP": 2600,
+          "meanRank": 6.298,
+          "meanSurvival": 20.268866666666668
+        },
+        "egg": {
+          "n": 500,
+          "wins": 53,
+          "winPct": 10.6,
+          "payoutP": 7.03,
+          "totalP": 3515,
+          "meanRank": 5.784,
+          "meanSurvival": 22.934
+        },
+        "instant-noodle-cup": {
+          "n": 500,
+          "wins": 35,
+          "winPct": 7.0,
+          "payoutP": 4.8,
+          "totalP": 2400,
+          "meanRank": 6.55,
+          "meanSurvival": 19.672966666666667
+        },
+        "milk-carton": {
+          "n": 500,
+          "wins": 60,
+          "winPct": 12.0,
+          "payoutP": 10.15,
+          "totalP": 5075,
+          "meanRank": 4.66,
+          "meanSurvival": 24.939266666666665
+        },
+        "rubber-duck": {
+          "n": 500,
+          "wins": 51,
+          "winPct": 10.2,
+          "payoutP": 7.07,
+          "totalP": 3535,
+          "meanRank": 5.474,
+          "meanSurvival": 23.31063333333333
+        },
+        "smartphone": {
+          "n": 500,
+          "wins": 62,
+          "winPct": 12.4,
+          "payoutP": 10.2,
+          "totalP": 5100,
+          "meanRank": 4.234,
+          "meanSurvival": 29.668566666666667
+        },
+        "tennis-ball": {
+          "n": 500,
+          "wins": 34,
+          "winPct": 6.8,
+          "payoutP": 7.23,
+          "totalP": 3615,
+          "meanRank": 5.486,
+          "meanSurvival": 23.487366666666667
+        },
+        "toy-car": {
+          "n": 500,
+          "wins": 23,
+          "winPct": 4.6,
+          "payoutP": 3.84,
+          "totalP": 1920,
+          "meanRank": 6.984,
+          "meanSurvival": 16.4386
+        },
+        "watermelon": {
+          "n": 500,
+          "wins": 91,
+          "winPct": 18.2,
+          "payoutP": 11.09,
+          "totalP": 5545,
+          "meanRank": 4.724,
+          "meanSurvival": 29.746466666666667
+        }
+      },
+      "overtimePct": 22.833333333333332,
+      "winSdPct": 3.9115214431215892,
+      "groups": {
+        "stability": {
+          "winPct": 11.25,
+          "meanSurvival": 24.183,
+          "payoutP": 8.8975
+        },
+        "rolling": {
+          "winPct": 10.65,
+          "meanSurvival": 24.109175,
+          "payoutP": 7.6375
+        },
+        "weakStandard": {
+          "winPct": 9.45,
+          "meanSurvival": 24.986075,
+          "payoutP": 7.8125
+        }
+      }
+    },
+    "SLIPPERY": {
+      "n": 600,
+      "forced": 30,
+      "naturalPct": 95.0,
+      "allOut": 0,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 114,
+      "viewSeconds": {
+        "mean": 39.827555555555556,
+        "median": 38.68333333333334,
+        "p95": 69.29444444444445,
+        "max": 70.0,
+        "sd": 17.515759798211494
+      },
+      "physicalSeconds": {
+        "mean": 41.75611111111111,
+        "median": 38.68333333333334,
+        "p95": 87.88333333333334,
+        "max": 90.0,
+        "sd": 20.94041771636379
+      },
+      "hitsPerEntry": 3.0852083333333336,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 47,
+          "winPct": 11.75,
+          "payoutP": 8.375,
+          "totalP": 3350,
+          "meanRank": 4.805,
+          "meanSurvival": 21.273416666666666
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 138,
+          "winPct": 34.5,
+          "payoutP": 16.325,
+          "totalP": 6530,
+          "meanRank": 3.1125,
+          "meanSurvival": 31.841333333333335
+        },
+        "brick": {
+          "n": 400,
+          "wins": 55,
+          "winPct": 13.75,
+          "payoutP": 9.275,
+          "totalP": 3710,
+          "meanRank": 4.6075,
+          "meanSurvival": 19.032541666666667
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 36,
+          "winPct": 9.0,
+          "payoutP": 7.35,
+          "totalP": 2940,
+          "meanRank": 5.0775,
+          "meanSurvival": 18.307333333333332
+        },
+        "egg": {
+          "n": 400,
+          "wins": 23,
+          "winPct": 5.75,
+          "payoutP": 7.6625,
+          "totalP": 3065,
+          "meanRank": 4.79,
+          "meanSurvival": 17.418958333333332
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 72,
+          "winPct": 18.0,
+          "payoutP": 11.1625,
+          "totalP": 4465,
+          "meanRank": 4.135,
+          "meanSurvival": 24.116833333333332
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 51,
+          "winPct": 12.75,
+          "payoutP": 9.1625,
+          "totalP": 3665,
+          "meanRank": 4.577500000000001,
+          "meanSurvival": 20.686916666666665
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 61,
+          "winPct": 15.25,
+          "payoutP": 11.1875,
+          "totalP": 4475,
+          "meanRank": 4.092499999999999,
+          "meanSurvival": 24.681958333333334
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 39,
+          "winPct": 9.75,
+          "payoutP": 7.9125,
+          "totalP": 3165,
+          "meanRank": 4.615,
+          "meanSurvival": 18.237958333333335
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 14,
+          "winPct": 3.5,
+          "payoutP": 6.8875,
+          "totalP": 2755,
+          "meanRank": 4.782500000000001,
+          "meanSurvival": 16.284875
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 30,
+          "winPct": 7.5,
+          "payoutP": 6.0625,
+          "totalP": 2425,
+          "meanRank": 5.49,
+          "meanSurvival": 17.172916666666666
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 34,
+          "winPct": 8.5,
+          "payoutP": 11.1375,
+          "totalP": 4455,
+          "meanRank": 3.915,
+          "meanSurvival": 22.9265
+        }
+      },
+      "overtimePct": 19.0,
+      "winSdPct": 7.699431797217247,
+      "groups": {
+        "stability": {
+          "winPct": 10.9375,
+          "meanSurvival": 18.782583333333335,
+          "payoutP": 8.103125
+        },
+        "rolling": {
+          "winPct": 6.6875,
+          "meanSurvival": 18.734416666666668,
+          "payoutP": 8.259375
+        },
+        "weakStandard": {
+          "winPct": 15.75,
+          "meanSurvival": 22.76153125,
+          "payoutP": 10.578125
+        }
+      }
+    }
+  },
+  "after": {
+    "ALL": {
+      "n": 3000,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 3,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 997,
+      "viewSeconds": {
+        "mean": 48.21503888888889,
+        "median": 48.916666666666664,
+        "p95": 68.1,
+        "max": 69.925,
+        "sd": 15.258962815110735
+      },
+      "physicalSeconds": {
+        "mean": 49.858216666666664,
+        "median": 48.916666666666664,
+        "p95": 76.2,
+        "max": 79.85,
+        "sd": 17.355621775338708
+      },
+      "hitsPerEntry": 8.984960317460317,
+      "racers": {
+        "banana": {
+          "n": 2100,
+          "wins": 214,
+          "winPct": 10.19047619047619,
+          "payoutP": 8.09047619047619,
+          "totalP": 16990,
+          "meanRank": 4.9504761904761905,
+          "meanSurvival": 27.301992063492065
+        },
+        "blue-duct-tape": {
+          "n": 2100,
+          "wins": 267,
+          "winPct": 12.714285714285714,
+          "payoutP": 10.183333333333334,
+          "totalP": 21385,
+          "meanRank": 4.331904761904761,
+          "meanSurvival": 30.24086507936508
+        },
+        "brick": {
+          "n": 2100,
+          "wins": 229,
+          "winPct": 10.904761904761905,
+          "payoutP": 9.966666666666667,
+          "totalP": 20930,
+          "meanRank": 4.246190476190476,
+          "meanSurvival": 26.541357142857144
+        },
+        "cola-can": {
+          "n": 2100,
+          "wins": 298,
+          "winPct": 14.19047619047619,
+          "payoutP": 8.523809523809524,
+          "totalP": 17900,
+          "meanRank": 5.076666666666667,
+          "meanSurvival": 26.948396825396827
+        },
+        "egg": {
+          "n": 2100,
+          "wins": 303,
+          "winPct": 14.428571428571429,
+          "payoutP": 9.126190476190477,
+          "totalP": 19165,
+          "meanRank": 4.852857142857143,
+          "meanSurvival": 27.168515873015874
+        },
+        "instant-noodle-cup": {
+          "n": 2100,
+          "wins": 261,
+          "winPct": 12.428571428571429,
+          "payoutP": 8.459523809523809,
+          "totalP": 17765,
+          "meanRank": 4.9904761904761905,
+          "meanSurvival": 26.853706349206348
+        },
+        "milk-carton": {
+          "n": 2100,
+          "wins": 214,
+          "winPct": 10.19047619047619,
+          "payoutP": 9.502380952380953,
+          "totalP": 19955,
+          "meanRank": 4.42,
+          "meanSurvival": 26.53906349206349
+        },
+        "rubber-duck": {
+          "n": 2100,
+          "wins": 219,
+          "winPct": 10.428571428571429,
+          "payoutP": 8.961904761904762,
+          "totalP": 18820,
+          "meanRank": 4.6466666666666665,
+          "meanSurvival": 27.57990476190476
+        },
+        "smartphone": {
+          "n": 2100,
+          "wins": 224,
+          "winPct": 10.666666666666666,
+          "payoutP": 8.392857142857142,
+          "totalP": 17625,
+          "meanRank": 4.634761904761905,
+          "meanSurvival": 26.733857142857143
+        },
+        "tennis-ball": {
+          "n": 2100,
+          "wins": 207,
+          "winPct": 9.857142857142858,
+          "payoutP": 7.654761904761905,
+          "totalP": 16075,
+          "meanRank": 5.020476190476191,
+          "meanSurvival": 24.90974603174603
+        },
+        "toy-car": {
+          "n": 2100,
+          "wins": 290,
+          "winPct": 13.80952380952381,
+          "payoutP": 7.9523809523809526,
+          "totalP": 16700,
+          "meanRank": 5.297142857142857,
+          "meanSurvival": 25.7259126984127
+        },
+        "watermelon": {
+          "n": 2100,
+          "wins": 274,
+          "winPct": 13.047619047619047,
+          "payoutP": 10.32857142857143,
+          "totalP": 21690,
+          "meanRank": 4.389523809523809,
+          "meanSurvival": 29.90988888888889
+        }
+      },
+      "changedWinner": 477,
+      "changedRank": 528,
+      "overtimePct": 33.233333333333334,
+      "winSdPct": 1.6391146698698709,
+      "groups": {
+        "stability": {
+          "winPct": 11.392857142857142,
+          "meanSurvival": 26.38504761904762,
+          "payoutP": 8.95357142857143
+        },
+        "rolling": {
+          "winPct": 12.880952380952381,
+          "meanSurvival": 27.234136904761904,
+          "payoutP": 8.908333333333333
+        },
+        "weakStandard": {
+          "winPct": 10.916666666666666,
+          "meanSurvival": 27.366093253968252,
+          "payoutP": 8.798214285714286
+        }
+      }
+    },
+    "STANDARD": {
+      "n": 600,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 0,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 234,
+      "viewSeconds": {
+        "mean": 51.53791666666667,
+        "median": 53.391666666666666,
+        "p95": 67.66666666666667,
+        "max": 69.03333333333333,
+        "sd": 12.646334378230655
+      },
+      "physicalSeconds": {
+        "mean": 53.16766666666667,
+        "median": 53.391666666666666,
+        "p95": 75.33333333333333,
+        "max": 78.06666666666666,
+        "sd": 14.639019520395433
+      },
+      "hitsPerEntry": 7.394166666666667,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 55,
+          "winPct": 13.75,
+          "payoutP": 10.5125,
+          "totalP": 4205,
+          "meanRank": 4.21,
+          "meanSurvival": 34.69204166666667
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 50,
+          "winPct": 12.5,
+          "payoutP": 11.475,
+          "totalP": 4590,
+          "meanRank": 3.8975,
+          "meanSurvival": 36.17658333333333
+        },
+        "brick": {
+          "n": 400,
+          "wins": 43,
+          "winPct": 10.75,
+          "payoutP": 11.6875,
+          "totalP": 4675,
+          "meanRank": 3.7075,
+          "meanSurvival": 33.162166666666664
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 49,
+          "winPct": 12.25,
+          "payoutP": 7.7125,
+          "totalP": 3085,
+          "meanRank": 5.1925,
+          "meanSurvival": 27.492208333333334
+        },
+        "egg": {
+          "n": 400,
+          "wins": 48,
+          "winPct": 12.0,
+          "payoutP": 7.925,
+          "totalP": 3170,
+          "meanRank": 4.970000000000001,
+          "meanSurvival": 27.153125
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 60,
+          "winPct": 15.0,
+          "payoutP": 10.6375,
+          "totalP": 4255,
+          "meanRank": 4.2275,
+          "meanSurvival": 34.537416666666665
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 51,
+          "winPct": 12.75,
+          "payoutP": 10.9375,
+          "totalP": 4375,
+          "meanRank": 3.89,
+          "meanSurvival": 32.806375
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 44,
+          "winPct": 11.0,
+          "payoutP": 10.1375,
+          "totalP": 4055,
+          "meanRank": 4.165,
+          "meanSurvival": 32.533833333333334
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 29,
+          "winPct": 7.25,
+          "payoutP": 5.5875,
+          "totalP": 2235,
+          "meanRank": 5.4675,
+          "meanSurvival": 22.211041666666667
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 12,
+          "winPct": 3.0,
+          "payoutP": 3.625,
+          "totalP": 1450,
+          "meanRank": 5.8875,
+          "meanSurvival": 18.898875
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 111,
+          "winPct": 27.75,
+          "payoutP": 12.775,
+          "totalP": 5110,
+          "meanRank": 4.0125,
+          "meanSurvival": 36.27504166666667
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 48,
+          "winPct": 12.0,
+          "payoutP": 9.4875,
+          "totalP": 3795,
+          "meanRank": 4.3725000000000005,
+          "meanSurvival": 31.902958333333334
+        }
+      },
+      "changedWinner": 117,
+      "changedRank": 127,
+      "overtimePct": 39.0,
+      "winSdPct": 5.508516134132676,
+      "groups": {
+        "stability": {
+          "winPct": 14.625,
+          "meanSurvival": 31.11365625,
+          "payoutP": 10.246875
+        },
+        "rolling": {
+          "winPct": 9.8125,
+          "meanSurvival": 26.36179166666667,
+          "payoutP": 7.1875
+        },
+        "weakStandard": {
+          "winPct": 8.4375,
+          "meanSurvival": 27.455083333333334,
+          "payoutP": 7.70625
+        }
+      }
+    },
+    "STEEP_INCLINE": {
+      "n": 600,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 1,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 289,
+      "viewSeconds": {
+        "mean": 55.02761111111111,
+        "median": 59.075,
+        "p95": 68.46666666666667,
+        "max": 69.54166666666667,
+        "sd": 12.109517468544635
+      },
+      "physicalSeconds": {
+        "mean": 57.61416666666667,
+        "median": 59.075,
+        "p95": 76.93333333333334,
+        "max": 79.08333333333333,
+        "sd": 14.751624369125516
+      },
+      "hitsPerEntry": 9.028333333333334,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 42,
+          "winPct": 10.5,
+          "payoutP": 8.275,
+          "totalP": 3310,
+          "meanRank": 4.7524999999999995,
+          "meanSurvival": 32.733625
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 26,
+          "winPct": 6.5,
+          "payoutP": 8.55,
+          "totalP": 3420,
+          "meanRank": 4.4875,
+          "meanSurvival": 33.434083333333334
+        },
+        "brick": {
+          "n": 400,
+          "wins": 27,
+          "winPct": 6.75,
+          "payoutP": 9.425,
+          "totalP": 3770,
+          "meanRank": 4.1875,
+          "meanSurvival": 31.915333333333333
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 84,
+          "winPct": 21.0,
+          "payoutP": 10.8375,
+          "totalP": 4335,
+          "meanRank": 4.3774999999999995,
+          "meanSurvival": 37.05629166666667
+        },
+        "egg": {
+          "n": 400,
+          "wins": 96,
+          "winPct": 24.0,
+          "payoutP": 12.1,
+          "totalP": 4840,
+          "meanRank": 4.1975,
+          "meanSurvival": 37.97375
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 44,
+          "winPct": 11.0,
+          "payoutP": 7.9875,
+          "totalP": 3195,
+          "meanRank": 4.895,
+          "meanSurvival": 31.4585
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 22,
+          "winPct": 5.5,
+          "payoutP": 8.3125,
+          "totalP": 3325,
+          "meanRank": 4.465,
+          "meanSurvival": 30.625083333333333
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 25,
+          "winPct": 6.25,
+          "payoutP": 8.1,
+          "totalP": 3240,
+          "meanRank": 4.657500000000001,
+          "meanSurvival": 31.316625
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 37,
+          "winPct": 9.25,
+          "payoutP": 7.6,
+          "totalP": 3040,
+          "meanRank": 4.73,
+          "meanSurvival": 31.979416666666665
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 108,
+          "winPct": 27.0,
+          "payoutP": 13.575,
+          "totalP": 5430,
+          "meanRank": 3.8875,
+          "meanSurvival": 41.237291666666664
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 52,
+          "winPct": 13.0,
+          "payoutP": 8.775,
+          "totalP": 3510,
+          "meanRank": 4.7625,
+          "meanSurvival": 33.86420833333333
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 37,
+          "winPct": 9.25,
+          "payoutP": 8.9625,
+          "totalP": 3585,
+          "meanRank": 4.6,
+          "meanSurvival": 34.245416666666664
+        }
+      },
+      "changedWinner": 149,
+      "changedRank": 168,
+      "overtimePct": 48.16666666666667,
+      "winSdPct": 7.068120919546675,
+      "groups": {
+        "stability": {
+          "winPct": 8.625,
+          "meanSurvival": 32.096010416666665,
+          "payoutP": 8.528125
+        },
+        "rolling": {
+          "winPct": 20.3125,
+          "meanSurvival": 37.628187499999996,
+          "payoutP": 11.36875
+        },
+        "weakStandard": {
+          "winPct": 12.25,
+          "meanSurvival": 34.49185416666666,
+          "payoutP": 9.45625
+        }
+      }
+    },
+    "HIGH_SPEED": {
+      "n": 600,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 1,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 223,
+      "viewSeconds": {
+        "mean": 49.33175,
+        "median": 49.233333333333334,
+        "p95": 68.16666666666667,
+        "max": 69.55,
+        "sd": 14.661499169925367
+      },
+      "physicalSeconds": {
+        "mean": 51.16741666666667,
+        "median": 49.233333333333334,
+        "p95": 76.33333333333333,
+        "max": 79.1,
+        "sd": 16.92180252887939
+      },
+      "hitsPerEntry": 7.541875,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 43,
+          "winPct": 10.75,
+          "payoutP": 8.9625,
+          "totalP": 3585,
+          "meanRank": 4.5225,
+          "meanSurvival": 28.925416666666667
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 28,
+          "winPct": 7.0,
+          "payoutP": 9.15,
+          "totalP": 3660,
+          "meanRank": 4.41,
+          "meanSurvival": 29.22758333333333
+        },
+        "brick": {
+          "n": 400,
+          "wins": 19,
+          "winPct": 4.75,
+          "payoutP": 7.5375,
+          "totalP": 3015,
+          "meanRank": 4.51,
+          "meanSurvival": 23.166541666666667
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 94,
+          "winPct": 23.5,
+          "payoutP": 12.35,
+          "totalP": 4940,
+          "meanRank": 4.1325,
+          "meanSurvival": 33.81095833333333
+        },
+        "egg": {
+          "n": 400,
+          "wins": 85,
+          "winPct": 21.25,
+          "payoutP": 11.4875,
+          "totalP": 4595,
+          "meanRank": 4.285,
+          "meanSurvival": 31.852208333333333
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 53,
+          "winPct": 13.25,
+          "payoutP": 8.7625,
+          "totalP": 3505,
+          "meanRank": 4.734999999999999,
+          "meanSurvival": 27.116958333333333
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 27,
+          "winPct": 6.75,
+          "payoutP": 8.7,
+          "totalP": 3480,
+          "meanRank": 4.4575,
+          "meanSurvival": 24.123874999999998
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 39,
+          "winPct": 9.75,
+          "payoutP": 8.8125,
+          "totalP": 3525,
+          "meanRank": 4.635,
+          "meanSurvival": 27.52391666666667
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 50,
+          "winPct": 12.5,
+          "payoutP": 9.9625,
+          "totalP": 3985,
+          "meanRank": 4.26,
+          "meanSurvival": 31.0605
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 34,
+          "winPct": 8.5,
+          "payoutP": 6.9125,
+          "totalP": 2765,
+          "meanRank": 4.96,
+          "meanSurvival": 25.095125
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 70,
+          "winPct": 17.5,
+          "payoutP": 9.175,
+          "totalP": 3670,
+          "meanRank": 4.835,
+          "meanSurvival": 27.77225
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 58,
+          "winPct": 14.5,
+          "payoutP": 10.6875,
+          "totalP": 4275,
+          "meanRank": 4.2575,
+          "meanSurvival": 31.577208333333335
+        }
+      },
+      "changedWinner": 105,
+      "changedRank": 118,
+      "overtimePct": 37.166666666666664,
+      "winSdPct": 5.605986383620044,
+      "groups": {
+        "stability": {
+          "winPct": 10.375,
+          "meanSurvival": 26.530791666666666,
+          "payoutP": 8.84375
+        },
+        "rolling": {
+          "winPct": 16.9375,
+          "meanSurvival": 30.583875,
+          "payoutP": 10.359375
+        },
+        "weakStandard": {
+          "winPct": 9.4375,
+          "meanSurvival": 28.226781250000002,
+          "payoutP": 8.709375
+        }
+      }
+    },
+    "BRAWL": {
+      "n": 600,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 1,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 137,
+      "viewSeconds": {
+        "mean": 45.107791666666664,
+        "median": 43.91666666666667,
+        "p95": 67.23333333333333,
+        "max": 69.925,
+        "sd": 13.766993658953696
+      },
+      "physicalSeconds": {
+        "mean": 46.064861111111114,
+        "median": 43.91666666666667,
+        "p95": 74.46666666666667,
+        "max": 79.85,
+        "sd": 15.317130901535835
+      },
+      "hitsPerEntry": 16.084833333333332,
+      "racers": {
+        "banana": {
+          "n": 500,
+          "wins": 30,
+          "winPct": 6.0,
+          "payoutP": 5.14,
+          "totalP": 2570,
+          "meanRank": 6.154,
+          "meanSurvival": 20.652433333333335
+        },
+        "blue-duct-tape": {
+          "n": 500,
+          "wins": 36,
+          "winPct": 7.2,
+          "payoutP": 6.59,
+          "totalP": 3295,
+          "meanRank": 5.446,
+          "meanSurvival": 23.0382
+        },
+        "brick": {
+          "n": 500,
+          "wins": 82,
+          "winPct": 16.4,
+          "payoutP": 11.45,
+          "totalP": 5725,
+          "meanRank": 4.232,
+          "meanSurvival": 25.651733333333333
+        },
+        "cola-can": {
+          "n": 500,
+          "wins": 35,
+          "winPct": 7.0,
+          "payoutP": 5.22,
+          "totalP": 2610,
+          "meanRank": 6.294,
+          "meanSurvival": 19.897166666666667
+        },
+        "egg": {
+          "n": 500,
+          "wins": 49,
+          "winPct": 9.8,
+          "payoutP": 6.95,
+          "totalP": 3475,
+          "meanRank": 5.792,
+          "meanSurvival": 22.639633333333332
+        },
+        "instant-noodle-cup": {
+          "n": 500,
+          "wins": 30,
+          "winPct": 6.0,
+          "payoutP": 4.66,
+          "totalP": 2330,
+          "meanRank": 6.568,
+          "meanSurvival": 19.2076
+        },
+        "milk-carton": {
+          "n": 500,
+          "wins": 61,
+          "winPct": 12.2,
+          "payoutP": 10.16,
+          "totalP": 5080,
+          "meanRank": 4.66,
+          "meanSurvival": 24.921233333333333
+        },
+        "rubber-duck": {
+          "n": 500,
+          "wins": 51,
+          "winPct": 10.2,
+          "payoutP": 7.07,
+          "totalP": 3535,
+          "meanRank": 5.474,
+          "meanSurvival": 22.990966666666665
+        },
+        "smartphone": {
+          "n": 500,
+          "wins": 67,
+          "winPct": 13.4,
+          "payoutP": 10.37,
+          "totalP": 5185,
+          "meanRank": 4.21,
+          "meanSurvival": 29.459866666666667
+        },
+        "tennis-ball": {
+          "n": 500,
+          "wins": 39,
+          "winPct": 7.8,
+          "payoutP": 7.35,
+          "totalP": 3675,
+          "meanRank": 5.472,
+          "meanSurvival": 23.352233333333334
+        },
+        "toy-car": {
+          "n": 500,
+          "wins": 24,
+          "winPct": 4.8,
+          "payoutP": 3.92,
+          "totalP": 1960,
+          "meanRank": 6.972,
+          "meanSurvival": 16.1813
+        },
+        "watermelon": {
+          "n": 500,
+          "wins": 96,
+          "winPct": 19.2,
+          "payoutP": 11.12,
+          "totalP": 5560,
+          "meanRank": 4.726,
+          "meanSurvival": 29.0112
+        }
+      },
+      "changedWinner": 57,
+      "changedRank": 65,
+      "overtimePct": 22.833333333333332,
+      "winSdPct": 4.3089055068157,
+      "groups": {
+        "stability": {
+          "winPct": 11.7,
+          "meanSurvival": 24.053533333333334,
+          "payoutP": 8.975
+        },
+        "rolling": {
+          "winPct": 10.95,
+          "meanSurvival": 23.725058333333333,
+          "payoutP": 7.66
+        },
+        "weakStandard": {
+          "winPct": 9.65,
+          "meanSurvival": 24.710316666666667,
+          "payoutP": 7.845
+        }
+      }
+    },
+    "SLIPPERY": {
+      "n": 600,
+      "forced": 0,
+      "naturalPct": 100.0,
+      "allOut": 0,
+      "atCap": {
+        "0": 0,
+        "1": 0
+      },
+      "overtime": 114,
+      "viewSeconds": {
+        "mean": 40.070125,
+        "median": 38.68333333333334,
+        "p95": 68.60833333333333,
+        "max": 69.78333333333333,
+        "sd": 17.844482728566714
+      },
+      "physicalSeconds": {
+        "mean": 41.27697222222222,
+        "median": 38.68333333333334,
+        "p95": 77.21666666666667,
+        "max": 79.56666666666666,
+        "sd": 19.808238063604083
+      },
+      "hitsPerEntry": 3.100625,
+      "racers": {
+        "banana": {
+          "n": 400,
+          "wins": 44,
+          "winPct": 11.0,
+          "payoutP": 8.3,
+          "totalP": 3320,
+          "meanRank": 4.8125,
+          "meanSurvival": 21.168833333333332
+        },
+        "blue-duct-tape": {
+          "n": 400,
+          "wins": 127,
+          "winPct": 31.75,
+          "payoutP": 16.05,
+          "totalP": 6420,
+          "meanRank": 3.14,
+          "meanSurvival": 31.128541666666667
+        },
+        "brick": {
+          "n": 400,
+          "wins": 58,
+          "winPct": 14.5,
+          "payoutP": 9.3625,
+          "totalP": 3745,
+          "meanRank": 4.5975,
+          "meanSurvival": 19.033416666666668
+        },
+        "cola-can": {
+          "n": 400,
+          "wins": 36,
+          "winPct": 9.0,
+          "payoutP": 7.325,
+          "totalP": 2930,
+          "meanRank": 5.0825,
+          "meanSurvival": 18.248166666666666
+        },
+        "egg": {
+          "n": 400,
+          "wins": 25,
+          "winPct": 6.25,
+          "payoutP": 7.7125,
+          "totalP": 3085,
+          "meanRank": 4.785,
+          "meanSurvival": 17.356083333333334
+        },
+        "instant-noodle-cup": {
+          "n": 400,
+          "wins": 74,
+          "winPct": 18.5,
+          "payoutP": 11.2,
+          "totalP": 4480,
+          "meanRank": 4.1325,
+          "meanSurvival": 23.859583333333333
+        },
+        "milk-carton": {
+          "n": 400,
+          "wins": 53,
+          "winPct": 13.25,
+          "payoutP": 9.2375,
+          "totalP": 3695,
+          "meanRank": 4.5675,
+          "meanSurvival": 20.623208333333334
+        },
+        "rubber-duck": {
+          "n": 400,
+          "wins": 60,
+          "winPct": 15.0,
+          "payoutP": 11.1625,
+          "totalP": 4465,
+          "meanRank": 4.095000000000001,
+          "meanSurvival": 24.681416666666667
+        },
+        "smartphone": {
+          "n": 400,
+          "wins": 41,
+          "winPct": 10.25,
+          "payoutP": 7.95,
+          "totalP": 3180,
+          "meanRank": 4.6125,
+          "meanSurvival": 18.276958333333333
+        },
+        "tennis-ball": {
+          "n": 400,
+          "wins": 14,
+          "winPct": 3.5,
+          "payoutP": 6.8875,
+          "totalP": 2755,
+          "meanRank": 4.782500000000001,
+          "meanSurvival": 16.354583333333334
+        },
+        "toy-car": {
+          "n": 400,
+          "wins": 33,
+          "winPct": 8.25,
+          "payoutP": 6.125,
+          "totalP": 2450,
+          "meanRank": 5.485,
+          "meanSurvival": 16.922916666666666
+        },
+        "watermelon": {
+          "n": 400,
+          "wins": 35,
+          "winPct": 8.75,
+          "payoutP": 11.1875,
+          "totalP": 4475,
+          "meanRank": 3.9075,
+          "meanSurvival": 23.037333333333333
+        }
+      },
+      "changedWinner": 49,
+      "changedRank": 50,
+      "overtimePct": 19.0,
+      "winSdPct": 7.006693228620759,
+      "groups": {
+        "stability": {
+          "winPct": 11.5625,
+          "meanSurvival": 18.714125,
+          "payoutP": 8.168750000000001
+        },
+        "rolling": {
+          "winPct": 6.875,
+          "meanSurvival": 18.749041666666667,
+          "payoutP": 8.278125
+        },
+        "weakStandard": {
+          "winPct": 15.125,
+          "meanSurvival": 22.610375,
+          "payoutP": 10.5125
+        }
+      }
+    }
+  },
+  "beforeAC6": {
+    "banana": {
+      "tracks": [
+        "STANDARD"
+      ],
+      "winPct": 10.285714285714286,
+      "payoutP": 8.114285714285714,
+      "pass": true
+    },
+    "blue-duct-tape": {
+      "tracks": [
+        "STANDARD",
+        "SLIPPERY"
+      ],
+      "winPct": 14.238095238095237,
+      "payoutP": 10.407142857142857,
+      "pass": true
+    },
+    "brick": {
+      "tracks": [
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 10.523809523809524,
+      "payoutP": 9.911904761904761,
+      "pass": true
+    },
+    "cola-can": {
+      "tracks": [
+        "STANDARD",
+        "STEEP_INCLINE",
+        "HIGH_SPEED"
+      ],
+      "winPct": 14.476190476190476,
+      "payoutP": 8.55,
+      "pass": true
+    },
+    "egg": {
+      "tracks": [
+        "STEEP_INCLINE",
+        "HIGH_SPEED",
+        "BRAWL"
+      ],
+      "winPct": 14.142857142857142,
+      "payoutP": 9.083333333333334,
+      "pass": true
+    },
+    "instant-noodle-cup": {
+      "tracks": [
+        "STANDARD",
+        "HIGH_SPEED",
+        "SLIPPERY"
+      ],
+      "winPct": 13.380952380952381,
+      "payoutP": 8.592857142857143,
+      "pass": true
+    },
+    "milk-carton": {
+      "tracks": [
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 9.904761904761905,
+      "payoutP": 9.459523809523809,
+      "pass": true
+    },
+    "rubber-duck": {
+      "tracks": [
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 10.857142857142858,
+      "payoutP": 9.030952380952382,
+      "pass": true
+    },
+    "smartphone": {
+      "tracks": [
+        "BRAWL"
+      ],
+      "winPct": 8.142857142857142,
+      "payoutP": 8.047619047619047,
+      "pass": true
+    },
+    "tennis-ball": {
+      "tracks": [
+        "STEEP_INCLINE"
+      ],
+      "winPct": 10.095238095238095,
+      "payoutP": 7.6761904761904765,
+      "pass": true
+    },
+    "toy-car": {
+      "tracks": [
+        "STANDARD",
+        "STEEP_INCLINE",
+        "HIGH_SPEED"
+      ],
+      "winPct": 13.714285714285714,
+      "payoutP": 7.928571428571429,
+      "pass": true
+    },
+    "watermelon": {
+      "tracks": [
+        "STANDARD",
+        "HIGH_SPEED",
+        "BRAWL"
+      ],
+      "winPct": 13.095238095238095,
+      "payoutP": 10.34047619047619,
+      "pass": true
+    }
+  },
+  "afterAC6": {
+    "banana": {
+      "tracks": [
+        "STANDARD"
+      ],
+      "winPct": 10.19047619047619,
+      "payoutP": 8.09047619047619,
+      "pass": true
+    },
+    "blue-duct-tape": {
+      "tracks": [
+        "STANDARD",
+        "SLIPPERY"
+      ],
+      "winPct": 12.714285714285714,
+      "payoutP": 10.183333333333334,
+      "pass": true
+    },
+    "brick": {
+      "tracks": [
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 10.904761904761905,
+      "payoutP": 9.966666666666667,
+      "pass": true
+    },
+    "cola-can": {
+      "tracks": [
+        "STEEP_INCLINE",
+        "HIGH_SPEED"
+      ],
+      "winPct": 14.19047619047619,
+      "payoutP": 8.523809523809524,
+      "pass": true
+    },
+    "egg": {
+      "tracks": [
+        "STEEP_INCLINE",
+        "HIGH_SPEED"
+      ],
+      "winPct": 14.428571428571429,
+      "payoutP": 9.126190476190477,
+      "pass": true
+    },
+    "instant-noodle-cup": {
+      "tracks": [
+        "STANDARD",
+        "HIGH_SPEED",
+        "SLIPPERY"
+      ],
+      "winPct": 12.428571428571429,
+      "payoutP": 8.459523809523809,
+      "pass": true
+    },
+    "milk-carton": {
+      "tracks": [
+        "STANDARD",
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 10.19047619047619,
+      "payoutP": 9.502380952380953,
+      "pass": true
+    },
+    "rubber-duck": {
+      "tracks": [
+        "BRAWL",
+        "SLIPPERY"
+      ],
+      "winPct": 10.428571428571429,
+      "payoutP": 8.961904761904762,
+      "pass": true
+    },
+    "smartphone": {
+      "tracks": [
+        "HIGH_SPEED",
+        "BRAWL"
+      ],
+      "winPct": 10.666666666666666,
+      "payoutP": 8.392857142857142,
+      "pass": true
+    },
+    "tennis-ball": {
+      "tracks": [
+        "STEEP_INCLINE"
+      ],
+      "winPct": 9.857142857142858,
+      "payoutP": 7.654761904761905,
+      "pass": true
+    },
+    "toy-car": {
+      "tracks": [
+        "STANDARD",
+        "STEEP_INCLINE",
+        "HIGH_SPEED"
+      ],
+      "winPct": 13.80952380952381,
+      "payoutP": 7.9523809523809526,
+      "pass": true
+    },
+    "watermelon": {
+      "tracks": [
+        "HIGH_SPEED",
+        "BRAWL"
+      ],
+      "winPct": 13.047619047619047,
+      "payoutP": 10.32857142857143,
+      "pass": true
+    }
+  },
+  "AC7": true,
+  "workerCostsOldOvertimeOnly": {
+    "sim": {
+      "mean": 766.9054949498496,
+      "median": 704.1633339999971,
+      "p95": 1157.9583340000008,
+      "max": 4342.127125,
+      "sd": 373.48116238404924
+    },
+    "zip": {
+      "mean": 11.987841573721111,
+      "median": 10.738040999996883,
+      "p95": 21.945208999997703,
+      "max": 129.53454199999942,
+      "sd": 8.388941823842673
+    },
+    "validation": {
+      "mean": 14.587926699097437,
+      "median": 5.9551250000004075,
+      "p95": 34.1620000000039,
+      "max": 827.3998330000004,
+      "sd": 51.47742434879023
+    },
+    "bytes": {
+      "mean": 51679.75325977934,
+      "median": 50843,
+      "p95": 71048,
+      "max": 87031,
+      "sd": 10884.766964013725
+    }
+  },
+  "workerCostsNewInstrumented": {
+    "sim": {
+      "mean": 489.5947788313334,
+      "median": 463.42683299999044,
+      "p95": 828.6994589999958,
+      "max": 1942.647333,
+      "sd": 199.66543018246622
+    },
+    "zip": {
+      "mean": 7.3116492883331725,
+      "median": 6.5485829999961425,
+      "p95": 14.508832999999868,
+      "max": 72.74433300000237,
+      "sd": 4.825665455356548
+    },
+    "validation": {
+      "mean": 9.046764718000087,
+      "median": 3.8983335000002626,
+      "p95": 21.601708000001963,
+      "max": 1014.033541,
+      "sd": 36.0280097284727
+    },
+    "bytes": {
+      "mean": 36763.80566666667,
+      "median": 36211.5,
+      "p95": 58348,
+      "max": 78667,
+      "sd": 12827.002969721125
+    }
+  },
+  "maxFallBytes": 52658,
+  "externalCollisionBytes": 0
+}

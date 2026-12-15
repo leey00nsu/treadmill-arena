@@ -17,6 +17,7 @@ import type { GoldenBoard } from "./golden-board";
 import type { ArenaAudio } from "./arena-audio";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
+import { AllOut, useAllOut, type Refund } from "./all-out";
 import { useScene } from "./use-scene";
 import type { ArenaPlayback } from "./playback";
 import type { RacerCacheRef } from "./use-racer-cache";
@@ -33,6 +34,7 @@ type StageProps = {
   fallbackSign: ReactNode;
   golden: GoldenBoard;
   betRacerId?: string;
+  refund?: Refund;
   race: ArenaRace | null;
   playback: ArenaPlayback;
   sync: ArenaSync;
@@ -86,7 +88,7 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  cache, frozen, audience, cheers, marquee, fallbackSign, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
+  cache, frozen, audience, cheers, marquee, fallbackSign, golden, betRacerId, refund, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const seats = useRef<SeatLayer>(null);
   const gold = useRef<GoldenDisplay>(null);
@@ -94,6 +96,7 @@ export function ArenaStage({
   const reactionSize = useCallback((frame: RenderedFrame) => bubbles.current?.reactionSize(frame), []);
   const front = useRef<HTMLButtonElement>(null);
   const [round, setRound] = useState(race?.raceId);
+  const { banner, drawBanner } = useAllOut(!frozen && !!race && "resultReason" in race && playback.status === "ready");
   const [podium, setPodium] = useState(false);
   const [effect, setEffect] = useState<BroadcastEffect | null>(null);
 
@@ -127,17 +130,20 @@ export function ArenaStage({
     setMotor(startsAt !== null && now >= startsAt && !!frame.sample && !frame.sample.ended && race.status !== "RESULT");
     const change = events.read({
       ...frame, round: race.roundNumber, now, first, startsAt,
-      entries: race.entries, winner: race.status === "RESULT" ? race.winnerRacerId : null,
+      entries: race.entries, winner: "winnerRacerId" in race ? race.winnerRacerId : null,
     });
     if (change !== undefined) {
       setEffect(change);
       if (change?.frame.kind === "winner") setPodium(true);
       if (change?.sound) sound(change.sound);
     }
+    drawBanner(frame.sample, first);
     // The overlay is committed by React after setEffect. Use the visible
     // cue, not the one we just requested for a future paint.
     const podiumVisible = frame.view.mode !== "winner" || effect?.frame.kind === "winner";
-    if (ready && !document.hidden && podiumVisible) {
+    if (ready && !document.hidden && podiumVisible && banner?.phase === frame.sample?.allOut?.kind) {
+      const resultSound = events.resultSound(frame.sample, now, refund);
+      if (resultSound) sound(resultSound);
       audio.drawn(race, now, {
         sample: frame.sample, view: frame.view,
         goVisible: effect?.frame.kind === "countdown" && effect.frame.cue === "GO!",
@@ -189,6 +195,7 @@ export function ArenaStage({
               </div>
             ))}
           </div>
+          {!frozen && !unavailable && banner && <AllOut banner={banner} refund={refund} reduced={reduced} />}
           {delayed && <span className={styles.previous} role="status">중계 자료 수신이 지연되고 있습니다.</span>}
           {previousLabel && <span className={styles.previous}>{previousLabel}</span>}
           {playback.status === "error" ? (
@@ -232,7 +239,7 @@ export function ArenaStage({
             if (playback.status === "ready" && !playback.sample(performance.now()).poses[lane].visible) return;
             switchView({ mode: "follow", lane });
           }} />
-        {race.status === "RESULT" && podium && (
+        {"winnerRacerId" in race && podium && (
           <PixelButton size="sm" aria-pressed={finished} disabled={!ready}
             onClick={() => switchView({ mode: "winner", lane: race.entries.findIndex(e => e.racerId === race.winnerRacerId) })}>
             우승

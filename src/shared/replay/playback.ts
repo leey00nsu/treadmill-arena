@@ -7,7 +7,7 @@ export function replayAtViewingTime<Event extends { tick: number }>(
   eliminations: readonly Event[],
   viewingSeconds: number,
 ) {
-  const tick = simulationTickAtViewingTime(viewingSeconds, replay.endTick);
+  const tick = simulationTickAtViewingTime(viewingSeconds, replay.endTick, replay.overtimePlaybackRate);
   const index = tick === replay.endTick ? replay.frames.length - 1 : Math.floor(tick / FRAME_INTERVAL_TICKS);
   return { tick, frame: replay.frames[index], eliminations: eliminations.filter((event) => event.tick <= tick) };
 }

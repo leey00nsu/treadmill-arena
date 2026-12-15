@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fixture, failMigration, until } from "./verify-direct.mjs";
 import { latency, stream, switching } from "./verify-stream.mjs";
-import { accounts, seedRound, verifyBalances } from "./verify-accounts.mjs";
+import { accounts, fixtureWinner, seedRound, verifyBalances } from "./verify-accounts.mjs";
 import { blockedWrites, delayPublic, opened, owner } from "./verify-public.mjs";
 import { lostBets } from "./verify-bets.mjs";
 import { spectators } from "./verify-browser.mjs";
@@ -122,7 +122,8 @@ async function verify() {
     return r.length && r;
   });
   await opened(lab, 1, first.generation);
-  await seedRound(lab, id);
+  const roundFixture = await seedRound(lab, id);
+  const pick = fixtureWinner(roundFixture);
   await failMigration(lab);
   assert.deepEqual(await history(), initial);
   await assert.rejects(lab.exec("10001", "touch", "/data/replays/web"));
@@ -155,7 +156,7 @@ async function verify() {
   feed.close();
 
   const players = await accounts(lab);
-  await latency(lab, () => players.A.bet(id, "milk-carton", 1));
+  await latency(lab, () => players.A.bet(id, pick, 1));
   feed = await stream(lab.proxy, players.A.cookie);
   ui = await spectators(lab, players.B);
   await feed.seats(1 + (ui?.viewers ?? 0));
@@ -168,7 +169,7 @@ async function verify() {
   await closeBets();
   await feed.wait("race", race => race.status === "LOCKED");
   const racing = await feed.wait("race", race => race.status === "RACING");
-  const cheer = await players.A.cheer(id, "milk-carton", feed);
+  const cheer = await players.A.cheer(id, pick, feed);
   const files = await assets(lab, racing);
   await blockCredit();
   await shift(lab, id, 1);
@@ -325,7 +326,7 @@ async function verify() {
   const beforeLoss = await settled();
   await count(4);
   await until("업적 처리", async () => !(await rows("select id from achievement_activity where processed_at is null")).length);
-  await verifyBalances(lab, players, id, cheer);
+  await verifyBalances(lab, players, id, cheer, roundFixture);
   assert.deepEqual(await history(), initial);
   assert.deepEqual(await rows("select status from runtime_deployment order by generation"), [
     ["SUCCEEDED"], ["CANCELLED"], ["EXPIRED"], ["SUCCEEDED"], ["SUCCEEDED"], ["SUCCEEDED"], ["ROLLED_BACK"], ["SUCCEEDED"],

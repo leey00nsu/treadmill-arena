@@ -1,0 +1,24 @@
+{
+  "before": [
+    2758280,
+    1523809,
+    107158
+  ],
+  "after": [
+    625628,
+    272395,
+    9768
+  ],
+  "reduction_percent": [
+    77.318,
+    82.124,
+    90.884
+  ],
+  "static_public_bytes_added": 898023,
+  "collider_bytes": 28690,
+  "max_length_error_m": 5.364418032005602e-08,
+  "max_contact_error_m": 7.258832970813422e-08,
+  "max_center_error_m": 1.4901161193847656e-08,
+  "min_icon_margin_px": 16,
+  "run1_run2_identical": true
+}

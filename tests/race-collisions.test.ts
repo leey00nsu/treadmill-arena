@@ -4,6 +4,7 @@ import RAPIER, { type Collider, type TempContactManifold } from "@dimforge/rapie
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { CollisionRecorder, readContact } from "../src/features/race-simulation/collisions";
 import { initializeRacePhysics, simulateRace } from "../src/features/race-simulation/simulate-race";
+import { getTrackSettings } from "../src/shared/replay/track";
 import { decodeCollisions } from "../src/shared/replay/collisions";
 
 const point = { x: 1.0049, y: 2.4951, z: -3.0049 };
@@ -75,13 +76,17 @@ test("첫 세 틱의 이른 최대값, 무충격 지속 접촉, 1틱 분리 후 
 });
 
 test("실제 경주의 레이서·양쪽 레일·범퍼 충격을 표본 사이에도 남기며 벨트는 제외한다", async () => {
-  const input = { track: "STANDARD", seed: 42, entrants: getBaseRacerSeedRows().slice(0, 8) } as const;
+  // 조정 전에 기록한 충격량을 이전 스탯과 신형 충돌체 조합으로 대조한다.
+  const old = getBaseRacerSeedRows("base");
+  const entrants = getBaseRacerSeedRows().slice(0, 8).map(({ colliderData }, i) => ({ ...old[i], colliderData }));
+  const input = { track: "STANDARD", trackConfig: getTrackSettings("STANDARD", "legacy"), seed: 42, entrants } as const;
   const result = await simulateRace(input);
   const rows = result.collisions!;
   assert.deepEqual(rows, (await simulateRace(input)).collisions);
-  assert.deepEqual(rows[0], [12, 3, 4, 126, 39, 219, 143]);
-  assert.deepEqual(rows.find(row => row[2] === -1), [286, 0, -1, -249, 7, -281, 86]);
-  assert.deepEqual(rows.find(row => row[2] === -2), [95, 4, -2, 250, 14, -24, 48]);
-  assert.deepEqual(rows.find(row => row[2] === -3), [218, 6, -3, 5, 3, -450, 695]);
+  assert.deepEqual(rows[0], [18, 3, 4, 80, 32, 201, 164]);
+  assert.deepEqual(rows.find(([tick, , target]) => target >= 0 && tick % 3 !== 0), [20, 2, 3, 18, 51, 199, 62]);
+  assert.deepEqual(rows.find(row => row[2] === -1), [636, 0, -1, -249, 9, -218, 170]);
+  assert.deepEqual(rows.find(row => row[2] === -2), [677, 5, -2, 250, 16, 103, 108]);
+  assert.deepEqual(rows.find(row => row[2] === -3), [220, 4, -3, 209, 2, -452, 559]);
   assert.equal(decodeCollisions(rows, result).length, rows.length);
 });

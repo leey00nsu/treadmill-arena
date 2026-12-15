@@ -28,7 +28,7 @@ test("기록 장애와 저장 응답 유실 중에도 다음 경기 준비·재�
   const track = getTrackSettings("STANDARD");
   const publication: Publication = {
     replayUrl: "replay", fallsUrl: "falls",
-    result: { ...raceTiming(600), track, racerIds: [], eliminations: [], falls: [], rankings: [] },
+    result: { ...raceTiming(600, 2), track, racerIds: [], eliminations: [], falls: [], rankings: [] },
   };
   const rounds = EVENT_BUFFER_LIMIT * 3;
   const published: string[] = [];

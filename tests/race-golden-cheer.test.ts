@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { raceTiming } from "../src/shared/replay/timing";
+import { getTrackSettings } from "../src/shared/replay/track";
 import { setImmediate } from "node:timers/promises";
 import { createCheerReceiver, type CheerDecision } from "../src/features/race-lifecycle/cheers";
 import { goldenLayout } from "../src/features/arena-playback/golden-layout";
@@ -17,9 +19,9 @@ function race(status: "RACING" | "RESULT" = "RACING", raceId = "race") {
     raceId, roundNumber: 1, status, sequence: status === "RESULT" ? 5 : 4,
     serverTime: iso(status === "RESULT" ? 60_000 : 0),
     raceStartsAt: iso(0), raceEndsAt: iso(60_000), bettingEndsAt: iso(0), bettingOpen: false,
-    track: { preset: "STANDARD", startInclineDegrees: 1 },
+    track: getTrackSettings("STANDARD"), timing: raceTiming(3600, 2),
     entries: [{ name: "수박", racerId: "melon", laneIndex: 0 }],
-    winnerRacerId: "melon", rankings: [{ racerId: "melon", rank: 1 }],
+    ...(status === "RESULT" && { winnerRacerId: "melon", rankings: [{ racerId: "melon", rank: 1 }] }),
   }, 0)!.snapshot;
 }
 
@@ -610,7 +612,7 @@ test("송출 저장 장애는 최초 시각으로만 재시도하며 재결제·
         const result = decide({
           raceId: request.raceId, status: "RACING", entered: true, nickname: "관중",
           expiresAt: new Date(200000), serverTime: new Date(1500), sampledAt: 0,
-          raceStartsAt: new Date(0), raceEndsAt: new Date(60000), endTick: 3600, eliminations: [],
+          raceStartsAt: new Date(0), raceEndsAt: new Date(60000), endTick: 3600, overtimePlaybackRate: 2, eliminations: [],
         }, receipt);
         if (result.fresh?.golden) {
           debits++;

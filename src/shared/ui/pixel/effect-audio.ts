@@ -25,9 +25,10 @@ type GoldenSounds = {
 const CROWD_WINDOW_MS = 150;
 type CrowdClip = typeof crowdClips[ReactionKind][number];
 const marqueeClip = "marquee-c2";
-const arenaClips = [...goldenClips.map(clip => clip.id), marqueeClip] as const;
-type Clip = typeof clips[number] | CrowdClip | GoldenClip | typeof marqueeClip;
-export type PixelSound = Cue | typeof marqueeClip | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
+const resultClips = ["all-out", "refund-coin"] as const;
+const arenaClips = [...resultClips, ...goldenClips.map(clip => clip.id), marqueeClip] as const;
+type Clip = typeof resultClips[number] | typeof clips[number] | CrowdClip | GoldenClip | typeof marqueeClip;
+export type PixelSound = Cue | typeof resultClips[number] | typeof marqueeClip | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
 const SETTINGS_KEY = "treadmill-arena.audio.v1";

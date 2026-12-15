@@ -91,6 +91,7 @@ async function main() {
   process.setgroups!([]);
   const base = {
     PATH: process.env.PATH, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", DATABASE_URL,
+    RACER_ASSET_VERSION: process.env.RACER_ASSET_VERSION,
   } as const;
   const init = launch(["out/init/scripts/runtime/init.js"], base, writer, true);
   const [code] = await once(init, "close");

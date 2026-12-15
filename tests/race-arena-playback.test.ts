@@ -16,8 +16,8 @@ const racerIds: string[] = entries.map(entry => entry.racerId);
 // 이 자료의 회전축은 Y이므로 바닥 접촉 높이는 원래 최저 Y로 결정된다.
 const landings = entries.map(e => -3 - Math.min(...e.colliderData.points.filter((_, i) => i % 3 === 1)));
 
-function fixture(endTick = 5400) {
-  const timing = raceTiming(endTick);
+function fixture(endTick = 5400, lineup = entries, heights = landings) {
+  const timing = raceTiming(endTick, 3);
   const ticks = endTick === 5400 ? [3599, 4500, 4501, 4800, 5000, 5200, 5400] : Array(7).fill(endTick) as number[];
   const eliminations = ticks.map((tick, i) =>
     ({ tick, racerId: racerIds[i], propId: racerIds[i], lastValidProgressMeters: 1 }));
@@ -25,7 +25,7 @@ function fixture(endTick = 5400) {
     roundNumber: 42, totalBetPool: 0, raceId: "r42", status: "RACING", sequence: 4, serverTime: iso(0),
     raceStartsAt: iso(0), raceEndsAt: iso(Math.ceil(timing.viewingDurationSeconds * 1000)),
     replayUrl: "/replay.gz", fallsUrl: "/falls.json", bettingEndsAt: iso(-3000), bettingOpen: false,
-    track: getTrackSettings("STANDARD"), entries: [...entries], eliminations, timing,
+    track: getTrackSettings("STANDARD", "v2"), entries: [...lineup], eliminations, timing,
   } satisfies RaceSnapshot;
   function pose(tick: number) {
     return {
@@ -43,7 +43,7 @@ function fixture(endTick = 5400) {
     racerIds: [...racerIds], endTick,
     falls: eliminations.map(({ racerId, tick: startTick }, lane) => ({
       racerId, startTick, samples: Array.from({ length: 21 }, (_, i) => ({
-        tick: i * 3, position: { x: 10, y: landings[lane] * (i / 20), z: 0 }, rotation: pose(startTick).rotation,
+        tick: i * 3, position: { x: 10, y: heights[lane] * (i / 20), z: 0 }, rotation: pose(startTick).rotation,
       })),
     })),
   };
@@ -396,4 +396,55 @@ test("외부 충돌 전송이 제한 시간에 중단돼도 다음 시계 보정
   const current = await player.result();
   assert.equal(current.status, "ready");
   assert.equal(current.sample(0).tick, 1.5);
+});
+
+test("같은 ID의 구형·별칭·신형 출전은 저장된 모델에 맞는 착지 높이만 허용한다", async t => {
+  const old = getBaseRacerSeedRows("base").slice(0, 8).map(({ id, ...row }, laneIndex) =>
+    ({ ...row, userBetPool: 0, laneIndex, racerId: id, propId: id }));
+  const aliases = old.map(e => ({ ...e, glbUrl: e.glbUrl.replace("/racers/", "/props/"),
+    thumbnailUrl: e.thumbnailUrl.replace("/racers/", "/props/") }));
+  const cdn = entries.map(e => ({ ...e, glbUrl: `https://cdn.example${e.glbUrl}?v=2` }));
+  const swapped = entries.map(e => ({ ...e, glbUrl: entries[1].glbUrl }));
+  // Y축 회전 시 바닥(-3m)에 닿는 각 모델 원점의 높이. 재생 코드와 독립된 기준값이다.
+  const base = [-2.625, -2.625, -2.666897, -2.625, -2.625, -2.625, -2.848466];
+  const arcade = [-2.730, -2.8148624, -2.707323, -2.625, -2.7832822, -2.800, -2.8425503];
+  let files = fixture(5);
+  const player = watch(t, async url => url === files.race.replayUrl ? new Response(files.gz) : Response.json(files.json));
+  for (const [lineup, heights, expected] of [
+    [old, base, "ready"], [aliases, base, "ready"], [entries, arcade, "ready"],
+    [cdn, arcade, "ready"], [swapped, arcade, "error"],
+    [old, arcade, "error"], [entries, base, "error"], [old, base, "ready"],
+  ] as const) {
+    player.clear();
+    files = fixture(5, lineup, heights);
+    const original = structuredClone(files.race);
+    player.update(sync(files.race));
+    assert.equal((await player.result()).status, expected);
+    assert.deepEqual(files.race, original);
+  }
+});
+
+test("공식 무효에서만 마지막 착지 60틱과 유지 9틱 뒤 2.4초 간격으로 전환한다", async t => {
+  const { race, gz, json } = fixture();
+  const racerId = racerIds[7];
+  race.eliminations.push({ racerId, propId: racerId, tick: 5400, lastValidProgressMeters: 1 });
+  json.falls.push({
+    ...json.falls[6], racerId, samples: json.falls[6].samples.map((s, i) => ({
+      ...s, position: { ...s.position, y: landings[7] * (i / 20) },
+    })),
+  });
+  const player = watch(t, async url => url === race.replayUrl ? new Response(gz) : Response.json(json));
+  player.update(sync(race));
+  const waiting = await player.result();
+  assert.equal(waiting.status, "ready");
+  assert.equal(waiting.sample(72_000).allOut, undefined);
+  player.update(sync({ ...race, status: "RESULT", sequence: 5, serverTime: iso(70_000),
+    resultReason: "ALL_OUT", refund: "FULL" }));
+  const result = await player.result();
+  assert.equal(result.status, "ready");
+  assert.equal(result.sample(71_149).allOut, undefined);
+  assert.ok(result.sample(71_150).poses.every(p => !p.visible));
+  assert.deepEqual(result.sample(71_150).allOut, { kind: "allOut", at: 71_150 });
+  assert.equal(result.sample(73_549).allOut?.kind, "allOut");
+  assert.deepEqual(result.sample(73_550).allOut, { kind: "refund", at: 73_550 });
 });

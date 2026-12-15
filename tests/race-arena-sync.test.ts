@@ -11,11 +11,11 @@ const waiting = { roundNumber: 42, sequence: 6, status: "WAITING", raceId: null,
   bettingOpen: false, serverTime: iso(0) } satisfies RaceSnapshot;
 const betting = { roundNumber: 43, sequence: 1, status: "BETTING", raceId: "r43",
   bettingOpen: true, serverTime: iso(1000), bettingEndsAt: iso(60_000),
-  track: getTrackSettings("STANDARD"), totalBetPool: 0, entries: [] } satisfies RaceSnapshot;
+  track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0, entries: [] } satisfies RaceSnapshot;
 const locked = { ...betting, sequence: 2, status: "LOCKED", bettingOpen: false, serverTime: iso(60_000) } satisfies RaceSnapshot;
 const ready = { ...locked, sequence: 3, serverTime: iso(62_000), raceStartsAt: iso(63_000),
   raceEndsAt: iso(133_000), replayUrl: "/replay.gz", fallsUrl: "/falls.json",
-  eliminations: [], timing: raceTiming(5400) } satisfies RaceSnapshot;
+  eliminations: [], timing: raceTiming(5400, 3) } satisfies RaceSnapshot;
 const racing = { ...ready, status: "RACING", sequence: 4, serverTime: iso(63_000) } satisfies RaceSnapshot;
 const cancelled = { ...locked, status: "CANCELLED", sequence: 5, serverTime: iso(74_000),
   cancelReason: "PREPARATION_TIMEOUT", cancelledAt: iso(74_000), refund: "FULL" } satisfies RaceSnapshot;
@@ -231,4 +231,31 @@ test("컨테이너만 바뀐 경우 direct 소스와 빌드 식별자를 모두 
     assert.ok(!compatibleBuild(page, { ...next, version: next.version + "0" }));
     assert.ok(!compatibleBuild({ version: "v1", buildId: "A" }, { version: "v2", buildId: "A" }));
   }
+});
+
+test("기존 편성과 새 편성만 받으며 혼합 설정이나 모르는 버전은 반영하지 않는다", () => {
+  const clock = createArenaSync();
+  const previous = getTrackSettings("BRAWL", "legacy");
+  const current = getTrackSettings("BRAWL");
+  assert.ok(clock.receive({ ...betting, track: previous }, 0));
+  for (const track of [
+    { ...previous, widthMeters: current.widthMeters },
+    { ...current, widthMeters: previous.widthMeters },
+    { ...current, version: 4 },
+  ]) {
+    assert.throws(() => clock.receive({ ...racing, track }, 1), /Invalid race track settings/);
+  }
+  assert.ok(clock.receive({ ...racing, track: previous }, 2));
+  assert.ok(clock.receive({ ...betting, roundNumber: 44, raceId: "r44", track: current }, 3));
+});
+
+test("같은 종료 틱도 편성 버전과 관전 길이·배율이 모두 맞아야 한다", () => {
+  const current = { ...racing, track: getTrackSettings("STANDARD"), timing: raceTiming(5400, 2), raceEndsAt: iso(138_000) };
+  for (const item of [racing, current]) assert.ok(createArenaSync().receive(item, 0));
+  for (const item of [
+    { ...current, timing: racing.timing },
+    { ...racing, timing: current.timing },
+    { ...current, raceEndsAt: racing.raceEndsAt },
+    { ...current, timing: { ...current.timing, endTick: 10801 } },
+  ]) assert.throws(() => createArenaSync().receive(item, 0));
 });
