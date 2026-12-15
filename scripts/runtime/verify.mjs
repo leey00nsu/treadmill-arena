@@ -4,6 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fixture, failMigration, until } from "./verify-direct.mjs";
 import { latency, stream } from "./verify-stream.mjs";
 import { accounts, seedRound, verifyBalances } from "./verify-accounts.mjs";
+import { blockedWrites, delayPublic, opened } from "./verify-public.mjs";
+import { lostBets } from "./verify-bets.mjs";
 import { spectators } from "./verify-browser.mjs";
 import { assets, board, retention, shift } from "./verify-recovery.mjs";
 
@@ -66,6 +68,13 @@ async function releaseCredit() {
   assert.equal(await status(), "DRAINING");
   await lab.db.query("drop trigger reject_credit on point_ledger; drop function reject_credit()");
 }
+async function handoffTiming(id) {
+  const [[end, switched, elapsed]] = await rows(`select coalesce(finished_at,cancelled_at), switching_at,
+    extract(epoch from switching_at-coalesce(finished_at,cancelled_at))::float8
+    from runtime_state join runtime_deployment using(request_id) cross join races where races.id=$1`, [id]);
+  assert.ok(elapsed >= 15);
+  console.log("서버 결과·취소 → 인계", { end, switched, elapsed });
+}
 async function signalChild(uid, signal) {
   await lab.exec("0", "node", "-e", `
     const fs = require("node:fs");
@@ -98,7 +107,10 @@ async function verify() {
     const r = await rows("select id from races");
     return r.length && r;
   });
+  await opened(lab, 1);
   await seedRound(lab, id);
+  await failMigration(lab);
+  assert.deepEqual(await history(), initial);
   await assert.rejects(lab.exec("10001", "touch", "/data/replays/web"));
   await lab.exec("1000", "touch", "/data/replays/writer");
   await lab.exec("10001", "cat", "/data/replays/writer");
@@ -151,16 +163,29 @@ async function verify() {
   await ui?.capture("result");
   await until("결과 15초", async () => (await rows("select now() >= finished_at + interval '15s' from races"))[0][0]);
   await count(1);
+  await sleep(1500);
   await releaseCredit();
+  lab.blocked = true;
   await feed.wait("race", data => data.runtime.phase === "SWITCHING");
   const second = await lab.serve(b);
+  await handoffTiming(id);
   assert.notEqual(first.version, second.version);
   assert.equal((await ready(a)).status, 503);
   assert.ok(feed.live());
+  assert.equal(second.publicPending, true);
+  const check = await lab.exec("10001", "node", "-e",
+    "fetch('http://127.0.0.1:3000/api/runtime/ready/traffic').then(r=>console.log(r.status))");
+  assert.equal(check, "200");
+  await blockedWrites(lab, [a, b], players.A, id, feed.latest("audience-self").proof);
+  await ui?.displayed();
+  await ui?.arrivals();
+  await ui?.retry();
   await docker("stop", "-t", "15", a.id);
   await until("기존 SSE 종료", () => !feed.live());
+  await delayPublic(lab, b, second.generation);
   const round = await compare(2);
   await ui?.resumed();
+  if (ui) await feed.seats(1 + ui.count + 2);
   await ui?.close();
   ui = undefined;
   assert.deepEqual(await assets(lab, racing), files);
@@ -177,6 +202,7 @@ async function verify() {
   await docker("kill", b.id);
   const restored = await lab.boot("a");
   const recovery = await lab.serve(restored);
+  await until("공개 경로 복구", async () => !(await (await ready(restored)).json()).publicPending);
   assert.equal(recovery.version.split(".")[1], first.version.split(".")[1]);
   assert.equal((await compare(2)).raceId, round.raceId);
   assert.deepEqual(await ledger(), before);
@@ -189,13 +215,25 @@ async function verify() {
     await lab.exec("1000", "chmod", "0755", "/data/replays");
   }
   await lab.serve(restored);
+  const paidBeforePause = await ledger();
   await docker("pause", lab.dbHost);
   try {
-    assert.equal((await ready(restored)).status, 503);
+    const [health, write] = await Promise.all([
+      ready(restored),
+      fetch(restored.origin + "/api/wallet/daily", {
+        method: "POST", headers: { cookie: players.A.cookie, origin: lab.proxy,
+          "content-type": "application/json", "x-wallet-scope": players.A.scope },
+        body: JSON.stringify({ date: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) }),
+        signal: AbortSignal.timeout(5000),
+      }),
+    ]);
+    assert.equal(health.status, 503);
+    assert.equal(write.status, 503);
   } finally {
     await docker("unpause", lab.dbHost);
   }
   await lab.restart(restored);
+  assert.deepEqual(await ledger(), paidBeforePause);
   assert.equal((await compare(2)).raceId, round.raceId);
   await closeBets();
   const last = await feed.wait("race", race => race.status === "RACING");
@@ -207,22 +245,29 @@ async function verify() {
   await docker("kill", interrupted.id);
   await wait("ROLLED_BACK");
   await lab.serve(restored);
-  await until("세 번째 경기", async () => (await current()).roundNumber === 3);
+  await opened(lab, 3);
   const third = await compare(3, players.C.cookie);
   await players.C.bet(third.raceId, third.entries[0].racerId, 10);
+  ui = await spectators(lab, players.B);
   const final = await candidate();
   await blockCredit();
   await closeBets(16);
   await feed.wait("race", race => race.status === "CANCELLED");
   await players.C.cheer(third.raceId, third.entries[0].racerId, feed, true);
-  await lab.db.query("update races set cancelled_at=now()-interval '16 seconds' where id=$1", [third.raceId]);
+  await ui?.notice("결과 안내 후 업데이트합니다.");
+  await until("취소 15초", async () => (await rows("select now() >= cancelled_at + interval '15s' from races where id=$1", [third.raceId]))[0][0]);
   await sleep(1500);
   await releaseCredit();
-  await lab.serve(final);
-  const fourth = await compare(4);
+  lab.blocked = true;
+  const pending = await lab.serve(final);
+  await handoffTiming(third.raceId);
+  assert.equal(pending.publicPending, true);
+  await ui?.displayed();
+  await ui?.close();
+  ui = undefined;
+  await count(3);
   await until("업적 처리", async () => !(await rows("select id from achievement_activity where processed_at is null")).length);
   await verifyBalances(lab, players, id, cheer);
-  await retention(lab, racing, last);
   assert.deepEqual(await history(), initial);
   assert.deepEqual(await rows("select status from runtime_deployment order by generation"), [
     ["SUCCEEDED"], ["CANCELLED"], ["EXPIRED"], ["SUCCEEDED"], ["SUCCEEDED"], ["ROLLED_BACK"], ["SUCCEEDED"],
@@ -230,10 +275,26 @@ async function verify() {
   const paid = await ledger();
   await signalChild(1000, "SIGSTOP");
   assert.notEqual(await docker("wait", final.id), "0");
-  await lab.serve(restored);
-  assert.equal((await compare(4)).raceId, fourth.raceId);
+  const resumed = await lab.serve(restored);
+  assert.equal(resumed.generation, pending.generation + 1);
+  assert.equal(resumed.publicPending, true);
+  const attempts = lab.probes;
+  await until("원복 세대 공개 확인 재시도", () => lab.probes > attempts + 3);
+  await count(3);
+  await blockedWrites(lab, [restored], players.C, third.raceId, feed.latest("audience-self").proof);
+  lab.blocked = false;
+  await opened(lab, 4);
+  await compare(4);
   assert.deepEqual(await ledger(), paid);
-  console.log("활성 실행기 정지 후 이전 버전의 동일 경기 복구 및 원장 일치");
+  await retention(lab, racing, last);
+  const [[date]] = await rows("select (now() at time zone 'Asia/Seoul')::date::text");
+  const daily = await fetch(lab.proxy + "/api/wallet/daily", { method: "POST",
+    headers: { origin: lab.proxy, cookie: players.C.cookie, "x-wallet-scope": players.C.scope,
+      "content-type": "application/json" }, body: JSON.stringify({ date }) });
+  assert.equal(daily.status, 200);
+  assert.equal((await daily.json()).status, "claimed");
+  console.log("활성 실행기 정지 후 원복 세대의 재확인, 원장 일치와 쓰기 재개");
+  await lostBets(lab, players, closeBets);
   console.log("직접 빌드 인계·복구, SSE, 원장, 재생 파일 검증 완료");
 }
 

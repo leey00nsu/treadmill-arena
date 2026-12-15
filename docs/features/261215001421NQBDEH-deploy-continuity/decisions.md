@@ -86,19 +86,92 @@ Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결�
 
 ---
 
-## D001: deploy-continuity 결정 (2026-12-15)
+[배포 전환 비교 보고서](artifacts/change-report.html)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+## SC-01: 공개 경로 확인 지연
+
+- **Status**: RESOLVED
+- **Question**: 외부 확인만 실패하고 내부는 정상일 때 언제 편성을 재개할까?
+- **Options**: 확인까지 보류하면 조기 개시를 막지만 운영 중단이 길어질 수 있다. 30초 후 내부 정상 기준으로 재개하면 가용성을 높이지만 접속 지연 위험이 있다.
+- **Recommendation**: 확인까지 보류하고 30초부터 운영 경고와 자동 재확인을 유지한다.
+- **Answer**: 사용자 응답 AA 중 첫 번째 A. 외부 접속이 확인될 때까지 보류하고 30초부터 운영 경고와 자동 재확인을 유지한다.
+- **Decision**: 공개 도메인에서 새 버전이 확인될 때까지 다음 편성을 막는다. 30초는 경고 시점이며 시간 경과만으로 개시하지 않는다. 확인 후 60초를 부여한다.
+- **Spec Refs**: FR-2, AC-3
+
+## SC-02: 미확정 베팅
+
+- **Status**: RESOLVED
+- **Question**: 원 요청의 접수 기록이 없을 때 다시 제출할까?
+- **Options**: 조회 전용 후 사용자가 재시도하거나 같은 계정과 경기·내용·키로 마감 전에 한 번 자동 재전송한다.
+- **Recommendation**: 자동 조회만 수행하고 미접수 시 사용자가 결정한다.
+- **Answer**: 사용자 응답 AA 중 두 번째 A. 접수 여부만 자동 확인하고 미접수 시 사용자가 재시도를 결정한다.
+- **Decision**: 자동 재전송을 금지한다. 동일 계정과 원 요청의 결과를 복구하고 미접수가 확인된 같은 경기의 마감 전만 수동 재시도를 제공한다.
+- **Spec Refs**: FR-2, AC-4
+
+## D001: 배포 중 공개 조회와 다음 편성 분리 (2026-12-15)
+
+- **Context**: 활성 실행기와 공개 라우팅 대상이 달랐던 구간에 현재 경기 조회가 실패했다. 베팅 응답은 화면 전환 때 유실될 수 있다.
+- **Constraints**: 추가 서버 없이 단일 실행기, 비활성 준비 거부, 정산과 표시 시간, 원 요청 중복 방지를 유지한다.
+- **Options**: 고정 지연은 공개 접속을 입증하지 못한다. 준비 자체를 공개 확인에 묶으면 이전 컨테이너 종료를 기다리며 교착된다. 활성 준비와 공개 조회, 신규 편성 허가를 각각 검사할 수 있다.
+- **Decision**: 이전 서비스의 제한 조회와 새 서비스의 엄격한 준비를 구분하고 공개 확인은 신규 편성에만 적용한다. 베팅은 지갑 잠금과 원 요청 영수증을 조회하고 자동 전송하지 않는다.
+- **Rationale**: 새 버전으로의 라우팅을 허용한 뒤 경로가 확인되어야 베팅 시계를 시작할 수 있다. 베팅 의사를 재생하지 않고도 커밋 여부를 대조할 수 있다.
+- **Trace**: scripts/runtime/gateway.ts의 일괄 거부, store.ts의 편성 직렬화, controller.ts의 갱신, betting/store.ts의 계정별 영수증을 검토했다. 사용자 선택 SC-01·02와 2026-12-15 스펙 승인 A를 반영했다.
+- **Evidence**: [운영 재배포 관찰](artifacts/performance/production-before.log), [검증 계약](plan.md#verification-contract)
+- **Consequences**: 첫 이행 때 구 이미지에는 제한 조회가 없으며 외부 확인 장애가 오래가면 다음 편성이 지연된다.
+
+### Performance Evidence
+
+운영 dfc3ea3 한 번의 관찰에서 current 503 세 건, SSE의 2라운드 개시 시각과 첫 HTTP 200의 서버 시각 차이 2.320초. 별도 시간 초과 한 건은 이 기록의 집계 밖이다. 운영 관찰은 문제의 근거로만 사용한다. 아래 로컬 전후 비교는 [동일 조건 측정 절차](plan.md#검증-실행)를 따른다.
+
+## Plan Review Round 1/1
+
+Done · changes_requested · Codex plan_reviewer McClintock 01a27716-0ce2-74f3-8f20-a4c2cc19e231 (inherit, high, onUnavailable inherit). 지정 워크트리에서 pwd, wc -lc, nl -ba, sed, perl, shasum -a 256 실행 성공. 상태와 검수 메타데이터 제외 후 두 해시 일치.
+Reviewed Spec Hash f511ba0438d6daaa50cde5ce2936be0026859de3969e3e5632cb5e64aa0ddcbe
+Reviewed Plan Hash 8a209dae5e3b0b6f3c54aef452d8c9446f6833a4fbe9a4fb44929bbcb9ccdad3
+
+공개 확인 대기 중 활성 버전의 사용자 쓰기 통제와 변경 0건 판정, HTTP·SSE 수렴 및 결과·취소 15초와 미정산 검사, 저장 차단 시 새로고침 복구, 장애·원복별 소유권과 편성 검증을 요구받았다. Plan 아키텍처와 장애별 판정에 반영했다. sessionStorage 차단 시 같은 탭의 히스토리 상태로 복구하고 두 저장 경로가 모두 실패하면 발송 전에 알린다. 한도 1회 이후 수정한 계획은 재검수되지 않았으며 실제 라우팅 경합과 브라우저 복구는 구현 검증 전이다.
+
+#### 구현 전 로컬 기준선
+
+2026-12-15 721faf2, Docker Desktop 28.5.1 arm64, PostgreSQL 17 Alpine 매회 초기화, 동일 소스에 40자리 십진수 1과 2를 각각 SOURCE_COMMIT으로 넣어 로컬 이미지 A/B를 만들었다. [측정 스크립트](artifacts/performance/measure.mjs)를 프로젝트 루트에서 두 테스트 이미지 환경변수 RUNTIME_TEST_IMAGE_A와 RUNTIME_TEST_IMAGE_B를 설정한 뒤 node --input-type=module 표준 입력으로 실행했다. [원자료](artifacts/performance/before.jsonl)는 각 요청 시작 오프셋 ms, 경로, 상태, 본문 길이, 소요 ms, 현재 경기 단계를 담는다. 준비 이후 이전 프록시를 5초 유지하고 다음 경기 개시 15초 후까지 관찰했다. 결과 단계 진입은 테스트 시각을 1초 앞당긴 뒤 관찰하므로 이 측정으로 실제 결과 15초 표시를 판정하지 않는다.
+
+- 전환 1~3회 HTTP 503 건수는 15/93, 18/90, 18/90이다. 합계 51/273 (18.68%). 나머지 222건은 200. 시간 초과 0건. 첫 결과 표본부터 라우팅까지 19,735 / 19,671 / 19,468ms. 60,000ms 창이 열리고 경로 전환 직후 DB 조회까지 5,081.746 / 5,085.381 / 4,969.913ms가 지났다. 이는 전체 운영 트래픽 오류율이나 실제 사용자별 손실이 아니다.
+- 01 시작. 게이트웨이의 일괄 차단이 먼저 해결할 대상이다. 이후 활성 버전과 공개 경로 확인을 독립된 조건으로 검증한다.
+
+#### 01 검증 기록
+게이트웨이 제한 모드와 루프백 /api/runtime/ready/traffic 분리, 안내 및 복귀 구현. DATABASE_URL 비운 상태에서 pnpm test:race 303건, pnpm lint, pnpm typecheck, pnpm build:init, pnpm exec next build, git diff --check 통과. Next 정적 청크 39개 GET·HEAD 대조 성공. Edge Runtime 경고 7건. 02에서 publicPending을 실제 DB 대기에 연결하고 두 이미지에서 검증한다.
+
+#### 02 검증 기록
+공개 확인 시각과 경고를 0017 추가형 마이그레이션에 기록하고 실행기 소유권·편성·라우팅 검사를 분리했다. pnpm test:race 304건, 격리 PG17 마이그레이션 및 runtime-db 4건, lint·typecheck·git diff --check 통과. Docker 두 이미지와 node scripts/runtime/verify.mjs, Chrome 네 탭에서 15초 표시, SSE와 원장, 29초 경고 없음·30.128초 한 번·재시작 후 42초까지 보류와 해제 후 단일 60초 창을 확인했다. 최초 혼합 교체는 이전 이미지에서 503이 남는다. 03은 접수 기록과 원장 일치를 기준으로 조회 복구를 검증한다.
+
+#### 구현 후 로컬 측정
+
+2026-12-15, be9d80b (1cb3666과 03 구현)을 함께 빌드한 arena-nqbdeh-after:a 및 :b로 동일 스크립트, 호스트, PG17, 요청 주기·제한과 예열 조건을 사용했다. 검수 전 테스트용 SHA는 4와 5로 끝나는 별도 40자리 값이다. [사후 원자료](artifacts/performance/after.jsonl)와 [측정 스크립트](artifacts/performance/measure.mjs) 참조. Docker Desktop의 컨테이너 루프백 중계기는 신규 외부 확인 요청을 테스트 프록시에 연결하기 위해 추가했다. 프록시는 준비 후 5초간 기존 쪽에만 요청을 보내다 새 쪽으로 교체한다. 실제 서비스에서 동시 분산될 때와 차이가 있다.
+
+- 오류 0/111, 0/111, 0/108. 홈·경기장·현재 각 110건 모두 HTTP 200, 빈 응답과 시간 초과 0건. 503 비율 18.68% → 0%, -18.68%p, 상대 감소율 100%. 시간 초과는 전후 0건으로 상대 변화 N/A. 실제 운영의 개선율은 미측정이다.
+- 전환까지 20,404 / 20,498 / 20,046ms로 중앙값 19,671 → 20,404ms (+733ms, +3.73%). 편성을 기다리는 시간만큼 관측 표본 수도 달라졌다. 개시 뒤 첫 DB 관찰까지 85.810 / 84.016 / 34.342ms, 세 번 모두 베팅 창 60,000ms. 관측값은 SQL 조회 간격과 요청 지연을 포함한다.
+- 별도 Chrome·Docker에서 공개 확인을 막아 지연 경고 한 번(30.251초), 42초 보류, 재시작과 원복·거절 및 재확인, 10개 파일 해시 보존을 확인했다. 운영 전환과 최초 혼합 이미지의 오류 0건은 주장하지 않는다.
+
+#### 03 검증 기록
+pnpm test:betting 4건과 격리 PG17 pnpm test:betting:db 25건, 전체 8명령, git diff --check 통과. 첫 이미지 빌드와 SSE 통합 검사 중 시간 초과가 있었고 동일 검사 재실행 통과. 실제 Chrome 및 Docker node scripts/runtime/verify.mjs 최종 성공. 청크 누락 시 자동 갱신 한 번, 가시성 이벤트 주입으로 숨김 복귀, 저장 차단 POST 0, ALL-IN 40P 응답 유실 시 자동 POST 0·수동 1·영수증 및 차감 각 1건, 계정 변경 및 마감 후 재시도 차단. 실제 외부 서비스 교체는 미실행.
+
+## Feature Review Round 1/1
+
+[독립 검수 기록](artifacts/feature-review.json) · Poincare 01a27749-4b38-7f42-bb41-08beba48bebb (inherit, high, onUnavailable inherit). Done, changes_requested.
+Pre-PR Reviewed Base dfc3ea31d7fad05258cd2457822ba3c81cd08c34
+Pre-PR Reviewed Head be9d80b3d0c145efd46f56ffb0207fe444dd5525
+Pre-PR Reviewed Tree c0720990fbefe66e5cc39f8a1f5bd39e94a9eef8
+
+### 수정 결과 및 잔여 위험
+
+- F01. 요청을 허용한 뒤 전환될 수 있어 업무 DB 연결의 웹 ID를 확인한다. 보호 테이블의 쓰기 문장 시작 시 배포 포인터와 세대를 공유 잠금으로 확인한다. 활성 이력이 있는 기존 웹의 늦은 UPDATE와 공개 대기 중인 새 웹의 UPDATE 거부를 격리 PG17에서 검증했다. 런타임 DB 4건 통과. 첫 적용의 구 이미지에는 이 식별 기능이 없다.
+- F02. 완료된 공개 검사 결과를 DB 대기 전에 지역 변수로 옮겼다. 대기 중 도착한 결과를 지우지 않고 다음 주기에 검사한다.
+- F03. 영수증 확인 뒤 같은 계정의 지갑 스냅샷을 성공적으로 갱신해야 티켓을 지운다. 브라우저 테스트 스크립트의 누락된 async를 고친 후 Chrome에서 해당 읽기를 한 번 추가로 실패시켜 재조회와 자동 POST 0건, 40P 한 번 차감을 확인했다.
+- F04. [양쪽 동시 요청 6건 및 지연 검증](artifacts/performance/verification.log), [최초 혼합 교체](artifacts/performance/mixed.log), [혼합 검사 스크립트](artifacts/performance/mixed.mjs). before:a에서 fixed:b로 교체 시 이전 홈 503, 새 홈 200, 확인 후 2라운드 60초. 기존 로그의 후행 공백만 정리했다.
+- 검수 후 대상 트리가 변경됐고 1회 한도에 따라 추가 독립 검수는 하지 않았다. 잔여 위험은 최초 구 버전의 일시적 오류와 운영 프록시·경로 확인의 차이다. 인증된 신규 동작은 정상 복귀까지 거절할 수 있다. 실제 운영 배포는 별도다.
+
+### 최종 재측정
+
+[최종 표본](artifacts/performance/final.jsonl)은 위와 같은 방식으로 검수 수정본을 arena-nqbdeh-fixed:a 및 :b (빌드용 1, 2)로 측정했다. 세 회차 각 108건 중 5xx·타임아웃·빈 응답 모두 0건. 합계 0/324, 기준선 51/273에서 -18.68%p, 상대 감소 100%. 시간 초과는 기준선도 0건이라 상대값 N/A. 경로 전환까지 19,311 / 19,375 / 19,616ms, 중앙값 19,375ms (기준선 대비 -296ms, -1.50%, 단일 호스트 변동 범위로 속도 개선을 단정하지 않음). DB 첫 확인까지 개시 후 40.442 / 86.068 / 44.676ms, 창 길이는 모두 60,000ms. 외부 확인이 늦어지면 그만큼 대기 시간이 늘어난다.
+
+검수 수정 후 전체 8개 명령 재실행 통과. git diff --check로 기본 브랜치부터 검증했다.

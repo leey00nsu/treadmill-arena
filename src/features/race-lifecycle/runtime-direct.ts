@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { tickMarquee } from "../../entities/marquee/timeline";
 import type { WalletDatabase, WalletTransaction } from "../../entities/wallet/ledger";
 import { runtimeDeployment, runtimeSignal, runtimeState } from "../../shared/db/schema";
-import { boundary, DRAIN_MS, lockRuntime, runtimeClock, transitionRuntime, type Deployment } from "./runtime";
+import { boundary, DRAIN_MS, lockRuntime, publicPending, runtimeClock, transitionRuntime, type Deployment } from "./runtime";
 import { inspectRuntime, seeded } from "./runtime-health";
 import { sessionHeld } from "./runtime-owner";
 
@@ -116,12 +116,14 @@ export async function coordinate(db: Pick<WalletDatabase, "transaction">, unit: 
     } else if (current === version) {
       if (!prepared) return "unavailable";
       const result = await inspectRuntime(tx, { role: "web", version, session, instanceId: web });
-      return result.status === "ready" && result.instances?.runner === runner ? "serving" : "unavailable";
+      if (result.status !== "ready" || result.instances?.runner !== runner) return "unavailable";
+      return publicPending(d) ? "pending" : "serving";
     }
 
     const [prior] = await tx.select().from(runtimeDeployment).where(eq(runtimeDeployment.targetVersion, version))
       .orderBy(desc(runtimeDeployment.generation)).limit(1);
-    const standby = d.status === "SUCCEEDED" && d.previousVersion === version && prior?.status === "SUCCEEDED";
+    // 인수 직후 사라졌던 소유자가 재시작하면 잠금을 쥔 채 인수자의 공개 확인과 서로 기다리지 않는다.
+    const standby = !d.requestId.startsWith("resume:") && d.status === "SUCCEEDED" && d.previousVersion === version && prior?.status === "SUCCEEDED";
     if (prior && !standby) return "rejected";
     if (!standby && state.generation !== unit.initialGeneration) return "rejected";
     if (!prepared || !await seeded(tx)) return "starting";
@@ -131,7 +133,7 @@ export async function coordinate(db: Pick<WalletDatabase, "transaction">, unit: 
     const sessionAlive = await sessionHeld(tx, current);
     if (!file && !sessionAlive) return resume(tx, d, current, unit);
     if (standby) return "standby";
-    if (state.phase !== "ACTIVE") return "rejected";
+    if (state.phase !== "ACTIVE" || publicPending(d)) return "rejected";
     // 복제한 볼륨에는 파일만 남아 있을 수 있다. 두 증거가 일치할 때만 대기를 등록한다.
     if (!file || !sessionAlive) return "starting";
     const requested = await transitionRuntime(tx, {
@@ -159,5 +161,32 @@ export async function adoptLegacy(db: Pick<WalletDatabase, "transaction">, expec
     // 구 버전은 잠금 프로토콜을 지원하지 않으므로 자동 복귀 대상으로 삼지 않는다.
     await resume(tx, d, null, unit);
     return true;
+  });
+}
+
+export type PublicTarget = { requestId: string; generation: number; version: string; web: string };
+
+// 공개 HTTP 요청 전후에만 잠근다. 확인 중에도 준비 검사와 경기 진행이 잠금을 얻을 수 있다.
+export function checkPublic(db: Pick<WalletDatabase, "transaction">, unit: Unit, proof?: PublicTarget) {
+  return db.transaction(async tx => {
+    const { version, session, web, runner } = unit;
+    const { state, status, instances } = await inspectRuntime(tx, { role: "web", version, session, instanceId: web });
+    const d = state.deployment;
+    if (!d?.publicStartedAt || d.publicConfirmedAt || state.phase !== "ACTIVE" || state.currentVersion !== version ||
+        status !== "ready" || instances?.runner !== runner) return;
+
+    const now = await runtimeClock(tx);
+    const warn = !d.publicWarnedAt && +now - +d.publicStartedAt >= 30_000;
+    const peer = d.status === "ROLLED_BACK" ? d.targetVersion : d.previousVersion;
+    const released = !peer || (!unit.fileLocked(peer) && !await sessionHeld(tx, peer));
+    const target = { requestId: d.requestId, generation: d.generation, version, web };
+    const confirmed = released && proof?.requestId === target.requestId && proof.generation === target.generation &&
+      proof.version === version && proof.web === web;
+    if (warn || confirmed) {
+      await tx.update(runtimeDeployment).set({
+        ...(warn && { publicWarnedAt: now }), ...(confirmed && { publicConfirmedAt: now }),
+      }).where(eq(runtimeDeployment.requestId, d.requestId));
+    }
+    return { warn, confirmed, target: released && !confirmed ? target : undefined, generation: d.generation };
   });
 }

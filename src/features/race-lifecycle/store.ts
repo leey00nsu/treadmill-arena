@@ -5,7 +5,7 @@ import { racers, raceEntries, races, runtimeSignal } from "../../shared/db/schem
 import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
-import { lockRuntime, signalsReady, type RuntimeState } from "./runtime";
+import { lockRuntime, publicPending, signalsReady, type RuntimeState } from "./runtime";
 import { ownsRace, type Runner } from "./runtime-owner";
 import { BETTING_MS, nextTransition, type Attempt } from "./transition";
 
@@ -104,7 +104,7 @@ type Response = { lease: Attempt; publication?: Publication };
 
 async function maySchedule(tx: Transaction, state: RuntimeState, runner?: Runner) {
   if (runner === "local") return !state.deployment;
-  if (state.phase !== "ACTIVE") return false;
+  if (state.phase !== "ACTIVE" || publicPending(state.deployment)) return false;
   if (!runner) return true;
   const signals = await tx.select().from(runtimeSignal);
   const web = signals.find(s => s.role === "web");

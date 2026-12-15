@@ -16,6 +16,8 @@ export async function spectators(lab, account) {
     "--enable-unsafe-swiftshader", "--disable-background-networking", "--no-first-run",
   ] });
   const tabs = [];
+  const arrivals = [];
+  let recovered;
   const each = work => Promise.all(tabs.map(work));
   try {
     for (const width of [1440, 390]) {
@@ -25,6 +27,19 @@ export async function spectators(lab, account) {
         await context.route("**/*", route => new URL(route.request().url()).origin === lab.proxy
           ? route.continue() : route.abort());
         if (loggedIn) await context.addCookies(account.cookies);
+        await context.addInitScript(() => {
+          const times = window.handoffTimes = {};
+          new MutationObserver(() => {
+            if (!times.result && document.querySelector("p[role=status]") &&
+                [...document.querySelectorAll("p[role=status]")].some(p => p.textContent.includes("결과 안내 후 업데이트합니다."))) {
+              times.result = performance.now();
+            }
+            if (times.result && !times.handoff &&
+                [...document.querySelectorAll("h2")].some(h => h.textContent === "경기장 업데이트 중")) {
+              times.handoff = performance.now();
+            }
+          }).observe(document, { childList: true, subtree: true, characterData: true });
+        });
         const page = await context.newPage();
         const name = (path === "/" ? "home" : "arena") + "-" + width;
         const tab = { page, name, documents: 0, posts: [], streams: 0, ready: 0 };
@@ -49,18 +64,49 @@ export async function spectators(lab, account) {
     }));
     return {
       count: tabs.length, notice, capture, close: () => browser.close(),
+      async displayed() {
+        await notice("경기장 업데이트 중");
+        await each(async ({ page, name }) => {
+          const { result, handoff } = await page.evaluate(() => window.handoffTimes);
+          console.log("Chrome 표시", name, { result, handoff, ms: handoff - result });
+          assert.ok(handoff - result >= 15000);
+        });
+      },
       async placeBet() {
         const { page } = tabs[1];
         await page.getByRole("button", { name: /컵라면.*베팅 대상 선택/ }).click();
         await page.getByRole("button", { name: "10P", exact: true }).click();
-        const [response] = await Promise.all([
-          page.waitForResponse(r => r.url() === lab.proxy + "/api/bets" && r.request().method() === "POST"),
-          page.getByRole("button", { name: /컵라면.*10P 베팅 확정/ }).click(),
-        ]);
-        assert.equal(response.status(), 200);
-        const { receipt } = await response.json();
-        assert.equal(receipt.racerId, "instant-noodle-cup");
-        account.requests.push(receipt.requestId);
+        // Lose the response *after* commit. Keep receipt reads unavailable
+        // until this exact tab has loaded the replacement document.
+        await page.route(lab.proxy + "/api/bets", async route => {
+          if (route.request().method() !== "POST") return route.continue();
+          const response = await route.fetch();
+          assert.equal(response.status(), 200);
+          const { receipt } = await response.json();
+          assert.equal(receipt.racerId, "instant-noodle-cup");
+          account.requests.push(receipt.requestId);
+          await route.abort();
+        });
+        await page.route(lab.proxy + "/api/bets/receipt", async route => {
+          assert.equal(route.request().headers()["x-bet-request-id"], account.requests[0]);
+          if (tabs[1].documents === 1) return route.fulfill({ status: 503 });
+          const response = await route.fetch();
+          recovered = (await response.json()).receipt;
+          await route.fulfill({ response });
+        });
+        await page.getByRole("button", { name: /컵라면.*10P 베팅 확정/ }).click();
+        await page.getByText(/접수 결과 확인 중/).first().waitFor();
+        assert.equal(await page.getByRole("button", { name: /같은 요청 재시도/ }).count(), 0);
+      },
+      async arrivals() {
+        for (const path of ["/", "/arena"]) {
+          const page = await tabs[0].page.context().newPage();
+          const statuses = [];
+          page.on("response", r => { if (r.request().resourceType() === "document") statuses.push(r.status()); });
+          await page.goto(lab.proxy + path, { waitUntil: "domcontentloaded" });
+          await page.getByRole("heading", { name: "경기장 업데이트 중" }).waitFor();
+          arrivals.push({ page, statuses });
+        }
       },
       async retry() {
         const tab = tabs[1];
@@ -74,6 +120,19 @@ export async function spectators(lab, account) {
         await until("one automatic reload", () => tabs.every(tab => tab.documents >= 2), 35000);
         await each(({ page }) => page.locator("canvas").first().waitFor());
         await each(({ page }) => page.getByRole("button", { name: /^내 자리/ }).first().waitFor());
+        await until("replacement receipt", () => recovered, 10000);
+        assert.equal(recovered.requestId, account.requests[0]);
+        assert.equal(recovered.amount, 10);
+        const { page } = tabs[1];
+        await page.getByRole("tab", { name: "내역", exact: true }).click();
+        await page.getByText("잔액 40P", { exact: true }).first().waitFor();
+        await page.getByText("베팅 10P", { exact: true }).first().waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("arena:pending-bet")), null);
+        for (const { page, statuses } of arrivals) {
+          await page.getByRole("button", { name: /^내 자리/ }).first().waitFor();
+          assert.deepEqual(statuses, [200, 200]);
+        }
+        console.log("Chrome 신규 입장 문서", arrivals.map(a => a.statuses), "교체 후 영수증 10P, 잔액 40P");
         await sleep(2000);
         await capture("resumed");
         console.log("Chrome", tabs.map(({ name, documents, posts, streams }) => ({ name, documents, posts, streams })));

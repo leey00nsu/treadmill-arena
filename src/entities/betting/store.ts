@@ -27,6 +27,29 @@ const receiptFields = {
   allIn: betReceipts.allIn, amount: betReceipts.amount, acceptedAt: betReceipts.acceptedAt,
 };
 
+async function findReceipt(tx: WalletTransaction, userId: string, requestId: string) {
+  const [prior] = await tx.select(receiptFields).from(betReceipts).where(and(
+    eq(betReceipts.userId, userId), eq(betReceipts.requestId, requestId),
+  ));
+  return prior ?? null;
+}
+
+// Wait for any in-flight debit before deciding whether a missing ticket can
+// still land. A later POST must acquire this same lock and check the deadline.
+export function readReceipt(db: WalletDatabase, session: WalletSession, requestId: string) {
+  return db.transaction(async tx => {
+    const userId = session.user.id;
+    await lockWallet(tx, userId);
+    const receipt = await findReceipt(tx, userId, requestId);
+    if (receipt) return { requestId, receipt, openRaceId: null };
+    const [latest] = await tx.select({
+      openRaceId: sql<string | null>`case when ${races.status} = 'BETTING'
+        and ${races.bettingEndsAt} > clock_timestamp() then ${races.id} end`,
+    }).from(races).orderBy(desc(races.roundNumber)).limit(1);
+    return { requestId, receipt: null, openRaceId: latest?.openRaceId ?? null };
+  });
+}
+
 // The account lock serializes this snapshot with purchases and equipment changes.
 // Unowned or stale reward IDs must never establish a fandom match.
 async function firstEquipment(tx: WalletTransaction, userId: string) {
@@ -50,9 +73,7 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   const userId = session.user.id;
   const { raceId, racerId, requestId, allIn, amount } = request;
   const account = await lockWallet(tx, userId);
-  const [prior] = await tx.select(receiptFields).from(betReceipts).where(and(
-    eq(betReceipts.userId, userId), eq(betReceipts.requestId, requestId),
-  ));
+  const prior = await findReceipt(tx, userId, requestId);
   if (prior) {
     if (prior.raceId !== raceId || prior.racerId !== racerId || prior.allIn !== allIn || prior.amount !== amount) {
       throw new BetConflict("KEY_CONFLICT");

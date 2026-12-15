@@ -12,19 +12,19 @@
 - **기능 ID**: 261215001421NQBDEH
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-15
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261215001421NQBDEH-deploy-continuity/decisions.md
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested — 쓰기 통제와 복원·장애 검증 보완
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: f511ba0438d6daaa50cde5ce2936be0026859de3969e3e5632cb5e64aa0ddcbe
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: 8a209dae5e3b0b6f3c54aef452d8c9446f6833a4fbe9a4fb44929bbcb9ccdad3
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
@@ -33,118 +33,108 @@
 
 | 구분 | 선택 | 이유 |
 | ---- | ---- | ---- |
-
----
+| 요청 | 기존 Node 게이트웨이, Next.js, SSE, React | 배포 중에도 외부 의존 없는 전환 안내 가능 |
+| 권한 | PostgreSQL 17, Drizzle, 공유 볼륨, 감독자 | 실행 소유권과 편성 조건을 분리하고 재시작 시 복구 |
+| 운영 | 기존 Coolify Dockerfile, 공개 HTTPS 도메인 | 추가 서버 없이 실제 라우팅 경로 확인 |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
+### 01 공개 조회와 관전
 
----
+- 미활성 후보와 실제로 서비스한 구 버전을 구별한다. 감독자가 현재 세대와 DB 소유권을 확인해 정상 서비스한 동일 프로세스에만 제한적 전환 모드를 부여한다. 최초 후보·이전 실행 ID 재시작·권한 불명은 닫는다. 활성 버전의 일반 요청 및 준비 검사 실패를 임의로 성공으로 바꾸지 않는다.
+- 서비스 중인 구 버전이 SWITCHING 또는 직후 대기에 들어가면 게이트웨이에서 정확한 공개 GET/HEAD 경로만 허용한다. /와 /arena는 외부 자산 없는 픽셀 안내 HTML과 동일 경로 자동 복귀, /api/races/current는 읽기 전용 최신 DB 스냅샷, 정적 해시 자산과 공개 리플레이는 검증된 읽기만 허용한다. 쿠키·인증을 전달하거나 보호 HTML, RSC, 쓰기, 새 개인 SSE를 일반 프록시하지 않는다. 경로 인코딩 우회와 헤더 위조를 거부한다. 전환 응답은 no-store, 유한 시간 제한, 연결 중단 정리. 기존 SSE는 유지하거나 재연결한다.
+- 엄격한 /api/runtime/ready는 계속 비활성 503이다. 정상 교체 구간에 둘 다 라우팅에서 빠지지 않도록 Docker 전용 루프백 생존 검사를 분리한다. 활성 준비 또는 검증된 이전 버전의 제한 조회 가능 상태에서만 통과한다. Coolify 설정은 기존 이미지 호환을 확인한 뒤 별도 전환한다. 준비 완료된 신규 버전만 편성 확인을 수행한다.
+- 기존 UpdateNotice, readyVersion과 claimReload를 재사용한다. 준비와 현재 버전 일치 후 한 번만 갱신한다. 같은 URL 재진입이 여전히 구 버전일 때 반복 로드를 제한하고 수동 복귀를 남긴다. 청크 누락, 가시성 복귀와 연결 실패에 지수 대기·요청 취소를 적용한다. 인증·결제 요청은 자동 재생하지 않는다.
+
+### 02 공개 확인과 편성
+
+- 추가형 마이그레이션으로 배포 요청별 공개 확인 시작·확인 시각·경고 상태를 기록한다. 활성화와 보류 생성을 같은 런타임 잠금 트랜잭션에서 처리한다. store의 신규 경기 생성 직전에 관리형 실행기는 현재 요청·세대·버전의 확인을 요구한다. 기존 경기 진행·정산·준비 검사는 독립적으로 유지한다. 기존 완료 배포의 이행, 최초 설치, 원복, 재시작과 관리형이 아닌 로컬 실행을 명시적으로 구분한다.
+- 새 감독자는 DB 트랜잭션 밖에서 고정된 BETTER_AUTH_URL 공개 경로를 즉시 확인한다. 리디렉션·쿠키 없이 제한 시간과 요청별 난수를 사용한다. 새 버전에서만 얻을 수 있는 난수 응답과 서비스 세대, 실제 홈·경기장 및 current 응답을 대조한다. 구 버전이 DB에서 새 버전을 읽은 응답은 증거가 아니다. 이전 컨테이너가 라우팅 가능한 동안 혼재하므로 기존 소유자의 DB 세션과 파일 잠금 해제를 함께 확인한 뒤 새 검사를 수행한다. Coolify의 신규 준비 검사와 구 버전 종료는 이 확인을 기다리지 않는다.
+- 지연 시 제한된 간격으로 무기한 재확인하고 DB 시각 30초부터 요청별 중복을 제한한 운영 경고를 남긴다. DB에서 세대·요청·활성 소유권 재검사 후 일치할 때만 해제한다. 중복 성공·지연 응답은 무효다. 새 경기 생성 시각부터 60초를 계산한다. 다음 배포 경합, 후보 실패, 이전 버전 복귀 때도 단일 소유 및 15초·미정산 조건을 유지한다.
+
+- 활성화 후 공개 확인 대기 상태를 게이트웨이에 반영한다. 확인 완료 전까지 구·신 양쪽 모두 공개 허용 목록과 내부 준비 검사, 공개 확인 전용 응답만 제공한다. 홈과 경기장은 검사 가능한 전환 안내를 반환한다. POST 등 변경 요청과 부작용 있는 GET, Server Actions, 인증 콜백을 상류 전달 전에 거부한다. 수동 전송을 포함한 사용자 쓰기는 확인 완료와 현재 소유권을 검증할 때만 다시 연다. 이미 진행 중인 정산, 경고와 인계 기록은 사용자 쓰기와 구분한다.
+
+### 03 미확정 베팅
+
+- 세션과 x-wallet-scope가 일치하는 사용자 전용 GET /api/bets/receipt에 요청 UUID를 별도 헤더로 보낸다. 기존 pointContext, private no-store와 지갑 잠금으로 본인 영수증만 조회한다. 히스토리 페이지에 의존하지 않는다. 조회 오류·경합은 미확정으로 두고 접수 건의 실제 내역과 잔액을 재조회한다.
+- 발송 전에 탭 sessionStorage에 비인증 scope와 원 요청의 최소 필드를 저장한다. 만료·손상·로그아웃·다른 scope는 폐기하고 sessionStorage가 차단되면 Next 라우터 상태를 보존한 history.replaceState의 분리된 필드에 같은 티켓을 기록하고 읽기 검증한다. 동일 탭 새로고침에서 복원하며 URL·로그에 노출하지 않는다. 두 방식 모두 실패하면 복구할 수 없는 새 요청을 발송하지 않고 저장 실패와 재시도 방법을 알린다. 완료 시 두 저장소를 정리한다. 인증 확인 후 새로고침·재연결에도 조회만 자동 수행한다. 미접수 확인과 같은 경기의 마감 전 조건에서만 명시적 재시도를 허용한다. 늦은 원 요청과 겹쳐도 동일 키·내용으로 처리하고 서버 마감·ALL-IN·베팅액 검사를 유지한다. 응답 순서가 뒤집혀도 접수 완료를 되돌리지 않는다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- 01 scripts/runtime/{gateway,supervisor}.ts, Dockerfile, src/app/api/runtime/, src/features/{race-lifecycle,arena-playback}/, 기존 오류 경계 또는 src/app/global-error.tsx, tests/race-deployment.test.ts, tests/race-arena-sync.test.ts
+- 02 src/shared/db/schema.ts, drizzle/ 및 메타데이터, scripts/runtime/supervisor.ts, src/features/race-lifecycle/{runtime*,store,main}.ts, src/app/api/runtime/, tests/{race-runtime,runtime-db}.test.ts, scripts/runtime/verify*.mjs
+- 03 src/app/api/bets/, src/entities/betting/store.ts, src/features/arena-playback/{use-bets,betting} 및 복원 모듈, tests/{betting,betting-db}.test.ts, scripts/runtime/verify*.mjs
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: D001에서 공개 조회와 소유권 분리, 편성 허용 및 베팅 복구 기준을 정한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 공개 경로 확인과 60초 편성, 전환 중 조회와 베팅 재확인을 PRD와 운영·경기 흐름에 반영한다. 온보딩 진입점은 동일하다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:prd/race-lifecycle-overview.md, docs:prd/runtime-deployment.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| engineering-agent-policy | UPDATE | docs:agents/constitution.md | 이전 서비스의 공개 조회 허용 범위와 실행 권한 분리 |
+| release-deployment | UPDATE | docs:prd/runtime-deployment.md | Coolify 검사 전환 순서, 지연·복구 및 첫 이행 한계 |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: HIGH_RISK
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 정상 롤링 교체, 안내 및 재접속, 확인 대기, 영수증 복구
+- **전제조건**: 단일 호스트와 영구 볼륨, 호환 DB, 기존 버전이 경기를 마치도록 유지하는 프록시
+- **성공 후 보장**: 공개 확인 이후 단일 60초 창과 요청별 최대 1회 차감
+- **중요한 실패 후 보장**: 공개 확인 실패 때 보류와 경고, 소유권 불명 시 쓰기 금지, 미확정 베팅 자동 전송 금지
+- **의도적으로 지원하지 않는 사례**: 인프라 전체 장애 시 무중단 보장, 다른 계정의 티켓 재사용
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| 01 AC-1·2 FR-1 | UPDATE | 단위·통합 | 미활성 후보 노출, 구 버전 503과 재로딩 반복 | 게이트웨이 HTTP 상태·본문·상류 요청 수와 SSE 연결 수, 준비 실패, 보호 요청·인코딩 거부 |
+| 02 AC-2·3 FR-2 | UPDATE | 단위·DB·Docker | 전환 대기 교착, 조기 편성, 중복 경고 | 공개 응답을 42초 지연한 뒤 DB 29초·30초·42초의 세대, 경고, 경기 수 및 마감 차이, 잘못된 응답과 재시작 |
+| 03 AC-4 FR-2 | UPDATE | 단위·DB | 선후 뒤바뀐 응답, 이중 차감 | 접수 전·커밋 후 응답 유실, scope 변경·마감·수동 재시도·ALL-IN에서 네트워크 POST 수와 영수증·원장 SQL 대조 |
+| 03 AC-1~4 | ADD | 통합·E2E | 전환 중 신규 접속 오류와 자산 유실 | 두 이미지 및 독립 프록시에서 응답 기록과 브라우저 실제 복귀, 저장 경기와 파일 해시 비교 |
+
+### 장애별 판정
+
+- 01·02 AC-2. 성공과 취소 각각 기존 브라우저의 결과 최초 노출과 전환 안내의 시각, 서버 종료·취소와 인계 시각을 기록해 각각 15초 이상인지 확인한다. 정산을 15초 넘게 지연해 상태·잔여 건수와 인계 금지를 확인한다. 해제 후 재접속 SSE와 새 HTTP의 경기 ID·버전이 같고 탭당 활성 연결 하나, 버전당 자동 갱신 최대 한 번인지 비교한다.
+- 02 AC-1·3. 신규 활성 직후 공개 확인을 막고 양쪽에 유효 세션으로 베팅·포인트·응원 요청을 시도한다. 거부 응답과 상류 전달 0회, 독립 SQL로 요청별 영수증·잔액·원장·응원 변경 0건을 대조한다. 확인 뒤 같은 허용 동작이 정상 처리되는지도 검사한다.
+- 02 DB 장애 때 소유권 불명 쓰기와 신규 편성을 거부하고 복구 후 기존 경기 ID와 정산 단일성을 확인한다. 공개 통신만 차단하면 내부 준비 성공에도 30초 이후 경고와 편성 보류가 유지돼야 한다. 대기 중 활성 버전 종료로 원복하면 복구 세대의 단일 소유권과 신규 공개 확인을 요구하고 이전 성공 응답을 주입해도 쓰기·편성이 열리지 않아야 한다. 경로 복구 후 한 번만 60초를 연다.
+- 03 AC-4. sessionStorage 예외를 주입하고 응답 유실 뒤 같은 탭을 새로고침해 원 요청 조회와 POST 증가 0회를 확인한다. 두 저장 경로가 모두 차단되면 요청 0회와 사용자 안내를 확인한다.
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 외부 OAuth 재인증, 실제 운영 포인트 조작, 프록시 제품 자체의 단위 시험은 제외한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
+- **구현 중**: 01 pnpm test:race, 02 pnpm test:race와 별도 PostgreSQL 17 runtime_test_<hex>에서 DATABASE_URL과 RUNTIME_TEST_DATABASE_URL 일치 후 pnpm db:migrate 및 pnpm exec tsx --conditions=react-server --test tests/runtime-db.test.ts. 03 pnpm test:betting과 독립 betting_test_<hex>에서 DATABASE_URL과 BETTING_TEST_DATABASE_URL 설정, 마이그레이션 후 pnpm test:betting:db. 모두 루프백 임시 DB에 한정한다.
+- **태스크 완료 전**: 각 범위 lint·typecheck·git diff --check. 02·03은 서로 다른 SOURCE_COMMIT으로 Docker 이미지 두 개를 만들고 RUNTIME_TEST_IMAGE_A/B를 지정하여 node scripts/runtime/verify.mjs 실행. 전용 테스트 네트워크에서 외부 경로를 모사한다. 마이그레이션 실패 후 이력·부분 적용·재시도, 후보 종료와 원복, 동일 버전 재배포와 기존 정산·취소를 검사한다.
+- **Feature 완료 전**: 설정된 pnpm lint, pnpm typecheck, pnpm build, pnpm test:auth, pnpm test:props, pnpm test:race, pnpm test:wallet, pnpm test:betting. 격리 DB와 Docker는 별도 통합 검증으로 결과를 보존한다.
+- **수동/UI 검증**: 브라우저에서 새 문서·기존 탭·숨김 복귀·강제 재연결·청크 누락과 세션 변경, 저장소 차단, 미확정 접수의 버튼 상태 및 실제 요청 수를 확인한다. 원격 배포는 병합 이후 분리한다.
+- **전체 테스트 필요 여부**: Yes — 웹·실행기·DB를 함께 변경하므로 빌드 포함 전체 검사 필요.
 
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+측정은 주 에이전트가 01 구현 전 기준선 721faf2와 03 완료 후 동일 Docker 호스트·같은 PG17 초기 데이터·예열 1회·캐시 없이 경로별 1초 간격 GET /, /arena, /api/races/current (각 4.5초 제한), SSE 한 연결로 각각 정상 교체 3회 수행한다. 결과 진입부터 새 버전 첫 경기 개시 후 15초까지 측정한다. 프록시가 구 버전으로 5초 더 전달하는 구간을 고정하고 전환 중 양쪽 전달을 포함한다. 5xx·빈 응답·시간 초과 건수와 전체 표본, 각 회차 전환 시간 범위, 신규 베팅 창 길이, 경고 횟수를 기록한다. 실패 0건과 60초를 목표로 하고 무한 정지·중복 개시·안내 반복을 허용하지 않는다. 첫 혼합 버전 교체와 실제 Coolify 결과는 따로 기록한다. 비밀 없는 로그와 재현 절차를 artifacts/performance/에 보관하고 D001에서 전후 차이와 한계, 변동을 설명한다.
 
 ## 관련 문서
 

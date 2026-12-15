@@ -1,6 +1,16 @@
 export const runtimeId = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 
+// 감독자는 루프백 준비 응답만 신뢰한다. 활성 준비와 공개 요청 허용 여부를 별도로 전달한다.
+export type RuntimeReadiness = {
+  status: string;
+  version: string | null;
+  generation: number | null;
+  active: boolean;
+  handoff?: boolean;
+  publicPending?: boolean;
+};
+
 // Local scheduling is a process option, never a transition of the installation pointer.
 export function localRunner(env: Record<string, string | undefined>) {
   if (env.RUNTIME_VERSION !== undefined || env.RUNTIME_SESSION !== undefined || env.COOLIFY_RESOURCE_UUID) return false;

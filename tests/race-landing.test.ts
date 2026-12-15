@@ -351,8 +351,13 @@ test("홈은 결과를 유지하고 교체 중 준비 실패와 조기 준비를
   assert.equal(interrupted.status, "updating");
   assert.equal(interrupted.draining?.status, "RESULT");
   interrupted.retry();
+  const beforeSwitch = states.at(-1);
   sources[1].emit("race", switching);
   assert.equal(active(), 0);
+  t.mock.timers.tick(14_999);
+  assert.equal(requests.at(-1)?.url, "/api/races/current");
+  assert.equal(states.at(-1), beforeSwitch);
+  t.mock.timers.tick(1);
   assert.equal(states.at(-1)?.status, "updating");
   assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
   requests.at(-1)!.resolve(new Response(null, { status: 503 }));
@@ -363,7 +368,7 @@ test("홈은 결과를 유지하고 교체 중 준비 실패와 조기 준비를
   delayed.retry();
   async function ready(current: typeof upgraded) {
     assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
-    requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+    requests.at(-1)!.resolve(Response.json({ status: "ready", active: true, version: "v2" }));
     await settle();
     assert.equal(requests.at(-1)?.url, "/api/races/current");
     requests.at(-1)!.resolve(Response.json(current));
@@ -399,8 +404,18 @@ test("경기장 복귀는 온라인 전환과 수동 확인이 겹쳐도 시각�
   const first = sources.at(-1)!;
   first.emit("race", { ...betting, runtime: draining });
   first.emit("audience-self", { key: "1", proof: "old" });
+  first.emit("race", { ...betting, status: "CANCELLED", sequence: 5, serverTime: iso(70_000),
+    bettingOpen: false, cancelledAt: iso(70_000), refund: "FULL", runtime: draining });
+  const cancelled = states.at(-1)!;
+  assert.equal(cancelled.status, "live");
+  assert.equal(cancelled.sync.snapshot.status, "CANCELLED");
   first.emit("race", switching);
+  t.mock.timers.tick(14_999);
+  assert.equal(active(), 0);
+  assert.equal(states.at(-1), cancelled);
+  t.mock.timers.tick(1);
   const stale = requests.at(-1)!;
+  assert.equal(stale.url, "/api/runtime/ready");
   visible(false);
   assert.equal(states.at(-1)?.status, "updating");
   assert.ok(stale.signal.aborted);
@@ -410,10 +425,15 @@ test("경기장 복귀는 온라인 전환과 수동 확인이 겹쳐도 시각�
   const pending = requests.at(-1)!;
   manual.retry();
   assert.ok(pending.signal.aborted);
-  stale.resolve(Response.json({ status: "ready", version: "v2" }));
-  pending.resolve(Response.json({ status: "ready", version: "v2" }));
+  stale.resolve(Response.json({ status: "ready", active: true, version: "v2" }));
+  pending.resolve(Response.json({ status: "ready", active: true, version: "v2" }));
+  requests.at(-1)!.resolve(Response.json({ status: "ready", active: true, version: "v1", publicPending: true }));
+  await settle();
+  assert.equal(active(), 0);
+  assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
+  t.mock.timers.tick(1000);
   const latest = requests.at(-1)!;
-  latest.resolve(Response.json({ status: "ready", version: "v1" }));
+  latest.resolve(Response.json({ status: "ready", active: true, version: "v1" }));
   await settle();
   assert.equal(requests.at(-2), latest);
   requests.at(-1)!.resolve(Response.json(restored));
@@ -469,7 +489,7 @@ test("GET으로 발견한 버전 변경은 준비 버전과 실제 송출이 일
   assert.equal(active(), 0);
   assert.equal(states.at(-1)?.status, "updating");
   assert.equal(requests.at(-1)?.url, "/api/runtime/ready");
-  requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+  requests.at(-1)!.resolve(Response.json({ status: "ready", active: true, version: "v2" }));
   await settle();
   requests.at(-1)!.resolve(Response.json(restored));
   await settle();
@@ -477,7 +497,7 @@ test("GET으로 발견한 버전 변경은 준비 버전과 실제 송출이 일
   assert.equal(delayed.status, "updating");
   assert.equal(delayed.delaySeconds, 1);
   delayed.retry();
-  requests.at(-1)!.resolve(Response.json({ status: "ready", version: "v2" }));
+  requests.at(-1)!.resolve(Response.json({ status: "ready", active: true, version: "v2" }));
   await settle();
   requests.at(-1)!.resolve(Response.json(upgraded));
   await settle();

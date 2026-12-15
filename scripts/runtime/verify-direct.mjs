@@ -63,7 +63,8 @@ export function fixture() {
   let network, storage;
   async function docker(...args) {
     try {
-      return (await run("docker", args, { env, timeout: 90000 })).stdout.trim();
+      const { stdout, stderr } = await run("docker", args, { env, timeout: 90000 });
+      return (args[0] === "logs" ? stdout + stderr : stdout).trim();
     } catch (error) {
       throw new Error(`docker ${args[0]} exit ${error.code}`);
     }
@@ -74,7 +75,25 @@ export function fixture() {
     return target;
   };
   const runLocal = (...args) => docker("run", "--pull=never", "--network", project, ...args);
+  // 앱의 인증 원점은 브라우저와 같은 127.0.0.1로 유지한다. 테스트 컨테이너의
+  // 루프백에만 TCP 중계기를 붙여 호스트의 실제 테스트 프록시를 경유한다.
+  async function relay(id) {
+    const port = proxy.address().port;
+    await docker("exec", "-d", "-u", "65534", id, "node", "-e", `
+      const net = require("node:net");
+      net.createServer(client => {
+        const remote = net.connect(${port}, "host.docker.internal");
+        remote.on("error", () => client.destroy());
+        client.on("error", () => remote.destroy());
+        client.pipe(remote).pipe(client);
+      }).listen(${port}, "127.0.0.1");
+    `);
+  }
   const proxy = createServer((req, res) => {
+    if (req.headers["x-arena-probe"]) {
+      lab.probes++;
+      if (lab.blocked) return res.writeHead(503).end();
+    }
     if (!lab.direct) return res.writeHead(503).end();
     const upstream = request(lab.direct + req.url, { method: req.method, headers: req.headers }, incoming => {
       res.writeHead(incoming.statusCode, incoming.headers);
@@ -86,7 +105,7 @@ export function fixture() {
     req.pipe(upstream);
   });
   const lab = {
-    docker, secret: env.BETTER_AUTH_SECRET, dbHost,
+    docker, blocked: false, probes: 0, secret: env.BETTER_AUTH_SECRET, dbHost,
     async start() {
       const endpoint = await docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}");
       assert.match(endpoint, /^unix:\/\//);
@@ -124,10 +143,12 @@ export function fixture() {
       const id = await runLocal("-d", "-p", "127.0.0.1::3000", "-v", volume + ":/data/replays", ...flags,
         ...(broken ? ["-e", broken === true ? "GOOGLE_CLIENT_ID=" : broken] : []), images[image]);
       containers.push(id);
+      if (!broken) await relay(id);
       return { id, origin: broken ? null : "http://" + await address(id, 3000) };
     },
     async restart(app) {
       await docker("restart", "-t", "15", app.id);
+      await relay(app.id);
       app.origin = "http://" + await address(app.id, 3000);
       return lab.serve(app);
     },

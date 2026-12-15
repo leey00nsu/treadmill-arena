@@ -6,14 +6,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 import { readRuntimeState } from "../../src/features/race-lifecycle/runtime";
-import { adoptLegacy, coordinate, directVersion, type Unit } from "../../src/features/race-lifecycle/runtime-direct";
+import { adoptLegacy, checkPublic, coordinate, directVersion, type PublicTarget, type Unit } from "../../src/features/race-lifecycle/runtime-direct";
 import * as schema from "../../src/shared/db/schema";
+import { probePublic } from "./public-probe";
 import { gateway } from "./gateway";
 
 const rejected = "/var/lib/arena/rejected";
 const root = "/data/replays";
 const origin = "http://127.0.0.1:3001";
-const server = gateway(origin);
+let server: ReturnType<typeof gateway> | undefined;
 const shutdown = new AbortController();
 const children = new Set<ChildProcess>();
 const writer = 1000;
@@ -24,8 +25,8 @@ function stop(error = false) {
   if (shutdown.signal.aborted) return;
   failed = error;
   shutdown.abort();
-  server.close();
-  server.closeAllConnections();
+  server?.close();
+  server?.closeAllConnections();
   // 두 자식의 UID가 다르므로 종료 전달 시에만 감독자의 권한을 복원한다.
   if (process.geteuid!() === writer) process.seteuid!(0);
   for (const child of children) child.kill("SIGTERM");
@@ -134,10 +135,14 @@ async function main() {
     runner.on("message", message => {
       if (message === "volume-ready") lastProbe = performance.now();
     });
+    server = gateway(origin, version);
     server.on("error", () => stop(true));
     server.listen(3000, "0.0.0.0");
     const started = performance.now();
     let previous = "";
+    let checking = false;
+    let proof: PublicTarget | undefined;
+    let retryAt = 0;
     let unavailableSince: number | undefined;
     while (!shutdown.signal.aborted) {
       const prepared = performance.now() - lastProbe < 2500;
@@ -150,6 +155,23 @@ async function main() {
           if (performance.now() - unavailableSince >= 20_000) throw new Error("활성 상태 복구 시간 초과");
         } else {
           unavailableSince = undefined;
+        }
+        // 공개 응답을 기다리는 동안에도 준비 검사·30초 경고·소유권 감시는 계속한다.
+        if (status === "active" || status === "pending") {
+          // Awaiting the DB can overlap completion of a previous network probe.
+          const completed = proof;
+          proof = undefined;
+          const result = await checkPublic(db, unit, completed);
+          if (result?.warn) console.warn("공개 경로 확인 30초 지연", version, result.generation);
+          const target = result?.target;
+          if (target && !proof && !checking && performance.now() >= retryAt) {
+            checking = true;
+            void probePublic(BETTER_AUTH_URL, target, shutdown.signal).then(ok => {
+              if (ok) proof = target;
+              retryAt = performance.now() + 1000;
+              checking = false;
+            });
+          }
         }
         if (status !== previous) console.info("runtime", version, status);
         if (status === "legacy" && process.argv[2] === "--adopt" && process.argv[3]) {

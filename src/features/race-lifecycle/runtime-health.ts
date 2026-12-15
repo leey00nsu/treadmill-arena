@@ -5,7 +5,7 @@ import { getBaseRacerSeedRows } from "../../entities/racer/base-racers";
 import type { createDatabaseConnection } from "../../shared/db/connection";
 import { bets, marqueeState, raceEntries, racers, races, runtimeSignal } from "../../shared/db/schema";
 import {
-  lockRuntime, runtimeClock, signalsReady, SIGNAL_TTL_MS, type RuntimeSignal, type RuntimeState,
+  lockRuntime, publicPending, runtimeClock, signalsReady, SIGNAL_TTL_MS, type RuntimeSignal, type RuntimeState,
 } from "./runtime";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -101,7 +101,7 @@ export function pulseRuntime(db: Database, self: Instance, pulse: Pulse) {
     if (self.role === "runner") {
       // Changing the drain generation alone does not interrupt a live pair.
       // Only the serving version can spend time, never a replacement awaiting activation.
-      const serving = state.phase !== "SWITCHING";
+      const serving = state.phase !== "SWITCHING" && !publicPending(state.deployment);
       await tickMarquee(tx, { workerId, stopping: !readyAt || !serving, interrupted: !readyAt }, () => now);
     }
     return readyAt ? "ok" : "unavailable";

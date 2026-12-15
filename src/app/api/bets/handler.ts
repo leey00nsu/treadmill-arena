@@ -1,4 +1,4 @@
-import { BetConflict, placeBet, readBets, type BetRequest } from "@/entities/betting/store";
+import { BetConflict, placeBet, readBets, readReceipt, type BetRequest } from "@/entities/betting/store";
 import { MAX_POINTS } from "@/entities/wallet/limits";
 import { WalletError } from "@/entities/wallet/store";
 import { checkRacerIds, MAX_ID_BYTES } from "@/shared/replay/format";
@@ -45,6 +45,20 @@ export async function betsRequest(request: Request, api = { session: pointSessio
   } catch (error) {
     if (error instanceof BetConflict) return json(409, { code: error.code });
     if (error instanceof WalletError && error.code === "INVALID_CURSOR") return invalid();
+    return json(503, { code: "BETTING_UNAVAILABLE" });
+  }
+}
+
+export async function receiptRequest(request: Request, api = { session: pointSession, database }) {
+  try {
+    const access = pointContext(request, await api.session(request.headers));
+    if (access instanceof Response) return access;
+    const requestId = request.headers.get("x-bet-request-id");
+    if (access.post || access.cursor !== undefined || !request.headers.has("x-wallet-scope") ||
+        !requestId || !uuid.test(requestId)) return invalid();
+    const result = await readReceipt(api.database(), access.owner, requestId.toLowerCase());
+    return json(200, { ...access.context, ...result });
+  } catch {
     return json(503, { code: "BETTING_UNAVAILABLE" });
   }
 }

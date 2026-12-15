@@ -7,6 +7,7 @@ import { readMarqueeBroadcast } from "../../entities/marquee/timeline";
 import { recordAchievementActivity } from "../../entities/achievements/store.server";
 import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../../entities/wallet/ledger";
 import { CHEER_COOLDOWN_MS, GOLDEN_CHEER_PRICE, type CheerStatus, type CheerStatusRequest } from "../../shared/cheers";
+import { webWriteOptions } from "../../shared/db/connection";
 import * as schema from "../../shared/db/schema";
 import { readProfile } from "../../entities/player-profile/store";
 import { audienceItemId } from "../../entities/collection/catalog";
@@ -26,7 +27,7 @@ function getPool() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("경기 DB 설정이 없습니다.");
   pool = new Pool({
-    connectionString, max: 2, connectionTimeoutMillis: 2000, statement_timeout: 2000,
+    ...webWriteOptions(), connectionString, max: 2, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idleTimeoutMillis: 5000, allowExitOnIdle: true,
   });
   pool.on("error", () => console.error("경기 조회 연결이 끊어졌습니다."));

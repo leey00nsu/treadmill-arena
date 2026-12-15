@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { acceptedAmount, type Ticket } from "../src/features/arena-playback/bet-ticket";
 import { hitRate, nextBetRecord, settleBet } from "../src/entities/betting/rules";
 
 const empty = { betWins: 0, betLosses: 0, currentStreak: 0, maxWinStreak: 0 };
@@ -41,4 +42,17 @@ test("draw and refund preserve the streak and stay outside the hit rate", () => 
   record = nextBetRecord(record, "LOST");
   assert.equal(record.currentStreak, -2);
   assert.equal(nextBetRecord(record, "WON").currentStreak, 1);
+});
+
+test("only the original ALL-IN receipt resolves the ticket", () => {
+  const ticket: Ticket = {
+    scope: "same-login", round: 42, name: "컵라면",
+    body: { raceId: "race", racerId: "cup", amount: "ALL-IN", displayedPoints: 23, expectedBet: 5, requestId: "key" },
+  };
+  const receipt = { raceId: "race", racerId: "cup", amount: 23, allIn: true, requestId: "key" };
+  assert.equal(acceptedAmount(ticket, { scope: ticket.scope, receipt }), 23);
+  assert.throws(() => acceptedAmount(ticket, { scope: "other", receipt }));
+  for (const change of [{ raceId: "next" }, { racerId: "egg" }, { amount: 22 }, { allIn: false }, { requestId: "late" }]) {
+    assert.throws(() => acceptedAmount(ticket, { scope: ticket.scope, receipt: { ...receipt, ...change } }));
+  }
 });

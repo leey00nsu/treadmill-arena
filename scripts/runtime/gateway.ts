@@ -1,36 +1,118 @@
-import { createServer, request, type ServerResponse } from "node:http";
+import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import type { RuntimeReadiness } from "../../src/features/race-lifecycle/runtime-config";
+import { isReplayFile, replayFiles, replayId } from "../../src/features/race-lifecycle/replay-volume";
+import { handoffDocument } from "../../src/features/arena-playback/recovery-script";
+import { publicProof } from "./public-probe";
+
+const ready = "/api/runtime/ready";
+const traffic = ready + "/traffic";
+const current = "/api/races/current";
+const noStore = { "Cache-Control": "no-store, no-transform" };
 
 function unavailable(res: ServerResponse) {
+  if (res.destroyed) return;
   if (res.headersSent) return res.destroy();
-  res.writeHead(503, { "Cache-Control": "no-store", "Retry-After": "1" }).end();
+  res.writeHead(503, { ...noStore, "Retry-After": "1" }).end();
 }
 
-// Next는 루프백에서만 수신한다. 미개방 컨테이너의 정적 파일, 일반 요청과 SSE도 차단한다.
-export function gateway(origin: string) {
+function readOnly(req: IncomingMessage) {
+  return (req.method === "GET" || req.method === "HEAD") && !req.headers["transfer-encoding"] &&
+    !Number(req.headers["content-length"]) && !/text\/x-component/i.test(req.headers.accept ?? "") &&
+    !Object.keys(req.headers).some(name => /^(?:rsc$|next-|x-(?:next|middleware|runtime|invoke|matched-path|http-method-override))/.test(name));
+}
+
+// 원문 경로로만 판정한다. 디코딩·정규화나 Next 라우터의 경로 재해석을 허용하지 않는다.
+function publicType(path: string) {
+  if (path === current) return "application/json";
+  const replay = /^\/api\/replays\/([^/]+)\/([^/]+)$/.exec(path);
+  if (replay && replayId.test(replay[1]) && isReplayFile(replay[2])) return replayFiles[replay[2]].type;
+  // 현재 Turbopack 빌드의 13자 청크 해시와 16진수 콘텐츠 해시만 허용한다.
+  const asset = /^\/_next\/static\/chunks\/(?:turbopack-)?(?:[0-9a-z_.~-]{13}|[a-f0-9]{8,64})\.(js|css)$/.exec(path);
+  if (asset) return asset[1] === "js" ? "javascript" : "text/css";
+  if (/^\/_next\/static\/media\/[a-f0-9]{8,64}\.woff2$/.test(path)) return "font/woff2";
+}
+
+// 운영 감독자 하나당 한 번 생성한다. 컨테이너 ID가 같아도 새 프로세스에는 서비스 이력이 없다.
+export function gateway(origin: string, version: string) {
   const upstream = new URL(origin);
-  const ready = "/api/runtime/ready";
+  let servedGeneration = 0;
   return createServer(async (req, res) => {
     const path = req.url ?? "/";
-    if (path !== ready) {
-      try {
-        const response = await fetch(origin + ready, { signal: AbortSignal.timeout(3000), redirect: "error" });
-        await response.body?.cancel();
-        if (!response.ok) return unavailable(res);
-      } catch {
-        return unavailable(res);
+    const local = req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::1" ||
+      req.socket.remoteAddress === "::ffff:127.0.0.1";
+    if ((path === traffic && !local) || ((path === ready || path === traffic) && !readOnly(req))) return unavailable(res);
+    const closed = new AbortController();
+    res.on("close", () => closed.abort());
+    req.on("error", () => closed.abort());
+    const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(3500)]);
+    try {
+      // 외부 요청의 헤더와 본문은 내부 검사에 사용하지 않는다.
+      const probe = await fetch(origin + ready, { signal, redirect: "error", cache: "no-store" });
+      const body: RuntimeReadiness = await probe.json();
+      if (body?.version !== version || signal.aborted) return unavailable(res);
+      const generation = body.generation;
+      const valid = generation !== null && Number.isSafeInteger(generation) && generation > 0 && generation >= servedGeneration;
+      const active = valid && probe.status === 200 && body.status === "ready" && body.active === true &&
+        typeof body.publicPending === "boolean";
+      const previous = valid && servedGeneration > 0 && generation <= servedGeneration + 1 &&
+        probe.status === 503 && body.active === false && body.handoff === true;
+      const serving = active && body.publicPending === false;
+      if (serving) servedGeneration = generation;
+      if (path === ready) {
+        res.writeHead(active ? 200 : 503, {
+          ...noStore, "Content-Type": "application/json", ...(!active && { "Retry-After": "1" }),
+        }).end(JSON.stringify(body));
+        return;
       }
+      if (!active && !previous) return unavailable(res);
+      if (path === traffic) {
+        if (previous) {
+          const check = await fetch(origin + current, { signal, redirect: "error", cache: "no-store" });
+          const snapshot = await check.json();
+          if (!check.ok || !snapshot?.runtime || !Number.isFinite(Date.parse(snapshot.serverTime))) return unavailable(res);
+        }
+        res.writeHead(200, noStore).end();
+        return;
+      }
+
+      const nonce = req.headers["x-arena-probe"];
+      const proof = active && !serving && req.method === "GET" && typeof nonce === "string" &&
+        /^[a-f0-9]{48}$/.test(nonce) && ["/", "/arena", current].includes(path)
+        ? { "X-Arena-Proof": publicProof(path, version, generation, nonce) } : {};
+      let type: string | undefined;
+      if (!serving) {
+        if (!readOnly(req)) return unavailable(res);
+        if (path === "/" || path === "/arena") {
+          res.writeHead(200, { ...noStore, ...proof, "Content-Type": "text/html; charset=utf-8" }).end(handoffDocument);
+          return;
+        }
+        type = publicType(path);
+        if (!type) return unavailable(res);
+      }
+      if (res.destroyed) return;
+      const proxy = request({
+        hostname: upstream.hostname, port: upstream.port, path, method: req.method,
+        headers: serving ? req.headers : {}, signal: serving ? closed.signal : signal,
+      }, incoming => {
+        incoming.on("error", () => res.destroy());
+        if (type) {
+          const mime = incoming.headers["content-type"]?.split(";")[0];
+          const matches = type === "javascript" ? mime === "application/javascript" || mime === "text/javascript" : mime === type;
+          if (incoming.statusCode !== 200 || !matches) {
+            incoming.destroy();
+            if (incoming.statusCode === 404) res.writeHead(404, noStore).end();
+            else unavailable(res);
+            return;
+          }
+          res.writeHead(200, { ...noStore, ...proof, "Content-Type": mime!, "X-Content-Type-Options": "nosniff" });
+        } else res.writeHead(incoming.statusCode ?? 502, incoming.headers);
+        incoming.pipe(res);
+      });
+      proxy.on("error", () => unavailable(res));
+      if (serving) req.pipe(proxy);
+      else proxy.end();
+    } catch {
+      unavailable(res);
     }
-    if (res.destroyed) return;
-    const proxy = request({
-      hostname: upstream.hostname, port: upstream.port, path, method: req.method, headers: req.headers,
-    }, incoming => {
-      res.writeHead(incoming.statusCode ?? 502, incoming.headers);
-      incoming.on("error", () => res.destroy());
-      incoming.pipe(res);
-    });
-    proxy.on("error", () => unavailable(res));
-    res.on("close", () => proxy.destroy());
-    req.on("error", () => proxy.destroy());
-    req.pipe(proxy);
   });
 }

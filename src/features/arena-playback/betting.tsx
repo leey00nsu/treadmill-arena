@@ -108,7 +108,7 @@ function AccountStatus({ book, raceId }: { book: BetBook; raceId?: string }) {
       <p role={status === "unknown" || status === "rejected" ? "alert" : "status"} data-state={status}>
         #{ticket.round} {ticket.name} · {message}
       </p>
-      {status === "unknown" &&
+      {status === "unknown" && book.canRetry &&
         <PixelButton onClick={() => book.send(ticket)}>
           {points(ticket.body.displayedPoints ?? Number(ticket.body.amount))} 같은 요청 재시도
         </PixelButton>}

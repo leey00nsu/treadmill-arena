@@ -24,5 +24,5 @@ ARG SOURCE_COMMIT
 RUN printf '%s\n' "$SOURCE_COMMIT" | grep -Eq '^[a-f0-9]{40}([a-f0-9]{24})?$' && printf '%s' "$SOURCE_COMMIT" > /app/source-commit
 EXPOSE 3000
 HEALTHCHECK --interval=5s --timeout=4s --start-period=540s --retries=6 \
-  CMD ["node","-e","fetch('http://127.0.0.1:3000/api/runtime/ready').then(async r=>process.exit(r.ok && (await r.json()).active===true ? 0 : 1)).catch(()=>process.exit(1))"]
+  CMD ["node","-e","fetch('http://127.0.0.1:3000/api/runtime/ready/traffic').then(r=>process.exit(r.status===200 ? 0 : 1)).catch(()=>process.exit(1))"]
 CMD ["node", "out/init/scripts/runtime/supervisor.js"]

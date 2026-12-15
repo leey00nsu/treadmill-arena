@@ -1,0 +1,13 @@
+공개 확인 후 60초 편성 1
+인계 중 양쪽 동시 조회 6/6
+확인 대기 { age: 29.047277, gen: 4, warning: null, confirmed: null, races: 1 }
+확인 대기 { age: 30.509623, gen: 4, warning: 30.439, confirmed: null, races: 1 }
+확인 대기 { age: 42.04044, gen: 4, warning: 30.439, confirmed: null, races: 1 }
+공개 확인 후 60초 편성 2
+공개 확인 후 60초 편성 3
+SQL ranks, balances, ledger references, achievements, golden broadcast and cancellation OK
+공개 확인 후 60초 편성 4
+Chrome 청크 누락 자동 갱신 1회, 숨김 복귀, 저장 차단 POST 0
+Chrome ALL-IN 40P 자동 POST 0, 수동 1회, 영수증·차감 각 1, GET 5
+Chrome 계정 교체 및 마감 후 재시도 없음
+직접 빌드 인계·복구, SSE, 원장, 재생 파일 검증 완료

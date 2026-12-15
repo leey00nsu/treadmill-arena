@@ -57,7 +57,7 @@ export async function accounts(lab) {
       return body;
     }
     players[id] = {
-      cookie, cookies, requests: [],
+      cookie, cookies, scope, requests: [],
       async bet(raceId, racerId, amount, closed = false) {
         const body = { requestId: randomUUID(), raceId, racerId, amount };
         const result = await post("/api/bets", body, closed ? 409 : 200);

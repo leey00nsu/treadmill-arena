@@ -1,3 +1,5 @@
+import { probePublic, publicProof } from "../scripts/runtime/public-probe";
+import { handoffDocument } from "../src/features/arena-playback/recovery-script";
 import assert from "node:assert/strict";
 import { drainExpired } from "../src/features/race-lifecycle/runtime";
 import { localRunner } from "../src/features/race-lifecycle/runtime-config";
@@ -57,4 +59,33 @@ test("DB 대기 시작 뒤 299999ms에는 유효하고 300000ms 정각에는 만
   const deadline = new Date(start + 300000);
   assert.equal(drainExpired(deadline, new Date(start + 299999)), false);
   assert.equal(drainExpired(deadline, new Date(start + 300000)), true);
+});
+
+test("공개 세 경로는 매번 현재 프로세스의 새 증거와 실제 안내·경기 응답을 모두 요구한다", async () => {
+  const target = { version: "v2", generation: 2, requestId: "r", web: "w" };
+  const signal = new AbortController().signal;
+  const seen = new Set<string>();
+  for (const fault of ["ok", "old", "generation", "cached", "document", "snapshot", "redirect", "offline", "ok"]) {
+    const get: typeof fetch = async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      assert.equal(init?.credentials, "omit");
+      assert.equal(init?.redirect, "error");
+      assert.equal(init?.cache, "no-store");
+      const nonce = new Headers(init?.headers).get("x-arena-probe")!;
+      seen.add(nonce);
+      if (fault === "offline") throw new Error("offline");
+      if (fault === "redirect") return Response.redirect("https://example.invalid");
+      const proof = publicProof(path, fault === "old" ? "v1" : target.version,
+        fault === "generation" ? 1 : target.generation, fault === "cached" ? "stale" : nonce);
+      const headers = { "x-arena-proof": proof };
+      if (path === "/api/races/current") return Response.json({
+        serverTime: new Date(), status: "WAITING", roundNumber: 0, sequence: 6,
+        runtime: { phase: "ACTIVE", version: fault === "snapshot" ? "v1" : target.version },
+      }, { headers });
+      return new Response(fault === "document" && path === "/arena" ? "wrong" : handoffDocument,
+        { headers: { ...headers, "content-type": "text/html" } });
+    };
+    assert.equal(await probePublic("https://example.invalid", target, signal, get), fault === "ok", fault);
+  }
+  assert.equal(seen.size, 27);
 });

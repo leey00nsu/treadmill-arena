@@ -1,0 +1,57 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "dfc3ea31d7fad05258cd2457822ba3c81cd08c34",
+  "targetSha": "be9d80b3d0c145efd46f56ffb0207fe444dd5525",
+  "targetTree": "c0720990fbefe66e5cc39f8a1f5bd39e94a9eef8",
+  "reviewer": {
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit",
+    "role": "feature_reviewer",
+    "session": "01a27749-4b38-7f42-bb41-08beba48bebb",
+    "nickname": "Poincare"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "blocking": true,
+      "path": "scripts/runtime/gateway.ts",
+      "line": 50,
+      "detail": "| P1 | **인계 직전 시작한 쓰기가 비활성화 후에도 완료될 수 있습니다.** `gateway.ts:50–60,93–112`에서 요청 시작 시점에만 권한을 확인합니다. 로컬 모의 상류에서 전환 후 신규 POST는 503, 기존 POST는 비활성화 후 200으로 완료됐습니다. `wallet/handler.ts:28–30`, `wallet/rewards.ts:21–40`에도 변경 직전 소유권 검사가 없습니다. 실제 DB 차감은 재현하지 않았습니다. FR-2 위반 가능성이 있습니다. |"
+    },
+    {
+      "id": "F02",
+      "severity": "P2",
+      "blocking": false,
+      "path": "scripts/runtime/supervisor.ts",
+      "line": 161,
+      "detail": "| P2 | **공개 확인 성공 응답을 잃을 수 있습니다.** `supervisor.ts:161–169`에서 `await checkPublic()` 실행 도중 이전 비동기 검사가 성공하면 새로 저장된 `proof`를 162행에서 지웁니다. 확인 지연이 반복될 수 있으므로 검사 전에 소비할 값을 분리해야 합니다. |"
+    },
+    {
+      "id": "F03",
+      "severity": "P2",
+      "blocking": false,
+      "path": "src/features/arena-playback/use-bets.ts",
+      "line": 240,
+      "detail": "| P2 | **영수증 확인 직후 잔액 조회가 실패하면 자동 복구가 중단됩니다.** `use-bets.ts:240–246`에서 티켓을 먼저 삭제합니다. 이어지는 `read()`가 실패하면 196–212행의 두 재조회 조건 모두 충족하지 않습니다. 잔액·내역 갱신 성공까지 복구 상태를 유지해야 합니다. AC-4에 해당합니다. |"
+    },
+    {
+      "id": "F04",
+      "severity": "P2",
+      "blocking": false,
+      "path": "docs/features/261215001421NQBDEH-deploy-continuity/decisions.md",
+      "line": 124,
+      "detail": "| P2 | **검증 근거가 일부 부족합니다.** `plan.md:137`의 양쪽 동시 라우팅과 최초 혼합 버전 교체에 대한 별도 실측 자료가 없습니다. `measure.mjs:32`는 단일 전달 대상을 교체합니다. `decisions.md:124,149`에는 측정 전이라는 문구와 식별자가 없는 미커밋 구현 기록이 남아 있습니다. |"
+    }
+  ],
+  "remainingFindings": [],
+  "evidence": "**결정 · `changes_requested` (Feature Review 1/1)**\n\n| 우선순위 | 발견 사항 및 근거 |\n|---|---|\n| P1 | **인계 직전 시작한 쓰기가 비활성화 후에도 완료될 수 있습니다.** `gateway.ts:50–60,93–112`에서 요청 시작 시점에만 권한을 확인합니다. 로컬 모의 상류에서 전환 후 신규 POST는 503, 기존 POST는 비활성화 후 200으로 완료됐습니다. `wallet/handler.ts:28–30`, `wallet/rewards.ts:21–40`에도 변경 직전 소유권 검사가 없습니다. 실제 DB 차감은 재현하지 않았습니다. FR-2 위반 가능성이 있습니다. |\n| P2 | **공개 확인 성공 응답을 잃을 수 있습니다.** `supervisor.ts:161–169`에서 `await checkPublic()` 실행 도중 이전 비동기 검사가 성공하면 새로 저장된 `proof`를 162행에서 지웁니다. 확인 지연이 반복될 수 있으므로 검사 전에 소비할 값을 분리해야 합니다. |\n| P2 | **영수증 확인 직후 잔액 조회가 실패하면 자동 복구가 중단됩니다.** `use-bets.ts:240–246`에서 티켓을 먼저 삭제합니다. 이어지는 `read()`가 실패하면 196–212행의 두 재조회 조건 모두 충족하지 않습니다. 잔액·내역 갱신 성공까지 복구 상태를 유지해야 합니다. AC-4에 해당합니다. |\n| P2 | **검증 근거가 일부 부족합니다.** `plan.md:137`의 양쪽 동시 라우팅과 최초 혼합 버전 교체에 대한 별도 실측 자료가 없습니다. `measure.mjs:32`는 단일 전달 대상을 교체합니다. `decisions.md:124,149`에는 측정 전이라는 문구와 식별자가 없는 미커밋 구현 기록이 남아 있습니다. |\n\n**실행 결과**\n\n- `node --import tsx --test` 관련 테스트 4개 파일 **19/19 통과**.\n- 전후 JSONL 재집계 결과 503은 **51/273 → 0/330**, 전환 중앙값은 **19.671 → 20.404초**, 베팅 창은 전후 모두 60초입니다. HTML 수치와 일치합니다.\n- `git diff --check <base> <target>` 실패. `production-before.log`에 후행 공백 10건이 있습니다. 문서 제외 검사는 통과했습니다.\n- 지정된 공용 문서 4개와 온보딩 `NONE` 판단을 검토했습니다. 추가 문서 불일치는 발견하지 못했습니다.\n- Docker·PG17·Chrome 통합 검사는 기록과 검증 코드를 검토했으며 재실행하지 않았습니다. 워크트리 변경은 없습니다.\n\n**리뷰 메타데이터**\n\n- Reviewer · Codex `feature_reviewer`, `inherit`, `high`, `onUnavailable=inherit`\n- Base · `dfc3ea31d7fad05258cd2457822ba3c81cd08c34`\n- Pre-PR Reviewed Head · `be9d80b3d0c145efd46f56ffb0207fe444dd5525`\n- Pre-PR Reviewed Tree · `c0720990fbefe66e5cc39f8a1f5bd39e94a9eef8`\n\n현재 HEAD의 추가 변경은 `tasks.md`뿐이며, 지정한 리뷰 대상 커밋을 기준으로 판정했습니다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "evidence": "../decisions.md",
+    "summary": "업무 쓰기 시점의 배포 잠금과 웹 식별, 공개 확인 응답의 선소비, 잔액 갱신 성공 후 티켓 삭제, 동시·혼합 교체 실측을 반영했다."
+  }
+}

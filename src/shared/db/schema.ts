@@ -738,7 +738,16 @@ export const runtimeDeployment = pgTable("runtime_deployment", {
   failedAt: raceTime("failed_at"),
   reason: text("reason"),
   completedAt: raceTime("completed_at"),
+  publicStartedAt: raceTime("public_started_at"),
+  publicConfirmedAt: raceTime("public_confirmed_at"),
+  publicWarnedAt: raceTime("public_warned_at"),
 }, t => [
+  check("runtime_public_check", sql`
+    (${t.publicStartedAt} is null and ${t.publicConfirmedAt} is null and ${t.publicWarnedAt} is null)
+    or (${t.publicStartedAt} is not null and ${t.status} in ('SUCCEEDED','ROLLED_BACK')
+      and (${t.publicConfirmedAt} is null or ${t.publicConfirmedAt} >= ${t.publicStartedAt})
+      and (${t.publicWarnedAt} is null or ${t.publicWarnedAt} >= ${t.publicStartedAt} + interval '30 seconds'))
+  `),
   check("runtime_identity_check", sql`
     ${t.generation} > 0 and length(${t.requestId}) between 1 and 128
     and length(${t.targetVersion}) between 1 and 128

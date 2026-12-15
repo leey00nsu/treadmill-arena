@@ -1,0 +1,7 @@
+격리 실행 direct-2a5a45140b2f28ee
+활성 1 direct.0000000000000000000000000000000000000001.a4cd42d6-bb26-44a7-aef7-5628bd8c8213
+활성 2 direct.0000000000000000000000000000000000000002.6a9953e2-0081-4a94-aca7-b08ea7217487
+mixed [ [ 1, 'SUCCEEDED', false, true ], [ 2, 'SUCCEEDED', true, true ] ] old 503 new 200
+공개 확인 후 60초 편성 2
+mixed ok 3
+격리 자원 정리 완료 direct-2a5a45140b2f28ee

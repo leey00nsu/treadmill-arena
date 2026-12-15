@@ -1,3 +1,4 @@
+import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ReactionKind } from "../../shared/cheers";
 import { MarqueeBoard } from "./marquee-board";
 import { GoldenBoard } from "./golden-board";
@@ -100,7 +101,22 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   const audience = createSeatedAudience();
   const unsubscribe = arena && audience.subscribe(() => arena.audience(audience));
   const clock = createArenaSync();
+  let displayedRound: number | undefined;
+  let resultTimer: number | undefined;
   const playback = createArenaPlayback((sync, playback) => {
+    const race = sync.snapshot;
+    // DB의 종료 시각과 탭에서 결과를 처음 받은 시각은 다르다. 재접속으로 표시 시간을 다시 시작하지 않는다.
+    if (race.runtime && (race.status === "RESULT" || race.status === "CANCELLED") && displayedRound !== race.roundNumber) {
+      displayedRound = race.roundNumber;
+      window.clearTimeout(resultTimer);
+      resultTimer = window.setTimeout(() => {
+        resultTimer = undefined;
+        if (updating) connect();
+      }, DISPLAY_MS);
+    } else if (resultTimer !== undefined && race.roundNumber !== displayedRound) {
+      window.clearTimeout(resultTimer);
+      resultTimer = undefined;
+    }
     live({ status: "live", sync, playback, metrics: clock.metrics, audience }, clock.pool);
   });
   let generation = 0;
@@ -137,6 +153,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   function connect() {
     if (disposed) return;
     disconnect();
+    if (updating && resultTimer !== undefined) return;
     if ((updating || draining) && (pageHidden || document.hidden || !navigator.onLine)) return updateNotice();
     if (pageHidden || document.hidden) return publish({ status: "paused" });
     if (!navigator.onLine) return publish({ status: "offline" });
@@ -312,6 +329,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   function stop() {
     if (disposed) return;
     disposed = true;
+    window.clearTimeout(resultTimer);
     stopWatching = undefined;
     disconnect();
     unsubscribe?.();

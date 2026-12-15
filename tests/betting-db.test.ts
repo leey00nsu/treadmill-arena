@@ -4,12 +4,12 @@ import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
-import { betsRequest } from "../src/app/api/bets/handler";
+import { betsRequest, receiptRequest } from "../src/app/api/bets/handler";
 import { cheersRequest } from "../src/app/api/races/cheers/handler";
 import type { CheerEvent } from "../src/shared/cheers";
 import { arenaObserver, audienceLogin } from "../src/app/api/races/events/observer";
 import { settlePending } from "../src/entities/betting/settlement";
-import { placeBet, readBets, type BetRequest } from "../src/entities/betting/store";
+import { placeBet, readBets, readReceipt, type BetRequest } from "../src/entities/betting/store";
 import { claimDaily } from "../src/entities/wallet/rewards";
 import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
 import { readAudienceName, readCheerState, readCurrentRace } from "../src/features/race-lifecycle/current.server";
@@ -171,6 +171,28 @@ test("concurrent retries debit once, reject altered keys, and replay the receipt
   assert.deepEqual(await place(owner, bet), a.value);
   await assert.rejects(place(owner, round.request()), { code: "BETTING_CLOSED" });
   assert.deepEqual(await state(owner, bet.raceId), before);
+});
+
+test("receipt lookup waits for an uncommitted debit instead of reporting a missing request", async t => {
+  const owner = await account();
+  const round = await race(t);
+  const bet = round.request();
+  let lookup!: ReturnType<typeof readReceipt>;
+  const receipt = await db.transaction(async tx => {
+    const result = await placeBet(tx, owner, bet);
+    const { rows: [{ pid }] } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+    lookup = readReceipt(db, owner, bet.requestId);
+    const deadline = Date.now() + 5000;
+    while (!(await oracle.query(`
+      select pid from pg_stat_activity where datname=current_database() and $1=any(pg_blocking_pids(pid))
+    `, [pid])).rowCount) {
+      assert.ok(Date.now() < deadline, "lookup must wait on the account lock");
+      await delay(10);
+    }
+    return result;
+  });
+  assert.deepEqual((await lookup).receipt, receipt);
+  await assertSingle(owner, bet);
 });
 
 test("only one target wins contention, additions share a participant and keys are per account", async t => {
@@ -388,6 +410,26 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
   const { scope } = await request(200);
   const scoped = { "x-wallet-scope": scope };
   const changed = { ...scoped, cookie: "session-b" };
+  async function lookup(status: number, id = requestId, headers: Record<string, string> = {}, query = "") {
+    const response = await receiptRequest(new Request(origin + "/api/bets/receipt" + query, {
+      headers: { cookie: "session-a", ...scoped, "x-bet-request-id": id, ...headers },
+    }), api);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const data = await response.json();
+    if (status === 200) {
+      assert.equal(data.requestId, id);
+      assert.equal(data.scope, headers["x-wallet-scope"] ?? scope);
+    }
+    return data;
+  }
+  await lookup(401, requestId, { cookie: "" });
+  await lookup(409, requestId, changed);
+  await lookup(400, "bad");
+  await lookup(400, requestId, {}, "?cursor=1");
+  const missing = await lookup(200);
+  assert.equal(missing.receipt, null);
+  assert.equal(missing.openRaceId, raceId);
   await request(401, undefined, { cookie: "" });
   await request(401, body, { cookie: "" });
   await request(403, body, { ...scoped, origin: "https://other.invalid" });
@@ -408,6 +450,10 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
   const { receipt } = await request(200, { ...body, expectedBet: 0 }, scoped);
   assert.equal(receipt.amount, 5);
   assert.equal(receipt.requestId, requestId);
+  assert.deepEqual((await lookup(200)).receipt, receipt);
+  const otherScope = (await request(200, undefined, { cookie: "session-b" })).scope;
+  assert.equal((await lookup(200, requestId, { cookie: "session-b", "x-wallet-scope": otherScope })).receipt, null);
+  assert.equal((await lookup(200, randomUUID())).receipt, null);
   assert.deepEqual((await request(200, { ...body, expectedBet: 0 }, scoped)).receipt, receipt);
   const stale = { ...body, requestId: randomUUID(), expectedBet: 0 };
   assert.equal((await request(409, stale, scoped)).code, "BET_CHANGED");
@@ -415,7 +461,15 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
   assert.equal((await request(409, { ...body, amount: 1 }, scoped)).code, "KEY_CONFLICT");
   const all = { ...body, amount: "ALL-IN", requestId: randomUUID() };
   assert.equal((await request(409, { ...all, displayedPoints: 10 }, scoped)).code, "BALANCE_CHANGED");
-  await request(200, { ...all, expectedBet: 5, displayedPoints: 5 }, scoped);
+  const replay = { ...all, expectedBet: 5, displayedPoints: 5 };
+  const accepted = await request(200, replay, scoped);
+  await round.close();
+  assert.deepEqual((await lookup(200, all.requestId)).receipt, accepted.receipt);
+  assert.equal((await lookup(200, randomUUID())).openRaceId, null);
+  assert.deepEqual((await request(200, replay, scoped)).receipt, accepted.receipt);
+  const confirmed = await state(owner, raceId);
+  assert.deepEqual(confirmed.ledger.map((row: { reference_id: string }) => row.reference_id), [requestId, all.requestId]);
+  assert.equal(confirmed.receipts.length, 2);
   const page = await request(200, undefined, scoped);
   assert.equal(page.points, 0);
   assert.equal(page.currentBet.amount, 10);

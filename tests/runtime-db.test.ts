@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
-import { adoptLegacy, coordinate, type Unit } from "../src/features/race-lifecycle/runtime-direct";
+import { adoptLegacy, checkPublic, coordinate, type Unit } from "../src/features/race-lifecycle/runtime-direct";
 import { readiness } from "../src/app/api/runtime/handler";
 import { pulseRuntime } from "../src/features/race-lifecycle/runtime-health";
 import { processPendingAchievements } from "../src/entities/achievements/store.server";
@@ -521,6 +521,12 @@ test("동일 커밋 후보 경합, 세션 단절, 교체 실패 복귀, 만료 �
       },
     };
   }
+  async function confirm(unit: Unit) {
+    const target = (await checkPublic(db, unit))?.target;
+    assert.ok(target);
+    assert.equal((await checkPublic(db, unit, target))?.confirmed, true);
+    assert.equal(await checkPublic(db, unit, target), undefined);
+  }
   const a = await start();
   assert.equal(await a.step(), "legacy");
   assert.equal(await adoptLegacy(db, "d12", a.unit), false);
@@ -533,6 +539,7 @@ test("동일 커밋 후보 경합, 세션 단절, 교체 실패 복귀, 만료 �
   assert.equal(await a.ready(), 503);
   assert.equal(await a.step(), "active");
   assert.equal(await a.ready(), 200);
+  await confirm(a.unit);
   const [one, two] = await Promise.all([start(), start()]);
   assert.equal(await coordinate(db, { ...one.unit, fileLocked: () => false }, true), "starting");
   assert.equal((await readRuntimeState(db)).phase, "ACTIVE");
@@ -569,6 +576,11 @@ test("동일 커밋 후보 경합, 세션 단절, 교체 실패 복귀, 만료 �
   assert.equal(await a.step(), "restoring");
   await a.claim();
   assert.equal(await a.step(), "active");
+  await confirm(a.unit);
+  // Simulate a POST admitted before handoff whose first mutation arrives late.
+  const oldWriter = new Pool({ connectionString: url!.href, options: "-c arena.web_id=" + a.unit.web });
+  const write = 'update "user" set points = points where false';
+  await oldWriter.query(write);
   const next = await start("b");
   assert.equal(await next.step(), "draining");
   assert.equal(await next.step(), "SWITCHING");
@@ -577,13 +589,63 @@ test("동일 커밋 후보 경합, 세션 단절, 교체 실패 복귀, 만료 �
   assert.equal(await pulseRuntime(db, a.web, "stop"), "replaced");
   assert.equal(await pulseRuntime(db, a.runner, "claim"), "waiting");
   await Promise.all([a.store.advance(), next.store.advance()]);
-  assert.equal(await raceCount(), 5);
+  assert.equal(await raceCount(), 4);
   assert.equal(await next.ready(), 200);
   assert.equal(await a.ready(), 503);
+  assert.equal((await (await readiness({ db, self: next.web })).json()).publicPending, true);
+  await assert.rejects(oldWriter.query(write), { code: "55000" });
+  await oldWriter.end();
+  const waitingWriter = new Pool({ connectionString: url!.href, options: "-c arena.web_id=" + next.unit.web });
+  await assert.rejects(waitingWriter.query(write), { code: "55000" });
+  await waitingWriter.end();
+  assert.equal((await checkPublic(db, next.unit))?.target, undefined);
+  assert.equal((await checkPublic(db, { ...next.unit, fileLocked: () => false }))?.target, undefined);
+  assert.equal(await (await start()).step(), "rejected");
+  // 새 소유자가 확인 중 사라지면 직전 소유자가 새 세대로 다시 확인한다.
+  const before = await readRuntimeState(db);
+  const stale = { requestId: before.deployment!.requestId, generation: before.generation,
+    version: next.unit.version, web: next.unit.web };
+  await next.stop();
+  assert.equal(await a.step(), "recovering");
+  await a.claim();
+  assert.equal(await a.step(), "active");
+  const lost = await start("b", next.unit.version);
+  assert.equal(await lost.step(), "rejected");
+  assert.equal((await checkPublic(db, a.unit))?.target, undefined);
+  await lost.stop();
+  assert.equal((await checkPublic(db, a.unit, stale))?.confirmed, false);
+  const target = (await checkPublic(db, a.unit))!.target!;
+  assert.equal(target.generation, before.generation + 1);
+  for (const change of [{ generation: 0 }, { requestId: "stale" }, { version: "old" }, { web: "old" }]) {
+    assert.equal((await checkPublic(db, a.unit, { ...target, ...change }))?.confirmed, false);
+  }
+  await a.store.advance();
+  assert.equal(await raceCount(), 4);
+  await a.stop();
+  const restarted = await start("a", a.unit.version);
+  await restarted.claim();
+  assert.equal(await restarted.step(), "pending");
+  assert.equal((await checkPublic(db, restarted.unit, target))?.confirmed, false);
+  const age = (seconds: number) => oracle.query(
+    "update runtime_deployment set public_started_at=now()-$1*interval '1s' where generation=$2",
+    [seconds, target.generation]);
+  await age(29);
+  assert.equal((await checkPublic(db, restarted.unit))?.warn, false);
+  await age(30);
+  const attempts = await Promise.all([db, second.db].map(peer => checkPublic(peer, restarted.unit)));
+  assert.equal(attempts.filter(r => r?.warn).length, 1);
+  await restarted.store.advance();
+  assert.equal(await raceCount(), 4);
+  await confirm(restarted.unit);
+  await Promise.all([restarted.store.advance(), createRaceStore(second.db, undefined, restarted.runner).advance()]);
+  assert.equal(await raceCount(), 5);
+  assert.deepEqual((await oracle.query(`select created_at >= public_confirmed_at as after,
+    betting_ends_at-created_at=interval '60 seconds' as full_window
+    from races cross join runtime_deployment where generation=$1 order by round_number desc limit 1`,
+  [target.generation])).rows, [{ after: true, full_window: true }]);
   const open = await latest();
   assert.equal(open.status, "BETTING");
-  await a.stop();
-  await next.stop();
+  await restarted.stop();
   const restored = await start();
   assert.equal(await restored.step(), "recovering");
   await restored.claim();

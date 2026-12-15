@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261215001421NQBDEH-deploy-continuity`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261215001421NQBDEH-deploy-continuity/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 쓰기 경합, 확인 결과 보존, 잔액 갱신 및 전환 증거
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: be9d80b3d0c145efd46f56ffb0207fe444dd5525
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: c0720990fbefe66e5cc39f8a1f5bd39e94a9eef8
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,55 @@
 
 ---
 
+- [DONE][PRD-OPS-RUNTIME] T-261215001421NQBDEH-deploy-continuity-01 인계 중 공개 조회 유지와 관전 화면 자동 복귀
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1·2. 이전 서비스와 후보를 구별하고 정상 전환에서 문서와 현재 경기 조회 실패 없이 관전이 복귀한다.
+  - Checklist:
+    - [x] 공개 경로 제한과 독립 안내 화면, 자산 요청 및 SSE 재연결 검증
+    - [x] 신규 탭, 이전 버전, 복귀, 보호 요청 거부를 구분해 검사
+  - Docs:
+    - docs:agents/constitution.md
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261215001421NQBDEH-deploy-continuity-02 공개 경로 확인 이후 다음 경기 60초 편성 및 지연 경고
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-2·3. 30초 경고 뒤에도 계속 기다리고 유효한 확인 후 단일 경기만 60초 연다.
+  - Checklist:
+    - [x] DB 세대별 편성 보류, 공개 확인과 경고, 원복·재시작 검사
+    - [x] 격리 DB 및 두 이미지에서 준비와 편성 분리 검증
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-POINT-BETTING] T-261215001421NQBDEH-deploy-continuity-03 미확정 베팅 자동 조회와 수동 재시도 및 전환 통합 검증
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-4 및 AC-1~3 통합. 응답 유실 시 조회만 자동으로 수행하고 접수 내역과 원장, 공개 전환을 대조한다.
+  - Checklist:
+    - [x] 같은 계정의 요청별 조회, 새로고침 복원 및 자동 재전송 금지 검증
+    - [x] 격리 베팅 DB, 브라우저와 Docker 교체 회귀 및 전후 측정
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +138,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-15 로컬 전환 검증 결과와 최초 혼합 배포의 한계를 공유하고 사용자 응답 A로 구현 승인을 받았다. main 스쿼시 병합은 로컬 검증 후 별도로 승인한다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +150,14 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-15 | PASS |
+| `pnpm typecheck` | 2026-12-15 | PASS |
+| `pnpm build` | 2026-12-15 | PASS |
+| `pnpm test:auth` | 2026-12-15 | PASS |
+| `pnpm test:props` | 2026-12-15 | PASS |
+| `pnpm test:race` | 2026-12-15 | PASS |
+| `pnpm test:wallet` | 2026-12-15 | PASS |
+| `pnpm test:betting` | 2026-12-15 | PASS |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:4c106de9e3e8aff408d04cec0746847ddfcb8b8a5779d45f52546536f1e30fea -->

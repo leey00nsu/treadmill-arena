@@ -38,6 +38,11 @@ export const DRAIN_MS = 5 * 60_000;
 export const drainExpired = (deadline: Date, now: Date) => now >= deadline;
 export const SIGNAL_TTL_MS = 3000;
 
+// 구 코드가 완료한 요청과 교체 전 취소·만료에는 보류 시각이 없다.
+export function publicPending(d: Deployment | null) {
+  return !!d?.publicStartedAt && !d.publicConfirmedAt;
+}
+
 export function publicRuntime(deployment: Pick<Deployment, "completedAt" | "status" | "targetVersion" | "previousVersion"> | null) {
   const phase: RuntimeState["phase"] = deployment?.completedAt ? "ACTIVE"
     : deployment?.status === "DRAINING" ? "DRAINING" : "SWITCHING";
@@ -139,7 +144,7 @@ export function transitionRuntime(db: Pick<Database, "transaction">, command: Ru
             (await tx.select().from(runtimeDeployment).limit(1)).length ||
             (await tx.select({ id: races.id }).from(races).limit(1)).length ||
             !(await boundary(tx)).safe) return conflict();
-      } else if (state.phase !== "ACTIVE") return conflict();
+      } else if (state.phase !== "ACTIVE" || publicPending(d)) return conflict();
 
       const now = await runtimeClock(tx);
       const [created] = await tx.insert(runtimeDeployment).values({
@@ -194,7 +199,10 @@ export function transitionRuntime(db: Pick<Database, "transaction">, command: Ru
         if ((!safe && !d.requestId.startsWith("resume:")) || !since || !signalsReady(signals, command.instances, d.generation, command.version, since, now)) {
           return result("waiting");
         }
-        return apply({ status: d.rollbackAt ? "ROLLED_BACK" : "SUCCEEDED", completedAt: now });
+        return apply({
+          status: d.rollbackAt ? "ROLLED_BACK" : "SUCCEEDED", completedAt: now,
+          publicStartedAt: /^(direct|resume):/.test(requestId) ? now : null,
+        });
       }
     }
   });
