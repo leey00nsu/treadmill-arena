@@ -1,0 +1,23 @@
+// pnpm exec tsx "$S/fixtures.cjs" from worktree root
+const fs = require('node:fs'), {createRequire} = require('node:module');
+const src = createRequire(process.cwd()+'/src/index.js');
+const {getBaseRacerSeedRows} = src('./entities/racer/base-racers.ts');
+const {simulateRace}=src('./features/race-simulation/simulate-race.ts');
+const {encodeReplayGzip}=src('./features/race-simulation/encode-replay.ts');
+const {raceTiming}=src('./shared/replay/timing.ts');
+const {publicFalls}=src('./shared/replay/falls.ts');
+const rows=getBaseRacerSeedRows();
+(async()=>{
+  const fixtures=[];
+  for(let i=0;i<6;i++){
+    const entrants=Array.from({length:i%2?10:8},(_,k)=>rows[(k+2*i)%12]);
+    const result=await simulateRace({entrants,track:i%2?'BRAWL':'STANDARD',seed:42+i});
+    const entries=entrants.map(({id,colliderData,creatorId,normalizedName,status,...entry},laneIndex)=>({...entry,racerId:id,propId:id,laneIndex,userBetPool:0}));
+    const {track,rankings,eliminations,endTick}=result;
+    const winnerRacerId=rankings[0].racerId;
+    fixtures.push({entries,track,result:{winnerRacerId,winnerPropId:winnerRacerId,timing:raceTiming(endTick),rankings:rankings.map(({racerId,rank,eliminatedAtTick})=>({racerId,propId:racerId,rank,eliminatedAtTick,eliminatedAtMs:eliminatedAtTick===null?null:Math.round(eliminatedAtTick*1000/60)})),eliminations:eliminations.map(e=>({...e,propId:e.racerId}))}});
+    fs.writeFileSync(__dirname+'/'+i+'.gz',encodeReplayGzip(result));
+    fs.writeFileSync(__dirname+'/'+i+'.json',JSON.stringify(publicFalls(result)));
+  }
+  fs.writeFileSync(__dirname+'/fixtures.json',JSON.stringify(fixtures));
+})()

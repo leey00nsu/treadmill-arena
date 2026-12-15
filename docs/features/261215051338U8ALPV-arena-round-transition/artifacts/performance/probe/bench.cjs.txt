@@ -1,0 +1,179 @@
+// After pnpm install --frozen-lockfile ; pnpm build ; pnpm start --hostname 127.0.0.1 --port 3478
+// pnpm exec tsx "$S/fixtures.cjs" ; TMPDIR="$S" node "$S/bench.cjs" baseline
+// Repeat same command with final in place of baseline. "priority" checks held replies.
+const fs=require('node:fs'),os=require('node:os'),crypto=require('node:crypto');
+const pw=process.env.PW||'/Volumes/sn850x/mac-cache/treadmill-arena/tmp/worker02.rJgCAf/ui/node_modules/playwright';
+const {chromium}=require(pw), dir=__dirname, mode=process.argv[2]||'smoke';
+const fixtures=require('./fixtures.json');
+const bytes=fixtures.map((_,i)=>Object.fromEntries(['gz','json'].map(ext=>[ext,fs.readFileSync(dir+'/'+i+'.'+ext)])));
+const origin='http://127.0.0.1:3478';
+const server=require('node:http').createServer((req,res)=>{
+ const [,i,ext]=req.url.match(/^\/(\d)\.(gz|json)$/)||[];
+ if(!bytes[i]?.[ext])return res.writeHead(404).end();
+ res.writeHead(200,{'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store','Content-Type':ext==='gz'?'application/octet-stream':'application/json'});res.end(bytes[i][ext]);
+});
+function install({fixtures,priority,video,port}){
+ const now=()=>performance.now(), iso=t=>new Date(t).toISOString(), ids=new Set(fixtures.flatMap(f=>f.entries.map(e=>e.racerId)));
+ const b=window.bench={requests:[],parses:[],renderers:[],contexts:[],frames:[],notices:[],events:[],sources:0,held:[],replays:[],released:false};
+ const bufferUrls=new WeakMap(), contexts=new WeakSet();
+ let release; const gate=new Promise(resolve=>release=resolve);
+ b.release=()=>{b.released=now();release()};
+ const fetch0=window.fetch;
+ window.fetch=async(input,opts)=>{
+   const url=new URL(input.url||input,location.href),p=url.pathname;
+   if(p==='/api/races/current')return Response.json(current);
+   if(url.port===String(port)){b.replays.push([now(),p]);return fetch0(input,opts)}
+   if(p.startsWith('/api/'))return Response.json(null);
+   if(url.origin!==location.origin)throw Error('external');
+   if(!p.endsWith('.glb')||video)return fetch0(input,opts);
+   b.requests.push([now(),p]);
+   const res=await fetch0(input,opts);
+   if(priority&&!fixtures[0].entries.some(e=>e.glbUrl===p)&&!b.released){b.held.push([now(),p]);await gate}
+   const read=res.arrayBuffer.bind(res);
+   res.arrayBuffer=async()=>{const data=await read();bufferUrls.set(data,p);return data};
+   return res;
+ };
+ let source,current;
+ const make=(i,result=false)=>{
+   const {entries,track,result:r}=fixtures[i%6];
+   const start=Date.UTC(2026,0,1)+i*200000, end=start+63000+Math.ceil(r.timing.viewingDurationSeconds*1000);
+   const common={raceId:'race-'+i,roundNumber:i+1,track,entries,totalBetPool:0,bettingEndsAt:iso(start+60000)};
+   const prefix='http://127.0.0.1:'+port+'/'+i%6;
+   return result?{...common,...r,status:'RESULT',sequence:5,serverTime:iso(end+14000),bettingOpen:false,raceStartsAt:iso(start+63000),raceEndsAt:iso(end),replayUrl:prefix+'.gz',fallsUrl:prefix+'.json'}:
+    {...common,status:'BETTING',sequence:1,serverTime:iso(start),bettingOpen:true};
+ };
+ current=make(0);
+ b.send=(i,result=false)=>{
+   current=make(i,result);
+   const e=new MessageEvent('race',{data:JSON.stringify(current)});
+   const t=now(); b.events.push([t,i,current.status]);source.dispatchEvent(e);return t;
+ };
+ window.EventSource=class extends EventTarget{
+   constructor(){super();b.sources++;source=this;setTimeout(()=>{if(source===this)b.send(0)},1)}
+   close(){if(source===this)source=null}
+ };
+ if(video)return;
+ const decode=TextDecoder.prototype.decode;
+ TextDecoder.prototype.decode=function(data,...rest){
+   const val=decode.call(this,data,...rest);
+   // GLTFLoader.parse reads the 4-byte magic exactly once with TextDecoder.
+   if(data?.byteLength===4&&val==='glTF'&&bufferUrls.has(data.buffer))b.parses.push([now(),bufferUrls.get(data.buffer)]);
+   return val;
+ };
+ const get=HTMLCanvasElement.prototype.getContext;
+ HTMLCanvasElement.prototype.getContext=function(type,...args){
+   const gl=get.call(this,type,...args);
+   if(type==='webgl2'&&gl&&!contexts.has(gl)){
+     contexts.add(gl); b.contexts.push(now());
+     const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+     b.gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+   }
+   return gl;
+ };
+ let canvas,memory,roster='',drawAt=0;
+ window.__THREE_DEVTOOLS__=new EventTarget();
+ __THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
+   if(!r.isWebGLRenderer)return;
+   b.renderers.push(now());const render=r.render;
+   r.render=function(s,...a){
+     const val=render.call(this,s,...a);
+     if(s.isScene&&!s.overrideMaterial){
+       const seen=[]; s.traverseVisible(obj=>{if(ids.has(obj.name))seen.push(obj.name)});
+       canvas=r.domElement; memory=r.info.memory; roster=seen.sort().join(',');drawAt=now();
+     }
+     return val;
+   };
+ });
+ let prep=false;
+ new MutationObserver(()=>{
+   const p=Array.from(document.querySelectorAll('[role=status]')).some(el=>el.textContent.includes('경기장 준비 중'));
+   if(p!==prep){prep=p;b.notices.push([now(),p])}
+ }).observe(document,{childList:true,subtree:true,characterData:true});
+ const ch=new MessageChannel();
+ ch.port1.onmessage=({data:t})=>{
+   const shown=!!canvas?.isConnected&&canvas.parentElement.style.visibility!=='hidden'&&!canvas.closest('[data-visible="false"]');
+   b.frames.push([t,now(),shown?roster:null,prep,drawAt,memory?.textures,memory?.geometries,performance.memory.usedJSHeapSize/1048576]);
+ };
+ requestAnimationFrame(function tick(t){ch.port2.postMessage(t);requestAnimationFrame(tick)});
+}
+function extract(b,i,cold){
+ const [t]=b.events.find(e=>e[1]===i&&e[2]==='BETTING');
+ const end=cold?Infinity:t+3000;
+ const frames=b.frames.filter(f=>f[1]>=t&&f[1]<=end);
+ const expected=fixtures[i%6].entries.map(e=>e.racerId).sort().join(',');
+ const first=frames.find(f=>f[2]===expected&&!f[3]&&f[4]>=t);
+ if(!first)throw Error('No roster '+i+JSON.stringify(frames.slice(-2)));
+ const starts=cold?0:t;
+ const within=a=>a.filter(v=>(v[0]??v)>=starts&&(v[0]??v)<=end);
+ const notices=within(b.notices);
+ const prepMs=notices.reduce((sum,[start,p],j)=>sum+(p?(notices[j+1]?.[0]??frames.at(-1)[1])-start:0),0);
+ const prev=b.frames[b.frames.indexOf(frames[0])-1];
+ const dt=frames.map((f,k)=>f[0]-(frames[k-1]??prev??f)[0]).filter(d=>d>0);
+ const repeat=a=>within(a).filter(([at,p])=>a.some(([x,q])=>x<at&&q===p)).length;
+ return {i,expected,received:t,firstMs:first[1],validMs:first[1]-t,prepMs,blank:frames.filter(f=>!f[2]).length,renderers:within(b.renderers).length,contexts:within(b.contexts).length,requests:within(b.requests).length,parses:within(b.parses).length,repeatRequests:repeat(b.requests),repeatParses:repeat(b.parses),textures:frames.at(-1)[5],geometries:frames.at(-1)[6],heapMiB:frames.at(-1)[7],dt};
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function run(browser,viewport,route,kind){
+ const video=kind==='video',priority=kind==='priority',key=(route==='/'?'home':'arena')+'-'+viewport.width+'-'+kind;
+ const ctx=await browser.newContext({viewport,deviceScaleFactor:1});
+ const page=await ctx.newPage();
+ page.on('pageerror',e=>console.error('page',e.message));
+ await page.addInitScript(install,{fixtures,priority,video,port:server.address().port});
+ const evalB=()=>page.evaluate(()=>window.bench);
+ const wait=async fn=>page.waitForFunction(fn,undefined,{timeout:6000});
+ let cdp,frames=[];
+ if(video){
+   cdp=await ctx.newCDPSession(page);
+   cdp.on('Page.screencastFrame',e=>{frames.push([e.metadata.timestamp,e.data]);void cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})});
+   await cdp.send('Page.startScreencast',{format:'jpeg',quality:76,everyNthFrame:1});
+ }
+ try{
+  await page.goto(origin+route,{waitUntil:'domcontentloaded'});
+  if(!video)await wait(()=>bench.frames.some(f=>f[2]?.split(',').length===8&&!f[3]));
+  else await sleep(1800);
+  if(priority){
+    await wait(()=>bench.held.length>0);
+    const b=await evalB();const row=extract(b,0,true);
+    if(!b.held.length||row.parses!==8||b.frames.at(-1)[3])throw Error('priority');
+    await page.screenshot({path:dir+'/'+key+'.png'});
+    await page.evaluate(()=>bench.release());
+    await wait(()=>bench.parses.length===12);
+  }
+  if(kind==='series'||video){
+    await sleep(650);
+    const count=video||mode==='smoke'?1:12;
+    for(let i=1;i<=count;i++){
+      await page.evaluate(i=>bench.send(i-1,true),i);
+      await sleep(950);
+      if(!video)await wait(()=>bench.frames.at(-1)[2]?.split(',').length===1);
+      await page.evaluate(i=>bench.send(i),i);
+      await sleep(3025);
+    }
+  }
+  if(video){
+    await cdp.send('Page.stopScreencast');
+    const dest=dir+'/'+mode+'-'+key;
+    fs.mkdirSync(dest,{recursive:true});
+    frames.forEach(([t,data],i)=>fs.writeFileSync(dest+'/'+String(i).padStart(4,'0')+'.jpg',Buffer.from(data,'base64')));
+    fs.writeFileSync(dest+'/times.json',JSON.stringify(frames.map(([t])=>t)));
+    return;
+  }
+  const b=await evalB();
+  const rows=kind==='series'?b.events.filter(e=>e[1]>0&&e[2]==='BETTING').map(e=>extract(b,e[1],false)):[extract(b,0,true)];
+  if(b.sources!==1||!b.renderers.length||!b.parses.length)throw Error('instrumentation');
+  console.log(key,b.gpu,rows.map(r=>[r.i,r.validMs.toFixed(1),r.blank,r.parses,r.textures,r.geometries]));
+  fs.writeFileSync(dir+'/'+mode+'-'+key+'.json',JSON.stringify({key,viewport,route,kind,version:browser.version(),rows,b}));
+ }catch(e){const b=await evalB(); console.log(key,await page.locator('body').innerText().then(x=>x.slice(0,500)),{...b,frames:b.frames.slice(-3)});throw e}
+ finally{await ctx.close()}
+}
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-precise-memory-info','--enable-gpu']});
+ try{
+   console.log(new Date().toISOString(),browser.version(),os.release(),os.cpus()[0].model,process.version,require(pw+'/package.json').version);
+   for(const route of ['/arena','/'])for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+     for(const kind of mode==='priority'?['priority']:mode==='smoke'?['series']:['cold1','cold2','cold3','series','video'])await run(browser,viewport,route,kind);
+     if(mode==='smoke')return;
+   }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close())

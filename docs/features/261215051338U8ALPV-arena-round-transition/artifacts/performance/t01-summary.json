@@ -1,0 +1,102 @@
+{
+  "arena-1280": {
+    "firstVisible": 438.89999997615814,
+    "prepEnd": 438.7999999523163,
+    "firstWarmRequest": 443.5,
+    "held": 446.5,
+    "released": 519.1999999284744,
+    "parsesBeforeRelease": 8,
+    "totalParses": 12,
+    "transitions": [
+      {
+        "i": 1,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      },
+      {
+        "i": 2,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      }
+    ]
+  },
+  "arena-390": {
+    "firstVisible": 220.19999992847443,
+    "prepEnd": 220,
+    "firstWarmRequest": 227,
+    "held": 230.10000002384186,
+    "released": 288.39999997615814,
+    "parsesBeforeRelease": 8,
+    "totalParses": 12,
+    "transitions": [
+      {
+        "i": 1,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      },
+      {
+        "i": 2,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      }
+    ]
+  },
+  "home-1280": {
+    "firstVisible": 242.90000009536743,
+    "prepEnd": 242.80000007152557,
+    "firstWarmRequest": 247.10000002384186,
+    "held": 248.80000007152557,
+    "released": 369.90000009536743,
+    "parsesBeforeRelease": 8,
+    "totalParses": 12,
+    "transitions": [
+      {
+        "i": 1,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      },
+      {
+        "i": 2,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      }
+    ]
+  },
+  "home-390": {
+    "firstVisible": 233.30000007152557,
+    "prepEnd": 233.20000004768372,
+    "firstWarmRequest": 239.60000002384186,
+    "held": 243.10000002384186,
+    "released": 334.40000009536743,
+    "parsesBeforeRelease": 8,
+    "totalParses": 12,
+    "transitions": [
+      {
+        "i": 1,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      },
+      {
+        "i": 2,
+        "requests": 0,
+        "parses": 0,
+        "renderers": 1,
+        "blank": 2
+      }
+    ]
+  }
+}

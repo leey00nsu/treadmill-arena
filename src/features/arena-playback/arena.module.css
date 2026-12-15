@@ -131,6 +131,7 @@
 .notice .standbyMarquee { min-height: 0; padding: 6px; font-size: 14px; }
 .notice .standbyMarquee b { font-size: clamp(15px, 3vw, 24px); }
 .board .message {
+  grid-column: 1 / -1;
   min-height: 44dvh;
   flex: 1;
   background-image: repeating-conic-gradient(#ffffff04 0 25%, transparent 0 50%);
@@ -401,5 +402,17 @@
   /* Keep the stage geometry independent of history length and form state. */
   .roster { min-height: 0; contain: size; }
   .roster .content { min-height: 0; }
-  .board .match .picture > .message { min-height: max(460px, 100dvh - 340px); }
 }
+
+.previous {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  background: var(--pixel-black);
+  color: var(--pixel-action);
+  font-size: 14px;
+  padding: 4px 8px;
+}
+.notice[role="alert"] { background: #000b; }
+.board [role="status"] > .message { min-height: auto; padding: 10px; gap: 8px; }
+.board [role="status"] > .message > span { display: none; }

@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261215051338U8ALPV-arena-round-transition`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261215051338U8ALPV-arena-round-transition/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 편성 중 전광판, 취소 화면과 근거 링크 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 4fbe440201cef447a563b9393d978da60f65f43a
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 5f5b4cdc54af43ded3f5ba8f769a0dddfea2a017
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,54 @@
 
 ---
 
+- [DONE][PRD-PROP-CATALOG] T-261215051338U8ALPV-arena-round-transition-01 기준선 측정과 페이지별 레이서 모델 재사용
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-5. 최초 출전자 우선, 준비된 모델 재요청·파싱 0회, 실패 후 재시도와 페이지 종료 회수
+  - Checklist:
+    - [x] 변경 전 두 화면·두 크기에서 계획의 동일 조건 기준선을 수집하고 메인에 원본 전달
+    - [x] 로드·파싱 공유, 순차 예열, 취소와 해제 소유권을 구현하고 cache 테스트, lint 및 typecheck 실행
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261215051338U8ALPV-arena-round-transition-02 홈과 경기장의 무대 유지 및 경기별 상태 교체
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1~6. 두 화면에서 정상 전환 시 준비 문구·빈 프레임·렌더러 재생성 없이 현재 명단과 베팅을 일치시키고 실제 장애와 취소 안내 유지
+  - Checklist:
+    - [x] 페이지와 경기 수명 분리, 늦은 응답 차단, 관중·전광판·홈 블러와 무음 유지, 과거 개인 상태와 효과 초기화
+    - [x] 두 화면에서 전환·장애·재시도와 중계 구독 수 검증, transition 테스트, lint 및 typecheck 실행
+    - [x] 홈과 경기장 PRD 및 공개 관전 구조 설명 동기화
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261215051338U8ALPV-arena-round-transition-03 중력 낙하·반동·출발 연결 및 반복 전환 검증
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-2~4. 경사·탄성을 반영한 입장과 정면 복귀, 즉시 베팅, 중도 합류와 동작 줄이기, 서버 첫 자세 일치
+    - AC-1~6. 반복 전환과 장애 복구의 전후 계측 및 기존 중계 회귀 확인
+  - Checklist:
+    - [x] 두 화면에서 물리 낙하와 출발 보간, 이름표를 연동하고 PRD와 공개 관전 구조에 반영
+    - [x] entrance 테스트와 lint, typecheck, test:race, test:racers, build 실행
+    - [x] 계획의 화면 검증과 전후 비교를 수행하고 재현 자료·원시 표본·부작용을 메인에 전달
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +137,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +148,18 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| pnpm exec tsx --test tests/race-arena-cache.test.ts | 2026-12-15 | PASS 5 |
+| pnpm lint | 2026-12-15 | PASS |
+| pnpm typecheck | 2026-12-15 | PASS |
+| pnpm build | 2026-12-15 | PASS 기존 Edge Runtime 경고 |
+| Chrome priority 및 smoke | 2026-12-15 | PASS [T01 결과](artifacts/performance/t01-summary.json) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+| pnpm exec tsx --test tests/race-arena-transition.test.ts | 2026-12-15 | PASS |
+| Chrome 전환 및 복구 | 2026-12-15 | PASS [T02 결과](artifacts/performance/t02-summary.json) |
+| pnpm exec tsx --test tests/race-arena-entrance.test.ts | 2026-12-15 | PASS 6 |
+| pnpm test:race | 2026-12-15 | PASS 315+8 |
+| pnpm test:racers | 2026-12-15 | PASS 20 |
+| 로컬 Chrome 성능 및 동작 비교 | 2026-12-15 | PASS [실측과 제약](decisions.md#performance-evidence) · [영상](artifacts/change-report.html) |
+| Chrome review.cjs full | 2026-12-15 | PASS [광고 및 취소 경계](artifacts/performance/final/review.log) |
+<!-- lee-spec-kit:workflow-sync sha256:7f8371c0ee45475127cd6dc95ef507bfe085f6ee99ff5e837dfe83d602490933 -->

@@ -133,7 +133,10 @@ function ready(sync: ArenaSync, race: PublishedRace, files: Files): ArenaPlaybac
     status: "ready",
     sample(monotonicMs) {
       const seconds = (serverTimeAt(sync, monotonicMs) - start) / 1000;
-      const frame = sampleReplay(replay, race.eliminations, falls, seconds);
+      // Before GO the entrance blends toward the exact first sample. Keep
+      // the deck stationary until the published race clock starts.
+      const frame = sampleReplay(replay, race.eliminations, falls, Math.max(0, seconds));
+      if (seconds < 0) frame.speed = 0;
       const complete = frame.ended && falls.every(fall => !frame.poses[replay.racerIds.indexOf(fall.racerId)].visible);
       return { ...frame, collisions: files.collisions, roundNumber: race.roundNumber, raceId: race.raceId, complete };
     },

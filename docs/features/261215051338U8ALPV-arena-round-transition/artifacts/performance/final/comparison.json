@@ -1,0 +1,3018 @@
+{
+  "arena-1280": {
+    "baseline": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 242,
+          "median": 250.10000002384186,
+          "p95": 262.1999999284744,
+          "max": 262.1999999284744
+        },
+        "validMs": {
+          "n": 3,
+          "min": 130.39999997615814,
+          "median": 132.19999992847443,
+          "p95": 144.5,
+          "max": 144.5
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 132.5,
+          "median": 136.70000004768372,
+          "p95": 145.89999997615814,
+          "max": 145.89999997615814
+        },
+        "blank": {
+          "n": 3,
+          "min": 6,
+          "median": 6,
+          "p95": 7,
+          "max": 7
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 15.151139259338379,
+          "median": 15.62207317352295,
+          "p95": 15.623064041137695,
+          "max": 15.623064041137695
+        },
+        "dt": {
+          "n": 25,
+          "min": 16.599999999999994,
+          "median": 16.69999999999999,
+          "p95": 33.400000000000006,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 10001.700000047684,
+          "median": 28048.80000001192,
+          "p95": 46085.89999997616,
+          "max": 46085.89999997616
+        },
+        "validMs": {
+          "n": 10,
+          "min": 73.29999995231628,
+          "median": 97.84999996423721,
+          "p95": 111.39999997615814,
+          "max": 111.39999997615814
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 64.80000007152557,
+          "median": 83.49999994039536,
+          "p95": 98.80000007152557,
+          "max": 98.80000007152557
+        },
+        "blank": {
+          "n": 10,
+          "min": 1,
+          "median": 2,
+          "p95": 3,
+          "max": 3
+        },
+        "renderers": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "parses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 22,
+          "median": 23,
+          "p95": 24,
+          "max": 24
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 15.520607948303223,
+          "median": 28.24046802520752,
+          "p95": 41.15291976928711,
+          "max": 41.15291976928711
+        },
+        "dt": {
+          "n": 1781,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.700000000004366,
+          "max": 50.099999999998545
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            15.520607948303223,
+            41.15291976928711
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            22.712424278259277,
+            27.27281093597412
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            33.20328426361084,
+            35.10962677001953
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            26.46581745147705,
+            18.973519325256348
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 28
+    },
+    "final": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 219.10000002384186,
+          "median": 222.20000004768372,
+          "p95": 372.39999997615814,
+          "max": 372.39999997615814
+        },
+        "validMs": {
+          "n": 3,
+          "min": 118.30000007152557,
+          "median": 122.10000002384186,
+          "p95": 195.89999997615814,
+          "max": 195.89999997615814
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 118.70000004768372,
+          "median": 123,
+          "p95": 197.69999992847443,
+          "max": 197.69999992847443
+        },
+        "blank": {
+          "n": 3,
+          "min": 5,
+          "median": 5,
+          "p95": 6,
+          "max": 6
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 18.424339294433594,
+          "median": 18.67597198486328,
+          "p95": 19.354546546936035,
+          "max": 19.354546546936035
+        },
+        "dt": {
+          "n": 22,
+          "min": 16.5,
+          "median": 16.700000000000003,
+          "p95": 50,
+          "max": 83.39999999999998
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 9865,
+          "median": 27852.19999998808,
+          "p95": 45842.39999997616,
+          "max": 45842.39999997616
+        },
+        "validMs": {
+          "n": 10,
+          "min": 20.899999976158142,
+          "median": 32.69999998807907,
+          "p95": 49.200000047683716,
+          "max": 49.200000047683716
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "blank": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "renderers": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "contexts": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "requests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "parses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 26,
+          "median": 26,
+          "p95": 26,
+          "max": 26
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 15.877409934997559,
+          "median": 25.729129791259766,
+          "p95": 38.37602138519287,
+          "max": 38.37602138519287
+        },
+        "dt": {
+          "n": 1797,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.799999999995634,
+          "max": 33.39999999999782
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            15.877409934997559,
+            20.009596824645996
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            28.114974975585938,
+            25.404444694519043
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            26.05381488800049,
+            26.155117988586426
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            24.787151336669922,
+            36.48928737640381
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 25
+    },
+    "coldDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 250.10000002384186,
+        "final": 222.20000004768372,
+        "reduction": 27.899999976158142,
+        "percent": 11.155537774289666
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 132.19999992847443,
+        "final": 122.10000002384186,
+        "reduction": 10.099999904632568,
+        "percent": 7.639939417622601
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 136.70000004768372,
+        "final": 123,
+        "reduction": 13.700000047683716,
+        "percent": 10.0219458982479
+      },
+      "blank": {
+        "stat": "median",
+        "base": 6,
+        "final": 5,
+        "reduction": 1,
+        "percent": 16.666666666666668
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "requests": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "parses": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 22,
+        "final": 22,
+        "reduction": 0,
+        "percent": 0
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 15.62207317352295,
+        "final": 18.67597198486328,
+        "reduction": -3.053898811340332,
+        "percent": -19.548614178278388
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 33.400000000000006,
+        "final": 50,
+        "reduction": -16.599999999999994,
+        "percent": -49.700598802395184
+      }
+    },
+    "warmDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 28048.80000001192,
+        "final": 27852.19999998808,
+        "reduction": 196.60000002384186,
+        "percent": 0.7009212516177459
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 97.84999996423721,
+        "final": 32.69999998807907,
+        "reduction": 65.14999997615814,
+        "percent": 66.5815022994068
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 83.49999994039536,
+        "final": 0,
+        "reduction": 83.49999994039536,
+        "percent": 100
+      },
+      "blank": {
+        "stat": "median",
+        "base": 2,
+        "final": 0,
+        "reduction": 2,
+        "percent": 100
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "requests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "parses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 23,
+        "final": 26,
+        "reduction": -3,
+        "percent": -13.043478260869565
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 28.24046802520752,
+        "final": 25.729129791259766,
+        "reduction": 2.511338233947754,
+        "percent": 8.892693392000892
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 16.700000000004366,
+        "final": 16.799999999995634,
+        "reduction": -0.09999999999126885,
+        "percent": -0.598802395157142
+      }
+    }
+  },
+  "arena-390": {
+    "baseline": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 250.5,
+          "median": 261.1999999284744,
+          "p95": 315.5,
+          "max": 315.5
+        },
+        "validMs": {
+          "n": 3,
+          "min": 127.60000002384186,
+          "median": 139.09999990463257,
+          "p95": 145.60000002384186,
+          "max": 145.60000002384186
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 128.89999997615814,
+          "median": 140.69999992847443,
+          "p95": 147.89999997615814,
+          "max": 147.89999997615814
+        },
+        "blank": {
+          "n": 3,
+          "min": 5,
+          "median": 6,
+          "p95": 8,
+          "max": 8
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 15.139219284057617,
+          "median": 18.625314712524414,
+          "p95": 18.644411087036133,
+          "max": 18.644411087036133
+        },
+        "dt": {
+          "n": 25,
+          "min": 16.599999999999994,
+          "median": 16.69999999999999,
+          "p95": 50,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 10104,
+          "median": 28141.900000035763,
+          "p95": 46226.60000002384,
+          "max": 46226.60000002384
+        },
+        "validMs": {
+          "n": 10,
+          "min": 85.10000002384186,
+          "median": 94.89999997615814,
+          "p95": 140.69999992847443,
+          "max": 140.69999992847443
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 70,
+          "median": 82.24999994039536,
+          "p95": 123.80000007152557,
+          "max": 123.80000007152557
+        },
+        "blank": {
+          "n": 10,
+          "min": 2,
+          "median": 2.5,
+          "p95": 3,
+          "max": 3
+        },
+        "renderers": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "parses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 22,
+          "median": 23,
+          "p95": 24,
+          "max": 24
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 15.890345573425293,
+          "median": 26.572298049926758,
+          "p95": 35.05949401855469,
+          "max": 35.05949401855469
+        },
+        "dt": {
+          "n": 1781,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.799999999995634,
+          "max": 66.70000000000437
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            31.59326171875,
+            34.670623779296875
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            25.581143379211426,
+            26.444771766662598
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            15.890345573425293,
+            35.05949401855469
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            17.02359104156494,
+            26.36642551422119
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 26
+    },
+    "final": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 202.69999992847443,
+          "median": 219.70000004768372,
+          "p95": 227.19999992847443,
+          "max": 227.19999992847443
+        },
+        "validMs": {
+          "n": 3,
+          "min": 106.19999992847443,
+          "median": 113,
+          "p95": 131.09999990463257,
+          "max": 131.09999990463257
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 106.20000004768372,
+          "median": 113.09999990463257,
+          "p95": 131.10000002384186,
+          "max": 131.10000002384186
+        },
+        "blank": {
+          "n": 3,
+          "min": 4,
+          "median": 5,
+          "p95": 5,
+          "max": 5
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 18.26850414276123,
+          "median": 18.472285270690918,
+          "p95": 19.258700370788574,
+          "max": 19.258700370788574
+        },
+        "dt": {
+          "n": 20,
+          "min": 16.599999999999994,
+          "median": 16.700000000000003,
+          "p95": 50,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 9849.399999976158,
+          "median": 27850.099999964237,
+          "p95": 45852.10000002384,
+          "max": 45852.10000002384
+        },
+        "validMs": {
+          "n": 10,
+          "min": 23.700000047683716,
+          "median": 32.60000002384186,
+          "p95": 35.799999952316284,
+          "max": 35.799999952316284
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "blank": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "renderers": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "contexts": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "requests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "parses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 26,
+          "median": 26,
+          "p95": 26,
+          "max": 26
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 16.940277099609375,
+          "median": 25.120227813720703,
+          "p95": 37.986294746398926,
+          "max": 37.986294746398926
+        },
+        "dt": {
+          "n": 1798,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.700000000004366,
+          "max": 33.30000000000291
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            26.019577026367188,
+            37.88371467590332
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            23.337876319885254,
+            34.78142261505127
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            23.397698402404785,
+            37.986294746398926
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            16.940277099609375,
+            24.22087860107422
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 28
+    },
+    "coldDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 261.1999999284744,
+        "final": 219.70000004768372,
+        "reduction": 41.49999988079071,
+        "percent": 15.888208228236923
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 139.09999990463257,
+        "final": 113,
+        "reduction": 26.09999990463257,
+        "percent": 18.76347945544703
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 140.69999992847443,
+        "final": 113.09999990463257,
+        "reduction": 27.600000023841858,
+        "percent": 19.61620471774873
+      },
+      "blank": {
+        "stat": "median",
+        "base": 6,
+        "final": 5,
+        "reduction": 1,
+        "percent": 16.666666666666668
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "requests": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "parses": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 22,
+        "final": 22,
+        "reduction": 0,
+        "percent": 0
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 18.625314712524414,
+        "final": 18.472285270690918,
+        "reduction": 0.1530294418334961,
+        "percent": 0.8216207038402037
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 50,
+        "final": 50,
+        "reduction": 0,
+        "percent": 0
+      }
+    },
+    "warmDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 28141.900000035763,
+        "final": 27850.099999964237,
+        "reduction": 291.8000000715256,
+        "percent": 1.036888056851722
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 94.89999997615814,
+        "final": 32.60000002384186,
+        "reduction": 62.299999952316284,
+        "percent": 65.648050545804
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 82.24999994039536,
+        "final": 0,
+        "reduction": 82.24999994039536,
+        "percent": 100
+      },
+      "blank": {
+        "stat": "median",
+        "base": 2.5,
+        "final": 0,
+        "reduction": 2.5,
+        "percent": 100
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "requests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "parses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 23,
+        "final": 26,
+        "reduction": -3,
+        "percent": -13.043478260869565
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 26.572298049926758,
+        "final": 25.120227813720703,
+        "reduction": 1.4520702362060547,
+        "percent": 5.464601644456028
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 16.799999999995634,
+        "final": 16.700000000004366,
+        "reduction": 0.09999999999126885,
+        "percent": 0.5952380951862788
+      }
+    }
+  },
+  "home-1280": {
+    "baseline": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 296.39999997615814,
+          "median": 422.39999997615814,
+          "p95": 486.3000000715256,
+          "max": 486.3000000715256
+        },
+        "validMs": {
+          "n": 3,
+          "min": 151.09999990463257,
+          "median": 170,
+          "p95": 182,
+          "max": 182
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 145.89999997615814,
+          "median": 168.20000004768372,
+          "p95": 179.80000007152557,
+          "max": 179.80000007152557
+        },
+        "blank": {
+          "n": 3,
+          "min": 5,
+          "median": 5,
+          "p95": 6,
+          "max": 6
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 13.509456634521484,
+          "median": 13.528718948364258,
+          "p95": 17.116735458374023,
+          "max": 17.116735458374023
+        },
+        "dt": {
+          "n": 22,
+          "min": 16.599999999999966,
+          "median": 16.69999999999999,
+          "p95": 66.69999999999999,
+          "max": 66.70000000000002
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 10096.899999976158,
+          "median": 28046.69999998808,
+          "p95": 46006.89999997616,
+          "max": 46006.89999997616
+        },
+        "validMs": {
+          "n": 10,
+          "min": 73.60000002384186,
+          "median": 87.84999996423721,
+          "p95": 109.69999992847443,
+          "max": 109.69999992847443
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 72.79999995231628,
+          "median": 87,
+          "p95": 109.19999992847443,
+          "max": 109.19999992847443
+        },
+        "blank": {
+          "n": 10,
+          "min": 1,
+          "median": 2,
+          "p95": 3,
+          "max": 3
+        },
+        "renderers": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "parses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 22,
+          "median": 23,
+          "p95": 24,
+          "max": 24
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 22.79943561553955,
+          "median": 25.769184112548828,
+          "p95": 44.86226844787598,
+          "max": 44.86226844787598
+        },
+        "dt": {
+          "n": 1782,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.799999999995634,
+          "max": 66.70000000000073
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            27.93723964691162,
+            25.60442066192627
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            31.746180534362793,
+            23.441479682922363
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            24.445290565490723,
+            44.86226844787598
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            22.79943561553955,
+            33.047712326049805
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 29
+    },
+    "final": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 201.09999990463257,
+          "median": 203.40000009536743,
+          "p95": 204.90000009536743,
+          "max": 204.90000009536743
+        },
+        "validMs": {
+          "n": 3,
+          "min": 111.59999990463257,
+          "median": 116.80000007152557,
+          "p95": 120.40000009536743,
+          "max": 120.40000009536743
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 108.39999997615814,
+          "median": 112.89999997615814,
+          "p95": 116.70000004768372,
+          "max": 116.70000004768372
+        },
+        "blank": {
+          "n": 3,
+          "min": 4,
+          "median": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 18.258190155029297,
+          "median": 18.507966995239258,
+          "p95": 18.52527618408203,
+          "max": 18.52527618408203
+        },
+        "dt": {
+          "n": 18,
+          "min": 16.599999999999994,
+          "median": 16.700000000000003,
+          "p95": 50,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 9832,
+          "median": 27773,
+          "p95": 45721.60000002384,
+          "max": 45721.60000002384
+        },
+        "validMs": {
+          "n": 10,
+          "min": 14.199999928474426,
+          "median": 28.799999952316284,
+          "p95": 38.199999928474426,
+          "max": 38.199999928474426
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "blank": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "renderers": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "contexts": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "requests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "parses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 26,
+          "median": 26,
+          "p95": 26,
+          "max": 26
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 14.0551118850708,
+          "median": 19.014273643493652,
+          "p95": 30.144020080566406,
+          "max": 30.144020080566406
+        },
+        "dt": {
+          "n": 1800,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.799999999995634,
+          "max": 16.80000000000291
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            19.66695499420166,
+            14.151102066040039
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            17.073999404907227,
+            20.459835052490234
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            15.224027633666992,
+            23.636807441711426
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            21.85746955871582,
+            30.144020080566406
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 34
+    },
+    "coldDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 422.39999997615814,
+        "final": 203.40000009536743,
+        "reduction": 218.9999998807907,
+        "percent": 51.84659088379543
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 170,
+        "final": 116.80000007152557,
+        "reduction": 53.199999928474426,
+        "percent": 31.294117604984958
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 168.20000004768372,
+        "final": 112.89999997615814,
+        "reduction": 55.300000071525574,
+        "percent": 32.877526787067985
+      },
+      "blank": {
+        "stat": "median",
+        "base": 5,
+        "final": 4,
+        "reduction": 1,
+        "percent": 20
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "requests": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "parses": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 22,
+        "final": 22,
+        "reduction": 0,
+        "percent": 0
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 13.528718948364258,
+        "final": 18.507966995239258,
+        "reduction": -4.979248046875,
+        "percent": -36.80502245541168
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 66.69999999999999,
+        "final": 50,
+        "reduction": 16.69999999999999,
+        "percent": 25.037481259370303
+      }
+    },
+    "warmDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 28046.69999998808,
+        "final": 27773,
+        "reduction": 273.69999998807907,
+        "percent": 0.9758723842312835
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 87.84999996423721,
+        "final": 28.799999952316284,
+        "reduction": 59.05000001192093,
+        "percent": 67.21684693905469
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 87,
+        "final": 0,
+        "reduction": 87,
+        "percent": 100
+      },
+      "blank": {
+        "stat": "median",
+        "base": 2,
+        "final": 0,
+        "reduction": 2,
+        "percent": 100
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "requests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "parses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 23,
+        "final": 26,
+        "reduction": -3,
+        "percent": -13.043478260869565
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 25.769184112548828,
+        "final": 19.014273643493652,
+        "reduction": 6.754910469055176,
+        "percent": 26.21313286269601
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 16.799999999995634,
+        "final": 16.799999999995634,
+        "reduction": 0,
+        "percent": 0
+      }
+    }
+  },
+  "home-390": {
+    "baseline": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 197.69999992847443,
+          "median": 199.19999992847443,
+          "p95": 201.39999997615814,
+          "max": 201.39999997615814
+        },
+        "validMs": {
+          "n": 3,
+          "min": 101.19999992847443,
+          "median": 113,
+          "p95": 113.10000002384186,
+          "max": 113.10000002384186
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 99,
+          "median": 111,
+          "p95": 111.10000002384186,
+          "max": 111.10000002384186
+        },
+        "blank": {
+          "n": 3,
+          "min": 4,
+          "median": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 14.610198974609375,
+          "median": 17.11592674255371,
+          "p95": 17.11751937866211,
+          "max": 17.11751937866211
+        },
+        "dt": {
+          "n": 18,
+          "min": 16.599999999999994,
+          "median": 16.700000000000003,
+          "p95": 50,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 9885.700000047684,
+          "median": 27827,
+          "p95": 45865.799999952316,
+          "max": 45865.799999952316
+        },
+        "validMs": {
+          "n": 10,
+          "min": 72.30000007152557,
+          "median": 86.55000001192093,
+          "p95": 169.09999990463257,
+          "max": 169.09999990463257
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 71.70000004768372,
+          "median": 85.45000004768372,
+          "p95": 168.20000004768372,
+          "max": 168.20000004768372
+        },
+        "blank": {
+          "n": 10,
+          "min": 1,
+          "median": 2,
+          "p95": 3,
+          "max": 3
+        },
+        "renderers": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 10,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "parses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 8,
+          "median": 9,
+          "p95": 10,
+          "max": 10
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 22,
+          "median": 23,
+          "p95": 24,
+          "max": 24
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 22.776719093322754,
+          "median": 29.50661325454712,
+          "p95": 45.608476638793945,
+          "max": 45.608476638793945
+        },
+        "dt": {
+          "n": 1781,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.700000000004366,
+          "max": 116.70000000000437
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            30.153162956237793,
+            45.608476638793945
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            22.776719093322754,
+            34.276211738586426
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            24,
+            24
+          ],
+          "heapMiB": [
+            31.267565727233887,
+            26.47946548461914
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            22,
+            22
+          ],
+          "heapMiB": [
+            28.307004928588867,
+            29.67162036895752
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 28
+    },
+    "final": {
+      "cold": {
+        "firstMs": {
+          "n": 3,
+          "min": 186.20000004768372,
+          "median": 191.89999997615814,
+          "p95": 220.70000004768372,
+          "max": 220.70000004768372
+        },
+        "validMs": {
+          "n": 3,
+          "min": 107,
+          "median": 111.29999995231628,
+          "p95": 115.39999997615814,
+          "max": 115.39999997615814
+        },
+        "prepMs": {
+          "n": 3,
+          "min": 104.20000004768372,
+          "median": 108.30000007152557,
+          "p95": 112.39999997615814,
+          "max": 112.39999997615814
+        },
+        "blank": {
+          "n": 3,
+          "min": 3,
+          "median": 3,
+          "p95": 3,
+          "max": 3
+        },
+        "renderers": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "contexts": {
+          "n": 3,
+          "min": 1,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "requests": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "parses": {
+          "n": 3,
+          "min": 8,
+          "median": 8,
+          "p95": 8,
+          "max": 8
+        },
+        "repeatRequests": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 3,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 3,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 3,
+          "min": 22,
+          "median": 22,
+          "p95": 22,
+          "max": 22
+        },
+        "heapMiB": {
+          "n": 3,
+          "min": 17.128101348876953,
+          "median": 18.027555465698242,
+          "p95": 18.135427474975586,
+          "max": 18.135427474975586
+        },
+        "dt": {
+          "n": 15,
+          "min": 16.599999999999994,
+          "median": 16.700000000000003,
+          "p95": 50,
+          "max": 50
+        }
+      },
+      "warm": {
+        "firstMs": {
+          "n": 10,
+          "min": 9836,
+          "median": 27776.19999998808,
+          "p95": 45718.89999997616,
+          "max": 45718.89999997616
+        },
+        "validMs": {
+          "n": 10,
+          "min": 23.300000071525574,
+          "median": 29.850000023841858,
+          "p95": 38.90000009536743,
+          "max": 38.90000009536743
+        },
+        "prepMs": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "blank": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "renderers": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "contexts": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "requests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "parses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatRequests": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "repeatParses": {
+          "n": 10,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "textures": {
+          "n": 10,
+          "min": 13,
+          "median": 13,
+          "p95": 13,
+          "max": 13
+        },
+        "geometries": {
+          "n": 10,
+          "min": 26,
+          "median": 26,
+          "p95": 26,
+          "max": 26
+        },
+        "heapMiB": {
+          "n": 10,
+          "min": 16.241586685180664,
+          "median": 20.54057741165161,
+          "p95": 26.47078800201416,
+          "max": 26.47078800201416
+        },
+        "dt": {
+          "n": 1801,
+          "min": 16.5,
+          "median": 16.69999999999709,
+          "p95": 16.799999999995634,
+          "max": 16.80000000000291
+        }
+      },
+      "repeats": [
+        {
+          "rounds": [
+            3,
+            9
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            18.132328987121582,
+            21.407928466796875
+          ]
+        },
+        {
+          "rounds": [
+            4,
+            10
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            18.56303882598877,
+            20.194771766662598
+          ]
+        },
+        {
+          "rounds": [
+            5,
+            11
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            20.886383056640625,
+            16.241586685180664
+          ]
+        },
+        {
+          "rounds": [
+            6,
+            12
+          ],
+          "textures": [
+            13,
+            13
+          ],
+          "geometries": [
+            26,
+            26
+          ],
+          "heapMiB": [
+            21.897034645080566,
+            23.469797134399414
+          ]
+        }
+      ],
+      "heapDropsOver1MiB": 32
+    },
+    "coldDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 199.19999992847443,
+        "final": 191.89999997615814,
+        "reduction": 7.299999952316284,
+        "percent": 3.6646586119163915
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 113,
+        "final": 111.29999995231628,
+        "reduction": 1.7000000476837158,
+        "percent": 1.5044248209590405
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 111,
+        "final": 108.30000007152557,
+        "reduction": 2.6999999284744263,
+        "percent": 2.4324323679949784
+      },
+      "blank": {
+        "stat": "median",
+        "base": 4,
+        "final": 3,
+        "reduction": 1,
+        "percent": 25
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 1,
+        "reduction": 0,
+        "percent": 0
+      },
+      "requests": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "parses": {
+        "stat": "median",
+        "base": 8,
+        "final": 8,
+        "reduction": 0,
+        "percent": 0
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 0,
+        "final": 0,
+        "reduction": 0
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 22,
+        "final": 22,
+        "reduction": 0,
+        "percent": 0
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 17.11592674255371,
+        "final": 18.027555465698242,
+        "reduction": -0.9116287231445312,
+        "percent": -5.3262013612037435
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 50,
+        "final": 50,
+        "reduction": 0,
+        "percent": 0
+      }
+    },
+    "warmDelta": {
+      "firstMs": {
+        "stat": "median",
+        "base": 27827,
+        "final": 27776.19999998808,
+        "reduction": 50.80000001192093,
+        "percent": 0.1825565099073595
+      },
+      "validMs": {
+        "stat": "median",
+        "base": 86.55000001192093,
+        "final": 29.850000023841858,
+        "reduction": 56.69999998807907,
+        "percent": 65.51126514184809
+      },
+      "prepMs": {
+        "stat": "median",
+        "base": 85.45000004768372,
+        "final": 0,
+        "reduction": 85.45000004768372,
+        "percent": 100
+      },
+      "blank": {
+        "stat": "median",
+        "base": 2,
+        "final": 0,
+        "reduction": 2,
+        "percent": 100
+      },
+      "renderers": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "contexts": {
+        "stat": "median",
+        "base": 1,
+        "final": 0,
+        "reduction": 1,
+        "percent": 100
+      },
+      "requests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "parses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatRequests": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "repeatParses": {
+        "stat": "median",
+        "base": 9,
+        "final": 0,
+        "reduction": 9,
+        "percent": 100
+      },
+      "textures": {
+        "stat": "median",
+        "base": 13,
+        "final": 13,
+        "reduction": 0,
+        "percent": 0
+      },
+      "geometries": {
+        "stat": "median",
+        "base": 23,
+        "final": 26,
+        "reduction": -3,
+        "percent": -13.043478260869565
+      },
+      "heapMiB": {
+        "stat": "median",
+        "base": 29.50661325454712,
+        "final": 20.54057741165161,
+        "reduction": 8.966035842895508,
+        "percent": 30.386529845182405
+      },
+      "dt": {
+        "stat": "p95",
+        "base": 16.700000000004366,
+        "final": 16.799999999995634,
+        "reduction": -0.09999999999126885,
+        "percent": -0.598802395157142
+      }
+    }
+  }
+}

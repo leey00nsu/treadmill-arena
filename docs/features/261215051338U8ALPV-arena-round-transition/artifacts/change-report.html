@@ -1,0 +1,49 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419 → 420 · 경기장 연속 전환</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw 5vw 60px;max-width:1150px;background:#101010;color:#f8f4e8;font:16px/1.6 system-ui;word-break:keep-all}header,b,output{color:#ffdb48}header{font:bold 15px monospace}h1{font-size:clamp(24px,4.5vw,42px);line-height:1.2;margin:18px 0}h2{font-size:19px;margin:0 0 10px}p{margin:12px 0}main{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}section,footer{background:#201f1e;border:2px solid #45413e;padding:16px}section+section{border-color:#69dfaf}em{font-style:normal;color:#69dfaf}svg{width:100%;display:block;background:#090909}input{width:100%;accent-color:#ffda47;cursor:pointer}button{padding:8px 12px;background:#343230;color:white;border:1px solid #aaa;margin:5px 4px 3px 0;cursor:pointer;font-weight:bold}button:focus-visible,input:focus-visible{outline:3px solid #fff}footer{margin-top:24px;font-size:14px;color:#d1cdc6}small{color:#ccc}code{overflow-wrap:anywhere}a{color:#75e8be}@media(max-width:720px){main{grid-template-columns:1fr}section{padding:12px}body{padding:20px 14px}button{font-size:12px}}
+</style>
+<header>TREADMILL ARENA　 /　419 → 420　 /　로컬 검증</header>
+<h1>다음 라운드도 같은 경기장에서</h1>
+<h2>실제 입장 장면 · 로컬 Chrome</h2><p>버튼으로 화면을 선택한 뒤 재생하세요. 무음 녹화는 하단 87px이 잘립니다. <a href="entrance-arena-1280-50.png">데스크톱 전체 화면</a> · <a href="entrance-arena-390-50.png">모바일 전체 화면</a></p><button onclick="const video=document.querySelector('video');video.src='motion-arena-1280-entry.mp4';video.play()">경기장 PC</button><button onclick="const video=document.querySelector('video');video.src='motion-arena-390-entry.mp4';video.play()">경기장 모바일</button><button onclick="const video=document.querySelector('video');video.src='motion-home-1280-entry.mp4';video.play()">홈 PC</button><button onclick="const video=document.querySelector('video');video.src='motion-home-390-entry.mp4';video.play()">홈 모바일</button><video controls muted loop playsinline preload="auto" style="display:block;width:100%;max-height:62vh;background:black;margin:10px 0 32px" src="motion-arena-1280-entry.mp4"></video><h2>전환 설명용 목업</h2><p>새 경기 신호가 온 뒤의 장면을 비교하세요. 두 그림은 설명용 목업이며 왼쪽의 준비 문구 노출 시간은 운영에서 측정했습니다.</p>
+<main><section><h2>현재 · 무대 다시 만들기</h2><svg viewBox="0 0 420 240" role="img" aria-label="기존 캔버스 제거 후 준비 안내"></svg><p>결과 → 캔버스 제거 → 레이서 8종 요청 → 다음 경기장 표시</p><b>준비 문구 1.197초 · 관측 1회</b></section>
+<section><h2>제안 · 무대 유지</h2><svg viewBox="0 0 420 240" role="img" aria-label="경기장과 관중은 그대로 두고 새 레이서를 표시"></svg><p>결과 → 정면 복귀와 함께 새 레이서 낙하 → 착지. 베팅은 서버에서 열린 시점부터 가능합니다.</p><em>로컬 전환 40회 · 준비 문구 0초</em></section></main>
+<p><label for="time">다음 경기 수신 기준　<output id="value"></output></label></p>
+<input type="range" id="time" min="-200" max="1600" step="1" value="380">
+<div><button data-ms="-120">결과 발표</button><button data-ms="380">낙하 중</button><button data-ms="1300">다음 경기</button><button id="play">▶ 비교 재생</button></div>
+<h2 style="margin-top:28px">로컬 Chrome 측정 · 변경 전 → 후</h2><p>화면별 첫 표시 3회, 전환 10회 중앙값입니다. 프레임 간격은 p95입니다. 모바일 크기는 데스크톱에서 재현했습니다. 운영 관측과 조건이 다릅니다.</p><main><section><h2>경기장 1280px</h2><div>첫 표시　250.10 → 222.20 ms</div><div>새 명단 표시　97.85 → 32.70 ms</div><div>준비 표시　83.50 → 0.00 ms</div><div>빈 프레임　2.00 → 0.00 개</div><div>프레임 간격 p95　16.70 → 16.80 ms</div></section><section><h2>경기장 390px</h2><div>첫 표시　261.20 → 219.70 ms</div><div>새 명단 표시　94.90 → 32.60 ms</div><div>준비 표시　82.25 → 0.00 ms</div><div>빈 프레임　2.50 → 0.00 개</div><div>프레임 간격 p95　16.80 → 16.70 ms</div></section><section><h2>홈 1280px</h2><div>첫 표시　422.40 → 203.40 ms</div><div>새 명단 표시　87.85 → 28.80 ms</div><div>준비 표시　87.00 → 0.00 ms</div><div>빈 프레임　2.00 → 0.00 개</div><div>프레임 간격 p95　16.80 → 16.80 ms</div></section><section><h2>홈 390px</h2><div>첫 표시　199.20 → 191.90 ms</div><div>새 명단 표시　86.55 → 29.85 ms</div><div>준비 표시　85.45 → 0.00 ms</div><div>빈 프레임　2.00 → 0.00 개</div><div>프레임 간격 p95　16.70 → 16.80 ms</div></section></main><p><a href="performance/final/comparison.json">측정값과 범위</a> · <a href="../decisions.md" id="adr">D001 검증 기록</a></p><footer><h2>확인할 내용</h2>
+<p id="choices">SC-01 · 경기장과 홈에 적용합니다. 홈은 블러와 로고, 무음을 유지합니다. SC-02 · 레이서가 중력으로 떨어지고 트랙에 닿으면 탄성에 따라 튀어 오릅니다. 그림은 포물선 예시이며 아래 영상에서 실제 구현을 확인할 수 있습니다.</p>
+<p>US-1 / FR-1~3 / AC-1~6 · 카메라 이동 시간은 예시입니다. 동작 줄이기에서는 이동과 낙하를 생략합니다. 입장 물리는 경주 결과에 영향을 주지 않습니다. 명단이 늦으면 기존 결과와 다음 경기의 베팅 정보를 분리합니다. 실제 취소·통신 장애·3D 오류는 안내하고 복구합니다.</p>
+<p>두 화면 크기에서 캔버스 교체와 준비 표시, 모델 요청, 착지와 출발 위치, 첫 프레임 시각, 그래픽 메모리를 비교했습니다. 로그인 좌석 통합과 멘트 동기화는 별도 범위입니다.</p>
+<p>운영 87cf8c7 · 2026-12-15 · Chrome 1280×800 · 420라운드 수신 25ms 뒤 준비 문구가 나오고 1,222ms에 사라졌습니다. <a href="performance/observed-419-420.jsonl">관측 기록</a></p>
+<code>src/features/arena-playback/{arena.tsx,arena-stage.tsx,scene.ts,landing-broadcast.tsx} · src/entities/racer/model.ts</code></footer>
+<script>
+const slider=document.querySelector('#time'),screens=[...document.querySelectorAll('svg')],colors=['#ef5350','#ffce3a','#36d896','#fff5df','#7db8fe','#f98d3a']
+const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>'
+const label=(x,y,t,c='#fff',z=14)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="'+z+'" font-family="system-ui" font-weight="700" fill="'+c+'">'+t+'</text>'
+const stands=Array.from({length:48},(_,i)=>rect(8+i%24*17,65+Math.floor(i/24)*13,10,10,colors[(i*7+Math.floor(i/7))%6])).join('')
+const track='<path d="M106 91 H314 L413 240 H7Z" fill="#86817a"/><path d="M116 95 H304 L396 240 H24Z" fill="#383738"/><path d="M110 103 L34 233 M310 103 L386 233" stroke="#ffae33" stroke-width="6" stroke-dasharray="10 5"/>'
+const scene=rect(0,0,420,240,'#151314')+stands+track+rect(12,38,396,4,'#ff5e3c')+rect(130,32,160,30,'#0b0a0a')+label(210,52,'TREADMILL ARENA','#ffc83c')
+function draw(ms){slider.value=ms;document.querySelector('#value').textContent=(ms>0?'+':'')+ms+' ms'
+screens.forEach((s,i)=>{
+const previous=ms<0,loading=!i&&ms>=25&&ms<1222,win=previous||(!i&&ms<25)
+const f=win?0:i?Math.min(1,ms/600):1,scale=1+(1-f)*.64
+let racers=''
+function height(n){
+ if(!i)return 0
+ let t=Math.max(0,ms)/1000,h=104+n%3*9,v=0,g=930
+ for(let k=0;k<5;k++){
+ const dt=(v+Math.sqrt(v*v+2*g*h))/g
+ if(t<=dt)return Math.max(0,h+v*t-g*t*t/2)
+ t-=dt;v=(g*dt-v)*(.18+.075*(n%5));h=0
+ }
+ return 0
+}
+for(let n=0;n<8;n++){const x=114+n*27,y=125+(n%2)*17-height(n);racers+=rect(x-2,y-2,24,29,'#111')+rect(x,y,20,23,colors[n%6])+rect(x+3,y+6,4,5,'#141312')+rect(x+13,y+6,4,5,'#141312')}
+const stage='<g transform="translate(210 142) scale('+scale+') translate(-210 -142)">'+scene+(win?rect(187,111,46,56,'#ef5350')+rect(187,120,46,9,'#fff')+label(210,100,'WINNER','#ffd856'):racers)+'</g>'
+s.innerHTML=(loading?label(210,133,'경기장 준비 중','#ffe385',19):stage)+rect(0,0,420,27,'#090909')+label(73,19,previous?'419　공식 결과':'420　베팅 중','#ffd345')+label(340,19,previous?'결과 발표':'베팅 마감 '+(ms>=1000?59:60)+'초','#fff')
+})}
+let id;function select(ms){cancelAnimationFrame(id);draw(ms)}
+slider.oninput=()=>select(+slider.value);document.querySelectorAll('[data-ms]').forEach(b=>b.onclick=()=>select(+b.dataset.ms))
+document.querySelector('#play').onclick=()=>{select(-200);const t=performance.now();function tick(){let ms=Math.min(1600,Math.round(performance.now()-t)-200);draw(ms);if(ms<1600)id=requestAnimationFrame(tick)}tick()}
+draw(380)
+</script></html>

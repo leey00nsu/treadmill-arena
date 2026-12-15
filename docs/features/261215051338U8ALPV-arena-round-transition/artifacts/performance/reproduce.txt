@@ -1,0 +1,21 @@
+워크트리 루트에서 실행. Playwright 1.61.1 경로를 PW로, 이 스크립트 디렉터리 절대 경로를 S로 지정한다. 로컬 전용 포트 3478과 리플레이용 임시 loopback 포트를 쓴다. 앱 서버와 측정 스크립트는 두 터미널에서 같은 루트를 사용한다.
+
+export TMPDIR="$S"
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start --hostname 127.0.0.1 --port 3478
+
+export TMPDIR="$S"
+pnpm exec tsx "$S/fixtures.cjs"
+node "$S/bench.cjs" baseline
+node "$S/summary.cjs" baseline > "$S/baseline-summary.json"
+
+변경 후 빌드 및 서버를 재시작하고 같은 fixture와 bench.cjs 사용. baseline을 덮어쓰지 않는다.
+node "$S/bench.cjs" priority
+node "$S/bench.cjs" final
+node "$S/summary.cjs" baseline final > "$S/comparison.json"
+
+- Chrome headless, Metal, 탭 1개, 인터셉트 라우팅 미사용. 매번 새 context, 조합별 cold 3회 및 독립 series 1회. Playwright 내장 route가 HTTP 캐시를 끄므로 addInitScript에서 current·SSE를 모사한다. 익명 API는 null 응답으로 고정하며 운영 쓰기는 없다. 브라우저 GLB fetch는 실제 빌드 서버를 사용한다. 요청은 네트워크 전송량과 별개인 애플리케이션 fetch 호출 수다. GLTFLoader.parse가 4바이트 glTF magic을 읽은 횟수를 해당 ArrayBuffer URL로 추적한다.
+- fixtures.cjs가 저장소의 기본 명단을 두 칸씩 순환하며 Rapier seed 42~47, 8명 STANDARD와 10명 BRAWL을 교대한다. BETTING 최초 진입 뒤 RESULT(경기 종료 14초 경과 시각, 유효 리플레이)로 시계를 전진시킨다. 950ms 뒤 우승자 한 명 표시를 확인한 다음 새 BETTING 이벤트를 발행한다. 3025ms 대기하며 3000ms까지만 집계한다. series i=1,2 워밍업, 3~12 측정. i=3~6과 9~12는 각각 같은 명단이다. 15초 실시간 유지는 이 벤치마크 범위 밖이다.
+- b.frames 각 행은 RAF 시각, RAF 이후 MessageChannel 표본 시각, 보이는 GLB 노드 이름 정렬 목록 또는 null, 준비 문구, 최근 draw 시각, textures, geometries, JS heap MiB 순이다. Three observe 훅에서 실제 renderer.render의 가시 노드를 추적한다. 첫 표시 firstMs는 navigation 시작 기준, validMs는 BETTING 수신부터 해당 명단 전원 렌더 및 준비 해제까지다. blank는 무대 캔버스가 없거나 숨겨졌거나 가시 모델이 없는 프레임 수다. prepMs는 MutationObserver로 본 '경기장 준비 중' DOM 존속 시간이다. 홈의 sr-only 문구도 포함한다. RAF 표본은 디스플레이 물리 출력 시각과 차이가 있을 수 있다. dt는 ms, p95는 전체 측정 프레임 간격의 nearest rank, 중앙값은 짝수일 때 두 중앙값 평균이다. heap은 강제 GC 없이 기록한 관측치이며 1 MiB 초과 감소 횟수는 참고값으로 GC 자체의 직접 측정이 아니다.
+- 별도 *-video/는 Three·RAF·DOM·로더 계측 없이 동일 로컬 이벤트를 보낸 Chrome CDP JPEG 화면 녹화다. times.json은 프레임별 원래 초 단위 timestamp다. 독립 녹화는 육안 교차 확인용이며 CDP 비용이 있고 모든 물리 프레임 수집을 보장하지 않는다. 대형 영상은 scratch에만 유지한다.

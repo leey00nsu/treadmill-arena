@@ -56,8 +56,8 @@ type Frame = {
   reduced: boolean;
 };
 
-// One timeline per mounted race, shared by all views. The scene is discarded
-// on disconnect. First samples establish cursors, including on graphics retry.
+// One timeline per race, shared by all views. The first sample after a
+// disconnect or graphics retry establishes fresh cursors.
 export class SpectatorMotion {
   private at = 0;
   private quiet = false;

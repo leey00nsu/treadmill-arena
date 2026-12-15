@@ -1,0 +1,249 @@
+// After pnpm install --frozen-lockfile ; pnpm build ; pnpm start --hostname 127.0.0.1 --port 3478
+// pnpm exec tsx "$S/fixtures.cjs" ; TMPDIR="$S" node "$S/bench.cjs" baseline
+// Repeat same command with final in place of baseline. "priority" checks held replies.
+const fs=require('node:fs'),os=require('node:os'),crypto=require('node:crypto');
+const pw=process.env.PW||'/Volumes/sn850x/mac-cache/treadmill-arena/tmp/worker02.rJgCAf/ui/node_modules/playwright';
+const {chromium}=require(pw), dir=__dirname, mode=process.argv[2]||'smoke';
+const fixtures=require('./fixtures.json');
+const bytes=fixtures.map((_,i)=>Object.fromEntries(['gz','json'].map(ext=>[ext,fs.readFileSync(dir+'/'+i+'.'+ext)])));
+const origin='http://127.0.0.1:3478';
+const server=require('node:http').createServer((req,res)=>{
+ const [,i,ext]=req.url.match(/^\/(\d)\.(gz|json)$/)||[];
+ if(!bytes[i]?.[ext])return res.writeHead(404).end();
+ res.writeHead(200,{'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store','Content-Type':ext==='gz'?'application/octet-stream':'application/json'});res.end(bytes[i][ext]);
+});
+function install({fixtures,priority,video,port,login,webgl,mid}){
+ const now=()=>performance.now(), iso=t=>new Date(t).toISOString(), ids=new Set(fixtures.flatMap(f=>f.entries.map(e=>e.racerId)));
+ const b=window.bench={requests:[],parses:[],renderers:[],contexts:[],frames:[],notices:[],events:[],sources:0,held:[],replays:[],released:false};
+ const bufferUrls=new WeakMap(), contexts=new WeakSet();
+ let release; const gate=new Promise(resolve=>release=resolve);
+ b.release=()=>{b.released=now();release()};
+ b.shots=[];b.moves=[];b.origin=performance.timeOrigin;b.late=(i,delay)=>{
+ b.deadline=now()+950; b.target=b.deadline+delay; b.stage(i,'PUBLISHED',-950);
+};b.deliveries=[];b.open=0;b.max=0;b.api=[];b.audio=[];b.ads=[];b.stages=[];b.block=webgl;
+ const settings={muted:false,bgm:20,effects:15,crowd:20,announcer:15};
+ if(location.pathname==='/arena')localStorage.setItem("treadmill-arena.audio.v1",JSON.stringify(settings));
+ const startSound=AudioBufferSourceNode.prototype.start;
+ const sounds=new WeakMap(), urls=new WeakMap();
+ const decodeAudio=AudioContext.prototype.decodeAudioData;
+ AudioContext.prototype.decodeAudioData=async function(data,...args){
+   const decoded=await decodeAudio.call(this,data,...args);sounds.set(decoded,urls.get(data));return decoded;
+ };
+ AudioBufferSourceNode.prototype.start=function(...args){b.audio.push([now(),sounds.get(this.buffer),this.buffer?.duration]);return startSound.apply(this,args)};
+ const write=CanvasRenderingContext2D.prototype.fillText;
+ CanvasRenderingContext2D.prototype.fillText=function(str,...args){if(this.canvas.width===1280&&this.canvas.height===240)b.ads.push([now(),str]);return write.call(this,str,...args)};
+ const fetch0=window.fetch;
+ window.fetch=async(input,opts)=>{
+   const url=new URL(input.url||input,location.href),p=url.pathname;
+   if(p.startsWith('/api/'))b.api.push([now(),p,opts?.method||"GET"]);
+   if(p==='/api/runtime/ready')return Response.json({status:'ready',active:true,publicPending:false,version:"local.test"});
+   if(p==='/api/bets'&&login)return Response.json({scope:'local-fixture',expiresAt:'2030-01-01T00:00:00.000Z',profile:{name:'로컬'},points:100,history:[],pending:false,record:{betWins:0,betLosses:0,hitRate:null,currentStreak:0,maxWinStreak:0},currentRaceId:current.raceId,currentBet:current.raceId==='race-0'&&b.mine?{raceId:current.raceId,racerId:current.entries[0].racerId,roundNumber:1,name:current.entries[0].name,amount:5,status:"PENDING",finalRank:null}:null});
+   if(url.search==='?bad'&&b.fail)return new Response('',{status:503});
+   if(url.search==='?hold'){b.held.push([now(),p]);await gate}
+   if(url.port===String(port)&&b.target>0){
+ const deadline=b.deadline,requested=b.target-deadline;
+ const res=await fetch0(input,opts);
+ const bytes=await res.arrayBuffer();
+ await new Promise(r=>setTimeout(r,Math.max(0,b.target-now())));
+ b.deliveries.push([deadline,p,requested,now()-deadline]);
+ return new Response(bytes);
+}
+if(url.port===String(port)&&b.replayFail)return new Response('',{status:503});
+   if(/\.(ogg|mp3|wav|m4a)$/.test(p)){
+     const res=await fetch0(input,opts); const read=res.arrayBuffer.bind(res);
+     res.arrayBuffer=async()=>{const buf=await read();urls.set(buf,p);return buf};return res;
+   }
+   if(p==='/api/races/current')return Response.json(current);
+   if(url.port===String(port)){b.replays.push([now(),p]);return fetch0(input,opts)}
+   if(p.startsWith('/api/'))return Response.json(null);
+   if(url.origin!==location.origin)throw Error('external');
+   if(!p.endsWith('.glb')||video)return fetch0(input,opts);
+   b.requests.push([now(),p]);
+   const res=await fetch0(input,opts);
+   if(priority&&!fixtures[0].entries.some(e=>e.glbUrl===p)&&!b.released){b.held.push([now(),p]);await gate}
+   const read=res.arrayBuffer.bind(res);
+   res.arrayBuffer=async()=>{const data=await read();bufferUrls.set(data,p);return data};
+   return res;
+ };
+ let source,current;
+ const make=(i,result=false)=>{
+   const {entries,track,result:r}=fixtures[i%6];
+   const start=Date.UTC(2026,0,1)+i*200000, end=start+63000+Math.ceil(r.timing.viewingDurationSeconds*1000);
+   const common={raceId:'race-'+i,roundNumber:i+1,track,entries,totalBetPool:0,bettingEndsAt:iso(start+60000)};
+   const prefix='http://127.0.0.1:'+port+'/'+i%6;
+   return result?{...common,...r,status:'RESULT',sequence:5,serverTime:iso(end+14000),bettingOpen:false,raceStartsAt:iso(start+63000),raceEndsAt:iso(end),replayUrl:prefix+'.gz',fallsUrl:prefix+'.json'}:
+    {...common,status:'BETTING',sequence:1,serverTime:iso(start),bettingOpen:true};
+ };
+ const stage=(i,phase,ms=0,tag='')=>{
+  const r=make(i,true), start=Date.parse(r.raceStartsAt);
+  const snap=phase==='BETTING'||phase==='LOCKED'||phase==='CANCELLED'?make(i):r;
+  if(tag)snap.entries=snap.entries.map((e,j)=>j===0?{...e,glbUrl:e.glbUrl+'?'+tag}:e);
+  if(phase==='WAITING')return {raceId:null,status:'WAITING',sequence:6,roundNumber:i+1,bettingOpen:false,serverTime:iso(Date.parse(r.raceEndsAt)+15000+ms)};
+  if(phase==='CANCELLED')Object.assign(snap,{status:phase,sequence:5,cancelReason:'PREPARATION_TIMEOUT',refund:'FULL',bettingOpen:false,cancelledAt:iso(start),serverTime:iso(start+ms)});
+  if(phase==='LOCKED')Object.assign(snap,{status:phase,sequence:2,bettingOpen:false,serverTime:iso(start-3000+ms)});
+  if(phase==='PUBLISHED'||phase==='RACING')Object.assign(snap,{status:phase==='PUBLISHED'?'LOCKED':'RACING',sequence:phase==='PUBLISHED'?3:4,serverTime:iso(start+ms)});
+  if(phase==='RESULT')snap.serverTime=iso(Date.parse(r.raceEndsAt)+ms);
+  if(phase==='BETTING')snap.serverTime=iso(start-63000+ms);
+  return snap;
+ };
+ b.mine=location.search.includes("mine");
+ current=mid?stage(0,"RACING",9000):make(0);
+ const emit=b.emit=(name,obj)=>source.dispatchEvent(new MessageEvent(name,{data:JSON.stringify(obj)}));
+ const push=b.push=snap=>{current=snap;b.events.push([now(),snap.roundNumber,snap.status]);emit("race",current);emit("metrics",{raceId:current.raceId,viewerCount:2,participantCount:0})};
+ b.quick=()=>push({...make(1),serverTime:"2026-01-01T00:00:04.000Z",bettingEndsAt:"2026-01-01T00:01:04.000Z"});
+ b.stage=(...params)=>push(stage(...params));
+ b.drop=()=>source.onerror();
+ b.switching=()=>{push({...current,serverTime:iso(Date.parse(current.serverTime)+100),runtime:{version:"local.test",phase:"DRAINING"}});};
+ b.freeze=()=>emit("handoff",{waiting:true});
+ b.resume=()=>{current={...stage(7,"BETTING",27000),runtime:{version:"local.test",phase:"ACTIVE"}};emit("reconnect",{})};
+ b.ad=()=>{const serverTimeMs=Date.parse(current.serverTime);emit("marquee",{serverTimeMs,revision:1,paused:false,active:{nickname:"관전자",title:null,message:"달려라",startedAtMs:serverTimeMs,endsAtMs:serverTimeMs+30000,remainingMs:30000}})};
+ b.set=(...args)=>{current=stage(...args);if(args[0]===4)current.runtime={version:"local.test",phase:"ACTIVE"}};
+ b.incoming=()=>{const key='seat'+b.sources;push(current);emit("audience-self",{key,proof:"local-only"});emit("audience",{sequence:1,type:"snapshot",members:[{key,order:1,avatar:"default",title:null},{key:"other",order:2,avatar:"default",title:null}]})};
+
+ b.send=(i,result=false)=>{
+   current=make(i,result);
+   const e=new MessageEvent('race',{data:JSON.stringify(current)});
+   const t=now(); b.events.push([t,i,current.status]);source.dispatchEvent(e);return t;
+ };
+ window.EventSource=class extends EventTarget{
+   constructor(){super();b.sources++;b.open++;b.max=Math.max(b.max,b.open);source=this;setTimeout(()=>{if(source===this)b.incoming()},5)}
+   close(){if(source===this){source=null;b.open--}}
+ };
+ if(video)return;
+ const decode=TextDecoder.prototype.decode;
+ TextDecoder.prototype.decode=function(data,...rest){
+   const val=decode.call(this,data,...rest);
+   // GLTFLoader.parse reads the 4-byte magic exactly once with TextDecoder.
+   if(data?.byteLength===4&&val==='glTF'&&bufferUrls.has(data.buffer))b.parses.push([now(),bufferUrls.get(data.buffer)]);
+   return val;
+ };
+ const get=HTMLCanvasElement.prototype.getContext;
+ HTMLCanvasElement.prototype.getContext=function(type,...args){
+   if(b.block&&type==="webgl2")return null;const gl=get.call(this,type,...args);
+   if(type==='webgl2'&&gl&&!contexts.has(gl)){
+     contexts.add(gl); b.contexts.push(now());
+     const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+     b.gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+   }
+   return gl;
+ };
+ let canvas,memory,roster='',drawAt=0;
+ window.__THREE_DEVTOOLS__=new EventTarget();
+ __THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
+   if(!r.isWebGLRenderer)return;
+   b.renderers.push(now());const render=r.render;
+   r.render=function(s,...a){
+     const val=render.call(this,s,...a);
+     if(s.isScene&&!s.overrideMaterial){
+       const seen=[]; s.traverseVisible(obj=>{if(ids.has(obj.name))seen.push(obj.name)});
+       const list=[];s.traverse(obj=>{if(obj.isDirectionalLight||obj.geometry?.parameters?.height===3.6||obj.isMesh&&obj.geometry.getAttribute('position')?.count===184)list.push([obj.id,obj.geometry?.drawRange?.count])});
+       const key=JSON.stringify(list);
+       if(b.stages.at(-1)?.[1]!==key)b.stages.push([now(),key]);
+       window.camera=a[0].position.toArray();
+       const m={};
+       s.traverseVisible(obj=>{if(ids.has(obj.name))m[obj.name]=obj.matrixWorld.elements.slice()});
+       b.draw={at:now(),m,zoom:a[0].zoom,stadium:list.length,light:s.children.filter(o=>o.isDirectionalLight).length};
+
+       canvas=r.domElement; memory=r.info.memory; roster=seen.sort().join(',');drawAt=now();
+     }
+     return val;
+   };
+ });
+ let prep=false;
+ new MutationObserver(()=>{
+   const p=Array.from(document.querySelectorAll('[role=status]')).some(el=>el.textContent.includes('경기장 준비 중'));
+   if(p!==prep){prep=p;b.notices.push([now(),p])}
+ }).observe(document,{childList:true,subtree:true,characterData:true});
+ const ch=new MessageChannel();
+ ch.port1.onmessage=({data:t})=>{
+   const shown=!!canvas?.isConnected&&canvas.parentElement.style.visibility!=='hidden'&&!canvas.closest('[data-visible="false"]');
+   if(b.draw){
+    const labels=[...document.querySelectorAll('[class*="plates"] span')].filter(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})).map(el=>[el.textContent,el.style.transform]);
+    const notice=[...document.querySelectorAll('[role=status]')].some(el=>el.textContent.includes("수신이 지연"));
+    b.moves.push({...b.draw,t,shown,labels,notice,front:document.querySelector('[aria-label="카메라 시점"] button')?.getAttribute("aria-pressed")});
+   }
+   b.frames.push([t,now(),shown?roster:null,prep,drawAt,memory?.textures,memory?.geometries,performance.memory.usedJSHeapSize/1048576]);
+ };
+ requestAnimationFrame(function tick(t){ch.port2.postMessage(t);requestAnimationFrame(tick)});
+}
+const assert=require('node:assert/strict');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function check(browser,route,viewport) {
+ const arena=route==='/arena', key='motion-'+(arena?'arena':'home')+'-'+viewport.width;
+ const ctx=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:'no-preference'});
+ const page=await ctx.newPage();page.setDefaultTimeout(5000);
+ let errors=[],frames=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+ await page.addInitScript(install,{fixtures,port:server.address().port,login:arena});
+ const act=(fn,args)=>page.evaluate(fn,args);
+ const stage=(...args)=>act(a=>bench.stage(...a),args);
+ const visible=n=>page.waitForFunction(n=>Object.keys(bench.moves.at(-1)?.m??{}).length===n,n);
+ const cdp=await ctx.newCDPSession(page);
+ cdp.on('Page.screencastFrame',e=>{frames.push([e.metadata.timestamp,e.data]);void cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})});
+ const marks={};
+ try{
+  await page.goto(origin+route,{waitUntil:'domcontentloaded'});
+  await visible(8);await sleep(750);
+  await stage(0,'RESULT',14000);
+  await visible(1);await sleep(400);
+  await cdp.send('Page.startScreencast',{format:'jpeg',quality:89,everyNthFrame:1});
+  await sleep(510);
+  const mark=async(name,fn,args)=>{marks[name]=await act(fn,args)};
+  await mark('enter',()=>{bench.stage(1,'BETTING');return bench.events.at(-1)[0]});
+  await visible(10);
+  await sleep(1400);
+  await mark('late50',()=>{bench.late(1,-50);return bench.deadline});
+  await sleep(1280); await stage(1,'RACING',400);await sleep(400);
+  await mark('lateJoin',()=>{bench.stage(2,'BETTING',28000);return bench.events.at(-1)[0]});
+  await visible(8);await sleep(350);
+  await mark('late500',()=>{bench.late(2,500);return bench.deadline});
+  await sleep(1800);await stage(2,'RACING',910);await sleep(200);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await sleep(150);
+  await mark('reduced',()=>{bench.stage(3,'BETTING',0);return bench.events.at(-1)[0]});
+  await visible(10);await sleep(740);
+  await cdp.send('Page.stopScreencast');
+ }finally{
+  const b=await act(()=>bench);
+  const dest=dir+'/'+key;fs.mkdirSync(dest,{recursive:true});
+  const times=frames.map(([t])=>t*1000-b.origin);
+  frames.forEach(([t,data],i)=>fs.writeFileSync(dest+'/'+String(i).padStart(4,'0')+'.jpg',Buffer.from(data,'base64')));
+  fs.writeFileSync(dest+'/times.json',JSON.stringify(times));
+  fs.writeFileSync(dir+'/'+key+'.json',JSON.stringify({marks,errors,route,viewport,version:browser.version(),b}));
+  for(const [name,offsets] of Object.entries({enter:[-60,85,350,570,1000,1370],late50:[-200,-95,-10,170],late500:[-210,250,570,660],lateJoin:[120],reduced:[100,550]})){
+   for(const offset of offsets){
+    const i=times.findIndex(t=>t>=marks[name]+offset);
+    if(i>=0)fs.copyFileSync(dest+'/'+String(i).padStart(4,'0')+'.jpg',dir+'/'+key+'-'+name+'-'+offset+'.jpg')
+   }
+  }
+  await ctx.close();
+  const range=(a,c)=>b.moves.filter(x=>x.at>=a&&x.at<=c);
+  console.log(key,marks,'deliveries',b.deliveries,'frames',frames.length,'errors',errors);
+  assert.deepEqual(errors,[]);assert.equal(b.max,1);assert.equal(b.renderers.length,1);
+  const drop=range(marks.enter+120,marks.enter+1380);
+  const heights=drop.map(x=>x.m['tennis-ball']?.[13]);
+  console.log('height range',Math.min(...heights), Math.max(...heights),'visible tags',Math.min(...drop.map(x=>x.labels.length)),Math.max(...drop.map(x=>x.labels.length)),'api',b.api.filter(a=>a[2]!=='GET'));
+  assert(Math.max(...heights)-Math.min(...heights)>1.3);
+  assert(drop.every(x=>Object.keys(x.m).length===10 && x.shown && (!arena || x.front==='true')));
+  assert(drop.some(x=>x.labels.length));assert(!b.api.some(a=>a[2]!=='GET'&&a[0]>marks.enter&&a[0]<marks.enter+1380));
+  for(const [when,offset] of [[marks.late50,-50],[marks.late500,500]]){
+   const hidden=range(when-122,when+offset-10);
+   const after=range(when+offset+85,when+offset+200);
+   console.log('delay',offset,'hidden',hidden.length,'restored',after.length,'sample',after.map(x=>[x.labels.length,Object.keys(x.m).length,x.notice]));
+   assert(hidden.length&&hidden.every(x=>!Object.keys(x.m).length&&x.labels.length===0&&x.shown&&x.light===3&&x.stadium>0&&x.notice));
+   assert(after.length&&after.every(x=>!x.notice&&Object.keys(x.m).length&&x.labels.length));
+  }
+  for(const start of [marks.lateJoin,marks.reduced]){
+   const hold=range(start+100,start+330);assert(hold.length>3);
+   assert(hold.every(x=>x.zoom===1&&JSON.stringify(x.m)===JSON.stringify(hold[0].m)));
+  }
+  if(!arena)assert.equal(b.audio.length,0);
+ }
+}
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-precise-memory-info','--enable-gpu']});
+ try{
+ for(const route of ['/arena','/'])for (const viewport of [{width:1280,height:800},{width:390,height:844}])try{await check(browser,route,viewport)}catch(e){process.exitCode=1;console.error(e.stack)}
+ }finally{await browser.close()}
+})().finally(()=>server.close())

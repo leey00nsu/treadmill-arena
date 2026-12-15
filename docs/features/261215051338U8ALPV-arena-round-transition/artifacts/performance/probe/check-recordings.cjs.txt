@@ -1,0 +1,7 @@
+// CDP can drop frames. Compare gaps across the transition (between RESULT and BETTING).
+const fs=require('node:fs');
+for(const folder of fs.readdirSync(__dirname).filter(f=>f.startsWith(process.argv[2]+'-')&&f.endsWith('-video'))){
+ const ts=require(__dirname+'/'+folder+'/times.json');
+ const gaps=ts.flatMap((t,i)=> t-ts[0]>=3 && t-ts[0]<4.2 && t-ts[i-1]>.034 ? [{indices:[i-1,i],ms:+((t-ts[i-1])*1000).toFixed(1)}]:[]);
+ console.log(folder,ts.length,JSON.stringify(gaps));
+}

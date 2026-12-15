@@ -1,0 +1,249 @@
+{
+  "note": "First recovered draw after the hidden interval. at = performance.now after the WebGL scene render. Closest common replay sample in [draw - 16ms, draw + 2ms] at 0.05ms steps; this fit is not an independent measurement of clock latency. Negative time uses frame zero. Separate exact prestart and GO checks in entrance unit test.",
+  "samples": [
+    {
+      "key": "arena-1280",
+      "receiptsMs": [
+        {
+          "url": "/1.gz",
+          "target": -50,
+          "actual": -48.60000002384186
+        },
+        {
+          "url": "/1.json",
+          "target": -50,
+          "actual": -48.299999952316284
+        },
+        {
+          "url": "/2.gz",
+          "target": 500,
+          "actual": 502.2000000476837
+        },
+        {
+          "url": "/2.json",
+          "target": 500,
+          "actual": 502.5
+        }
+      ],
+      "entranceFrames": 86,
+      "priorWinner": 0,
+      "newRoster": 86,
+      "noRacer": 0,
+      "hiddenNamesDuringNewRoster": 0,
+      "minLabels": 10,
+      "stageLost": 0,
+      "mutationRequestsDuringEntrance": [],
+      "late": [
+        {
+          "target": -50,
+          "hideFrom": -137.79999995231628,
+          "hiddenDraws": 6,
+          "drawMs": -37.799999952316284,
+          "fit": {
+            "ms": -37.799999952316284,
+            "maxMm": 0,
+            "maxDegrees": 0
+          },
+          "restoredModels": 10,
+          "restoredLabels": 10
+        },
+        {
+          "target": 500,
+          "hideFrom": -148.79999995231628,
+          "hiddenDraws": 40,
+          "drawMs": 518.1000000238419,
+          "fit": {
+            "ms": 517.4000000238419,
+            "maxMm": 0.00016109813463519653,
+            "maxDegrees": 0.000014080795695456205
+          },
+          "restoredModels": 8,
+          "restoredLabels": 8
+        }
+      ]
+    },
+    {
+      "key": "arena-390",
+      "receiptsMs": [
+        {
+          "url": "/1.json",
+          "target": -50,
+          "actual": -48.60000002384186
+        },
+        {
+          "url": "/1.gz",
+          "target": -50,
+          "actual": -48.200000047683716
+        },
+        {
+          "url": "/2.gz",
+          "target": 500,
+          "actual": 501.10000002384186
+        },
+        {
+          "url": "/2.json",
+          "target": 500,
+          "actual": 501.5
+        }
+      ],
+      "entranceFrames": 87,
+      "priorWinner": 0,
+      "newRoster": 87,
+      "noRacer": 0,
+      "hiddenNamesDuringNewRoster": 0,
+      "minLabels": 10,
+      "stageLost": 0,
+      "mutationRequestsDuringEntrance": [],
+      "late": [
+        {
+          "target": -50,
+          "hideFrom": -135,
+          "hiddenDraws": 6,
+          "drawMs": -34.300000071525574,
+          "fit": {
+            "ms": -34.300000071525574,
+            "maxMm": 0,
+            "maxDegrees": 0
+          },
+          "restoredModels": 10,
+          "restoredLabels": 10
+        },
+        {
+          "target": 500,
+          "hideFrom": -135.89999997615814,
+          "hiddenDraws": 39,
+          "drawMs": 514.3999999761581,
+          "fit": {
+            "ms": 513.7999999761582,
+            "maxMm": 0.00008056872781890016,
+            "maxDegrees": 0.000006830189170012752
+          },
+          "restoredModels": 8,
+          "restoredLabels": 8
+        }
+      ]
+    },
+    {
+      "key": "home-1280",
+      "receiptsMs": [
+        {
+          "url": "/1.gz",
+          "target": -50,
+          "actual": -48.89999997615814
+        },
+        {
+          "url": "/1.json",
+          "target": -50,
+          "actual": -48.60000002384186
+        },
+        {
+          "url": "/2.gz",
+          "target": 500,
+          "actual": 500.2000000476837
+        },
+        {
+          "url": "/2.json",
+          "target": 500,
+          "actual": 500.7000000476837
+        }
+      ],
+      "entranceFrames": 86,
+      "priorWinner": 0,
+      "newRoster": 86,
+      "noRacer": 0,
+      "hiddenNamesDuringNewRoster": 0,
+      "minLabels": 10,
+      "stageLost": 0,
+      "mutationRequestsDuringEntrance": [],
+      "late": [
+        {
+          "target": -50,
+          "hideFrom": -137.60000002384186,
+          "hiddenDraws": 6,
+          "drawMs": -37.199999928474426,
+          "fit": {
+            "ms": -37.199999928474426,
+            "maxMm": 0,
+            "maxDegrees": 0
+          },
+          "restoredModels": 10,
+          "restoredLabels": 10
+        },
+        {
+          "target": 500,
+          "hideFrom": -138.70000004768372,
+          "hiddenDraws": 39,
+          "drawMs": 511.7999999523163,
+          "fit": {
+            "ms": 511.39999995231636,
+            "maxMm": 0.00016098017162738512,
+            "maxDegrees": 0.000014183953086968139
+          },
+          "restoredModels": 8,
+          "restoredLabels": 8
+        }
+      ]
+    },
+    {
+      "key": "home-390",
+      "receiptsMs": [
+        {
+          "url": "/1.gz",
+          "target": -50,
+          "actual": -46.800000071525574
+        },
+        {
+          "url": "/1.json",
+          "target": -50,
+          "actual": -45.800000071525574
+        },
+        {
+          "url": "/2.gz",
+          "target": 500,
+          "actual": 502.7000000476837
+        },
+        {
+          "url": "/2.json",
+          "target": 500,
+          "actual": 503.10000002384186
+        }
+      ],
+      "entranceFrames": 86,
+      "priorWinner": 0,
+      "newRoster": 86,
+      "noRacer": 0,
+      "hiddenNamesDuringNewRoster": 0,
+      "minLabels": 10,
+      "stageLost": 0,
+      "mutationRequestsDuringEntrance": [],
+      "late": [
+        {
+          "target": -50,
+          "hideFrom": -146.80000007152557,
+          "hiddenDraws": 7,
+          "drawMs": -33.300000071525574,
+          "fit": {
+            "ms": -33.300000071525574,
+            "maxMm": 0,
+            "maxDegrees": 0
+          },
+          "restoredModels": 10,
+          "restoredLabels": 10
+        },
+        {
+          "target": 500,
+          "hideFrom": -148.5,
+          "hiddenDraws": 40,
+          "drawMs": 518.6000000238419,
+          "fit": {
+            "ms": 518.200000023842,
+            "maxMm": 0.00008056872806124194,
+            "maxDegrees": 0.000006830189170012752
+          },
+          "restoredModels": 8,
+          "restoredLabels": 8
+        }
+      ]
+    }
+  ]
+}

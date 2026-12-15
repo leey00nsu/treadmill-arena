@@ -101,7 +101,7 @@ export function spectatorCenter(camera: THREE.Camera, height: number, seat: type
   return center.applyMatrix4(camera.matrixWorld);
 }
 
-export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: AbortSignal, audience: SeatedAudience) {
+export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: AbortSignal) {
   const { map, indices } = avatarAtlas(host, signal);
   const geometry = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(seats.length * 12), 3);
@@ -127,7 +127,7 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   let loaded = -1;
 
   // A single batch of camera-facing cutouts. No React render or texture allocation per frame.
-  function update(camera: THREE.Camera, height: number, crowd: SpectatorMotion, cheers?: CheerBoard) {
+  function update(camera: THREE.Camera, height: number, crowd: SpectatorMotion, audience: SeatedAudience, cheers?: CheerBoard) {
     const placement = audience.getPlacement();
     const changed = previous !== placement || loaded !== indices.size;
     previous = placement;
@@ -166,7 +166,7 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   const leftQueue = new THREE.Vector3(9.6, 0, -5);
   const rightQueue = new THREE.Vector3(-9.6, 0, -5);
   function project(camera: THREE.Camera, width: number, height: number, blocked: Rect[]) {
-    const placement = audience.getPlacement();
+    const placement = previous;
     const projected = new Map<string, SeatProjection>();
     if (!camera.layers.test(mesh.layers)) blocked.push({ left: 0, top: 0, right: width, bottom: height });
     placement?.seats.forEach((member, i) => {

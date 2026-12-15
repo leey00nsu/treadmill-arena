@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const summary={};
+for(const k of ['arena-1280','arena-390','home-1280','home-390']){
+ const {b,rows:[first]}=require('./priority-'+k+'-priority.json');
+ const pre=b.parses.filter(([t])=>t<b.released).map(([,url])=>url);
+ const prepEnd=b.notices.find(n=>!n[1])[0];
+ assert.equal(pre.length,8);
+ assert.equal(b.held.length,1);
+ assert.ok(prepEnd<b.released&&first.firstMs<b.released&&b.held[0][0]<b.released);
+ assert.equal(new Set(b.parses.map(p=>p[1])).size,12);
+ const {b:series,rows}=require('./smoke-'+k+'-series.json');
+ assert.equal(rows.length,2);
+ assert.equal(series.requests.length,12);
+ assert.equal(series.parses.length,12);
+ assert.ok(rows.every(r=>!r.requests&&!r.parses));
+ summary[k]={firstVisible:first.firstMs,prepEnd,firstWarmRequest:b.requests[8][0],held:b.held[0][0],released:b.released,parsesBeforeRelease:pre.length,totalParses:b.parses.length,transitions:rows.map(({i,requests,parses,renderers,blank})=>({i,requests,parses,renderers,blank}))};
+}
+console.log(JSON.stringify(summary,null,2));

@@ -70,7 +70,7 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
   }
 
   // 앞쪽 낙하는 아래로, 난간을 넘는 낙하는 좌우로 필요한 만큼만 화각을 넓힌다.
-  function overview(poses: readonly { position: Vector3; visible: boolean }[], at: number) {
+  function overview(poses: readonly { position: Vector3; visible: boolean }[], at: number, approach = 0) {
     let target = lower;
     for (const { position, visible } of poses) {
       if (!visible || position.y > 0.5) continue;
@@ -95,6 +95,8 @@ export function createCameras({ widthMeters: width, lengthMeters: length, startI
     }
     sideSpan = Math.max(required, MathUtils.damp(sideSpan, required, 6, dt));
     front.fov = MathUtils.radToDeg(Math.max(bottom - upper, 2 * Math.atan(sideSpan)));
+    // Ease in from a wider shot so the overhead sign stays inside the frame.
+    front.zoom = 1 - approach * 0.1;
     front.rotation.set(-pitch, Math.PI, 0, "YXZ");
     front.updateProjectionMatrix();
     front.updateMatrixWorld();

@@ -1,16 +1,18 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { disposeMeshes, loadRacer } from "../../entities/racer/model";
+import { disposeMeshes, type loadRacer } from "../../entities/racer/model";
 import type { PixelSound } from "../../shared/ui/pixel/effect-audio";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { createCameras, nextView, type ArenaView } from "./camera";
 import type { MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
+import { createEntrance } from "./entrance";
 import { ImpactTimeline } from "./events";
 import { SpectatorMotion } from "./spectator-motion";
 import { serverTimeAt, type ArenaSync } from "./sync";
 import { createImpactLayer } from "./impacts";
 import type { ArenaFrame, ArenaPlayback } from "./playback";
+import { RacerCache } from "./racer-cache";
+import type { RacerCacheRef } from "./use-racer-cache";
 import { createRenderer, type landingBounds } from "./renderer";
 import type { SeatedAudience } from "./seating";
 import { createSpectators, type SeatProjection } from "./spectators";
@@ -26,6 +28,8 @@ export type RenderedFrame = {
   projectSeat: (key: string) => SeatProjection | undefined;
   at: number;
   sample: ArenaFrame | null;
+  delayed: boolean;
+  recovered: boolean;
   rear: { bounds: ReturnType<typeof landingBounds>; labels: RenderedFrame["labels"] } | null;
   view: ArenaView;
   /** 장면과 같은 시점의 이름표 앵커. 왼쪽 위 기준 백분율, 화면 밖은 null. */
@@ -33,20 +37,6 @@ export type RenderedFrame = {
 };
 
 type Racer = Awaited<ReturnType<typeof loadRacer>>;
-
-function lineup(racers: Racer[], race: ArenaRace) {
-  const columns = Math.floor(race.track.widthMeters / 0.9);
-  const angle = -THREE.MathUtils.degToRad(race.track.startInclineDegrees);
-  const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
-  return racers.map(({ bottom }, i) => {
-    const lane = race.entries[i].laneIndex;
-    const row = Math.floor(lane / columns);
-    const count = Math.min(columns, racers.length - row * columns);
-    const x = (lane % columns - (count - 1) / 2) * (race.track.widthMeters / columns);
-    const position = new THREE.Vector3(x, -bottom, 2.5 - 1.35 * row).applyQuaternion(rotation);
-    return { position, rotation, visible: true };
-  });
-}
 
 function projectLabels(racers: Racer[], camera: THREE.Camera, lanes?: boolean[]) {
   const projection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -67,49 +57,131 @@ function projectLabels(racers: Racer[], camera: THREE.Camera, lanes?: boolean[])
   });
 }
 
-type SceneInput = {
+export type SceneInput = {
   frozen?: boolean;
   sync: ArenaSync;
   cheers?: CheerBoard;
   marquee?: MarqueeBoard;
   audience: SeatedAudience;
-  race: ArenaRace;
+  race: ArenaRace | null;
   playback: ArenaPlayback;
   view: ArenaView;
   reduced: boolean;
   sound: (cue: PixelSound) => void;
 };
 
-export function mountScene(host: HTMLElement, read: () => SceneInput,
-  onFrame: (frame: RenderedFrame) => void, onError: () => void) {
+// Only commit a prepared lineup from the render loop. A late promise can fill
+// its own slot, but can never attach a model or release the displayed deck.
+export function createSceneRounds(scene: THREE.Scene, cache: Pick<RacerCache, "prepare">,
+  failed: (raceId: string) => void) {
+  let stadium: ReturnType<typeof createStadium> | undefined;
+  let pending: { id: string; abort: AbortController; racers?: Racer[] } | undefined;
+  let active: {
+    id: string; racers: Racer[]; entrance: ReturnType<typeof createEntrance>;
+    cameras: ReturnType<typeof createCameras>; updateStadium: ReturnType<typeof createStadium>;
+  } | undefined;
+
+  // WebGLRenderer registers its own dispose listener on each material.
+  // Do not let a cached asset keep an old renderer alive after a remount.
+  const materials = new Map<THREE.Material, THREE.Material>();
+  function materialForScene(source: THREE.Material) {
+    let copy = materials.get(source);
+    if (!copy) {
+      copy = source.clone();
+      materials.set(source, copy);
+    }
+    return copy;
+  }
+
+  function attach({ model }: Racer) {
+    model.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.material = Array.isArray(child.material)
+        ? child.material.map(materialForScene) : materialForScene(child.material);
+    });
+    scene.add(model);
+  }
+
+  function prepare(race: ArenaRace | null, retry = false) {
+    if (pending && pending.id === race?.raceId && !retry) return;
+    pending?.abort.abort();
+    pending = undefined;
+    if (!race || active?.id === race.raceId) return;
+
+    const abort = new AbortController();
+    const request = { id: race.raceId, abort };
+    pending = request;
+    function fail() {
+      if (pending !== request || abort.signal.aborted) return;
+      abort.abort();
+      failed(request.id);
+    }
+    const timer = setTimeout(fail, 15_000);
+    abort.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    void cache.prepare(race.entries, abort.signal).then(racers => {
+      clearTimeout(timer);
+      if (pending === request && !abort.signal.aborted) pending.racers = racers;
+    }, fail);
+  }
+
+  function detach() {
+    active?.racers.forEach(({ model }) => model.removeFromParent());
+    active = undefined;
+  }
+
+  function commit(race: ArenaRace) {
+    if (active?.id === race.raceId) return active;
+    if (pending?.id !== race.raceId || !pending.racers) return;
+    const { racers } = pending;
+    const entrance = createEntrance(racers, race);
+    const cameras = createCameras(race.track);
+    if (stadium) stadium.replace(race.track);
+    else stadium = createStadium(scene, race.track);
+    detach();
+    active = { id: race.raceId, racers, entrance, cameras, updateStadium: stadium };
+    pending = undefined;
+    racers.forEach(attach);
+    return active;
+  }
+
+  function dispose() {
+    pending?.abort.abort();
+    pending = undefined;
+    detach();
+    for (const material of materials.values()) material.dispose();
+    materials.clear();
+  }
+
+  return { prepare, commit, dispose };
+}
+
+export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () => SceneInput,
+  onFrame: (frame: RenderedFrame, first: boolean) => void, onError: (raceId?: string) => void) {
+  const cache = (cacheRef.current ??= new RacerCache());
   const canvas = document.createElement("canvas");
   const scene = new THREE.Scene();
   const renderer = createRenderer(canvas, scene);
-  // Arena labels and hit targets share the canvas displacement. The landing has no seat overlay.
   const impacts = createImpactLayer(host.closest<HTMLElement>("[data-race-motion]") ?? host);
-  let timeline = new ImpactTimeline();
-  const crowd = new SpectatorMotion();
+  const rounds = createSceneRounds(scene, cache, onError);
   const abort = new AbortController();
   const key = new THREE.DirectionalLight(0xfff3dd, 3.8);
-  const { race, audience } = read();
-  const cameras = createCameras(race.track);
   let width = 0;
   let height = 0;
   let raf = 0;
-  const loadTimeout = window.setTimeout(fail, 15_000);
+  let currentCameras: ReturnType<typeof createCameras> | undefined;
   const observer = new ResizeObserver(() => {
     width = host.clientWidth;
     height = host.clientHeight;
-    if (width && height) cameras.resize(width / height, height);
+    if (width && height) currentCameras?.resize(width / height, height);
   });
 
   function dispose() {
     if (abort.signal.aborted) return;
-    window.clearTimeout(loadTimeout);
     abort.abort();
     cancelAnimationFrame(raf);
     observer.disconnect();
     canvas.removeEventListener("webglcontextlost", fail);
+    rounds.dispose();
     disposeMeshes(scene);
     key.shadow.dispose();
     renderer.dispose();
@@ -123,7 +195,11 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
     onError();
   }
 
-  async function load() {
+  function prepare(race: ArenaRace | null, retry = false) {
+    if (!abort.signal.aborted) rounds.prepare(race, retry);
+  }
+
+  function start() {
     host.append(canvas, impacts.canvas);
     canvas.addEventListener("webglcontextlost", fail);
     observer.observe(host);
@@ -141,29 +217,77 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
     const fill = new THREE.DirectionalLight(0xe4f6ff, 2.75);
     fill.position.set(-4, 2, -6);
     scene.add(key, key.target, rim, fill, new THREE.HemisphereLight(0xfffaff, 0xded8ef, 3.35));
-    const updateStadium = createStadium(scene, race.track);
-    const spectators = createSpectators(scene, host, abort.signal, audience);
-    const loader = new GLTFLoader();
-    const racers = await Promise.all(race.entries.map(entry => loadRacer(entry, loader, scene, abort.signal)));
-    if (abort.signal.aborted) return;
-    window.clearTimeout(loadTimeout);
-    const waiting = lineup(racers, race);
+    const spectators = createSpectators(scene, host, abort.signal);
     let announced = false;
-    let lastFrame: number | undefined;
+    let timeline = new ImpactTimeline();
+    let crowd = new SpectatorMotion();
+    let last: {
+      id: string; camera: THREE.Camera; close: boolean; front: boolean;
+      update: ReturnType<typeof createStadium>; incline: number; distance: number; speed: number;
+    } | undefined;
+    let interrupted = false;
     let held = false;
+    let delayed = false;
+
+    // A background tab may not receive any RAF between disconnect and
+    // resumption. Reset cursors before sampling the clock again.
+    function interrupt() {
+      if (interrupted) return;
+      impacts.clear();
+      crowd = new SpectatorMotion();
+      timeline = new ImpactTimeline();
+      interrupted = true;
+    }
+    document.addEventListener("visibilitychange", interrupt, { signal: abort.signal });
+    window.addEventListener("pagehide", interrupt, { signal: abort.signal });
 
     function draw() {
-      const { frozen, playback, race, cheers, marquee, view: selected, reduced, sound, sync } = read();
-      if (!width || !height || playback.status === "loading" || playback.status === "error") return;
-      // Redraw once without the private seats, ad or transient effects, then
-      // keep the rendered canvas until a verified subscription takes over.
-      if (frozen && held) return;
-      if (held) timeline = new ImpactTimeline();
+      const { frozen, playback, race, audience, cheers, marquee, view: selected, reduced, sound, sync } = read();
+      if (!width || !height || (frozen && held)) return;
       held = !!frozen;
-      const at = held && lastFrame !== undefined ? lastFrame : performance.now();
-      lastFrame = at;
-      const sample = playback.status === "ready" ? playback.sample(at) : null;
-      const poses = sample?.poses ?? waiting;
+      const at = performance.now();
+      const now = serverTimeAt(sync, at);
+      const ad = held ? null : marquee?.current(now, at) ?? null;
+      // Only a displayed lineup needs the handoff from waiting to replay.
+      // A direct join during a race keeps the last public picture until ready.
+      const waitForReplay = playback.status === "loading" &&
+        (race?.status === "RESULT" || last?.id !== race?.raceId);
+      const round = race && !held && !waitForReplay && playback.status !== "error"
+        ? rounds.commit(race) : undefined;
+      if (!race || !round) {
+        // Keep rendering the public picture, with the current seats and ad
+        // clock. Never sample the previous race against a new server clock.
+        interrupt();
+        if (!last) return;
+        const { update, incline, distance, speed } = last;
+        // During a round gap the camera controls are unavailable. Keep the
+        // live marquee in view even if the previous shot was a close-up.
+        const standby = !held && (!race || last.id !== race.raceId);
+        const camera = standby && currentCameras ? currentCameras.overview([], at) : last.camera;
+        const sign = update(incline, distance, speed, ad, camera);
+        crowd.update({ at, remaining: null, status: sync.snapshot.status, sample: null, impacts: [],
+          occupied: audience.getPlacement()?.seats ?? [], reduced });
+        spectators.update(camera, height, crowd, audience);
+        renderer.render(camera, width, height, !standby && last.close, standby || last.front ? sign : undefined);
+        if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
+        return;
+      }
+      const { racers, entrance, updateStadium, cameras } = round;
+      const changed = cameras !== currentCameras;
+      if (changed) {
+        currentCameras = cameras;
+        cameras.resize(width / height, height);
+        announced = false;
+        interrupt();
+      }
+      const remaining = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) - now : null;
+      const replay = playback.status === "ready" ? playback.sample(at) : null;
+      const { poses, approach, hide, recovered } = entrance(now, remaining, replay?.poses, reduced, interrupted || race.status === "RESULT");
+      if (hide !== delayed) interrupt();
+      delayed = hide;
+      const first = interrupted;
+      interrupted = false;
+      const sample = hide ? null : replay;
       const winner = !announced && race.status === "RESULT" && sample?.complete
         ? race.entries.findIndex(entry => entry.racerId === race.winnerRacerId) : null;
       const view = nextView(selected, poses, winner);
@@ -171,10 +295,9 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       if (podium) announced = true;
 
       const incline = sample?.incline ?? race.track.startInclineDegrees;
-      const ad = held ? null : marquee?.current(serverTimeAt(sync, at), at) ?? null;
       racers.forEach(({ model, bottom }, i) => {
         const pose = poses[i];
-        model.visible = podium ? view.lane === i : pose.visible;
+        model.visible = !hide && (podium ? view.lane === i : pose.visible);
         if (!model.visible) return;
         if (podium) {
           // 동시 탈락 우승자도 마지막 낙하 포즈와 별개로 원래 크기와 축으로 세운다.
@@ -187,13 +310,14 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       });
       const close = view.mode === "follow" || podium;
       const camera = close ? cameras.follow(racers[view.lane].model.position, podium)
-        : view.mode === "top" ? cameras.top : cameras.overview(poses, at);
+        : view.mode === "top" ? cameras.top : cameras.overview(poses, at, approach);
       const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, ad, camera);
-      const batches = sample && !held ? timeline.read(sample, reduced, podium) : [];
-      const remaining = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) - serverTimeAt(sync, at) : null;
+      last = { id: race.raceId, camera, close, front: view.mode === "front", update: updateStadium,
+        incline, distance: sample?.distance ?? 0, speed: sample?.speed ?? 0 };
+      const batches = sample ? timeline.read(sample, reduced, podium) : [];
       crowd.update({ at, remaining, status: race.status, sample, impacts: batches,
         occupied: audience.getPlacement()?.seats ?? [], reduced });
-      spectators.update(camera, height, crowd, cheers);
+      spectators.update(camera, height, crowd, audience, cheers);
       renderer.render(camera, width, height, close, view.mode === "front" ? sign : undefined);
       if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
       let rear: RenderedFrame["rear"] = null;
@@ -204,15 +328,15 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
         const bounds = landing && renderer.showLanding(landing);
         if (landing && bounds) rear = { bounds, labels: projectLabels(racers, landing, lanes) };
       }
-      if (held) impacts.clear();
-      else if (sample) impacts.draw({ sample, batches, camera, width, height, at, rear, podium, reduced, sound });
+      if (sample) impacts.draw({ sample, batches, camera, width, height, at, rear, podium, reduced, sound });
       const labels = projectLabels(racers, camera);
       const screen = { left: 0, top: 0, right: width, bottom: height };
       const blocked = labels.flatMap(point => point ? [labelBox(point, screen)] : []);
       if (rear) blocked.push(rear.bounds);
       const projectSeat = spectators.project(camera, width, height, blocked);
       const beltHalfWidth = view.mode === "top" ? width * race.track.widthMeters / (4 * cameras.top.right) : undefined;
-      onFrame({ at, sample, view, labels, rear, projectSeat, width, height, beltHalfWidth });
+      onFrame({ at, sample, delayed, recovered, view, labels, rear, projectSeat, width, height, beltHalfWidth }, first);
+      if (changed) cache.warm();
     }
 
     function animate() {
@@ -224,9 +348,14 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
         fail();
       }
     }
-    animate();
+    rounds.prepare(read().race);
+    raf = requestAnimationFrame(animate);
   }
 
-  void load().catch(fail);
-  return dispose;
+  try {
+    start();
+  } catch {
+    fail();
+  }
+  return { dispose, prepare };
 }

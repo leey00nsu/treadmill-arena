@@ -79,3 +79,12 @@
   .phase { font-size: 13px; gap: 0 6px; padding-inline: 6px; }
   .scene span { font-size: 12px; padding-inline: 3px; }
 }
+
+.previous {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  background: var(--pixel-black);
+  font-size: 14px;
+}

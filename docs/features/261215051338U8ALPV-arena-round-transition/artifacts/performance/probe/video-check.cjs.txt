@@ -1,0 +1,18 @@
+const fs=require('node:fs');
+const root=require('node:module').createRequire(process.cwd()+'/package.json');
+const sharp=require(root.resolve('sharp',{paths:[root.resolve('next')]}));
+(async()=>{
+ for(const name of process.argv.slice(2)){
+ const dir=__dirname+'/'+name,t=require(dir+'/times.json');
+ const frames=[];
+ for(let i=0;i<t.length;i++){
+   const sec=t[i]-t[0];
+   if(sec<3.40||sec>5.70)continue;
+   const path=dir+'/'+String(i).padStart(4,'0')+'.jpg';
+   const data=await sharp(path).resize(40,40,{fit:'fill'}).greyscale().raw().toBuffer();
+   const mean=+([...data].reduce((a,b)=>a+b)/data.length).toFixed(1);
+   frames.push({i,time:+sec.toFixed(3),mean});
+ }
+ console.log(name,t.length,frames.filter(({mean},i)=>!i||Math.abs(mean-frames[i-1].mean)>1));
+ }
+})()

@@ -1,0 +1,39 @@
+// node "$S/summary.cjs" baseline [final]  (bench.cjs JSON beside this script)
+const fs=require('node:fs'),path=require('node:path');
+const summary=a=>{
+  a=[...a].sort((x,y)=>x-y);
+  const n=a.length;
+  return {n,min:a[0],median:(a[Math.floor((n-1)/2)]+a[Math.floor(n/2)])/2,p95:a[Math.ceil(n*0.95)-1],max:a[n-1]};
+};
+const summarize=rows=>Object.fromEntries(Object.keys(rows[0]).filter(k=>!['i','expected','received'].includes(k)).map(k=>[k,summary(rows.flatMap(r=>r[k]))]));
+function read(mode,key){
+ const sample=k=>JSON.parse(fs.readFileSync(path.join(__dirname,mode+'-'+key+'-'+k+'.json')));
+ const {b,rows}=sample('series');
+ const measured=rows.slice(2);
+ if(rows.length!==12||b.replays.length!==24||b.events.length!==25||b.sources!==1)throw Error(key+' incomplete');
+ const cold=[1,2,3].map(i=>sample('cold'+i).rows[0]);
+ const repeats=measured.slice(6).map((r,i)=>{
+   const prev=measured[i];
+   if(r.expected!==prev.expected)throw Error('different lineup');
+   return {rounds:[prev.i,r.i],textures:[prev.textures,r.textures],geometries:[prev.geometries,r.geometries],heapMiB:[prev.heapMiB,r.heapMiB]};
+ });
+ const heapDrops=b.frames.slice(1).reduce((n,r,i)=>n+(b.frames[i][7]-r[7]>1?1:0),0);
+ return {cold:summarize(cold),warm:summarize(measured),repeats,heapDropsOver1MiB:heapDrops};
+}
+const [before,after]=process.argv.slice(2);
+const results={};
+for(const key of ['arena-1280','arena-390','home-1280','home-390']){
+ const a=read(before,key);results[key]={[before]:a};
+ const {validMs,blank,prepMs,repeatRequests,repeatParses,dt,renderers}=a.warm;
+ console.error(key,...[a.cold.firstMs.median,validMs.median,prepMs.median,blank.median,renderers.median,repeatRequests.median,repeatParses.median,dt.p95].map(x=>x.toFixed(2)));
+ if(!after)continue;
+ const b=read(after,key);results[key][after]=b;
+ for(const phase of ['cold','warm']){
+   const d=results[key][phase+'Delta']={};
+   for(const k in a[phase]){
+     const stat=k==='dt'?'p95':'median',base=a[phase][k][stat],final=b[phase][k][stat];
+     d[k]={stat,base,final,reduction:base-final,...(base?{percent:100*(base-final)/base}:{})};
+   }
+ }
+}
+console.log(JSON.stringify(results,null,2));

@@ -1,0 +1,255 @@
+{
+  "scope": "T02 static lineup functional smoke only. Local SSE/current, replay, audience and arena account fixtures. Smoke sessions can overlap. No production writes or comparative timing claims.",
+  "series": [
+    {
+      "file": "t02check-arena-1280-series",
+      "version": "159.0.8154.59",
+      "expected": "banana,brick,egg,instant-noodle-cup,milk-carton,rubber-duck,smartphone,tennis-ball,toy-car,watermelon",
+      "validMs": 43,
+      "blank": 0,
+      "prepMs": 0,
+      "renderers": 0,
+      "contexts": 0,
+      "repeatRequests": 0,
+      "repeatParses": 0,
+      "sources": 1
+    },
+    {
+      "file": "t02check-arena-390-series",
+      "version": "159.0.8154.59",
+      "expected": "banana,brick,egg,instant-noodle-cup,milk-carton,rubber-duck,smartphone,tennis-ball,toy-car,watermelon",
+      "validMs": 26.600000023841858,
+      "blank": 0,
+      "prepMs": 0,
+      "renderers": 0,
+      "contexts": 0,
+      "repeatRequests": 0,
+      "repeatParses": 0,
+      "sources": 1
+    },
+    {
+      "file": "t02check-home-1280-series",
+      "version": "159.0.8154.59",
+      "expected": "banana,brick,egg,instant-noodle-cup,milk-carton,rubber-duck,smartphone,tennis-ball,toy-car,watermelon",
+      "validMs": 35.699999928474426,
+      "blank": 0,
+      "prepMs": 0,
+      "renderers": 0,
+      "contexts": 0,
+      "repeatRequests": 0,
+      "repeatParses": 0,
+      "sources": 1
+    },
+    {
+      "file": "t02check-home-390-series",
+      "version": "159.0.8154.59",
+      "expected": "banana,brick,egg,instant-noodle-cup,milk-carton,rubber-duck,smartphone,tennis-ball,toy-car,watermelon",
+      "validMs": 35.10000002384186,
+      "blank": 0,
+      "prepMs": 0,
+      "renderers": 0,
+      "contexts": 0,
+      "repeatRequests": 0,
+      "repeatParses": 0,
+      "sources": 1
+    }
+  ],
+  "ui": [
+    {
+      "file": "t02-arena-full",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "locked",
+        "countdown",
+        "running",
+        "result",
+        "after15s",
+        "short",
+        "late",
+        "bet",
+        "closed",
+        "cancel",
+        "cancel15s",
+        "long",
+        "next"
+      ],
+      "resultMs": 15085.700000047684,
+      "cancelMs": 15086.699999928474,
+      "waitMs": 10204,
+      "blankOrPrep": 0,
+      "sound": {
+        "winner.wav": 1,
+        "go.wav": 1,
+        "motor.wav": 1,
+        "countdown.wav": 3,
+        "gold-cartridge.mp3": 1,
+        "win-brick.mp3": 1
+      }
+    },
+    {
+      "file": "t02-arena-edge",
+      "version": "159.0.8154.59",
+      "sources": 4,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "stale",
+        "newer",
+        "model",
+        "recovered",
+        "replay",
+        "replayed",
+        "offline",
+        "connected",
+        "hidden",
+        "back",
+        "frozen",
+        "resumed"
+      ]
+    },
+    {
+      "file": "t02-arena-mid",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "join"
+      ]
+    },
+    {
+      "file": "t02-arena-webgl",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "webgl",
+        "restored"
+      ]
+    },
+    {
+      "file": "t02-arena-sustain",
+      "version": "159.0.8154.59",
+      "sources": 2,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "private",
+        "privateCleared",
+        "again",
+        "wait",
+        "swapped"
+      ]
+    },
+    {
+      "file": "t02-home-full",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "locked",
+        "countdown",
+        "running",
+        "result",
+        "after15s",
+        "short",
+        "late",
+        "bet",
+        "closed",
+        "cancel",
+        "cancel15s",
+        "long",
+        "next"
+      ],
+      "resultMs": 15086.100000023842,
+      "cancelMs": 15084,
+      "waitMs": 10205.600000023842,
+      "blankOrPrep": 0
+    },
+    {
+      "file": "t02-home-edge",
+      "version": "159.0.8154.59",
+      "sources": 4,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "stale",
+        "newer",
+        "model",
+        "recovered",
+        "replay",
+        "replayed",
+        "offline",
+        "connected",
+        "hidden",
+        "back",
+        "frozen",
+        "resumed"
+      ]
+    },
+    {
+      "file": "t02-home-mid",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "join"
+      ]
+    },
+    {
+      "file": "t02-home-webgl",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "webgl",
+        "restored"
+      ]
+    },
+    {
+      "file": "t02-home-sustain",
+      "version": "159.0.8154.59",
+      "sources": 2,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "private",
+        "privateCleared",
+        "again",
+        "wait",
+        "swapped"
+      ]
+    }
+  ]
+}

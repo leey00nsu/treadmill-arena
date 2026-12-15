@@ -1,0 +1,283 @@
+{
+  "scope": "T03 lifecycle. Local SSE/current, replay, audience and arena account fixtures. Smoke sessions can overlap. No production writes or comparative timing claims.",
+  "series": [
+    {
+      "file": "final-arena-1280-series",
+      "version": "159.0.8154.59",
+      "warmups": 2,
+      "measured": 10,
+      "validMedianMs": 32.69999998807907,
+      "valid": [
+        20.899999976158142,
+        21.700000047683716,
+        22.200000047683716,
+        28.399999976158142,
+        30.899999976158142,
+        34.5,
+        34.800000071525574,
+        37.200000047683716,
+        37.60000002384186,
+        49.200000047683716
+      ],
+      "sources": 1
+    },
+    {
+      "file": "final-arena-390-series",
+      "version": "159.0.8154.59",
+      "warmups": 2,
+      "measured": 10,
+      "validMedianMs": 32.60000002384186,
+      "valid": [
+        23.700000047683716,
+        28.399999976158142,
+        30.59999990463257,
+        31,
+        32.300000071525574,
+        32.89999997615814,
+        33.800000071525574,
+        35.700000047683716,
+        35.799999952316284,
+        35.799999952316284
+      ],
+      "sources": 1
+    },
+    {
+      "file": "final-home-1280-series",
+      "version": "159.0.8154.59",
+      "warmups": 2,
+      "measured": 10,
+      "validMedianMs": 28.799999952316284,
+      "valid": [
+        14.199999928474426,
+        22.300000071525574,
+        26.799999952316284,
+        27.199999928474426,
+        27.699999928474426,
+        29.899999976158142,
+        33.700000047683716,
+        33.89999997615814,
+        34.90000009536743,
+        38.199999928474426
+      ],
+      "sources": 1
+    },
+    {
+      "file": "final-home-390-series",
+      "version": "159.0.8154.59",
+      "warmups": 2,
+      "measured": 10,
+      "validMedianMs": 29.850000023841858,
+      "valid": [
+        23.300000071525574,
+        24.700000047683716,
+        25,
+        26.899999976158142,
+        27,
+        32.700000047683716,
+        33.699999928474426,
+        34.10000002384186,
+        37.10000002384186,
+        38.90000009536743
+      ],
+      "sources": 1
+    }
+  ],
+  "ui": [
+    {
+      "file": "t03-arena-full",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "locked",
+        "countdown",
+        "running",
+        "result",
+        "after15s",
+        "short",
+        "late",
+        "bet",
+        "closed",
+        "cancel",
+        "cancel15s",
+        "long",
+        "next"
+      ],
+      "resultMs": 15085.899999976158,
+      "cancelMs": 15082.399999976158,
+      "waitMs": 10205.199999928474,
+      "blankOrPrep": 0,
+      "sound": {
+        "winner.wav": 1,
+        "go.wav": 1,
+        "motor.wav": 1,
+        "countdown.wav": 3,
+        "gold-cartridge.mp3": 1,
+        "win-brick.mp3": 1
+      }
+    },
+    {
+      "file": "t03-arena-edge",
+      "version": "159.0.8154.59",
+      "sources": 4,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "stale",
+        "newer",
+        "model",
+        "recovered",
+        "replay",
+        "replayed",
+        "offline",
+        "connected",
+        "hidden",
+        "back",
+        "frozen",
+        "resumed"
+      ]
+    },
+    {
+      "file": "t03-arena-mid",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "join"
+      ]
+    },
+    {
+      "file": "t03-arena-webgl",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "webgl",
+        "restored"
+      ]
+    },
+    {
+      "file": "t03-arena-sustain",
+      "version": "159.0.8154.59",
+      "sources": 2,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "private",
+        "privateCleared",
+        "again",
+        "wait",
+        "swapped"
+      ]
+    },
+    {
+      "file": "t03-home-full",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "locked",
+        "countdown",
+        "running",
+        "result",
+        "after15s",
+        "short",
+        "late",
+        "bet",
+        "closed",
+        "cancel",
+        "cancel15s",
+        "long",
+        "next"
+      ],
+      "resultMs": 15084.299999952316,
+      "cancelMs": 15089.800000071526,
+      "waitMs": 10205.699999928474,
+      "blankOrPrep": 0
+    },
+    {
+      "file": "t03-home-edge",
+      "version": "159.0.8154.59",
+      "sources": 4,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "first",
+        "stale",
+        "newer",
+        "model",
+        "recovered",
+        "replay",
+        "replayed",
+        "offline",
+        "connected",
+        "hidden",
+        "back",
+        "frozen",
+        "resumed"
+      ]
+    },
+    {
+      "file": "t03-home-mid",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "join"
+      ]
+    },
+    {
+      "file": "t03-home-webgl",
+      "version": "159.0.8154.59",
+      "sources": 1,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "webgl",
+        "restored"
+      ]
+    },
+    {
+      "file": "t03-home-sustain",
+      "version": "159.0.8154.59",
+      "sources": 2,
+      "peak": 1,
+      "renderers": 1,
+      "contexts": 1,
+      "errors": [],
+      "stages": [
+        "private",
+        "privateCleared",
+        "again",
+        "wait",
+        "swapped"
+      ]
+    }
+  ]
+}

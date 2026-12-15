@@ -66,39 +66,132 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+## SC-01: 연속 전환 적용 범위
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+- **Status**: RESOLVED
+- **Question**: 홈 배경에도 같은 라운드 전환을 적용할까?
+- **Options**: 홈과 경기장 모두 적용하면 양쪽의 재생성 문제를 해결한다. 경기장만 적용하면 검증 범위가 작다.
+- **Recommendation**: 홈과 경기장 모두 적용하되 홈의 흐림 효과, 무음, 로고와 입장 기능을 보존한다.
+- **Answer**: 경기장과 홈 배경 모두 적용하고 홈은 기존 블러와 로고 유지.
+- **Decision**: 두 화면의 라운드 전환에서 무대를 유지하고 홈의 무음과 진입 UI를 보존한다.
+- **Spec Refs**: US-1, FR-1, AC-1, AC-4
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+## SC-02: 새 라운드의 등장 연출
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+- **Status**: RESOLVED
+- **Question**: 정면으로 돌아올 때 대기 레이서를 어떻게 등장시킬까?
+- **Options**: 정렬된 모습을 드러내면 출전 명단과 즉시 비교할 수 있다. 짧은 하강은 등장감을 주지만 실제 물리와 구분해야 한다.
+- **Recommendation**: 정면 복귀로 이미 정렬된 명단을 드러내고 베팅은 즉시 허용한다.
+- **Answer**: 레이서들이 물리적으로 위에서 아래로 떨어지도록.
+- **Decision**: 사용자 지정안으로 두 화면에 중력·충돌·탄성에 따른 낙하를 적용한다. 즉시 베팅을 허용하고 본 경기 물리와 분리한다.
+- **Spec Refs**: FR-2, FR-3, AC-2, AC-3, AC-4
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+[변경 비교](artifacts/change-report.html) · [419→420 관측](artifacts/performance/observed-419-420.jsonl)
 
----
+2026-12-15 05:11 UTC, 87cf8c7 운영 경기장, 비로그인 Chrome 1280×800 단일 탭. EventSource race, MutationObserver의 캔버스 추가·제거와 안내 문구, PerformanceObserver의 GLB 요청을 상대 ms로 기록했다. 정상 라운드 전환 한 번에서 58297~59494ms에 준비 문구가 있었다. 8건의 GLB 요청 중 5건은 전송량 300바이트였으므로 모든 파일을 매번 전체 다운로드했다는 근거는 없다. 홈은 코드 경로만 확인했다. 이 값은 동등 조건의 로컬 성능 비교에 쓰지 않는다.
 
-## D001: arena-round-transition 결정 (2026-12-15)
+## D001: 페이지 단위 무대와 경기별 입장 물리 (2026-12-15)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+- **Context**: 라운드 키 변경으로 무대와 모델 로더를 함께 폐기한다. 대기 배치와 서버 첫 자세 계산도 다르다.
+- **Constraints**: 비공개 충돌체 없이 홈과 경기장에서 재생하고 서버 시계·베팅·결과와 실제 장애 복구를 보존한다.
+- **Options**: 키만 제거하면 이전 경기 상태가 남는다. 브라우저에 별도 Rapier 월드를 두면 초기 비용과 경사면 이탈 관리가 필요하다. 수직 제약 아래 접촉과 반동은 시간식으로 풀 수 있다.
+- **Decision**: 페이지가 무대와 모델을 소유하고 경기 세대별로 배치를 교체한다. 중력과 탄성으로 입장을 계산하고 카운트다운 중 서버 시작 자세에 맞춘다.
+- **Rationale**: 입장 중 탭이 중단돼도 서버 기준으로 같은 시점에 복귀하고 경기 물리에는 영향을 주지 않는다.
+- **Trace**: 9053d7a의 arena.tsx와 landing-broadcast.tsx의 키, arena-stage.tsx의 audience 의존성, scene.ts의 lineup과 race-simulation/entrants.ts의 hull 배치를 대조했다. 구현 시 자원 회수와 출발 경계 실측을 추가한다.
+- **Evidence**: [운영 관측 원본](artifacts/performance/observed-419-420.jsonl), [비교 절차](plan.md#성능-비교-절차). 로컬 비교 전이다.
+- **Consequences**: 페이지 안에서 최대 기본 모델 12종을 보유하는 비용과 교체 시 메모리 증가를 함께 측정한다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: Codex 01a2782b-7935-7b51-97dd-8d535e1b0126 (Darwin the 2nd), plan_reviewer, model inherit, reasoning high, onUnavailable inherit
+- Reviewed Spec Hash: acc2658e2041d054f1e3002e7d7aff344f097adc4f052dd076a7f4522431cb61
+- Reviewed Plan Hash: 29b45b3d7ae2dba3b08b2db51f2bab818f3eb4cff2e3c48bc9d1537d8d6a5454
+- Evidence: spec.md 38·45·53행과 plan.md 42~46·94~121행을 읽기 전용으로 대조하고 메타데이터 제외 SHA-256 일치를 확인했다. 지연 출발의 위치와 회전 연속성, 입장과 경기 간 독립성, 비출전자 지연 중 첫 표시를 보강하도록 요청했다.
+- 반영: 세 지적을 plan.md의 출발 처리와 검수 반영 판정 기준에 추가했다. 남은 지적은 없다. 한도 1회로 변경된 계획은 독립 재검수를 거치지 않으며 실제 검증은 구현 단계에 남는다.
+
+### Performance Evidence
+
+- **Requirement / Scenario**: AC-1·5, 첫 진입 및 RESULT에서 BETTING 수신부터 유효한 새 명단이 그려질 때까지.
+- **Goal / Guardrails**: 준비 표시·빈 프레임·renderer 재생성·기존 모델 중복 로드와 파싱 0, 첫 표시와 프레임 p95 회귀 10% 이내, 동일 명단 GPU 객체 수 안정.
+- **Status**: 변경 전 로컬 측정 완료. 운영에서 관측한 단일 사례와 별도로 비교한다.
+- **Before Run**: 2026-12-15 14:33 KST, 9053d7acd1c6825cbe38b5ccbf6800a690cef40b. [기준선 파일 해시](artifacts/performance/baseline/baseline.sha256)로 원본 대조.
+- **Environment / Workload**: macOS 26.5.2, Apple M4 Metal, RAM 24GiB, Chrome 159.0.8154.59, DPR 1. 경기장과 홈 1280×800 및 390×844. 로컬 8·10명 명단 교대. 모바일 수치는 데스크톱 뷰포트 에뮬레이션이다.
+- **Reproduce**: 각 revision 루트에서 [계획](plan.md#성능-비교-절차)대로 빌드·실행한다. [임시 계측 자료](artifacts/performance/probe/)를 별도 S 디렉터리에 복사해 .txt 접미사를 제거하고 PW로 Playwright 모듈 위치를 지정한다. pnpm exec tsx "$S/fixtures.cjs" 후 TMPDIR="$S" node "$S/bench.cjs" baseline 을 실행한다.
+- **Sampling / Statistics**: 조건별 빈 캐시 3회, 연속 관전은 워밍업 2회 제외 후 10회. [원시 표본과 계측 요약](artifacts/performance/baseline/baseline-summary.json)에 범위·중앙값·p95 포함. 경기장 데스크톱·모바일, 홈 데스크톱·모바일 순으로 준비 표시 중앙값 83.50·82.25·87.00·85.45ms, 유효 화면 97.85·94.90·87.85·86.55ms. renderer 재생성 중앙값은 모두 1회, 중복 파싱 9회. [별도 녹화 검사](artifacts/performance/baseline/recordings.log).
+
+T01에서는 라운드별 부품이 material만 소유하고 페이지 캐시가 geometry와 texture를 회수한다. [브라우저 확인](artifacts/performance/t01-summary.json)에서 비출전자 응답 보류 중에도 네 조건 모두 첫 화면에 출전자 8명이 나타났다. 전환 8회에서 재요청·파싱 0회, renderer 재생성과 빈 프레임은 T02에서 처리한다. [재현 순서](artifacts/performance/reproduce.txt)와 [환경](artifacts/performance/environment.txt)을 보존한다.
+
+T02에서는 무대의 수명과 경기별 prepare/commit을 분리해 응답 순서가 뒤집혀도 현재 경기만 교체한다. [전환과 복구 관찰](artifacts/performance/t02-summary.json)에서 계정·관중·중계는 모사하고 실제 GLB를 렌더링했다. 각 화면의 15초 결과 및 취소, 준비·오류와 복귀, 단일 구독을 확인했다. 일부 기능 검사 세션이 겹쳐 이 수치를 성능 비교에는 쓰지 않는다.
+
+#### 로컬 전후 비교
+
+| 화면 | 지표 | 단위 | 전 | 후 | 변화량 | 변화율 | 개선율 | 판정 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 경기장 1280px | 첫 표시 | ms | 250.10 | 222.20 | -27.90 | -11.16% | +11.16% | 통과 |
+| 경기장 1280px | 새 명단 표시 | ms | 97.85 | 32.70 | -65.15 | -66.58% | +66.58% | 통과 |
+| 경기장 1280px | 준비 표시 | ms | 83.50 | 0.00 | -83.50 | -100.00% | +100.00% | 통과 |
+| 경기장 1280px | 빈 프레임 | 개 | 2.00 | 0.00 | -2.00 | -100.00% | +100.00% | 통과 |
+| 경기장 1280px | 렌더러 재생성 | 회 | 1.00 | 0.00 | -1.00 | -100.00% | +100.00% | 통과 |
+| 경기장 1280px | 중복 요청 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 경기장 1280px | 중복 파싱 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 경기장 1280px | 프레임 간격 p95 | ms | 16.70 | 16.80 | +0.10 | +0.60% | -0.60% | 통과 |
+| 경기장 1280px | 텍스처 | 개 | 13.00 | 13.00 | +0.00 | +0.00% | +0.00% | 기록 |
+| 경기장 1280px | 기하 객체 | 개 | 23.00 | 26.00 | +3.00 | +13.04% | -13.04% | 기록 |
+| 경기장 1280px | JS 힙 | MiB | 28.24 | 25.73 | -2.51 | -8.89% | +8.89% | 기록 |
+| 경기장 390px | 첫 표시 | ms | 261.20 | 219.70 | -41.50 | -15.89% | +15.89% | 통과 |
+| 경기장 390px | 새 명단 표시 | ms | 94.90 | 32.60 | -62.30 | -65.65% | +65.65% | 통과 |
+| 경기장 390px | 준비 표시 | ms | 82.25 | 0.00 | -82.25 | -100.00% | +100.00% | 통과 |
+| 경기장 390px | 빈 프레임 | 개 | 2.50 | 0.00 | -2.50 | -100.00% | +100.00% | 통과 |
+| 경기장 390px | 렌더러 재생성 | 회 | 1.00 | 0.00 | -1.00 | -100.00% | +100.00% | 통과 |
+| 경기장 390px | 중복 요청 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 경기장 390px | 중복 파싱 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 경기장 390px | 프레임 간격 p95 | ms | 16.80 | 16.70 | -0.10 | -0.60% | +0.60% | 통과 |
+| 경기장 390px | 텍스처 | 개 | 13.00 | 13.00 | +0.00 | +0.00% | +0.00% | 기록 |
+| 경기장 390px | 기하 객체 | 개 | 23.00 | 26.00 | +3.00 | +13.04% | -13.04% | 기록 |
+| 경기장 390px | JS 힙 | MiB | 26.57 | 25.12 | -1.45 | -5.46% | +5.46% | 기록 |
+| 홈 1280px | 첫 표시 | ms | 422.40 | 203.40 | -219.00 | -51.85% | +51.85% | 통과 |
+| 홈 1280px | 새 명단 표시 | ms | 87.85 | 28.80 | -59.05 | -67.22% | +67.22% | 통과 |
+| 홈 1280px | 준비 표시 | ms | 87.00 | 0.00 | -87.00 | -100.00% | +100.00% | 통과 |
+| 홈 1280px | 빈 프레임 | 개 | 2.00 | 0.00 | -2.00 | -100.00% | +100.00% | 통과 |
+| 홈 1280px | 렌더러 재생성 | 회 | 1.00 | 0.00 | -1.00 | -100.00% | +100.00% | 통과 |
+| 홈 1280px | 중복 요청 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 홈 1280px | 중복 파싱 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 홈 1280px | 프레임 간격 p95 | ms | 16.80 | 16.80 | +0.00 | +0.00% | +0.00% | 통과 |
+| 홈 1280px | 텍스처 | 개 | 13.00 | 13.00 | +0.00 | +0.00% | +0.00% | 기록 |
+| 홈 1280px | 기하 객체 | 개 | 23.00 | 26.00 | +3.00 | +13.04% | -13.04% | 기록 |
+| 홈 1280px | JS 힙 | MiB | 25.77 | 19.01 | -6.75 | -26.21% | +26.21% | 기록 |
+| 홈 390px | 첫 표시 | ms | 199.20 | 191.90 | -7.30 | -3.66% | +3.66% | 통과 |
+| 홈 390px | 새 명단 표시 | ms | 86.55 | 29.85 | -56.70 | -65.51% | +65.51% | 통과 |
+| 홈 390px | 준비 표시 | ms | 85.45 | 0.00 | -85.45 | -100.00% | +100.00% | 통과 |
+| 홈 390px | 빈 프레임 | 개 | 2.00 | 0.00 | -2.00 | -100.00% | +100.00% | 통과 |
+| 홈 390px | 렌더러 재생성 | 회 | 1.00 | 0.00 | -1.00 | -100.00% | +100.00% | 통과 |
+| 홈 390px | 중복 요청 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 홈 390px | 중복 파싱 | 회 | 9.00 | 0.00 | -9.00 | -100.00% | +100.00% | 통과 |
+| 홈 390px | 프레임 간격 p95 | ms | 16.70 | 16.80 | +0.10 | +0.60% | -0.60% | 통과 |
+| 홈 390px | 텍스처 | 개 | 13.00 | 13.00 | +0.00 | +0.00% | +0.00% | 기록 |
+| 홈 390px | 기하 객체 | 개 | 23.00 | 26.00 | +3.00 | +13.04% | -13.04% | 기록 |
+| 홈 390px | JS 힙 | MiB | 29.51 | 20.54 | -8.97 | -30.39% | +30.39% | 기록 |
+
+- **After Run**: 2026-12-15 15:07~15:10 KST, 7b63020 이후 [프로젝트 파일 해시](artifacts/performance/final/t03-project.sha256)와 [입력 확인](artifacts/performance/final/t03-original.sha256). 초기 카메라가 전광판 상단을 잘라 시야를 넓힌 뒤 최종 빌드에서 다시 측정했다. 구도 조정 전 실행은 혼합하지 않았다.
+- **Evidence**: [최종 원본과 집계](artifacts/performance/final/comparison.json) 옆에 cold 및 series 원시 표본이 있다. [재현](artifacts/performance/final/t03-reproduce.txt), [복구와 계정 모사](artifacts/performance/final/t03-summary.json), [지연 도착](artifacts/performance/final/motion-summary.json), [녹화 검사](artifacts/performance/final/t03-recordings.log). 값은 반올림 전 표본으로 계산했다.
+- **Side Effects / Limitations**: 기존 geometry 22~24개에서 26개로 늘었지만 같은 명단 복귀마다 26개, texture 13개로 유지됐다. JS heap은 GC를 통제하지 않았고 프레임 p95 차이는 0.1ms 이내다. 운영과 실기기, 실계정 베팅 제출은 검증하지 않았다. 기존 Edge Runtime 빌드 경고가 있다.
+- **Conclusion / Follow-up**: 워밍업 제외 40회 모두 준비 표시·빈 프레임·재생성·중복 요청 및 파싱 0. 새 명단 표시 중앙값 65.5~67.2% 단축. 수직 운동만 허용해 대기 레인의 실루엣을 유지하고 정상 출발 전 자세를 맞췄다. 지연 시 레이서와 이름표만 감추고 최신 시점으로 합류한다.
+- [경기장 PC](artifacts/motion-arena-1280-entry.mp4) · [경기장 모바일](artifacts/motion-arena-390-entry.mp4) · [홈 PC](artifacts/motion-home-1280-entry.mp4) · [홈 모바일](artifacts/motion-home-390-entry.mp4). 무음 녹화 하단 87px은 [PC](artifacts/entrance-arena-1280-50.png)와 [모바일](artifacts/entrance-arena-390-50.png) 전체 캡처로 보완했다.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: Codex 01a27854-a22c-7a02-9942-6fac0d1bf37d (Hilbert the 2nd), feature_reviewer, model inherit, reasoning high, onUnavailable inherit
+- Base: 87cf8c7eb5ed618408f3bb884a328da6ed8092f0
+- Pre-PR Reviewed Head: 4fbe440201cef447a563b9393d978da60f65f43a
+- Pre-PR Reviewed Tree: 5f5b4cdc54af43ded3f5ba8f769a0dddfea2a017
+- Evidence: 지정 문서와 변경 범위, 캐시·전환·입장 12개 테스트, 기준선 해시 17개와 최종 파일 해시 11개, 전환 40회 원시 표본을 확인했다. 벽돌 우승 시 전광판 NDC Y 1.583으로 편성 중 가려지는 문제, 이전 장면에 다음 경기 취소 안내가 붙는 문제, HTTP에서 ADR 링크가 재현 명령을 가리키는 문제를 지적했다.
+
+### 검수 후 수정 및 확인
+
+편성·취소와 다른 경기 모델을 준비하는 동안 마지막 우승 카메라 대신 정면 카메라를 사용한다. 표시 중인 경기 ID가 취소 대상일 때만 취소된 경기 화면으로 표기한다. 비교 HTML은 HTTP에서도 원래 D001 문서로 연결한다. 남은 검수 지적은 없다. 검수 대상 4fbe440 이후 이 변경은 1회 한도로 독립 재검수하지 않았다.
+
+로컬 빌드에서 [추가 확인 절차](artifacts/performance/probe/review.cjs.txt)를 review.cjs로 복원해 기존 fixture와 node "$S/review.cjs" full 로 실행했다. [두 경로의 결과](artifacts/performance/final/review.log)에서 우승 후 정면 복귀, [광고 표시](artifacts/standby.png), 다음 모델 보류 중 취소와 현재 경기 취소의 안내 구분, 동일 캔버스와 구독을 확인했다. HTTP 보고서와 ADR 응답 200. lint, typecheck, 경주 323개, 레이서 20개, 프로덕션 빌드를 다시 통과했다. 전환 40회의 성능 수치는 위 검수 전 구현에서 측정했고 수정한 예외 경로에는 적용하지 않는다.

@@ -1,0 +1,38 @@
+T03 로컬 재현
+
+저장소의 해당 작업 트리에서 실행한다. S는 이 스크립트와 fixture를 둔 외장 SSD 디렉터리, PW는 설치된 Playwright 패키지의 경로다. TMPDIR은 S로 설정한다. 원본 측정의 환경과 생성 방법은 environment.txt와 reproduce.txt에 있다. 새로 돌릴 때는 표본 덮어쓰기를 피하도록 별도 S에 필요한 스크립트와 기준 JSON, fixtures.json, 0~5.gz 및 0~5.json을 복사한다. 원본 벤치와 fixture의 SHA-256은 t03-original.sha256에 있다.
+
+export TMPDIR="$S"
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start --hostname 127.0.0.1 --port 3478
+
+다른 터미널에서 같은 변수와 작업 트리를 쓴다. 서버는 루프백만 사용한다. UI와 성능 측정은 분리한다.
+pnpm exec tsx --test tests/race-arena-entrance.test.ts
+pnpm lint
+pnpm typecheck
+pnpm test:race
+pnpm test:racers
+
+node "$S/t03-ui.cjs" full edge sustain webgl mid
+node "$S/motion.cjs"
+pnpm exec tsx "$S/motion-check.cjs" > "$S/motion-summary.json"
+node "$S/screens.cjs"
+node "$S/instant.cjs"
+
+t03-ui.cjs는 t02-ui.cjs의 출력 파일명 접두사만 바꾼 복사본이다. 처음 보이는 8명과 비출전자 지연은 별도 t03-priority 디렉터리에 원본 bench.cjs와 fixture 파일을 복사해 node "$S/t03-priority/bench.cjs" priority로 확인했다. priority의 표준 출력은 보류 해제 이후까지 센다. b.released 전의 b.parses 수와 b.frames에서 해당 명단 및 준비 해제를 확인한다. 기능 확인 중 일부 스위트와 다른 기능 확인은 병행했다. 비교 측정 중에는 추가 UI·테스트·빌드를 실행하지 않았다.
+
+node "$S/bench.cjs" final
+node "$S/summary.cjs" baseline final > "$S/comparison.json"
+node "$S/guard.cjs" > "$S/guard.log"
+node "$S/t03-summary.cjs" > "$S/t03-summary.json"
+node "$S/check-recordings.cjs" final > "$S/t03-recordings.log"
+node "$S/clips.cjs"
+
+비교 표본은 final-*.json에 있다. comparison.json의 coldDelta.firstMs와 warmDelta.validMs는 중앙값 차이, warmDelta.dt는 전체 프레임 p95 차이다. before-camera 디렉터리의 수치는 입장 초반 전광판이 잘려 구도를 고치기 전 자료로, 비교에서 제외한다. guard.cjs는 워밍업 포함 전환 48회의 빈 프레임·준비 문구·렌더러·컨텍스트·중복 요청과 파싱, 그리고 측정 40회의 동일 명단 복귀·속도를 검사한다. 첫 진입의 준비 문구와 빈 프레임은 별도 cold 데이터다.
+
+motion-*.json의 b.moves는 그리기 직후 시각(at), 조명 수(light), 무대 객체 수(stadium), 레이서별 월드 행렬(m), 보이는 이름표와 변환(labels), 지연 안내(notice)를 분리한다. 카운트다운·결과·이전 경기·오류에서 이름표만 숨기는 경우와 출발 지연 중 무대를 유지하며 모델과 이름표를 함께 숨기는 경우는 다르다. 지연 경계에서 고정 서버 샘플과 실제 복귀 행렬의 일치 여부는 motion-summary.json에 있다. 그리기 완료 시각 주변에서 가장 가까운 공통 표본을 찾은 값이므로 시계 지연의 독립 측정치는 아니다. 단위 테스트는 첫 자세·출발·다음 프레임을 시각 보정 없이 대조한다. 서버 응답은 실제 로컬 gzip과 JSON을 받아 -50/+500ms 목표에 맞춰 풀며 브라우저 타이머 오차는 b.deliveries에 남긴다.
+
+전체 뷰포트 PNG는 entrance-{arena,home}-{1280,390}-{winner,50,300,540,970,1600,4350}.png이다. 파일명 시간은 BETTING 수신 후 캡처 목표 ms다. 캡처 전후 실제 시각 범위는 t03-screens.log에 있다. motion-*/times.json은 performance.now와 같은 기준의 ms다. final-*-video/times.json은 CDP의 원래 초 단위 시각이다. CDP 녹화는 실제 화면 하단 87px이 잘리고 세로 화면 오른쪽에 여백이 있다. clips.cjs는 시간 순서로 모은 실제 JPEG 프레임에서 오른쪽 여백과 홀수 높이 한 줄만 제거하고 ffmpeg로 무음 60fps 미리보기를 만든다. 원본 프레임은 유지한다. 추가 계측을 끈 별도 녹화는 final-*-video 안에 있다.
+
+instant.cjs는 실제 제출 없이 5P 확정 버튼 활성화와 마감 뒤 비활성화를 검사한다. 첫 측정은 카드 클릭 후에도 정면 카메라 배율이 유지된다고 가정해 실패했다. 명단의 카드를 누르면 기존 추적 시점으로 바뀌어 해당 이름표 하나만 표시한다. 검사 기준을 추적 대상 이름, 모델 10개와 낙하 중 테니스공 월드 높이로 수정한 뒤 재실행했다. 첫 측정과 당시 검사 코드는 instant-initial에 남겼다. 입장과 관련 없는 관전 확인·응원 상태 요청은 로컬 응답을 사용한다. 실제 베팅 제출과 운영 API 쓰기는 하지 않는다.

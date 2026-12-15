@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const comparison=require('./comparison.json');
+for(const [k,r] of Object.entries(comparison)){
+ const summary={key:k,first:r.coldDelta.firstMs,valid:r.warmDelta.validMs,frame:r.warmDelta.dt,heap:r.warmDelta.heapMiB,peak:r.final.warm.heapMiB.max,heapDrops:r.final.heapDropsOver1MiB,geometry:r.final.warm.geometries,textures:r.final.warm.textures};
+ const {first,frame,valid}=summary;
+ console.log(JSON.stringify(summary));
+ const samples=require('./final-'+k+'-series.json');
+ assert(samples.b.sources===1&&samples.b.contexts.length===1&&samples.b.renderers.length===1);
+ assert(samples.rows.every(x=>x.prepMs+x.blank+x.renderers+x.repeatRequests+x.repeatParses+x.contexts===0));
+ assert(r.final.repeats.every(x=>x.geometries[0]===x.geometries[1]&&x.textures[0]===x.textures[1]));
+ if(first.percent< -10||frame.percent< -10||valid.percent<=0) {console.log('investigate',k);process.exitCode=1;}
+}

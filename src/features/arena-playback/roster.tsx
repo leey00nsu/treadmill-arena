@@ -58,7 +58,7 @@ function RosterTabs({ tabs, children }: { tabs: ArenaTabs; children: ReactNode }
   </PixelTabs>;
 }
 
-// The broadcast resets each round. The checkout and its pending request do not.
+// Keep checkout and its pending request mounted between races.
 export function ArenaPanels({ tabs, book, playing, live, children }: {
   tabs: ArenaTabs;
   book: BetBook;
@@ -69,7 +69,7 @@ export function ArenaPanels({ tabs, book, playing, live, children }: {
   const value = playing || tabs.value === "marquee" ? tabs.value : "history";
   const advertising = live && value === "marquee";
   return (
-    <PixelTabs className={playing ? styles.grid : undefined} value={value}
+    <PixelTabs className={styles.grid} value={value}
       onValueChange={next => tabs.select(next, !playing)}>
       {children}
       {live && !playing && <>
@@ -77,7 +77,7 @@ export function ArenaPanels({ tabs, book, playing, live, children }: {
           <PixelTab value="history">내역</PixelTab>
           <PixelTab value="marquee">전광판 광고</PixelTab>
         </PixelTabList>
-        <PixelTabContent value="history">
+        <PixelTabContent value="history" className={styles.bottom}>
           <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
         </PixelTabContent>
       </>}

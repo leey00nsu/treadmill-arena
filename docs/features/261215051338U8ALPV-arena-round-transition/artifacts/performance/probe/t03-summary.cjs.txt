@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict');
+const load=f=>require('./'+f+'.json');
+const report={scope:"T03 lifecycle. Local SSE/current, replay, audience and arena account fixtures. Smoke sessions can overlap. No production writes or comparative timing claims.",series:[],ui:[]};
+for(const route of ['arena','home']){
+ for(const w of [1280,390]){
+  const file='final-'+route+'-'+w+'-series';
+  const {version,rows,b}=load(file);
+  const valid=rows.slice(2).map(r=>r.validMs).sort((a,b)=>a-b);
+  assert.equal(valid.length,10);
+  for(const r of rows) assert.equal(r.blank+r.prepMs+r.renderers+r.contexts+r.repeatRequests+r.repeatParses,0);
+  assert.equal(b.sources,1);assert.equal(b.renderers.length,1);assert.equal(b.contexts.length,1);
+  report.series.push({file,version,warmups:2,measured:valid.length,validMedianMs:(valid[4]+valid[5])/2,valid,sources:b.sources});
+ }
+ for(const kind of ['full','edge','mid','webgl','sustain']){
+  const file='t03-'+route+'-'+kind;
+  const {version,b,checks,errors}=load(file);
+  const at=n=>checks.find(c=>c.name===n);
+  const row={file,version,sources:b.sources,peak:b.max,renderers:b.renderers.length,contexts:b.contexts.length,errors,stages:checks.map(x=>x.name)};
+  assert.equal(b.max,1);assert.equal(row.renderers,1);assert.equal(row.contexts,1);assert.deepEqual(errors,[]);
+  assert(!b.api.some(([_,p,method])=>method==='POST'&&p==='/api/bets'));
+  if(route==='home'){assert.equal(b.audio.length,0);assert(!b.api.some(([_,p])=>p==='/api/bets'));assert(checks.every(x=>x.blur==='blur(5px)'&&x.logo&&x.cta.length===1))}
+  if(kind==='full'){
+   row.resultMs=at('after15s').at-at('result').at;row.cancelMs=at('cancel15s').at-at('cancel').at;
+   row.waitMs=at('long').at-b.events.filter(e=>e[2]==='WAITING').at(-1)[0];
+   row.blankOrPrep=b.frames.filter(f=>f[1]>b.events[1][0]&&(!f[2]||f[3])).length;
+   assert.equal(row.blankOrPrep,0);assert(row.resultMs>=15000&&row.cancelMs>=15000&&row.waitMs>=10000);
+   assert(checks.every(x=>x.sameCanvas&&x.sources===1));assert.equal(b.stages.length,1);
+   assert.equal(at('late').labels.length,0);assert.equal(at('bet').labels.length,10);assert.equal(at('next').labels.length,8);
+   if(route==='arena'){
+    assert(at("bet").text.includes("5P 베팅 확정"));assert(at("closed").text.includes("베팅 마감"));assert(!at("next").text.includes("5P 베팅 확정"));
+    row.sound={};for(const file of ['winner.wav','go.wav','motor.wav','countdown.wav','gold-cartridge.mp3','win-brick.mp3'])row.sound[file]=b.audio.filter(a=>a[1]?.endsWith('/'+file)).length;
+    assert.equal(row.sound['winner.wav'],1);assert.equal(row.sound['go.wav'],1);
+   }
+  }
+  if(kind==='edge'){assert(checks.every(c=>c.sameCanvas));assert.equal(at('frozen').seats,0);assert.equal(at('resumed').seats,1);assert.equal(at('model').labels.length,0);assert.equal(at('replay').labels.length,0)}
+  if(kind==='sustain'){assert(checks.every(c=>c.sameCanvas&&c.reduced==='true'));if(route==='arena'){assert(at('private').labels.some(s=>s.includes('내 베팅')));assert(!at('privateCleared').labels.some(s=>s.includes('내 베팅')));assert(!at('swapped').labels.some(s=>s.includes('내 베팅')));assert.equal(b.ads.at(-1)[1],'이어지는 광고')}}
+  report.ui.push(row);
+ }
+}
+console.log(JSON.stringify(report,null,2));

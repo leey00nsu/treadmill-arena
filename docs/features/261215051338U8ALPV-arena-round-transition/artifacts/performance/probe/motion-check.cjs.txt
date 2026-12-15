@@ -1,0 +1,55 @@
+// pnpm exec tsx "$S/motion-check.cjs" > "$S/motion-summary.json"
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const src=require('node:module').createRequire(process.cwd()+'/src/index.js');
+const {decodeReplayGzip}=src('./shared/replay/decode-replay.ts');
+const {sampleReplay}=src('./shared/replay/interpolate.ts');
+const {Matrix4,Vector3,Quaternion}=src('three');
+const fixtures=require('./fixtures.json');
+async function fixture(i){
+ const replay=await decodeReplayGzip(fs.readFileSync(__dirname+'/'+i+'.gz'));
+ const falls=require('./'+i+'.json').falls;
+ return {replay,falls,events:fixtures[i].result.eliminations};
+}
+const max=v=>Math.max(...v);
+function compare(m,ms,{replay,falls,events}){
+ const {poses}=sampleReplay(replay,events,falls,Math.max(ms,0)/1000);
+ const delta=poses.map(({position,rotation},i)=>{
+  const matrix=new Matrix4().fromArray(m[replay.racerIds[i]]);
+  return [position.distanceTo(new Vector3().setFromMatrixPosition(matrix))*1000,
+   rotation.angleTo(new Quaternion().setFromRotationMatrix(matrix))*180/Math.PI];
+ });
+ return {ms,maxMm:max(delta.map(a=>a[0])),maxDegrees:max(delta.map(a=>a[1]))};
+}
+(async()=>{
+ const early=await fixture(1),late=await fixture(2);
+ const out={note:'First recovered draw after the hidden interval. at = performance.now after the WebGL scene render. Closest common replay sample in [draw - 16ms, draw + 2ms] at 0.05ms steps; this fit is not an independent measurement of clock latency. Negative time uses frame zero. Separate exact prestart and GO checks in entrance unit test.',samples:[]};
+ for(const k of ['arena-1280','arena-390','home-1280','home-390']){
+  const {b,marks}=require('./motion-'+k+'.json');
+  const rows=(a,z)=>b.moves.filter(x=>x.at>=a&&x.at<z);
+  const n=x=>Object.keys(x.m).length;
+  const entrance=rows(marks.enter,marks.late50-950);
+  const wait=entrance.filter(x=>n(x)===1);
+  const fresh=entrance.filter(x=>n(x)===10);
+  const post=b.api.filter(([t,p,method])=>t>=marks.enter&&t<marks.late50-950&&method!=='GET');
+  const item={key:k,receiptsMs:b.deliveries.map(([_,url,target,actual])=>({url,target,actual})),entranceFrames:entrance.length,priorWinner:wait.length,newRoster:fresh.length,noRacer:entrance.filter(x=>!n(x)).length,hiddenNamesDuringNewRoster:fresh.filter(x=>!x.labels.length).length,minLabels:Math.min(...fresh.map(x=>x.labels.length)),stageLost:b.moves.filter(x=>!x.shown||x.light!==3||!x.stadium).length,mutationRequestsDuringEntrance:post,late:[]};
+  assert(!post.length&&!item.noRacer&&!item.stageLost);
+  for(const [deadline,fixture,target] of [[marks.late50,early,-50],[marks.late500,late,500]]){
+   const around=rows(deadline-300,deadline+target+200);
+   const hidden=around.filter(x=>!n(x));
+   assert(hidden.length);
+   assert(hidden.every(x=>!x.labels.length&&x.notice));
+   const first=around.find(x=>x.at>hidden.at(-1).at&&n(x));
+   assert(first.labels.length&&!first.notice);
+   const drawMs=first.at-deadline;
+   let fit=compare(first.m,drawMs,fixture);
+   for(let d=-16;d<=2;d+=0.05){
+    const r=compare(first.m,drawMs+d,fixture);
+    if(r.maxMm<fit.maxMm)fit=r;
+   }
+   assert(fit.maxMm<1&&fit.maxDegrees<0.1);
+   item.late.push({target,hideFrom: hidden[0].at-deadline,hiddenDraws:hidden.length,drawMs,fit,restoredModels:n(first),restoredLabels:first.labels.length});
+  }
+  out.samples.push(item);
+ }
+ console.log(JSON.stringify(out,null,2));
+})()

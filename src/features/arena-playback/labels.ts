@@ -19,15 +19,18 @@ export function nameplates(root: HTMLElement) {
   let width = 0;
   let height = 0;
   let sizes: { w: number; h: number }[] = [];
-  const observer = new ResizeObserver(() => {
+  function measure() {
     width = root.clientWidth;
     height = root.clientHeight;
     sizes = tags.map(tag => ({ w: tag.offsetWidth, h: tag.offsetHeight }));
-  });
+  }
+  const observer = new ResizeObserver(measure);
   observer.observe(root);
   tags.forEach(tag => observer.observe(tag));
 
   function draw({ labels, view, rear }: RenderedFrame, effect?: EffectFrame, bubbles: readonly Rect[] = [], seats: readonly Rect[] = []) {
+    // A cache hit can reach RAF before the first resize notification.
+    if (!width || !height) measure();
     if (!width || !height) return;
     const hide = effect?.kind === "countdown" || view.mode === "winner";
     if (hide) {

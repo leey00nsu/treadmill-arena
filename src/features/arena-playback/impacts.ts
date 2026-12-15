@@ -127,6 +127,8 @@ export function createImpactLayer(host: HTMLElement) {
   return {
     canvas, draw,
     clear() {
+      eliminations = undefined;
+      quietUntil = 0;
       sparks = [];
       pulses = [];
       offset = 0;

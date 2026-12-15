@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { disposeMeshes } from "../../entities/racer/model";
 import type { MarqueeDisplay } from "../../shared/marquee";
 import { DEFAULT_MARQUEE } from "./marquee-board";
 import { seats } from "./seating";
@@ -142,54 +143,7 @@ function beltMap(width: number) {
   });
 }
 
-export function createStadium(scene: THREE.Scene, track: TrackSettings) {
-  const { widthMeters: width, lengthMeters: length } = track;
-  const deck = new THREE.Group();
-  const half = length / 2;
-  scene.add(deck);
-  const stands = new THREE.Group();
-  scene.add(stands);
-  const backdrop = new THREE.MeshBasicMaterial({ map: texture(1024, 320, wall) });
-  for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), backdrop);
-    wing.position.set(10 * side, 1.5, 0);
-    wing.rotation.y = -side * Math.PI / 2;
-    stands.add(wing);
-  }
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), backdrop);
-  end.position.set(0, 1.5, 12);
-  end.rotation.y = Math.PI;
-  stands.add(end);
-  const boardMap = texture(1280, 240, ctx => drawMarquee(ctx, null));
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 3.6), new THREE.MeshBasicMaterial({ map: boardMap }));
-  board.position.set(0, 5.65, 9);
-  board.rotation.y = Math.PI;
-  stands.add(board);
-
-  const tiles = texture(128, 128, ctx => {
-    ctx.fillStyle = "#100e10";
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = "#19181d";
-    ctx.fillRect(1, 1, 126, 126);
-    ctx.fillStyle = "#383438";
-    for (const x of [5, 120]) for (const y of [5, 120]) ctx.fillRect(x, y, 3, 3);
-  });
-  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
-  tiles.repeat.set(24, 24);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshLambertMaterial({ map: tiles }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = FLOOR_Y_METERS;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  const belt = beltMap(width);
-  belt.wrapT = THREE.RepeatWrapping;
-  belt.repeat.y = length / 2;
-  const surface = new THREE.Mesh(new THREE.PlaneGeometry(width, length), new THREE.MeshLambertMaterial({ map: belt }));
-  surface.rotation.x = -Math.PI / 2;
-  surface.receiveShadow = true;
-  deck.add(surface);
-
+function blockBatch(parent: THREE.Group) {
   // 수백 개의 프레임, 볼트와 발광부를 재질별로 한 번에 그린다.
   const blocks: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
   function box(w: number, h: number, d: number, x: number, y: number, z: number, color: number) {
@@ -197,7 +151,7 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
     blocks.push({ matrix, color: new THREE.Color(color) });
     return blocks.length - 1;
   }
-  function batch(material: THREE.Material, parent = deck) {
+  function batch(material: THREE.Material) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, blocks.length);
     blocks.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
@@ -207,45 +161,21 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
     parent.add(mesh);
     return mesh;
   }
-  // Local axes run across the bank and away from the track. The cushion top
-  // is the exact foot of the billboard, with a stepped riser down to the floor.
-  for (const { x, y, z, side, row, pitch } of seats) {
-    function block(w: number, h: number, d: number, u: number, v: number, back: number, color: number) {
-      if (side) box(d, h, w, x + side * back, y + v, z + u, color);
-      else box(w, h, d, x + u, y + v, z + back, color);
-    }
-    const depth = side ? 1.6 : 1.45;
-    const rise = y - FLOOR_Y_METERS - 0.23;
-    block(pitch, rise, depth, 0, -0.23 - rise / 2, 0.1, 0x14131a);
-    block(pitch, 0.13, depth, 0, -0.29, 0.1, 0x37343e);
-    block(1.02, 0.23, 0.82, 0, -0.115, 0, 0x451c23);
-    block(1.02, 0.12, 0.82, 0, -0.06, 0, 0x983133);
-    block(0.94, 0.52, 0.16, 0, 0.17, 0.46, 0x702630);
-    block(0.82, 0.09, 0.16, 0, 0.475, 0.46, 0xbf493a);
-    for (const sign of [-1, 1]) block(0.1, 0.26, 0.66, sign * 0.51, -0.06, 0, 0x312f38);
-    const face = 0.09 - depth / 2;
-    block(pitch - 0.05, 0.38, 0.05, 0, -0.59, face, 0x37313a);
-    block(pitch - 0.08, 0.065, 0.07, 0, -0.43, face, row ? 0xd86445 : 0xffb75a);
-    if (!row) {
-      block(pitch - 0.12, 0.1, 0.07, 0, -0.72, face, 0x1b1920);
-      for (let i = -1; i <= 1; i++) block(0.13, 0.1, 0.08, i * 0.21, -0.59, face, 0xe6cfa6);
-    }
-  }
-  for (const sign of [-1, 1]) {
-    // Access stairs between the two banks, with amber tread edges.
-    for (let i = 0; i < 11; i++) {
-      const h = 0.75 + i * 0.43;
-      const z = 7.95 + i * 0.34;
-      box(1.32, h, 0.34, sign * 7.65, FLOOR_Y_METERS + h / 2, z, 0x36303a);
-      box(1.16, 0.055, 0.1, sign * 7.65, FLOOR_Y_METERS + h, z - 0.13, 0xe09e58);
-    }
-    box(0.2, 3, 0.24, sign * 2.21, 2.62, 11.75, 0x52454b);
-    box(0.08, 0.14, 11.7, sign * 6.37, -2.4, 1.75, 0xd64c33);
-  }
-  box(13.8, 0.14, 0.08, 0, -2.4, 8.28, 0xd64c33);
-  batch(new THREE.MeshLambertMaterial(), stands);
-  // Omit the banks in the rear inset and when a follow camera crosses a stand.
-  stands.traverse(object => object.layers.set(1));
+  return { box, batch };
+}
+
+function createDeck(track: TrackSettings) {
+  const { widthMeters: width, lengthMeters: length } = track;
+  const deck = new THREE.Group();
+  const half = length / 2;
+  const { box, batch } = blockBatch(deck);
+  const belt = beltMap(width);
+  belt.wrapT = THREE.RepeatWrapping;
+  belt.repeat.y = length / 2;
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(width, length), new THREE.MeshLambertMaterial({ map: belt }));
+  surface.rotation.x = -Math.PI / 2;
+  surface.receiveShadow = true;
+  deck.add(surface);
 
   box(width, 0.25, length, 0, -0.13, 0, 0x29272c);
   box(width, LIP_HEIGHT_METERS, LIP_DEPTH_METERS, 0, LIP_HEIGHT_METERS / 2, -half - LIP_DEPTH_METERS / 2, 0xffae38);
@@ -303,8 +233,107 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   const white = new THREE.Color(0xfffee2);
   const base = new THREE.Color();
   let previous = -1;
+  function update(incline: number, distance: number, speed: number) {
+    deck.rotation.x = -THREE.MathUtils.degToRad(incline);
+    belt.offset.y = -distance / 2;
+    const step = Math.floor(distance * 12 / length);
+    if (previous === step) return;
+    previous = step;
+    base.lerpColors(orange, gold, Math.min(1, speed / track.regulationMaxSpeedMetersPerSecond));
+    lamps.forEach((index, i) => leds.setColorAt(index, (i + step) % 6 === 0 ? white : base));
+    leds.instanceColor!.needsUpdate = true;
+  }
+  return { deck, update };
+}
+
+export function createStadium(scene: THREE.Scene, track: TrackSettings) {
+  let current = createDeck(track);
+  scene.add(current.deck);
+  function replace(next: TrackSettings) {
+    const previous = current.deck;
+    current = createDeck(next);
+    scene.add(current.deck);
+    previous.removeFromParent();
+    disposeMeshes(previous);
+  }
+  const stands = new THREE.Group();
+  scene.add(stands);
+  const backdrop = new THREE.MeshBasicMaterial({ map: texture(1024, 320, wall) });
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), backdrop);
+    wing.position.set(10 * side, 1.5, 0);
+    wing.rotation.y = -side * Math.PI / 2;
+    stands.add(wing);
+  }
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), backdrop);
+  end.position.set(0, 1.5, 12);
+  end.rotation.y = Math.PI;
+  stands.add(end);
+  const boardMap = texture(1280, 240, ctx => drawMarquee(ctx, null));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 3.6), new THREE.MeshBasicMaterial({ map: boardMap }));
+  board.position.set(0, 5.65, 9);
+  board.rotation.y = Math.PI;
+  stands.add(board);
+
+  const tiles = texture(128, 128, ctx => {
+    ctx.fillStyle = "#100e10";
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = "#19181d";
+    ctx.fillRect(1, 1, 126, 126);
+    ctx.fillStyle = "#383438";
+    for (const x of [5, 120]) for (const y of [5, 120]) ctx.fillRect(x, y, 3, 3);
+  });
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+  tiles.repeat.set(24, 24);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshLambertMaterial({ map: tiles }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = FLOOR_Y_METERS;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  const { box, batch } = blockBatch(stands);
+  // Local axes run across the bank and away from the track. The cushion top
+  // is the exact foot of the billboard, with a stepped riser down to the floor.
+  for (const { x, y, z, side, row, pitch } of seats) {
+    function block(w: number, h: number, d: number, u: number, v: number, back: number, color: number) {
+      if (side) box(d, h, w, x + side * back, y + v, z + u, color);
+      else box(w, h, d, x + u, y + v, z + back, color);
+    }
+    const depth = side ? 1.6 : 1.45;
+    const rise = y - FLOOR_Y_METERS - 0.23;
+    block(pitch, rise, depth, 0, -0.23 - rise / 2, 0.1, 0x14131a);
+    block(pitch, 0.13, depth, 0, -0.29, 0.1, 0x37343e);
+    block(1.02, 0.23, 0.82, 0, -0.115, 0, 0x451c23);
+    block(1.02, 0.12, 0.82, 0, -0.06, 0, 0x983133);
+    block(0.94, 0.52, 0.16, 0, 0.17, 0.46, 0x702630);
+    block(0.82, 0.09, 0.16, 0, 0.475, 0.46, 0xbf493a);
+    for (const sign of [-1, 1]) block(0.1, 0.26, 0.66, sign * 0.51, -0.06, 0, 0x312f38);
+    const face = 0.09 - depth / 2;
+    block(pitch - 0.05, 0.38, 0.05, 0, -0.59, face, 0x37313a);
+    block(pitch - 0.08, 0.065, 0.07, 0, -0.43, face, row ? 0xd86445 : 0xffb75a);
+    if (!row) {
+      block(pitch - 0.12, 0.1, 0.07, 0, -0.72, face, 0x1b1920);
+      for (let i = -1; i <= 1; i++) block(0.13, 0.1, 0.08, i * 0.21, -0.59, face, 0xe6cfa6);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    // Access stairs between the two banks, with amber tread edges.
+    for (let i = 0; i < 11; i++) {
+      const h = 0.75 + i * 0.43;
+      const z = 7.95 + i * 0.34;
+      box(1.32, h, 0.34, sign * 7.65, FLOOR_Y_METERS + h / 2, z, 0x36303a);
+      box(1.16, 0.055, 0.1, sign * 7.65, FLOOR_Y_METERS + h, z - 0.13, 0xe09e58);
+    }
+    box(0.2, 3, 0.24, sign * 2.21, 2.62, 11.75, 0x52454b);
+    box(0.08, 0.14, 11.7, sign * 6.37, -2.4, 1.75, 0xd64c33);
+  }
+  box(13.8, 0.14, 0.08, 0, -2.4, 8.28, 0xd64c33);
+  batch(new THREE.MeshLambertMaterial());
+  // Omit the banks in the rear inset and when a follow camera crosses a stand.
+  stands.traverse(object => object.layers.set(1));
+
   let shown: MarqueeDisplay | null = null;
-  return (incline: number, distance: number, speed: number, ad: MarqueeDisplay | null, camera: THREE.Camera) => {
+  function update(incline: number, distance: number, speed: number, ad: MarqueeDisplay | null, camera: THREE.Camera) {
     // The belt can be stationary for the entire advertising interval.
     if (ad?.message !== shown?.message || ad?.nickname !== shown?.nickname || ad?.title !== shown?.title) {
       drawMarquee(boardMap.image.getContext("2d")!, ad);
@@ -312,14 +341,8 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
       shown = ad;
     }
     board.scale.x = signWidth(camera);
-    deck.rotation.x = -THREE.MathUtils.degToRad(incline);
-    belt.offset.y = -distance / 2;
-    const step = Math.floor(distance * 12 / length);
-    if (previous === step) return board;
-    previous = step;
-    base.lerpColors(orange, gold, Math.min(1, speed / track.regulationMaxSpeedMetersPerSecond));
-    lamps.forEach((index, i) => leds.setColorAt(index, (i + step) % 6 === 0 ? white : base));
-    leds.instanceColor!.needsUpdate = true;
+    current.update(incline, distance, speed);
     return board;
-  };
+  }
+  return Object.assign(update, { replace });
 }
