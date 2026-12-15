@@ -868,9 +868,43 @@ test("같은 라운드의 배포 변경은 최초 조회와 SSE 순서에 반영
   assert.equal((await (await feed.current()).json()).status, "RESULT");
   const switching = { phase: "SWITCHING", version: "v1" } as const;
   await feed.poll({ ...at(101_000, finished), runtime: switching });
-  assert.deepEqual((await event(reader, "1.6")).runtime, switching);
+  const terminal = await bytes(reader);
+  assert.equal(terminal, "id: 1.6\nevent: race\ndata: " + JSON.stringify(await (await feed.current()).json()) +
+    '\n\nevent: handoff\ndata: {"waiting":true}\n\n');
+  assert.deepEqual(JSON.parse(terminal.split("data: ")[1].split("\n")[0]).runtime, switching);
+  assert.equal((await reader.read()).done, true);
+  assert.equal((await feed.overview()).viewerCount, 0);
+  const reads = feed.reads();
   await feed.poll({ ...at(102_000, finished), runtime: { ...active, version: "v2" } });
-  assert.deepEqual((await event(reader, "1.6")).runtime, { phase: "ACTIVE", version: "v2" });
+  assert.equal(feed.reads(), reads);
+  assert.deepEqual(notices, ["ENTER"]);
+});
+
+test("중계 진입과 첫 조회 사이의 전환은 대기만 보내고 관중·구제·인증을 시작하지 않는다", async t => {
+  const feed = fixture(t, async () => []);
+  let observations = 0;
+  let logins = 0;
+  const subscribe = () => feed.events(request(), async () => { observations++; }, async () => { logins++; return null; });
+  const runtime = { phase: "SWITCHING", version: "v1" } as const;
+  feed.set({ ...at(-1000), runtime });
+  const waiting = await subscribe();
+  assert.equal(waiting.status, 200);
+  assert.equal(await waiting.text(), 'event: handoff\ndata: {"waiting":true}\n\n');
+  assert.equal((await feed.overview()).viewerCount, 0);
+  assert.deepEqual([observations, logins], [0, 0]);
+
+  feed.set({ ...at(-900), runtime: { phase: "ACTIVE", version: "v1" } });
+  const reader = (await subscribe()).body!.getReader();
+  t.after(() => reader.cancel());
+  assert.equal(frames(await bytes(reader), "audience-self").length, 1);
+  assert.deepEqual([observations, logins], [1, 1]);
+  assert.equal((await feed.overview()).viewerCount, 1);
+  // A poll may skip SWITCHING. The old observer must never join the next round.
+  await feed.poll({ ...at(100_000, next), runtime: { phase: "ACTIVE", version: "v2" } });
+  assert.equal(await bytes(reader), 'event: handoff\ndata: {"waiting":true}\n\n');
+  assert.equal((await reader.read()).done, true);
+  assert.deepEqual([observations, logins], [1, 1]);
+  assert.equal((await feed.overview()).viewerCount, 0);
 });
 
 test("교체 대기 중 취소 결과는 환급이 늦어져도 유지하고 이미 끝난 경기는 되살리지 않는다", () => {

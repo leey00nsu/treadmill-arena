@@ -1,0 +1,390 @@
+격리 실행 direct-c9376bd2fc4ffe87
+활성 1 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.7864c3a3-674c-4906-baf8-4db50736ab47
+DB 공개 확인 → 마감 (초) {
+  round: 1,
+  gen: 1,
+  confirmed: 2026-12-15T02:45:11.953Z,
+  created: 2026-12-15T02:45:12.028Z,
+  deadline: 2026-12-15T02:46:12.028Z,
+  duration: 60,
+  fromConfirmation: 60.075
+}
+활성 1 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.7864c3a3-674c-4906-baf8-4db50736ab47
+활성 1 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.7864c3a3-674c-4906-baf8-4db50736ab47
+HTTP/1.1 initial + 5 events (ms) 11 [ 219, 245, 62, 101, 141 ]
+HTTP/1.1 initial + 5 events (ms) 13 [ 219, 245, 62, 102, 141 ]
+HTTP/1.1 initial + 5 events (ms) 1721 [ 1920, 1946, 1763, 1804, 1842 ]
+Chrome TMP/arena-spectators-fuCd6Y
+round 1 files 10 replay db6075d7d1be03869a2a1bc5bde17082eee882f89c4a2a7970c6ead38d792a3b
+활성 4 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.e66a1e58-e66c-446d-b8a3-574feeeb19e4
+SSE 200 previous + pending, first handoff ms 35
+서버 결과·취소 → 인계 {
+  end: 2026-12-15T02:45:41.975Z,
+  switched: 2026-12-15T02:45:59.138Z,
+  elapsed: 17.163
+}
+인계 중 양쪽 동시 조회 6/6
+Chrome 표시 home-1440 { result: 8278, waiting: 24539.299999952316, ms: 16261.299999952316 }
+Chrome 표시 arena-1440 { result: 7887, waiting: 24145.400000095367, ms: 16258.400000095367 }
+Chrome 표시 home-390 { result: 7550.699999928474, waiting: 23814.199999928474, ms: 16263.5 }
+Chrome 표시 arena-390 {
+  result: 7098.100000023842,
+  waiting: 23366.700000047684,
+  ms: 16268.600000023842
+}
+확인 대기 { age: 29.040993, gen: 4, warning: null, confirmed: null, races: 1 }
+확인 대기 { age: 30.307155, gen: 4, warning: 30.243, confirmed: null, races: 1 }
+활성 4 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.e66a1e58-e66c-446d-b8a3-574feeeb19e4
+확인 대기 { age: 42.077554, gen: 4, warning: 30.243, confirmed: null, races: 1 }
+Chrome 대기 → 지연 ms 30006.600000023842
+Chrome 대기 → 지연 ms 30011.299999952316
+Chrome 대기 → 지연 ms 30006.299999952316
+Chrome 대기 → 지연 ms 30009.600000023842
+DB 공개 확인 → 마감 (초) {
+  round: 2,
+  gen: 4,
+  confirmed: 2026-12-15T02:46:42.990Z,
+  created: 2026-12-15T02:46:43.102Z,
+  deadline: 2026-12-15T02:47:43.102Z,
+  duration: 60,
+  fromConfirmation: 60.112
+}
+SSE EOF → matching race ms 43945 first sample remaining ms 59842
+Chrome {
+  name: 'home-1440',
+  documents: 1,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-1440',
+  documents: 1,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'home-390',
+  documents: 1,
+  streams: 5,
+  open: 1,
+  statuses: [ 200, 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-390',
+  documents: 1,
+  streams: 5,
+  open: 1,
+  statuses: [ 200, 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'new /',
+  documents: 2,
+  streams: 1,
+  open: 1,
+  statuses: [ 200 ],
+  failures: []
+}
+Chrome {
+  name: 'new /arena',
+  documents: 2,
+  streams: 1,
+  open: 1,
+  statuses: [ 200 ],
+  failures: []
+}
+Chrome 신규 입장 문서 [ [ 200, 200 ], [ 200, 200 ] ] 교체 후 영수증 10P, 잔액 40P
+Chrome TMP/arena-spectators-CJbeGc
+활성 5 direct.7afdd396030ec9e09a664259154d54a8795a04f3.de744772-31e0-40be-8a3b-5b9345b6cedf
+SSE 200 previous + pending, first handoff ms 97
+서버 결과·취소 → 인계 {
+  end: 2026-12-15T02:47:01.888Z,
+  switched: 2026-12-15T02:47:17.311Z,
+  elapsed: 15.423
+}
+Chrome 표시 home-1440 {
+  result: 6503.100000023842,
+  waiting: 22078.800000071526,
+  ms: 15575.700000047684
+}
+Chrome 표시 arena-1440 {
+  result: 6095.200000047684,
+  waiting: 21657.800000071526,
+  ms: 15562.600000023842
+}
+Chrome 표시 home-390 { result: 5479.5, waiting: 21054.900000095367, ms: 15575.400000095367 }
+Chrome 표시 arena-390 {
+  result: 4163.899999976158,
+  waiting: 19729.100000023842,
+  ms: 15565.200000047684
+}
+DB 공개 확인 → 마감 (초) {
+  round: 3,
+  gen: 5,
+  confirmed: 2026-12-15T02:47:22.461Z,
+  created: 2026-12-15T02:47:22.486Z,
+  deadline: 2026-12-15T02:48:22.486Z,
+  duration: 60,
+  fromConfirmation: 60.025
+}
+SSE EOF → matching race ms 5177 first sample remaining ms 59838
+Chrome {
+  name: 'home-1440',
+  documents: 2,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-1440',
+  documents: 2,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'home-390',
+  documents: 2,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-390',
+  documents: 2,
+  streams: 4,
+  open: 1,
+  statuses: [ 200, 200, 200, 200 ],
+  failures: []
+}
+round 1 files 10 replay db6075d7d1be03869a2a1bc5bde17082eee882f89c4a2a7970c6ead38d792a3b
+활성 5 direct.7afdd396030ec9e09a664259154d54a8795a04f3.de744772-31e0-40be-8a3b-5b9345b6cedf
+활성 5 direct.7afdd396030ec9e09a664259154d54a8795a04f3.de744772-31e0-40be-8a3b-5b9345b6cedf
+Chrome TMP/arena-spectators-MQFvcL
+활성 6 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.ff30c756-e6cb-47f8-b6a9-bd4a4ed3dd78
+SIGKILL → A routing ms 3325
+Chrome {
+  name: 'home-1440',
+  documents: 2,
+  streams: 5,
+  open: 1,
+  statuses: [
+    200,
+    'net::ERR_EMPTY_RESPONSE',
+    'net::ERR_EMPTY_RESPONSE',
+    200,
+    200
+  ],
+  failures: [
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 1060 },
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 3079 }
+  ]
+}
+Chrome {
+  name: 'arena-1440',
+  documents: 2,
+  streams: 5,
+  open: 1,
+  statuses: [
+    200,
+    'net::ERR_EMPTY_RESPONSE',
+    'net::ERR_EMPTY_RESPONSE',
+    200,
+    200
+  ],
+  failures: [
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 1054 },
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 3078 }
+  ]
+}
+Chrome {
+  name: 'home-390',
+  documents: 2,
+  streams: 5,
+  open: 1,
+  statuses: [
+    200,
+    'net::ERR_EMPTY_RESPONSE',
+    'net::ERR_EMPTY_RESPONSE',
+    200,
+    200
+  ],
+  failures: [
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 1055 },
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 3074 }
+  ]
+}
+Chrome {
+  name: 'arena-390',
+  documents: 2,
+  streams: 5,
+  open: 1,
+  statuses: [
+    200,
+    'net::ERR_EMPTY_RESPONSE',
+    'net::ERR_EMPTY_RESPONSE',
+    200,
+    200
+  ],
+  failures: [
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 1059 },
+    { status: 'net::ERR_EMPTY_RESPONSE', ms: 3071 }
+  ]
+}
+round 1 files 10 replay db6075d7d1be03869a2a1bc5bde17082eee882f89c4a2a7970c6ead38d792a3b
+활성 6 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.ff30c756-e6cb-47f8-b6a9-bd4a4ed3dd78
+활성 6 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.ff30c756-e6cb-47f8-b6a9-bd4a4ed3dd78
+Chrome TMP/arena-spectators-T0pmNe
+활성 7 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.ff30c756-e6cb-47f8-b6a9-bd4a4ed3dd78
+DB 공개 확인 → 마감 (초) {
+  round: 4,
+  gen: 7,
+  confirmed: 2026-12-15T02:48:32.848Z,
+  created: 2026-12-15T02:48:32.919Z,
+  deadline: 2026-12-15T02:49:32.919Z,
+  duration: 60,
+  fromConfirmation: 60.071
+}
+Chrome {
+  name: 'home-1440',
+  documents: 1,
+  streams: 3,
+  open: 1,
+  statuses: [ 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-1440',
+  documents: 1,
+  streams: 3,
+  open: 1,
+  statuses: [ 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'home-390',
+  documents: 1,
+  streams: 3,
+  open: 1,
+  statuses: [ 200, 200, 200 ],
+  failures: []
+}
+Chrome {
+  name: 'arena-390',
+  documents: 1,
+  streams: 3,
+  open: 1,
+  statuses: [ 200, 200, 200 ],
+  failures: []
+}
+Chrome TMP/arena-spectators-y6XZsY
+활성 8 direct.7afdd396030ec9e09a664259154d54a8795a04f3.b8c6bb56-e17f-4053-b3fb-33ed4d24bc97
+SSE 200 previous + pending, first handoff ms 120
+서버 결과·취소 → 인계 {
+  end: 2026-12-15T02:48:58.498Z,
+  switched: 2026-12-15T02:49:15.325Z,
+  elapsed: 16.827
+}
+Chrome 표시 home-1440 {
+  result: 3807.2000000476837,
+  waiting: 20599.900000095367,
+  ms: 16792.700000047684
+}
+Chrome 표시 arena-1440 {
+  result: 3618.899999976158,
+  waiting: 20403.800000071526,
+  ms: 16784.900000095367
+}
+Chrome 표시 home-390 { result: 3357, waiting: 20149.200000047684, ms: 16792.200000047684 }
+Chrome 표시 arena-390 { result: 3020.1999999284744, waiting: 19805.199999928474, ms: 16785 }
+SQL ranks, balances, ledger references, achievements, golden broadcast and cancellation OK
+활성 9 direct.9854f7f5a1cee496aa40b667f271e8f7644e4350.ff30c756-e6cb-47f8-b6a9-bd4a4ed3dd78
+runner unavailable → A routing ms 29402
+DB 공개 확인 → 마감 (초) {
+  round: 5,
+  gen: 9,
+  confirmed: 2026-12-15T02:49:53.533Z,
+  created: 2026-12-15T02:49:53.640Z,
+  deadline: 2026-12-15T02:50:53.640Z,
+  duration: 60,
+  fromConfirmation: 60.107
+}
+Chrome {
+  name: 'home-1440',
+  documents: 1,
+  streams: 8,
+  open: 1,
+  statuses: [
+    200, 200, 503,
+    503, 503, 200,
+    200, 200
+  ],
+  failures: [
+    { status: 503, ms: 2101 },
+    { status: 503, ms: 6133 },
+    { status: 503, ms: 14156 }
+  ]
+}
+Chrome {
+  name: 'arena-1440',
+  documents: 1,
+  streams: 7,
+  open: 1,
+  statuses: [
+    200, 200, 503,
+    503, 503, 200,
+    200
+  ],
+  failures: [
+    { status: 503, ms: 2104 },
+    { status: 503, ms: 6134 },
+    { status: 503, ms: 14151 }
+  ]
+}
+Chrome {
+  name: 'home-390',
+  documents: 1,
+  streams: 7,
+  open: 1,
+  statuses: [
+    200, 200, 503,
+    503, 503, 200,
+    200
+  ],
+  failures: [
+    { status: 503, ms: 2108 },
+    { status: 503, ms: 6135 },
+    { status: 503, ms: 14156 }
+  ]
+}
+Chrome {
+  name: 'arena-390',
+  documents: 1,
+  streams: 7,
+  open: 1,
+  statuses: [
+    200, 200, 503,
+    503, 503, 200,
+    200
+  ],
+  failures: [
+    { status: 503, ms: 2104 },
+    { status: 503, ms: 6132 },
+    { status: 503, ms: 14155 }
+  ]
+}
+24h expiry: first removed, second preserved, totals and ledger identical
+활성 실행기 정지 후 원복 세대의 재확인, 원장 일치와 쓰기 재개
+Chrome 청크 누락 자동 갱신 1회, 숨김 복귀, 저장 차단 POST 0
+Chrome ALL-IN 40P 자동 POST 0, 수동 1회, 영수증·차감 각 1, GET 5
+Chrome 계정 교체 및 마감 후 재시도 없음
+직접 빌드 인계·복구, SSE, 원장, 재생 파일 검증 완료
+격리 자원 정리 완료 direct-c9376bd2fc4ffe87

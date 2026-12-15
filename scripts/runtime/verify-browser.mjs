@@ -17,7 +17,42 @@ export async function spectators(lab, account) {
   ] });
   const tabs = [];
   const arrivals = [];
-  let recovered;
+  let recovered, receiptReleased = false, placed = false;
+  // Retain the boundary outside the document even when a new build reloads.
+  const cues = new WeakMap();
+  function observe(page, name) {
+    cues.set(page, { switched: false, effects: 0, replays: 0 });
+    const tab = { page, name, documents: 0, statuses: [], posts: [], reads: [], streams: 0, ready: 0, events: [] };
+    const attempts = new WeakMap();
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (request.resourceType() === "document") tab.documents++;
+      if (request.method() === "POST" && /^\/api\/(bets|wallet|marquee|races\/cheers)(\/|$)/.test(path)) {
+        // Both lookup endpoints use POST for a read. Count them separately
+        // so even a repeated lookup after the switch is observable.
+        if (path === "/api/races/cheers/status" || path === "/api/marquee/status") tab.reads.push(path);
+        else tab.posts.push(path);
+      }
+      if (path === "/api/races/events") {
+        tab.streams++;
+        const attempt = { at: performance.now() };
+        tab.events.push(attempt);
+        attempts.set(request, attempt);
+      }
+      if (path === "/api/runtime/ready") tab.ready++;
+    });
+    page.on("response", response => {
+      if (response.request().resourceType() === "document") tab.statuses.push(response.status());
+      const attempt = attempts.get(response.request());
+      if (attempt) attempt.status = response.status();
+    });
+    page.on("requestfailed", request => {
+      const attempt = attempts.get(request);
+      // Closing an admitted EventSource also emits requestfailed in Chrome.
+      if (attempt && !attempt.status) attempt.status = request.failure()?.errorText;
+    });
+    return tab;
+  }
   const each = work => Promise.all(tabs.map(work));
   try {
     for (const width of [1440, 390]) {
@@ -27,32 +62,66 @@ export async function spectators(lab, account) {
         await context.route("**/*", route => new URL(route.request().url()).origin === lab.proxy
           ? route.continue() : route.abort());
         if (loggedIn) await context.addCookies(account.cookies);
+        await context.exposeBinding("recordCue", ({ page }, kind) => {
+          const stats = cues.get(page);
+          if (!stats) return;
+          if (kind === "switch") stats.switched = true;
+          if (kind === "effect") stats.effects++;
+          if (stats.switched && (kind === "effect" || kind === "notification")) stats.replays++;
+        });
         await context.addInitScript(() => {
-          const times = window.handoffTimes = {};
+          const times = window.handoffTimes = { peak: 0 };
+          // A real click in the betting tab enables effects. Keep music and
+          // announcements off so new-round audio cannot mask an old cue.
+          localStorage.setItem("treadmill-arena.audio.v1", JSON.stringify({
+            muted: false, effects: 40, crowd: 40, announcer: 0, bgm: 0,
+          }));
+          const start = AudioBufferSourceNode.prototype.start;
+          AudioBufferSourceNode.prototype.start = function (...args) {
+            void window.recordCue("effect");
+            return start.apply(this, args);
+          };
+          const sources = [];
+          window.openFeeds = () => sources.filter(({ source }) => source.readyState !== EventSource.CLOSED)
+            .map(({ data }) => data);
+          window.EventSource = class extends EventSource {
+            constructor(...args) {
+              super(...args);
+              const data = { cheers: 0, seats: 0 };
+              sources.push({ source: this, data });
+              this.addEventListener("race", event => {
+                const race = JSON.parse(event.data);
+                if (race.runtime.phase === "SWITCHING") {
+                  times.switching ??= performance.now();
+                  void window.recordCue("switch");
+                }
+                data.race = [race.raceId, race.runtime.version, race.bettingEndsAt, race.totalBetPool];
+              });
+              this.addEventListener("audience-self", event => {
+                data.key = JSON.parse(event.data).key;
+                data.seats++;
+                times.peak = Math.max(times.peak, window.openFeeds().filter(feed => feed.key).length);
+              });
+              this.addEventListener("metrics", event => { data.viewers = JSON.parse(event.data).viewerCount; });
+              this.addEventListener("marquee", () => { data.sign = true; });
+              this.addEventListener("cheer", () => { data.cheers++; });
+              this.addEventListener("handoff", () => { data.waiting = true; });
+            }
+          };
           new MutationObserver(() => {
-            if (!times.result && document.querySelector("p[role=status]") &&
-                [...document.querySelectorAll("p[role=status]")].some(p => p.textContent.includes("결과 안내 후 업데이트합니다."))) {
-              times.result = performance.now();
+            if (!times.result && [...document.querySelectorAll("h2")].some(h =>
+              /^(공식 결과|경기 취소)/.test(h.textContent))) times.result = performance.now();
+            if (document.querySelector('[data-golden-bubble], [aria-label="업적 알림"] > *')) {
+              void window.recordCue("notification");
             }
-            if (times.result && !times.handoff &&
-                [...document.querySelectorAll("h2")].some(h => h.textContent === "경기장 업데이트 중")) {
-              times.handoff = performance.now();
-            }
-          }).observe(document, { childList: true, subtree: true, characterData: true });
+            const phase = document.querySelector("[data-handoff]")?.dataset.handoff;
+            if (phase) times[phase] ??= performance.now();
+          }).observe(document, { childList: true, subtree: true, characterData: true,
+            attributes: true, attributeFilter: ["data-handoff"] });
         });
         const page = await context.newPage();
         const name = (path === "/" ? "home" : "arena") + "-" + width;
-        const tab = { page, name, documents: 0, posts: [], streams: 0, ready: 0 };
-        tabs.push(tab);
-        page.on("request", request => {
-          const url = new URL(request.url());
-          if (request.resourceType() === "document") tab.documents++;
-          if (request.method() === "POST" && /^\/api\/(bets|wallet|marquee|races\/cheers)$/.test(url.pathname)) {
-            tab.posts.push(url.pathname);
-          }
-          if (url.pathname === "/api/races/events") tab.streams++;
-          if (url.pathname === "/api/runtime/ready") tab.ready++;
-        });
+        tabs.push(observe(page, name));
         page.setDefaultTimeout(15000);
         await page.goto(lab.proxy + path, { waitUntil: "domcontentloaded" });
         assert.equal(await page.evaluate(async () => (await fetch("/api/bets")).status), loggedIn ? 200 : 401);
@@ -64,20 +133,46 @@ export async function spectators(lab, account) {
     }));
     return {
       count: tabs.length, notice, capture, close: () => browser.close(),
-      async displayed() {
-        await notice("경기장 업데이트 중");
-        await each(async ({ page, name }) => {
-          const { result, handoff } = await page.evaluate(() => window.handoffTimes);
-          console.log("Chrome 표시", name, { result, handoff, ms: handoff - result });
-          assert.ok(handoff - result >= 15000);
+      async displayed(cancelled = false) {
+        await each(async ({ page, name, documents }) => {
+          await page.locator('[data-handoff="waiting"]').waitFor();
+          const { result, waiting, peak } = await page.evaluate(() => window.handoffTimes);
+          assert.equal(peak, 1, name);
+          console.log("Chrome 표시", name, { result, waiting, ms: waiting - result });
+          assert.ok(waiting - result >= 15000);
+          assert.equal(documents, 1);
+          assert.ok(cues.get(page).switched, name);
+          await page.getByRole("heading", { name: cancelled ? /^경기 취소/ : "공식 결과" }).first().waitFor();
+          if (!cancelled) await page.locator("canvas").first().waitFor();
+          assert.equal(await page.getByText("LIVE", { exact: true }).count(), 0);
+          assert.equal(await page.getByRole("button", { name: /^(내 자리)|베팅 대상 선택|베팅 확정/ }).count(), 0);
         });
+        for (const tab of tabs) tab.readsBeforeResume = [...tab.reads];
+        await capture("waiting");
+      },
+      async suspend() {
+        const [hidden, offline] = [tabs[2].page, tabs[3].page];
+        await hidden.evaluate(() => {
+          Object.defineProperty(document, "hidden", { configurable: true, value: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await offline.context().setOffline(true);
+        for (const page of [hidden, offline]) await page.waitForFunction(() => !window.openFeeds().length);
+        await hidden.evaluate(() => {
+          delete document.hidden;
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await offline.context().setOffline(false);
+        await each(({ page }) => page.waitForFunction(() =>
+          window.openFeeds().length === 1 && window.openFeeds()[0].waiting && !window.openFeeds()[0].key));
       },
       async placeBet() {
         const { page } = tabs[1];
         await page.getByRole("button", { name: /컵라면.*베팅 대상 선택/ }).click();
         await page.getByRole("button", { name: "10P", exact: true }).click();
         // Lose the response *after* commit. Keep receipt reads unavailable
-        // until this exact tab has loaded the replacement document.
+        // until public confirmation, including recovery in the original document.
+        placed = true;
         await page.route(lab.proxy + "/api/bets", async route => {
           if (route.request().method() !== "POST") return route.continue();
           const response = await route.fetch();
@@ -89,7 +184,7 @@ export async function spectators(lab, account) {
         });
         await page.route(lab.proxy + "/api/bets/receipt", async route => {
           assert.equal(route.request().headers()["x-bet-request-id"], account.requests[0]);
-          if (tabs[1].documents === 1) return route.fulfill({ status: 503 });
+          if (!receiptReleased) return route.fulfill({ status: 503 });
           const response = await route.fetch();
           recovered = (await response.json()).receipt;
           await route.fulfill({ response });
@@ -101,25 +196,82 @@ export async function spectators(lab, account) {
       async arrivals() {
         for (const path of ["/", "/arena"]) {
           const page = await tabs[0].page.context().newPage();
-          const statuses = [];
-          page.on("response", r => { if (r.request().resourceType() === "document") statuses.push(r.status()); });
+          arrivals.push(observe(page, "new " + path));
           await page.goto(lab.proxy + path, { waitUntil: "domcontentloaded" });
           await page.getByRole("heading", { name: "경기장 업데이트 중" }).waitFor();
-          arrivals.push({ page, statuses });
         }
       },
       async retry() {
         const tab = tabs[1];
-        await tab.page.getByText(/연결이 지연되고 있습니다/).waitFor();
+        await each(async ({ page }) => {
+          await page.locator('[data-handoff="delayed"]').waitFor();
+          const { switching, delayed, waiting } = await page.evaluate(() => window.handoffTimes);
+          console.log("Chrome 대기 → 지연 ms", delayed - switching);
+          assert.ok(waiting < switching + 30000);
+          assert.ok(delayed - switching >= 30000 && delayed - switching < 32000);
+          await page.getByText(/연결이 지연되고 있습니다/).waitFor();
+        });
         const before = tab.ready;
         await tab.page.getByRole("button", { name: "지금 다시 연결" }).click();
         await until("manual reconnect", () => tab.ready > before, 2000);
         await notice("경기장 업데이트 중");
       },
-      async resumed() {
-        await until("one automatic reload", () => tabs.every(tab => tab.documents >= 2), 35000);
-        await each(({ page }) => page.locator("canvas").first().waitFor());
-        await each(({ page }) => page.getByRole("button", { name: /^내 자리/ }).first().waitFor());
+      async resumed(feed, reload, outage) {
+        const all = [...tabs, ...arrivals];
+        const race = feed.latest("race");
+        receiptReleased = true;
+        await Promise.all(all.map(async tab => {
+          const { page } = tab;
+          try {
+            await page.getByRole("button", { name: /^내 자리/ }).first().waitFor({ timeout: 35000 });
+          } catch (error) {
+            console.error("Chrome 복귀 실패", tab.name, tab.events, tab.statuses,
+              await page.locator("h2").allTextContents());
+            throw error;
+          }
+          await page.locator("canvas").first().waitFor();
+          await page.getByRole("heading", { name: /^베팅 마감까지/ }).first().waitFor();
+        }));
+        await feed.seats(1 + all.length);
+        await sleep(2000);
+        const keys = new Set([feed.latest("audience-self").key]);
+        for (const tab of all) {
+          const { page, name, documents, streams, events, statuses } = tab;
+          const feeds = await page.evaluate(() => window.openFeeds());
+          const failures = events.filter(e => e.status !== 200);
+          console.log("Chrome", { name, documents, streams, open: feeds.length,
+            statuses: events.map(e => e.status),
+            failures: failures.map(e => ({ status: e.status, ms: Math.round(e.at - (outage?.start ?? 0)) })) });
+          for (const { at, status } of failures) {
+            assert.ok(outage && at >= outage.start && at < outage.end, name + " SSE " + status);
+            assert.ok(status === 503 || /^net::ERR_(EMPTY_RESPONSE|CONNECTION_RESET|CONNECTION_REFUSED|CONNECTION_CLOSED)$/.test(status));
+          }
+          if (tab.readsBeforeResume) assert.deepEqual(tab.reads, tab.readsBeforeResume);
+          assert.equal(feeds.length, 1);
+          const [live] = feeds;
+          assert.deepEqual(live.race, [race.raceId, race.runtime.version, race.bettingEndsAt, race.totalBetPool]);
+          assert.equal(live.seats, 1);
+          assert.equal(live.viewers, all.length + 1);
+          assert.equal(live.sign, true);
+          assert.equal(live.cheers, 0);
+          await page.evaluate(() => window.recordCue("flush"));
+          const { effects, replays } = cues.get(page);
+          const { peak } = await page.evaluate(() => window.handoffTimes);
+          assert.equal(peak, 1, name);
+          assert.equal(replays, 0, name);
+          if (placed && tab === tabs[1]) assert.ok(effects > 0, "audio exercised before handoff");
+          keys.add(live.key);
+          assert.equal(await page.getByRole("button", { name: /^내 자리/ }).count(), 1);
+          assert.equal(documents, (arrivals.includes(tab) || reload) ? 2 : 1);
+          assert.deepEqual(statuses, Array(documents).fill(200));
+          assert.ok(streams >= (arrivals.includes(tab) ? 1 : 2));
+          assert.equal(events.at(-1)?.status, 200);
+          if (outage) assert.ok(events.some(e => e.at >= outage.end && e.status === 200));
+        }
+        assert.deepEqual(keys, feed.members);
+        assert.deepEqual(all.flatMap(tab => tab.posts), placed ? ["/api/bets"] : []);
+        await capture("resumed");
+        if (!placed) return;
         await until("replacement receipt", () => recovered, 10000);
         assert.equal(recovered.requestId, account.requests[0]);
         assert.equal(recovered.amount, 10);
@@ -128,17 +280,8 @@ export async function spectators(lab, account) {
         await page.getByText("잔액 40P", { exact: true }).first().waitFor();
         await page.getByText("베팅 10P", { exact: true }).first().waitFor();
         assert.equal(await page.evaluate(() => sessionStorage.getItem("arena:pending-bet")), null);
-        for (const { page, statuses } of arrivals) {
-          await page.getByRole("button", { name: /^내 자리/ }).first().waitFor();
-          assert.deepEqual(statuses, [200, 200]);
-        }
         console.log("Chrome 신규 입장 문서", arrivals.map(a => a.statuses), "교체 후 영수증 10P, 잔액 40P");
-        await sleep(2000);
-        await capture("resumed");
-        console.log("Chrome", tabs.map(({ name, documents, posts, streams }) => ({ name, documents, posts, streams })));
-        assert.deepEqual(tabs.map(tab => tab.documents), [2, 2, 2, 2]);
-        assert.deepEqual(tabs.flatMap(tab => tab.posts), ["/api/bets"]);
-        assert.ok(tabs.every(tab => tab.streams >= 2));
+        assert.deepEqual(all.flatMap(tab => tab.posts), ["/api/bets"]);
       },
     };
   } catch (error) {

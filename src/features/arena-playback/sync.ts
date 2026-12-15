@@ -83,6 +83,16 @@ export function createArenaSync() {
 
   return {
     receive, pool, metrics,
+    // Only an overtaken sample of the verified stage can calibrate the
+    // recovery clock. Never replace its newer snapshot, floor or pool.
+    calibrate(sample: RaceSnapshot, receivedAt: number, sentAt: number) {
+      const race = current?.snapshot;
+      if (!current || !race || race.raceId !== sample.raceId || race.roundNumber !== sample.roundNumber ||
+          race.sequence !== sample.sequence || race.status !== sample.status || race.runtime?.version !== sample.runtime?.version ||
+          pausedAt !== null || !Number.isFinite(Date.parse(sample.serverTime))) throw new Error("중계 시각 불일치");
+      current = { ...current, offsetMs: Date.parse(sample.serverTime) - (receivedAt + sentAt) / 2 };
+      return current;
+    },
     receiveMetrics(value: unknown) {
       const next = value as RaceMetrics;
       if (!current || pausedAt !== null || !next || next.raceId !== current.snapshot.raceId ||

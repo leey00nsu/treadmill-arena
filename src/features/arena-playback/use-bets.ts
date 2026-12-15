@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { broadcastWaiting } from "@/shared/broadcast-wait";
 import type { BetConflict, readBets } from "@/entities/betting/store";
 import type { HistoryPage } from "../point-wallet/history-pages";
 import { pointsChanged, watchPoints, watchWalletSession } from "../point-wallet/updates";
@@ -51,7 +52,7 @@ function request(controller: AbortController, scope?: string, body?: Ticket["bod
   });
 }
 
-export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
+export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = false) {
   const [sender] = useState(() => new GoldenSender());
   const [view, setView] = useState<View>({ phase: "loading" });
   const [submission, setSubmission] = useState<Submission>();
@@ -83,7 +84,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
   }, []);
 
   const read = useCallback(async function read(target?: string[], onFresh?: () => void): Promise<void> {
-    if (document.hidden) return;
+    if (suspended || broadcastWaiting() || document.hidden) return;
     const previous = last.current;
     const active = reading.current;
     if (active?.moving && !active.controller.signal.aborted) {
@@ -127,7 +128,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
         if (attempt.refresh && !controller.signal.aborted) void read();
       }
     }
-  }, [session, sender]);
+  }, [session, sender, suspended]);
 
   const refresh = useCallback(() => void read(), [read]);
 
@@ -142,6 +143,19 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
     setView({ phase: "loading" });
     void read();
   }, [read]);
+
+  // Drop private snapshots before painting the held scene. The durable
+  // ticket is rechecked by GET only after a fresh, matching login.
+  if (suspended && view.phase !== "loading") setView({ phase: "loading" });
+  if (suspended && submission) setSubmission(undefined);
+  useLayoutEffect(() => {
+    if (!suspended) return;
+    reading.current?.controller.abort();
+    posting.current?.abort();
+    posting.current = null;
+    lookup.current?.abort();
+    last.current = undefined;
+  }, [suspended]);
 
   useEffect(() => {
     const channel = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
@@ -181,7 +195,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
     return () => window.clearTimeout(timer);
   }, [submission]);
 
-  const { account } = view;
+  const account = suspended ? undefined : view.account;
   const golden = useGolden(sender, board, sync, view.phase === "guest" ? null : account?.scope, account?.points, read);
   // Only drop the fixed preview after React has committed the matching new balance.
   useLayoutEffect(() => {
@@ -302,17 +316,18 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard) {
       }
       throw error;
     }
+    // Handoff can clear this tab's account while signOut is in flight.
+    // Other tabs still need to revalidate the completed logout.
+    sessionChannel.current?.postMessage("refresh");
     if (last.current?.scope !== account.scope) return;
     reading.current?.controller.abort();
     session(null);
     setView({ phase: "guest" });
-    // Reuse the listener so this tab does not invalidate its own guest button.
-    sessionChannel.current?.postMessage("refresh");
   }
 
   async function send(ticket: Ticket) {
     if (posting.current || account?.scope !== ticket.scope || last.current?.scope !== ticket.scope) return;
-    if (!stillOpen(ticket) || document.hidden) return;
+    if (broadcastWaiting() || !stillOpen(ticket) || document.hidden) return;
     if (pending && (pending !== ticket || !submission?.missing || lookup.current?.signal.aborted)) return;
     if (!saveTicket(ticket, account.expiresAt)) {
       const message = "요청을 저장할 수 없습니다. 브라우저 저장을 허용한 뒤 다시 시도하세요.";

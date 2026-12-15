@@ -1,0 +1,25 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>배포 중 관전 비교</title>
+<style>
+body{background:#101010;color:#eee;font:16px/1.65 system-ui;margin:5vw auto;padding:0 4%;max-width:980px;word-break:keep-all}b,h2{color:#ffd945}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}section{padding:18px;background:#202020;border:2px solid #464646}figure{background:black;border:3px solid #666;margin:0;height:225px;text-align:center;display:grid;align-content:center;gap:10px}strong{font-size:22px}i{color:#ff7373;font-style:normal}em{color:#77ffc1;font-style:normal}small{color:#bbb;overflow-wrap:anywhere}progress{margin:auto;accent-color:#ffd945}button{font:bold 15px system-ui;background:#ffd945;color:black;padding:9px;margin:auto;border:none}output{display:block;padding:15px 0}
+</style>
+<b>TREADMILL ARENA ／ 319 → 320</b><h1>서버가 바뀌는 동안 무엇이 보일까?</h1>
+<p>결과 표시를 마치고 기존 연결이 종료된 상황입니다. 두 화면은 동작을 설명하는 목업입니다.</p>
+<main><section><h2>As-Is · 현재</h2><figure><strong>경기장 업데이트 중</strong>중계가 준비되면 자동으로 연결합니다.<button disabled>지금 다시 연결</button></figure>
+<p>교체 신호 → 관중 정보 초기화 → 준비 상태 조회 → 버전 변경 시 새로고침</p>
+<i>별도 SSE 측정에서 503 세 번</i><p>운영 재배포 1회에서 연결 종료 후 첫 정상 경기 이벤트까지 6.185초가 걸렸습니다. 브라우저 화면이 멈춘 시간을 잰 값은 아닙니다.</p></section>
+<section><h2>To-Be · 제안</h2><figure><b>ROUND 319　·　RESULT</b><strong>🏆 우승　수박</strong><small>예시 결과 　·　 베팅 마감</small><em>● 다음 경기 준비 중</em></figure>
+<p>교체 예고 → 결과 유지 → 200 대기 신호 → 공개 확인 → 최신 경기 동기화</p>
+<em>목표　재접속 5xx 0건</em><p>같은 빌드면 화면을 그대로 이어갑니다. 새 코드가 필요하면 준비 후 한 번만 다시 불러옵니다. 연결 자체는 바뀔 수 있습니다.</p></section></main>
+<h2>예외 상황</h2><p>처음 방문한 사람에게는 준비 안내를 표시합니다. 30초가 지나도 연결되지 않으면 직접 재시도할 수 있습니다. 기다리는 동안 베팅과 응원은 잠깁니다.</p>
+<small>근거　2026-12-15 10:48 KST 운영 관측 33.304초 → 39.489초, scripts/runtime/gateway.ts, src/features/arena-playback/{controller.ts,update-notice.tsx,landing-broadcast.tsx,arena.tsx}. 이 목업과 아래 로컬 실측을 구분합니다.</small>
+
+<h2>구현 확인 · Chrome 로컬 경기장</h2>
+<p>같은 이미지로 교체하는 동안의 실제 테스트 화면입니다. 이미지를 눌러 원본을 확인하세요.</p>
+<style>.shots{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.shots a{color:#eee;text-decoration:none}.shots img{width:100%;display:block;margin-top:10px}a{color:#77ffc1}</style><div class="shots">
+<a href="arena-1440-result.png">① 결과 발표<img alt="① 결과 발표" loading="lazy" src="arena-1440-result.png"></a><a href="arena-1440-waiting.png">② 대기 중 순위 유지<img alt="② 대기 중 순위 유지" loading="lazy" src="arena-1440-waiting.png"></a><a href="arena-1440-resumed.png">③ 다음 경기 복귀<img alt="③ 다음 경기 복귀" loading="lazy" src="arena-1440-resumed.png"></a><a href="home-1440-waiting.png">홈 · 대기<img alt="홈 · 대기" loading="lazy" src="home-1440-waiting.png"></a><a href="arena-390-waiting.png">모바일 경기장 · 대기<img alt="모바일 경기장 · 대기" loading="lazy" src="arena-390-waiting.png"></a></div>
+<h2>최종 로컬 전후 비교 · 공개 확인 5.5초 지연</h2>
+<p>각 1회 측정했습니다. SSE 재접속 503은 5건 → 0건, 재연결 첫 신호는 7.329초 → 1.224초였습니다.</p>
+<p>기존 연결을 더 일찍 닫으므로 종료부터 정상 경기까지는 7.329초 → 14.104초입니다. 라우팅부터 정상 중계까지는 7.368초 → 8.210초로 늘었습니다. 측정기는 매번 1.2초 후 재접속합니다.</p>
+<p>정상 교체 각 3회에서 동일 이미지의 탭당 재로드는 1회 → 0회, 변경 버전은 1회 유지입니다. 공개 조회는 기존 486건과 개선 후 486건이 모두 성공했습니다.</p>
+<p>강제 종료와 정지 시에는 각각 빈 응답 8건과 503 12건이 발생했습니다. 원복 후 탭마다 정상 구독 1개를 확인했습니다.</p>
+<a href="../decisions.md">측정 절차와 분석</a> · <a href="performance/verify-final.log">Chrome 검증 로그</a></html>

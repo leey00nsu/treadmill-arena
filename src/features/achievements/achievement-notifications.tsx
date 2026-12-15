@@ -1,5 +1,6 @@
 "use client";
 
+import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -56,7 +57,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
     }
     function refresh() {
       hide();
-      if (document.hidden) return;
+      if (document.hidden || broadcastWaiting()) return;
       active = new AbortController();
       pollNotifications(active.signal, show, clear);
     }
@@ -64,6 +65,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
       if (event.persisted) refresh();
     }
 
+    const unsubscribe = onBroadcastWaitChange(refresh);
     const channel = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
     channel?.addEventListener("message", refresh);
     window.addEventListener("arena-session-changed", refresh);
@@ -74,6 +76,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
     document.addEventListener("visibilitychange", refresh);
     refresh();
     return () => {
+      unsubscribe();
       active?.abort();
       stopSound?.();
       channel?.close();

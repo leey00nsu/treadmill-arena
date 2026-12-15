@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261215015103KZ4RW7-sse-handoff`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261215015103KZ4RW7-sse-handoff/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 느린 시계 표본, 세션 변경, 효과 검증, 문서
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: e652e33f59723d5811127a65908ef24cd428af13
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: b43b3766f1d9cdc62253526e7bc9e8b1a3147339
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,53 @@
 
 ---
 
+- [DONE][PRD-OPS-RUNTIME] T-261215015103KZ4RW7-sse-handoff-01 공개 SSE 대기와 인계 신호
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1·3·4 정상 전환 GET 200과 대기 heartbeat, 대기 관중 및 비공개 이벤트 0건, 후보 차단과 종료 회수
+    - 공개 대기와 reconnect, 빌드 ID, 출처·후보 차단, 종료 회수와 대기 관중 0건을 검증했다.
+  - Checklist:
+    - [x] gateway와 stream의 대기·전환 경계 구현 및 배포·스트림 테스트
+    - [x] 대기 전 출처 거부와 정상 빌드 ID 확인 및 연결 회수 검증
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261215015103KZ4RW7-sse-handoff-02 홈과 경기장 결과 보존 및 최신 중계 복귀
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-2~4 같은 빌드 화면 보존, 변경 빌드 재로드 제한, 중복 효과와 베팅 없이 자동 복귀
+    - 같은 빌드와 변경 빌드, 신호 누락, 탭 복귀, 지연 안내와 화면·계정 상태를 검증했다. React effect 린트 지적은 수정 후 통과했다.
+  - Checklist:
+    - [x] 상태 전환, 장기 지연, 세션 변경 및 탭 복귀 테스트
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-OPS-RUNTIME] T-261215015103KZ4RW7-sse-handoff-03 교체·원복 브라우저 검증과 운영 절차
+  - Date: 2026-12-15
+  - Acceptance:
+    - AC-1~4 로컬 프록시 교체의 상태 코드·구독·재로드·결과와 DB 시간 대조 및 원복 검증
+    - Docker·PG17·Chrome 정상 교체 36/36 SSE 200, 강제 종료·정지의 오류 범위 및 원복 후 단일 구독과 원장을 확인했다.
+  - Checklist:
+    - [x] Docker와 브라우저 검증 도구 보완 및 격리 실행, 운영 절차 동기화
+    - [x] 공개 확인부터 마감까지 DB 시각 대조, 대기 첫 신호와 정상 복귀 구분 및 원복 검증
+  - Docs:
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +136,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-15 정상 전환과 강제 장애 결과를 공유하고 사용자 응답 A로 구현 승인을 받았다. 로컬 검증 후 main 스쿼시 병합을 별도로 승인받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +148,21 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| pnpm exec tsx --test tests/race-{deployment,stream}.test.ts | 2026-12-15 | 26/26 PASS |
+| pnpm build:init | 2026-12-15 | PASS |
+| pnpm typecheck | 2026-12-15 | PASS |
+| git diff --check | 2026-12-15 | PASS |
+| pnpm exec tsx --test tests/race-{landing,arena-sync}.test.ts | 2026-12-15 | 24/24 PASS |
+| pnpm lint | 2026-12-15 | PASS |
+| pnpm build | 2026-12-15 | PASS |
+| pnpm test:auth | 2026-12-15 | 7 PASS |
+| pnpm test:props | 2026-12-15 | 20 PASS |
+| pnpm test:race | 2026-12-15 | 303 + 8 PASS |
+| pnpm test:wallet | 2026-12-15 | 39 PASS |
+| pnpm test:betting | 2026-12-15 | 4 PASS |
+| node scripts/runtime/verify.mjs | 2026-12-15 | PG17 + Chrome [PASS](artifacts/performance/verify-final.log) |
+| node --input-type=module (measure.mjs) | 2026-12-15 | [비교 및 제한](decisions.md) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:aef3f5e21e301563d39792d5f95ed4fd1c625a86104b579c4cd339b587ed1cdf -->

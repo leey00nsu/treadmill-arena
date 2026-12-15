@@ -92,8 +92,9 @@ function Wallet({ login, preview }: WalletProps) {
   );
 }
 
-export function WalletDialog({ children, login, preview }: WalletProps & { children: ReactNode }) {
+export function WalletDialog({ children, login, preview, suspended }: WalletProps & { children: ReactNode; suspended?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (open && suspended) setOpen(false);
   useEffect(() => {
     function close() { setOpen(false); }
     window.addEventListener("arena-session-changed", close);

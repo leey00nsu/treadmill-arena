@@ -126,6 +126,13 @@ export function createImpactLayer(host: HTMLElement) {
 
   return {
     canvas, draw,
+    clear() {
+      sparks = [];
+      pulses = [];
+      offset = 0;
+      host.style.translate = "";
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    },
     dispose() {
       canvas.remove();
       host.style.translate = "";

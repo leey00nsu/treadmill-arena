@@ -24,6 +24,7 @@ import { serverTimeAt, type ArenaSync } from "./sync";
 import styles from "./arena.module.css";
 
 type StageProps = {
+  frozen: boolean;
   audience: SeatedAudience;
   cheers: CheerBoard;
   marquee: MarqueeBoard;
@@ -83,7 +84,7 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  audience, cheers, marquee, fallbackSign, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
+  frozen, audience, cheers, marquee, fallbackSign, golden, betRacerId, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const seats = useRef<SeatLayer>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -97,9 +98,17 @@ export function ArenaStage({
   const [podium, setPodium] = useState(false);
   const [effect, setEffect] = useState<BroadcastEffect | null>(null);
 
+  if (frozen && effect) setEffect(null);
+  const resumed = useRef(false);
+  useLayoutEffect(() => {
+    if (frozen) resumed.current = true;
+  }, [frozen]);
   useLayoutEffect(() => cheers.setReduced(reduced), [cheers, reduced]);
-  const read = useEffectEvent(() => ({ audience, cheers, marquee, race, playback, view, reduced, sound, sync }));
+  const read = useEffectEvent(() => ({ frozen, audience, cheers, marquee, race, playback, view, reduced, sound, sync }));
   const drawn = useEffectEvent((frame: RenderedFrame, first: boolean) => {
+    if (frozen) return null;
+    first ||= resumed.current;
+    resumed.current = false;
     if (first) onStatus("ready");
     if (frame.view !== view) choose(frame.view);
     onFrame(frame);
@@ -158,7 +167,7 @@ export function ArenaStage({
       stop?.();
       stopEffects();
     };
-  }, [retry, onStatus, stopEffects, audio]);
+  }, [retry, onStatus, stopEffects, audio, audience]);
 
   const unavailable = !ready || playback.status === "loading";
   const finished = race.status === "RESULT" && view.mode === "winner";
@@ -171,12 +180,12 @@ export function ArenaStage({
     <PixelPanel className={styles.stage}>
       <div className={styles.picture}>
         <div className={styles.viewport}>
-          <PixelEffects broadcast frame={unavailable ? null : effect?.frame ?? null}
+          <PixelEffects broadcast frame={frozen || unavailable ? null : effect?.frame ?? null}
             reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
             <div className={styles.screen} data-race-motion>
               <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
                 style={{ visibility: unavailable ? "hidden" : "visible" }} />
-              <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable || failed} />
+              {!frozen && <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable || failed} />}
             </div>
           </PixelEffects>
           <div ref={overlay} className={styles.plates} aria-hidden="true" style={{ opacity: unavailable ? 0 : 1 }}>
@@ -190,21 +199,21 @@ export function ArenaStage({
             <div className={styles.notice} role="alert">
               {fallbackSign}
               <p>3D 경기장을 표시할 수 없습니다. 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
-              <PixelButton onClick={() => {
+              {!frozen && <PixelButton onClick={() => {
                 setFailed(false);
                 onStatus("loading");
                 choose({ mode: "front" });
                 setRetry(n => n + 1);
-              }}>경기장 다시 시도</PixelButton>
+              }}>경기장 다시 시도</PixelButton>}
             </div>
           ) : unavailable && <div className={styles.notice} role="status">
             {fallbackSign}
             {playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중"}
           </div>}
         </div>
-        <GoldenLayer ref={gold} reactionSize={reactionSize} board={golden} audio={audio} reduced={reduced} fallback={unavailable || failed} />
+        {!frozen && <GoldenLayer ref={gold} reactionSize={reactionSize} board={golden} audio={audio} reduced={reduced} fallback={unavailable || failed} />}
       </div>
-      <div role="group" aria-label="카메라 시점" className={styles.cameras}>
+      {!frozen && <div role="group" aria-label="카메라 시점" className={styles.cameras}>
         <span><PixelIcon name="eye" />시점</span>
         <PixelButton ref={front} size="sm" disabled={unavailable} aria-pressed={view.mode === "front"}
           onClick={() => switchView({ mode: "front" })}>정면</PixelButton>
@@ -228,7 +237,7 @@ export function ArenaStage({
             우승
           </PixelButton>
         )}
-      </div>
+      </div>}
     </PixelPanel>
   );
 }

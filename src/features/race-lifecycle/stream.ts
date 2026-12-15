@@ -1,6 +1,7 @@
 import type { MarqueeEvent } from "../../shared/marquee";
 import { CHEER_LIFETIME_MS, type CheerEvent } from "../../shared/cheers";
 import { createAudience, type AudienceLogin, type ReadAudience, type ReadAudienceName } from "./audience";
+import { handoffFrame } from "./handoff";
 import { displayDeadline, raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
 
 const POLL_MS = 200;
@@ -177,6 +178,13 @@ export function createRaceFeed(
     // HEAD는 초기 조회로 가용성만 확인한다. 본문이 없어 구독을 정리할 기회가 없다.
     if (request.method === "HEAD") return new Response(null, { headers });
 
+    // Admission and the first DB read can straddle the ownership change.
+    const runtime = initial.snapshot.runtime;
+    if (runtime && (runtime.phase === "SWITCHING" ||
+        (process.env.RUNTIME_VERSION && runtime.version !== process.env.RUNTIME_VERSION))) {
+      return new Response(handoffFrame, { headers });
+    }
+
     let unsubscribe: () => void;
     const cheers: PendingCheer[] = [];
     let flush: () => void;
@@ -279,10 +287,19 @@ export function createRaceFeed(
               return close();
             }
             const next = state.snapshot;
+            // Preserve the terminal race transition for existing clients, then relinquish
+            // the seat. Never forward a new owner's state on the previous subscription.
+            const switching = next.runtime?.phase === "SWITCHING";
+            if (switching || next.runtime?.version !== previous.runtime?.version) {
+              if ((controller.desiredSize ?? 0) > 0 || signBuffered) {
+                controller.enqueue(encoder.encode((switching ? frame(next) : "") + handoffFrame));
+              }
+              return close();
+            }
             const changed = changedAfter(previous, next);
             const sameRace = next.raceId === previous.raceId;
             const runtimeChanged = next.roundNumber === previous.roundNumber && next.sequence === previous.sequence &&
-              (next.runtime?.phase !== previous.runtime?.phase || next.runtime?.version !== previous.runtime?.version);
+              next.runtime?.phase !== previous.runtime?.phase;
             const increased = (next.status === "BETTING" || next.status === "LOCKED") && previous.status === next.status &&
               sameRace && next.totalBetPool > previous.totalBetPool;
             const newRace = changed && !sameRace;

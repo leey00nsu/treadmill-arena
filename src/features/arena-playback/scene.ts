@@ -68,6 +68,7 @@ function projectLabels(racers: Racer[], camera: THREE.Camera, lanes?: boolean[])
 }
 
 type SceneInput = {
+  frozen?: boolean;
   sync: ArenaSync;
   cheers?: CheerBoard;
   marquee?: MarqueeBoard;
@@ -86,7 +87,7 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
   const renderer = createRenderer(canvas, scene);
   // Arena labels and hit targets share the canvas displacement. The landing has no seat overlay.
   const impacts = createImpactLayer(host.closest<HTMLElement>("[data-race-motion]") ?? host);
-  const timeline = new ImpactTimeline();
+  let timeline = new ImpactTimeline();
   const crowd = new SpectatorMotion();
   const abort = new AbortController();
   const key = new THREE.DirectionalLight(0xfff3dd, 3.8);
@@ -148,11 +149,19 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
     window.clearTimeout(loadTimeout);
     const waiting = lineup(racers, race);
     let announced = false;
+    let lastFrame: number | undefined;
+    let held = false;
 
     function draw() {
-      const { playback, race, cheers, marquee, view: selected, reduced, sound, sync } = read();
+      const { frozen, playback, race, cheers, marquee, view: selected, reduced, sound, sync } = read();
       if (!width || !height || playback.status === "loading" || playback.status === "error") return;
-      const at = performance.now();
+      // Redraw once without the private seats, ad or transient effects, then
+      // keep the rendered canvas until a verified subscription takes over.
+      if (frozen && held) return;
+      if (held) timeline = new ImpactTimeline();
+      held = !!frozen;
+      const at = held && lastFrame !== undefined ? lastFrame : performance.now();
+      lastFrame = at;
       const sample = playback.status === "ready" ? playback.sample(at) : null;
       const poses = sample?.poses ?? waiting;
       const winner = !announced && race.status === "RESULT" && sample?.complete
@@ -162,7 +171,7 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       if (podium) announced = true;
 
       const incline = sample?.incline ?? race.track.startInclineDegrees;
-      const ad = marquee?.current(serverTimeAt(sync, at), at) ?? null;
+      const ad = held ? null : marquee?.current(serverTimeAt(sync, at), at) ?? null;
       racers.forEach(({ model, bottom }, i) => {
         const pose = poses[i];
         model.visible = podium ? view.lane === i : pose.visible;
@@ -180,7 +189,7 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
       const camera = close ? cameras.follow(racers[view.lane].model.position, podium)
         : view.mode === "top" ? cameras.top : cameras.overview(poses, at);
       const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, ad, camera);
-      const batches = sample ? timeline.read(sample, reduced, podium) : [];
+      const batches = sample && !held ? timeline.read(sample, reduced, podium) : [];
       const remaining = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) - serverTimeAt(sync, at) : null;
       crowd.update({ at, remaining, status: race.status, sample, impacts: batches,
         occupied: audience.getPlacement()?.seats ?? [], reduced });
@@ -195,7 +204,8 @@ export function mountScene(host: HTMLElement, read: () => SceneInput,
         const bounds = landing && renderer.showLanding(landing);
         if (landing && bounds) rear = { bounds, labels: projectLabels(racers, landing, lanes) };
       }
-      if (sample) impacts.draw({ sample, batches, camera, width, height, at, rear, podium, reduced, sound });
+      if (held) impacts.clear();
+      else if (sample) impacts.draw({ sample, batches, camera, width, height, at, rear, podium, reduced, sound });
       const labels = projectLabels(racers, camera);
       const screen = { left: 0, top: 0, right: width, bottom: height };
       const blocked = labels.flatMap(point => point ? [labelBox(point, screen)] : []);

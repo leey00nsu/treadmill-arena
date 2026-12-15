@@ -135,7 +135,9 @@ async function main() {
     runner.on("message", message => {
       if (message === "volume-ready") lastProbe = performance.now();
     });
-    server = gateway(origin, version);
+    const buildFile = "/app/.next/BUILD_ID";
+    const buildId = existsSync(buildFile) ? readFileSync(buildFile, "utf8") : undefined;
+    server = gateway(origin, version, BETTER_AUTH_URL, shutdown.signal, buildId);
     server.on("error", () => stop(true));
     server.listen(3000, "0.0.0.0");
     const started = performance.now();

@@ -28,7 +28,7 @@ const recover = `
     try {
       const response = await fetch("/api/runtime/ready", options);
       const ready = response.ok && await response.json();
-      if (ready.status === "ready" && ready.active === true && !ready.publicPending &&
+      if (ready.status === "ready" && ready.active === true && ready.publicPending === false &&
           typeof ready.version === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(ready.version)) {
         const current = await fetch("/api/races/current", options);
         const race = current.ok && await current.json();

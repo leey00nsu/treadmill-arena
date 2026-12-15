@@ -14,15 +14,22 @@
 }
 
 .update {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  margin-block: 16px;
-  max-width: 27em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px 12px;
+  margin: 4px auto 14px;
+  padding: 8px 14px;
+  width: fit-content;
+  background: var(--pixel-panel);
+  border: 2px solid var(--pixel-action);
+  box-shadow: 0 4px var(--pixel-shadow);
   word-break: keep-all;
   font-size: clamp(16px, 1.5vw, 21px);
 }
 .update > span, .update h2 { color: var(--pixel-action); }
-.update h2 { font-size: 1.4em; }
+.update h2 { font-size: 1.1em; }
 .update strong { color: var(--pixel-success); }
-.update button { margin-top: 8px; }
+.update p { max-width: 28em; }

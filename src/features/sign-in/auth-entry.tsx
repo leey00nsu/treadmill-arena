@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { startTransition, useEffect, useRef, useState, type ReactElement } from "react";
+import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
@@ -99,12 +100,25 @@ export function AuthEntry({ profile, sessionVersion, loginFailed, notifySession 
     previous.current = sessionVersion;
   }, [notifySession, sessionVersion]);
   const router = useRouter();
+  const [suspended, suspend] = useState(() => notifySession && broadcastWaiting());
   useEffect(() => {
-    if (homeVisited) router.refresh();
+    if (!notifySession) return;
+    // A session broadcast can race the handoff, when RSC requests are blocked.
+    // Hide the old menu until the resumed server has refreshed this tree.
+    return onBroadcastWaitChange(() => {
+      if (broadcastWaiting()) suspend(true);
+      else startTransition(() => {
+        router.refresh();
+        suspend(false);
+      });
+    });
+  }, [notifySession, router]);
+  useEffect(() => {
+    if (homeVisited && !broadcastWaiting()) router.refresh();
     homeVisited = true;
 
     function restore(event: PageTransitionEvent) {
-      if (event.persisted) router.refresh();
+      if (event.persisted && !broadcastWaiting()) router.refresh();
     }
     window.addEventListener("pageshow", restore);
     return () => window.removeEventListener("pageshow", restore);
@@ -115,9 +129,10 @@ export function AuthEntry({ profile, sessionVersion, loginFailed, notifySession 
     const channel = new BroadcastChannel("arena-session");
     // 인증 후 복귀하는 홈만 알린다. 도감 방문은 다른 탭의 베팅을 중단시키지 않는다.
     if (notifySession) channel.postMessage("refresh");
-    channel.onmessage = () => router.refresh();
+    channel.onmessage = () => { if (!broadcastWaiting()) router.refresh(); };
     return () => channel.close();
   }, [sessionVersion, router, notifySession]);
+  if (suspended) return <AccountButton busy aria-label="계정 확인 중" />;
   return profile
     ? <AccountMenu key={sessionVersion} profile={profile} onLogout={endSession} />
     : <LoginDialog loginFailed={loginFailed} />;

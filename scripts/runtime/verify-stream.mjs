@@ -5,17 +5,24 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { until } from "./verify-direct.mjs";
 
 const events = "/api/races/events";
-export async function stream(origin, cookie) {
-  const headers = { accept: "text/event-stream", referer: origin + "/arena" };
+export async function stream(origin, cookie, waiting = false) {
+  const headers = { accept: "text/event-stream" };
+  if (!waiting) headers.referer = origin + "/arena";
   if (cookie) headers.cookie = cookie;
   const start = performance.now();
   const frames = [];
   const members = new Set();
   const req = get(origin + events, { headers, agent: false });
-  req.setTimeout(20000, () => req.destroy());
+  req.setTimeout(4500, () => req.destroy());
   const [res] = await once(req, "response");
   assert.equal(res.httpVersion, "1.1");
   assert.equal(res.statusCode, 200);
+  assert.match(res.headers["content-type"], /^text\/event-stream\b/);
+  assert.match(res.headers["cache-control"], /no-store/);
+  assert.match(res.headers["cache-control"], /no-transform/);
+  assert.equal(res.headers["x-accel-buffering"], "no");
+  let ended;
+  res.once("end", () => { ended = performance.now(); });
   let pending = "";
   res.setEncoding("utf8");
   res.on("data", chunk => {
@@ -25,6 +32,7 @@ export async function stream(origin, cookie) {
       const type = /^event: (.+)$/m.exec(frame)?.[1];
       if (!type) continue;
       const data = JSON.parse(/^data: (.+)$/m.exec(frame)[1]);
+      if (!frames.length) req.setTimeout(20000);
       frames.push({ type, data, at: performance.now() });
       if (type === "audience") {
         if (data.type === "snapshot") {
@@ -39,23 +47,64 @@ export async function stream(origin, cookie) {
   const all = type => frames.filter(frame => frame.type === type);
   const latest = type => all(type).at(-1)?.data;
   const wait = (type, predicate, timeout) => until("SSE " + type, () => {
-    assert.ok(!res.destroyed, "premature stream close");
     const data = latest(type);
-    return data && predicate(data) && data;
+    if (data && predicate(data)) return data;
+    assert.ok(!res.destroyed, "premature stream close before " + type);
   }, timeout);
-  await wait("audience-self", () => true, 5000);
+  await wait(waiting ? "handoff" : "audience-self", () => true, 4500);
+  assert.ok(frames[0].at - start <= 4500);
+  assert.equal(frames[0].type, waiting ? "handoff" : "race");
+  if (waiting) assert.deepEqual(frames[0].data, { waiting: true });
   return {
-    all, latest, wait, initial: frames[0].at - start, close: () => req.destroy(),
+    all, latest, wait, members,
+    async terminal() {
+      await wait("race", data => data.runtime.phase === "SWITCHING");
+      await until("terminal SSE EOF", () => ended, 4500);
+      assert.deepEqual(frames.slice(-2).map(f => f.type), ["race", "handoff"]);
+      assert.deepEqual(latest("handoff"), { waiting: true });
+      return ended;
+    },
+    async heartbeat() {
+      await wait("handoff", () => frames.length >= 2, 4500);
+      for (const { type, data } of frames) {
+        assert.equal(type, "handoff");
+        assert.deepEqual(data, { waiting: true });
+      }
+      assert.ok(frames[1].at - frames[0].at >= 1500 && frames[1].at - frames[0].at < 3500);
+    },
+    initial: frames[0].at - start, close: () => req.destroy(),
     seats: n => wait("metrics", data => data.viewerCount === n && members.size === n),
     live: () => !res.destroyed,
   };
+}
+
+// The previous owner is still the proxy target at EOF. Follow the route change
+// separately and retain the first frame timestamp, during a delayed public probe.
+export async function switching(lab, feed, next) {
+  const ended = await feed.terminal();
+  const previous = await stream(lab.proxy, undefined, true);
+  try {
+    const active = await lab.serve(next);
+    assert.equal(active.publicPending, true);
+    const pending = await stream(lab.proxy, undefined, true);
+    try {
+      await Promise.all([previous.heartbeat(), pending.heartbeat()]);
+      const first = previous.all("handoff")[0].at;
+      console.log("SSE 200 previous + pending, first handoff ms", Math.round(first - ended));
+      return { active, ended };
+    } finally {
+      pending.close();
+    }
+  } finally {
+    previous.close();
+  }
 }
 
 // Delay actual response chunks while preserving boundaries and the open socket.
 function lagProxy(origin) {
   return createServer((_, res) => {
     const req = get(origin + events, { agent: false }, upstream => {
-      res.writeHead(upstream.statusCode, { "content-type": "text/event-stream" });
+      res.writeHead(upstream.statusCode, upstream.headers);
       const pending = new Set();
       upstream.on("data", data => {
         const timer = setTimeout(() => { pending.delete(timer); res.write(data); }, 1700);

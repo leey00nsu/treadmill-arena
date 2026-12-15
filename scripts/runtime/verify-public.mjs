@@ -7,7 +7,8 @@ export async function blockedWrites(lab, apps, player, raceId, proof) {
   const headers = { origin: lab.proxy, cookie, "content-type": "application/json", "x-wallet-scope": scope };
   const snapshot = () => lab.rows(`select id,points,reserved_payout,
     (select count(*) from bet_receipts), (select count(*) from point_ledger),
-    (select count(*) from achievement_reaction), (select count(*) from races) from "user" order by id`);
+    (select count(*) from achievement_reaction),
+    (select count(*) from achievement_activity where kind='view'), (select count(*) from races) from "user" order by id`);
   const before = await snapshot();
   if (apps.length === 2) {
     await Promise.all(apps.flatMap(app => ["/", "/arena", "/api/races/current"].map(async path => {
@@ -34,18 +35,38 @@ export async function blockedWrites(lab, apps, player, raceId, proof) {
   assert.deepEqual(await snapshot(), before);
 }
 
-export async function opened(lab, round) {
-  await until("공개 확인 후 단일 편성", async () => {
-    const [[confirmed, count, full]] = await lab.rows(`select public_confirmed_at is not null,
-      (select count(*)::int from races),
-      (select betting_ends_at-created_at=interval '60 seconds' and created_at >= public_confirmed_at
-        from races where round_number=$1) from runtime_state join runtime_deployment using(request_id)`, [round]);
-    if (!confirmed || count < round) return false;
+export async function opened(lab, round, generation) {
+  const timing = await until("공개 확인 후 단일 편성", async () => {
+    const [row] = await lab.rows(`select generation, public_confirmed_at, created_at, betting_ends_at,
+      extract(epoch from betting_ends_at-created_at)::float8,
+      extract(epoch from betting_ends_at-public_confirmed_at)::float8,
+      (select count(*)::int from races)
+      from runtime_state join runtime_deployment using(request_id)
+      left join races on round_number=$1`, [round]);
+    const [gen, confirmed, created, deadline, duration, fromConfirmation, count] = row;
+    assert.equal(gen, generation);
+    if (!confirmed) {
+      assert.equal(count, round - 1);
+      return false;
+    }
+    if (!created) return false;
     assert.equal(count, round);
-    assert.equal(full, true);
-    return true;
+    assert.ok(confirmed <= created);
+    assert.equal(duration, 60);
+    assert.ok(fromConfirmation >= 60);
+    return { round, gen, confirmed, created, deadline, duration, fromConfirmation };
   });
-  console.log("공개 확인 후 60초 편성", round);
+  console.log("DB 공개 확인 → 마감 (초)", timing);
+}
+
+export async function owner(lab, { generation, version }) {
+  const signals = await lab.rows(`select role, generation, version from runtime_signal
+    where stopped_at is null and ready_at is not null order by role`);
+  assert.deepEqual(signals, [["runner", generation, version], ["web", generation, version]]);
+  assert.deepEqual(await lab.rows(`select objid=hashtext($1)::oid from pg_locks
+    where locktype='advisory' and granted and mode='ExclusiveLock' and classid=1734439526
+    and objsubid=2 and database=(select oid from pg_database where datname=current_database())`,
+  [version]), [[true]]);
 }
 
 export async function delayPublic(lab, app, generation) {
@@ -72,6 +93,4 @@ export async function delayPublic(lab, app, generation) {
   assert.ok(lab.probes - attempts > 3);
   const warnings = (await lab.docker("logs", app.id)).split("\n").filter(line => line.includes("공개 경로 확인 30초 지연"));
   assert.equal(warnings.length, 1);
-  lab.blocked = false;
-  await opened(lab, 2);
 }

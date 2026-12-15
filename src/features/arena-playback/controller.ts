@@ -1,3 +1,4 @@
+import { setBroadcastWaiting } from "../../shared/broadcast-wait";
 import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ReactionKind } from "../../shared/cheers";
 import { MarqueeBoard } from "./marquee-board";
@@ -6,15 +7,16 @@ import { CheerBoard } from "./cheer-board";
 import { createArenaPlayback, type ArenaPlayback } from "./playback";
 import type { PoolStore } from "./pool";
 import { createSeatedAudience, type SeatedAudience } from "./seating";
-import { claimReload, readyVersion } from "./runtime-update";
-import { createArenaSync, type ArenaSync, type MetricsStore } from "./sync";
+import { claimReload, compatibleBuild, directSource, readReady, readyVersion, type RuntimeBuild } from "./runtime-update";
+import { createArenaSync, readEnvelope, type ArenaSync, type MetricsStore } from "./sync";
 
 export type UpdateState = {
   status: "updating";
   delaySeconds?: number;
   retry: () => void;
   manualLoad?: boolean;
-  draining?: ArenaSync["snapshot"];
+  holding: boolean;
+  delayed: boolean;
 };
 
 type ConnectionState =
@@ -22,15 +24,21 @@ type ConnectionState =
   | { status: "connecting" | "paused" | "offline" }
   | { status: "retrying"; delaySeconds: number; retry: () => void };
 
-type LiveState = { status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore; audience: SeatedAudience };
-export type LandingState = ConnectionState | LiveState;
-export type ArenaState = ConnectionState | (LiveState & { pool: PoolStore; cheers: CheerBoard; marquee: MarqueeBoard });
+type LiveState = { resultVisible?: () => void; status: "live"; sync: ArenaSync; playback: ArenaPlayback; metrics: MetricsStore; audience: SeatedAudience };
+type BroadcastState<T> = T | (ConnectionState & { frame?: T });
+type ArenaLive = LiveState & { pool: PoolStore; cheers: CheerBoard; marquee: MarqueeBoard };
+export type LandingState = BroadcastState<LiveState>;
+export type ArenaState = BroadcastState<ArenaLive>;
 
 const MAX_RTT_MS = 1000;
 const TIMEOUT_MS = 10_000;
 
 export function watchLanding(publish: (state: LandingState) => void, version?: string) {
-  return watchBroadcast({ connection: publish, live: publish, version });
+  let frame: LiveState | undefined;
+  return watchBroadcast({
+    connection: state => publish({ ...state, frame }), version,
+    live(state) { frame = state; publish(state); },
+  });
 }
 
 // Only free reactions vote in the crowd window. Golden cues belong to the
@@ -53,20 +61,22 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
     if (!live.length) stopCrowd();
     else retainCrowd?.(new Set(live.map(item => item.sequence)));
   });
+  let frame: ArenaLive | undefined;
   let current: ArenaSync | undefined;
   function clearCheers() {
     current = undefined;
     cheers.clear();
   }
   return watchBroadcast({
-    connection: publish, version,
+    connection: state => publish({ ...state, frame }), version,
     live(state, pool) {
       if (current && (current.snapshot.raceId !== state.sync.snapshot.raceId ||
           state.sync.snapshot.status !== "RACING")) clearCheers();
       golden.sync(state.sync.snapshot);
       cheers.reconcile(state.sync);
       current = state.sync;
-      publish({ ...state, pool, cheers, marquee });
+      frame = { ...state, pool, cheers, marquee };
+      publish(frame);
     },
     arena: {
       marquee,
@@ -98,26 +108,34 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   };
 }) {
   stopWatching?.();
-  const audience = createSeatedAudience();
-  const unsubscribe = arena && audience.subscribe(() => arena.audience(audience));
-  const clock = createArenaSync();
+  let audience = createSeatedAudience();
+  const trackAudience = () => arena && audience.subscribe(() => arena.audience(audience));
+  let unsubscribe = trackAudience();
+  let clock = createArenaSync();
   let displayedRound: number | undefined;
-  let resultTimer: number | undefined;
+  let draining = false;
+  let displayUntil = 0;
+  let resultVisible: (() => void) | undefined;
   const playback = createArenaPlayback((sync, playback) => {
     const race = sync.snapshot;
-    // DB의 종료 시각과 탭에서 결과를 처음 받은 시각은 다르다. 재접속으로 표시 시간을 다시 시작하지 않는다.
+    draining = race.runtime?.phase === "DRAINING";
     if (race.runtime && (race.status === "RESULT" || race.status === "CANCELLED") && displayedRound !== race.roundNumber) {
       displayedRound = race.roundNumber;
-      window.clearTimeout(resultTimer);
-      resultTimer = window.setTimeout(() => {
-        resultTimer = undefined;
-        if (updating) connect();
-      }, DISPLAY_MS);
-    } else if (resultTimer !== undefined && race.roundNumber !== displayedRound) {
-      window.clearTimeout(resultTimer);
-      resultTimer = undefined;
+      displayUntil = performance.now() + DISPLAY_MS;
+      // The React commit may trail delivery. Extend once from the first
+      // visible result, keeping the delivery deadline for headless clients.
+      const visible = () => {
+        if (disposed || resultVisible !== visible) return;
+        resultVisible = undefined;
+        displayUntil = performance.now() + DISPLAY_MS;
+        if (waitingSince !== undefined) updateNotice();
+      };
+      resultVisible = visible;
+    } else if (race.roundNumber !== displayedRound) {
+      displayUntil = 0;
+      resultVisible = undefined;
     }
-    live({ status: "live", sync, playback, metrics: clock.metrics, audience }, clock.pool);
+    live({ status: "live", sync, playback, metrics: clock.metrics, audience, resultVisible }, clock.pool);
   });
   let generation = 0;
   let source: EventSource | undefined;
@@ -125,193 +143,328 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   let retryTimer: number | undefined;
   let streamTimer: number | undefined;
   let sampleTimer: number | undefined;
+  let noticeTimer: number | undefined;
   let delaySeconds = 1;
-  let updating = false;
-  let draining: ArenaSync["snapshot"] | undefined;
+  let waitingSince: number | undefined;
+  let page: RuntimeBuild | undefined = version ? { version } : undefined;
   let pageHidden = false;
   let disposed = false;
 
-  function disconnect() {
-    generation++;
+  function clearLive() {
     arena?.clear();
     audience.clear();
     clock.pause(performance.now());
     if (disposed) playback.clear();
     else playback.pause();
-    source?.close();
-    source = undefined;
     request?.abort();
-    window.clearTimeout(retryTimer);
-    window.clearTimeout(streamTimer);
     window.clearTimeout(sampleTimer);
   }
 
-  function updateNotice(delaySeconds?: number) {
-    publish({ status: "updating", delaySeconds, retry: connect, draining });
+  function disconnect() {
+    generation++;
+    clearLive();
+    source?.close();
+    source = undefined;
+    window.clearTimeout(retryTimer);
+    window.clearTimeout(streamTimer);
+    window.clearTimeout(noticeTimer);
   }
 
-  function connect() {
+  function suspended() {
+    return pageHidden || document.hidden || !navigator.onLine;
+  }
+
+  // A heartbeat only proves that the waiting connection is alive. Both UI
+  // deadlines survive retries and suspension, including a backgrounded tab.
+  function updateNotice(delaySeconds?: number, manualLoad = false) {
+    const now = performance.now();
+    waitingSince ??= now;
+    setBroadcastWaiting(true);
+    const remaining = waitingSince + 30_000 - now;
+    const holding = displayUntil > now;
+    window.clearTimeout(noticeTimer);
+    if (!suspended() && !manualLoad && (holding || remaining > 0)) {
+      noticeTimer = window.setTimeout(() => updateNotice(delaySeconds), holding ? displayUntil - now : remaining);
+    }
+    const session = generation;
+    publish({ status: "updating", delaySeconds, holding, delayed: remaining <= 0, manualLoad,
+      retry() {
+        if (session !== generation || disposed || waitingSince === undefined) return;
+        if (manualLoad) window.location.reload();
+        else connect(true);
+      },
+    });
+  }
+
+  function connect(probeFirst = false) {
     if (disposed) return;
     disconnect();
-    if (updating && resultTimer !== undefined) return;
-    if ((updating || draining) && (pageHidden || document.hidden || !navigator.onLine)) return updateNotice();
-    if (pageHidden || document.hidden) return publish({ status: "paused" });
-    if (!navigator.onLine) return publish({ status: "offline" });
+    if (waitingSince !== undefined) updateNotice();
+    else if (pageHidden || document.hidden) return publish({ status: "paused" });
+    else if (!navigator.onLine) return publish({ status: "offline" });
+    else publish({ status: "connecting" });
+    if (suspended()) return;
 
     const session = generation;
     const controller = new AbortController();
     request = controller;
+    let waitingStream = false;
     let streaming = false;
     let openedAt = Infinity;
     let pending: ArenaSync | null = null;
     let measured = false;
-    if (updating || draining) updateNotice();
-    else publish({ status: "connecting" });
+    let verifying = false;
+    let verified: Awaited<ReturnType<typeof readyVersion>>;
+    const stale = () => session !== generation || controller.signal.aborted;
 
     function retry() {
       if (session !== generation) return;
       disconnect();
-      retryTimer = window.setTimeout(connect, delaySeconds * 1000);
-      if (updating || draining) updateNotice(delaySeconds);
-      else publish({ status: "retrying", delaySeconds, retry: connect });
+      const retryGeneration = generation;
+      function retryNow() {
+        if (generation !== retryGeneration) return;
+        // Only the interrupted DRAINING stream needs a preflight. A failed
+        // probe must fall back to the gateway's waiting GET on the next try.
+        connect(draining && streaming && !waitingStream && displayUntil <= performance.now());
+      }
+      retryTimer = window.setTimeout(retryNow, delaySeconds * 1000);
+      if (waitingSince !== undefined || version) updateNotice(delaySeconds);
+      else publish({ status: "retrying", delaySeconds, retry: retryNow });
       delaySeconds = Math.min(delaySeconds * 2, 16);
     }
 
-    if (updating) {
-      sampleTimer = window.setTimeout(retry, TIMEOUT_MS);
-      void readyVersion(controller.signal).then(ready => {
-        if (session !== generation) return;
-        if (!ready) return retry();
-        if (version && ready !== version) {
-          disconnect();
-          if (claimReload(ready)) window.location.reload();
-          else publish({ status: "updating", manualLoad: true, retry: () => window.location.reload() });
-          return;
-        }
-        updating = false;
-        connect();
-      }).catch(retry);
-      return;
+    function watchStream() {
+      window.clearTimeout(streamTimer);
+      streamTimer = window.setTimeout(retry, TIMEOUT_MS);
     }
 
-    function checkRuntime(sync: ArenaSync) {
-      const runtime = sync.snapshot.runtime;
-      if (!runtime) return true;
-      version ??= runtime.version ?? undefined;
-      if (runtime.phase !== "SWITCHING" && runtime.version === version) {
-        draining = runtime.phase === "DRAINING" ? sync.snapshot : undefined;
-        return true;
+    function handoff() {
+      if (!waitingStream) {
+        waitingStream = true;
+        draining = false;
+        clearLive();
+        updateNotice();
       }
-      draining = undefined;
-      updating = true;
-      connect();
-      return false;
+      watchStream();
+    }
+
+    function resume() {
+      if (!verified || !pending || !streaming) return;
+      const { snapshot, sentAt, receivedAt } = verified;
+      const race = pending.snapshot;
+      if (race.runtime?.version !== verified.version || race.raceId !== snapshot.raceId ||
+          race.roundNumber !== snapshot.roundNumber || race.sequence !== snapshot.sequence ||
+          race.status !== snapshot.status) return retry();
+      // A later SSE timestamp wins the stage, but the earlier GET midpoint
+      // is still a valid calibration for the same stage.
+      // A slow GET proves identity but cannot calibrate the stream clock.
+      const slow = receivedAt - sentAt > MAX_RTT_MS;
+      const sync = slow ? pending :
+        clock.receive(snapshot, receivedAt, sentAt) ?? clock.calibrate(snapshot, receivedAt, sentAt);
+      version = verified.version;
+      if (page && page.version === version) page.buildId ??= verified.buildId;
+      waitingSince = undefined;
+      setBroadcastWaiting(false);
+      verified = undefined;
+      pending = null;
+      window.clearTimeout(noticeTimer);
+      delaySeconds = 1;
+      measured = !slow;
+      if (slow) sampleTimer = window.setTimeout(measure, 1000);
+      playback.update(sync);
+    }
+
+    async function verify() {
+      if (verifying || stale()) return;
+      // Keep a late-arriving result on screen for the full display interval.
+      const remaining = displayUntil - performance.now();
+      if (remaining > 0 && (!pending || pending.snapshot.roundNumber !== displayedRound ||
+          pending.snapshot.runtime?.version !== version ||
+          (pending.snapshot.status !== "RESULT" && pending.snapshot.status !== "CANCELLED"))) {
+        window.clearTimeout(sampleTimer);
+        sampleTimer = window.setTimeout(verify, remaining);
+        return;
+      }
+      verifying = true;
+      window.clearTimeout(sampleTimer);
+      sampleTimer = window.setTimeout(retry, TIMEOUT_MS);
+      try {
+        const ready = await readyVersion(controller.signal);
+        if (stale()) return;
+        window.clearTimeout(sampleTimer);
+        if (!ready) return retry();
+        if (pending && pending.snapshot.runtime?.version !== ready.version) return retry();
+        if (!page || !compatibleBuild(page, ready)) {
+          disconnect();
+          if (claimReload(ready.version)) window.location.reload();
+          else updateNotice(undefined, true);
+          return;
+        }
+        verified = ready;
+        if (streaming) resume();
+        else open();
+      } catch {
+        if (!stale()) retry();
+      }
+    }
+
+    function baseline(runtime: ArenaSync["snapshot"]["runtime"]) {
+      if (!runtime?.version) return;
+      version ??= runtime.version;
+      page ??= { version };
+      if (page.buildId || !directSource(page.version) || runtime.version !== page.version) return;
+      const original = page;
+      void readReady(AbortSignal.any([controller.signal, AbortSignal.timeout(TIMEOUT_MS)])).then(ready => {
+        if (!stale() && ready?.version === original.version) original.buildId = ready.buildId;
+      }).catch(() => {});
     }
 
     async function measure() {
-      if (session !== generation) return;
+      if (stale()) return;
       sampleTimer = window.setTimeout(retry, TIMEOUT_MS);
       const sentAt = performance.now();
       try {
         const response = await fetch("/api/races/current", { cache: "no-store", signal: controller.signal });
+        if (stale()) return;
         if (!response.ok) return retry();
-        const body: unknown = await response.json();
-        if (session !== generation) return;
+        const body = readEnvelope(await response.json());
+        if (stale()) return;
         const receivedAt = performance.now();
         window.clearTimeout(sampleTimer);
-        // A slow or overtaken GET isn't a reliable sample. Keep the healthy
-        // stream and try another measurement without opening a second one.
-        const sync = receivedAt - sentAt <= MAX_RTT_MS
-          ? clock.receive(body, receivedAt, sentAt) : null;
+        if (body.runtime?.phase === "SWITCHING" || (version && body.runtime?.version !== version)) {
+          waitingSince ??= receivedAt;
+          return connect(body.runtime?.phase !== "SWITCHING");
+        }
+        const sync = receivedAt - sentAt <= MAX_RTT_MS ? clock.receive(body, receivedAt, sentAt) : null;
         if (!sync) {
           sampleTimer = window.setTimeout(measure, 1000);
           return;
         }
-        if (!checkRuntime(sync)) return;
         measured = true;
         if (streaming) delaySeconds = 1;
-        // 홈은 현재 조회만 성공한 동안 LIVE를 표시하지 않는다.
-        if (streaming || arena) playback.update(sync);
+        if (streaming || (arena && !body.runtime)) playback.update(sync);
         else pending = sync;
+      } catch {
+        if (!stale()) retry();
+      }
+    }
+
+    function open() {
+      try {
+        source = new EventSource("/api/races/events");
+        watchStream();
+        source.addEventListener("handoff", event => {
+          if (session !== generation) return;
+          try {
+            if (JSON.parse(event.data)?.waiting === true) return handoff();
+          } catch { /* Reopen malformed streams. */ }
+          retry();
+        });
+        source.addEventListener("reconnect", () => {
+          if (session === generation && waitingStream) connect(true);
+        });
+        source.addEventListener("race", event => {
+          if (stale()) return;
+          try {
+            const snapshot = readEnvelope(JSON.parse(event.data));
+            const runtime = snapshot.runtime;
+            if (runtime?.phase === "SWITCHING") return handoff();
+            if (waitingSince === undefined && version && runtime?.version !== version) {
+              waitingSince = performance.now();
+              return connect(true);
+            }
+            if (!streaming) {
+              openedAt = Date.parse(snapshot.serverTime);
+              if (waitingSince === undefined) baseline(runtime);
+            }
+            const sync = clock.receive(snapshot, performance.now()) ?? pending;
+            if (!sync) return;
+            window.clearTimeout(streamTimer);
+            streaming = true;
+            if (waitingSince !== undefined) {
+              pending = sync;
+              if (verified) resume();
+              else void verify();
+              return;
+            }
+            pending = null;
+            if (measured) delaySeconds = 1;
+            playback.update(sync);
+          } catch {
+            retry();
+          }
+        });
+        function receiveAudience(event: MessageEvent) {
+          if (stale()) return;
+          const receive = event.type === "audience-self" ? audience.receiveSelf : audience.receive;
+          try {
+            if (receive(JSON.parse(event.data))) return;
+          } catch {
+            // Recover malformed frames and sequence gaps with a fresh private key and roster.
+          }
+          retry();
+        }
+        source.addEventListener("audience-self", receiveAudience);
+        source.addEventListener("audience", receiveAudience);
+        if (arena) source.addEventListener("pool", event => {
+          if (stale()) return;
+          try {
+            clock.receivePool(JSON.parse(event.data));
+          } catch {
+            // 잘못된 금액 프레임은 버리고 기존 중계를 계속 사용한다.
+          }
+        });
+        source.addEventListener("metrics", event => {
+          if (stale()) return;
+          try {
+            clock.receiveMetrics(JSON.parse(event.data));
+          } catch {
+            // 손상된 지표는 건너뛰고 중계를 유지한다.
+          }
+        });
+        if (arena) source.addEventListener("marquee", event => {
+          if (stale()) return;
+          try {
+            arena.marquee.receive(JSON.parse(event.data), performance.now(), waitingSince === undefined && !document.hidden);
+          } catch {
+            // 광고 프레임 하나가 손상돼도 경기 중계는 유지한다.
+          }
+        });
+        if (arena) source.addEventListener("cheer", event => {
+          if (stale() || waitingSince !== undefined || document.hidden) return;
+          try {
+            arena.cheer(JSON.parse(event.data), openedAt);
+          } catch {
+            // 응원 프레임 하나가 손상돼도 경기 피드는 유지한다.
+          }
+        });
+        source.addEventListener("unavailable", retry);
+        source.onerror = retry;
       } catch {
         retry();
       }
     }
 
-    try {
-      source = new EventSource("/api/races/events");
-      streamTimer = window.setTimeout(retry, TIMEOUT_MS);
-      source.addEventListener("race", event => {
-        if (session !== generation) return;
-        try {
-          const snapshot = JSON.parse(event.data);
-          // Use the first SSE timestamp even if a faster GET advanced the race clock.
-          if (!streaming) openedAt = Date.parse(snapshot.serverTime);
-          const sync = clock.receive(snapshot, performance.now()) ?? pending;
-          pending = null;
-          window.clearTimeout(streamTimer);
-          streaming = true;
-          if (measured) delaySeconds = 1;
-          if (sync && checkRuntime(sync)) playback.update(sync);
-        } catch {
-          retry();
-        }
-      });
-      function receiveAudience(event: MessageEvent) {
-        if (session !== generation) return;
-        const receive = event.type === "audience-self" ? audience.receiveSelf : audience.receive;
-        try {
-          if (receive(JSON.parse(event.data))) return;
-        } catch {
-          // Recover malformed frames and sequence gaps with a fresh private key and roster.
-        }
-        retry();
-      }
-      source.addEventListener("audience-self", receiveAudience);
-      source.addEventListener("audience", receiveAudience);
-      if (arena) source.addEventListener("pool", event => {
-        if (session !== generation) return;
-        try {
-          clock.receivePool(JSON.parse(event.data));
-        } catch {
-          // 잘못된 금액 프레임은 버리고 기존 중계를 계속 사용한다.
-        }
-      });
-      source.addEventListener("metrics", event => {
-        if (session !== generation) return;
-        try {
-          clock.receiveMetrics(JSON.parse(event.data));
-        } catch {
-          // 손상된 지표는 건너뛰고 중계를 유지한다.
-        }
-      });
-      if (arena) source.addEventListener("marquee", event => {
-        if (session !== generation) return;
-        try {
-          arena.marquee.receive(JSON.parse(event.data), performance.now(), !document.hidden);
-        } catch {
-          // 광고 프레임 하나가 손상돼도 경기 중계는 유지한다.
-        }
-      });
-      if (arena) source.addEventListener("cheer", event => {
-        if (session !== generation || document.hidden) return;
-        try {
-          arena.cheer(JSON.parse(event.data), openedAt);
-        } catch {
-          // 응원 프레임 하나가 손상돼도 경기 피드는 유지한다.
-        }
-      });
-      source.addEventListener("unavailable", retry);
-      source.onerror = retry;
-      void measure();
-    } catch {
-      retry();
+    if (waitingSince !== undefined) {
+      // Start a new sequence and clock baseline without mutating the held frame.
+      unsubscribe?.();
+      audience = createSeatedAudience();
+      unsubscribe = trackAudience();
+      clock = createArenaSync();
+      if (probeFirst) return void verify();
     }
+    open();
+    if (waitingSince === undefined) void measure();
+  }
+
+  function restart() {
+    if (draining || displayUntil > performance.now()) waitingSince ??= performance.now();
+    connect();
   }
 
   function hide() {
     pageHidden = true;
-    connect();
+    restart();
   }
 
   function show() {
@@ -322,23 +475,23 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
 
   window.addEventListener("pagehide", hide);
   window.addEventListener("pageshow", show);
-  window.addEventListener("offline", connect);
-  window.addEventListener("online", connect);
-  window.addEventListener("arena-session-changed", connect);
-  document.addEventListener("visibilitychange", connect);
+  window.addEventListener("offline", restart);
+  window.addEventListener("online", restart);
+  window.addEventListener("arena-session-changed", restart);
+  document.addEventListener("visibilitychange", restart);
   function stop() {
     if (disposed) return;
     disposed = true;
-    window.clearTimeout(resultTimer);
     stopWatching = undefined;
     disconnect();
     unsubscribe?.();
+    setBroadcastWaiting(false);
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);
-    window.removeEventListener("offline", connect);
-    window.removeEventListener("online", connect);
-    window.removeEventListener("arena-session-changed", connect);
-    document.removeEventListener("visibilitychange", connect);
+    window.removeEventListener("offline", restart);
+    window.removeEventListener("online", restart);
+    window.removeEventListener("arena-session-changed", restart);
+    document.removeEventListener("visibilitychange", restart);
   }
   stopWatching = stop;
   connect();

@@ -16,19 +16,18 @@ export function DrainNotice({ race }: { race: RaceSnapshot }) {
 }
 
 export function UpdateNotice({ state }: { state: UpdateState }) {
-  const { draining, delaySeconds, manualLoad, retry } = state;
+  const { holding, delayed, delaySeconds, manualLoad, retry } = state;
+  if (holding) return <p className={styles.banner}>결과 안내 후 업데이트합니다.</p>;
   return (
-    <div className={styles.update}>
-      <PixelIcon name="settings-cog" size={40} />
-      <h2>{draining ? "업데이트 예정" : "경기장 업데이트 중"}</h2>
-      {draining?.status === "RESULT" && <strong>
-        {draining.roundNumber}라운드 우승 {draining.entries.find(e => e.racerId === draining.winnerRacerId)?.name}
-      </strong>}
-      {draining?.status === "CANCELLED" && <strong>{draining.roundNumber}라운드 취소 · 전액 환불 대상입니다.</strong>}
+    <div className={styles.update} data-handoff={manualLoad ? "manual" : delayed ? "delayed" : "waiting"}>
+      <PixelIcon name="settings-cog" size={28} />
+      <h2>경기장 업데이트 중</h2>
       <p>{manualLoad ? "업데이트가 끝났습니다. 새로고침해 주세요."
-        : delaySeconds ? `연결이 지연되고 있습니다. ${delaySeconds}초 후 다시 시도합니다.`
-          : "중계가 준비되면 자동으로 연결합니다."}</p>
-      <PixelButton variant="default" onClick={retry}>{manualLoad ? "새로고침" : "지금 다시 연결"}</PixelButton>
+        : delayed ? "연결이 지연되고 있습니다. " + (delaySeconds ? `${delaySeconds}초 후 다시 시도합니다.` : "자동으로 다시 연결합니다.")
+          : "다음 경기를 준비하고 있습니다. 중계가 준비되면 자동으로 연결합니다."}</p>
+      {(manualLoad || delayed) && <PixelButton variant="default" onClick={retry}>
+        {manualLoad ? "새로고침" : "지금 다시 연결"}
+      </PixelButton>}
     </div>
   );
 }

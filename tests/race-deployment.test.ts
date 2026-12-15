@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, get, type Server } from "node:http";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { gateway } from "../scripts/runtime/gateway";
@@ -17,6 +17,10 @@ async function listen(server: Server) {
 const ready = "/api/runtime/ready";
 const current = "/api/races/current";
 const events = "/api/races/events";
+const publicOrigin = "https://example.test";
+const buildId = "8HpRwM8hTdjTR-Km8_E1p";
+const waiting = 'event: handoff\ndata: {"waiting":true}\n\n';
+const reconnect = "event: reconnect\ndata: {}\n\n";
 const traffic = ready + "/traffic";
 const asset = "/_next/static/chunks/0p3ba9z1v~61-.js";
 const replay = "/api/replays/505b6c62-e25a-4fbf-a88f-3f77e0232ec4/falls.json";
@@ -50,8 +54,9 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
     res.end(req.url === current ? JSON.stringify(snapshot) : "asset");
   });
   const upstream = await listen(web);
-  const entry = gateway(upstream, "v1");
-  const restarted = gateway(upstream, "v1");
+  const shutdown = new AbortController();
+  const entry = gateway(upstream, "v1", publicOrigin, shutdown.signal, buildId);
+  const restarted = gateway(upstream, "v1", publicOrigin, shutdown.signal, "invalid/id");
   const origin = await listen(entry);
   const other = await listen(restarted);
   t.after(() => {
@@ -66,6 +71,7 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
   }
   assert.deepEqual(requests, []);
   probe = { ...probe, active: true, status: "ready" };
+  assert.equal((await (await read(ready)).json()).buildId, buildId);
   const feed = await read(events, { signal: AbortSignal.timeout(5000) });
   const reader = feed.body!.getReader();
   assert.equal(new TextDecoder().decode((await reader.read()).value), "event: race\ndata: 1\n\n");
@@ -76,7 +82,7 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
   assert.equal((await read(traffic)).status, 503);
   probe = { ...probe, status: "version_mismatch", active: false, generation: 2, handoff: true };
   assert.equal((await read(ready)).status, 503);
-  for (const path of ["/", current, traffic]) assert.equal((await fetch(other + path)).status, 503);
+  for (const path of ["/", current, traffic, events]) assert.equal((await fetch(other + path)).status, 503);
   for (const path of ["/", "/arena"]) {
     const page = await read(path);
     assert.equal(page.status, 200);
@@ -87,19 +93,39 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
     assert.equal((await read(path, { method: "HEAD" })).status, 200);
     if (path === "/arena") await verifyRecovery(html.split("<script>")[1].split("</script>")[0]);
   }
-  for (const path of [events, "/api/auth/callback/google", "/api/bets", "/api/wallet", "/arena?_rsc=x",
+  for (const path of [events + "/", events + "?q=x", events + "%3f", "/api/races/%65vents",
+    "/api/auth/callback/google", "/api/bets", "/api/wallet", "/arena?_rsc=x",
     "/arena/", "/%61rena", "/arena%2f", current + "%3f", "/_next/static/chunks/%252e%252e.js",
     "/_next/static/chunks/source.js.map", replay.replace("falls.json", "secret"), "/api/replays/foo/falls.json"]) {
     assert.equal((await read(path)).status, 503, path);
   }
   for (const name of ["rsc", "next-action", "x-middleware-rewrite", "x-runtime-web", "x-invoke-path"]) {
+    assert.equal((await read(events, { headers: { [name]: "1" } })).status, 503, name);
     assert.equal((await read(current, { headers: { [name]: "1" } })).status, 503, name);
   }
-  for (const path of ["/", "/arena", current, ready, "/api/bets", "/api/races/cheers", "/api/wallet"]) {
+  assert.equal((await read(events, { method: "HEAD" })).status, 503);
+  assert.equal((await read(events, { headers: { accept: "text/x-component" } })).status, 503);
+  for (const path of ["/", "/arena", current, events, ready, "/api/bets", "/api/races/cheers", "/api/wallet"]) {
     assert.equal((await read(path, { method: "POST", body: "{}" })).status, 503);
   }
   assert.deepEqual(requests, ["GET " + events]);
   assert.equal(streams.size, 1);
+  assert.equal(entry.waitingCount(), 0);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const old = await read(events, { signal: AbortSignal.timeout(5000) });
+  assert.equal(old.status, 200);
+  const subscriber = old.body!.getReader();
+  assert.equal(new TextDecoder().decode((await subscriber.read()).value), waiting);
+  assert.equal(entry.waitingCount(), 1);
+  for (let i = 1; i <= 4; i++) {
+    t.mock.timers.tick(2000);
+    assert.equal(new TextDecoder().decode((await subscriber.read()).value), waiting);
+  }
+  t.mock.timers.tick(2000);
+  assert.equal(new TextDecoder().decode((await subscriber.read()).value), reconnect);
+  assert.equal((await subscriber.read()).done, true);
+  assert.equal(entry.waitingCount(), 0);
+  t.mock.timers.reset();
   for (const path of [current, asset, replay]) {
     const response = await read(path, { headers: { cookie: "private=1", authorization: "private", "x-forwarded-host": "invalid" } });
     assert.equal(response.status, 200);
@@ -122,7 +148,11 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
   assert.match(await (await read("/")).text(), /경기장 업데이트 중/);
   const count = requests.length;
   assert.equal((await read("/api/bets", { method: "POST" })).status, 503);
-  assert.equal((await read(events)).status, 503);
+  assert.equal(entry.waitingCount(), 0);
+  assert.equal((await (await fetch(other + ready)).json()).buildId, undefined);
+  const pending = await read(events, { signal: AbortSignal.timeout(5000) });
+  assert.equal(pending.status, 200);
+  assert.equal(entry.waitingCount(), 1);
   assert.equal(requests.length, count);
   const closed = once([...streams][0], "close");
   await reader.cancel();
@@ -131,6 +161,8 @@ test("후보·기존 소유자·재시작을 구분하고 인계 중 공개 조�
   probe.publicPending = false;
   assert.equal((await read("/arena")).status, 200);
   assert.equal(requests.at(-1), "GET /arena");
+  assert.equal(await pending.text(), waiting + reconnect);
+  assert.equal(entry.waitingCount(), 0);
 });
 
 // 별도 번들이 없어도 실행되는 문서의 실제 스크립트와 누락된 첫 청크의 복귀 경로를 함께 검사한다.
@@ -170,3 +202,116 @@ async function verifyRecovery(script: string) {
   button.onclick();
   assert.equal(loads, 2);
 }
+
+test("공개 대기는 검증한 출처만 허용하고 느린 준비 조회와 독립적으로 heartbeat를 보낸다", async t => {
+  const shutdown = new AbortController();
+  const forwarded: string[] = [];
+  let pending = true;
+  let hold = false;
+  let checks = 0;
+  let release: (() => void) | undefined;
+  const web = createServer((req, res) => {
+    if (req.url === ready) {
+      checks++;
+      assert.equal(req.headers.cookie, undefined);
+      assert.equal(req.headers.authorization, undefined);
+      const send = () => res.writeHead(200).end(JSON.stringify({
+        status: "ready", version: "v1", generation: 1, active: true, publicPending: pending, buildId: "untrusted",
+      }));
+      if (hold) release = send;
+      else send();
+      return;
+    }
+    forwarded.push(req.url + " " + req.headers.cookie);
+    res.writeHead(200, { "Content-Type": "text/event-stream" }).end("event: race\ndata: 1\n\n");
+  });
+  const entry = gateway(await listen(web), "v1", publicOrigin, shutdown.signal);
+  const origin = await listen(entry);
+  t.after(() => {
+    shutdown.abort();
+    for (const server of [entry, web]) {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+  const deadline = AbortSignal.timeout(12_000);
+  assert.equal((await (await fetch(origin + ready)).json()).buildId, undefined);
+  const denied: Record<string, string | string[]>[] = [
+    { origin: "null" }, { origin }, { origin: [publicOrigin, publicOrigin] },
+    { origin: "https://other.test", host: "other.test" },
+    { origin: publicOrigin, "sec-fetch-site": "same-site" }, { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-site": ["same-origin", "same-origin"] },
+    { origin: publicOrigin, referer: "https://example.test.evil/arena" },
+    { referer: [publicOrigin, "https://other.test"] },
+  ];
+  for (const headers of denied) {
+    const req = get(origin + events, { headers, signal: deadline, agent: false });
+    const [res] = await once(req, "response");
+    assert.equal(res.statusCode, 403, JSON.stringify(headers));
+    assert.equal(res.headers["content-type"], undefined);
+    res.resume();
+    assert.equal(entry.waitingCount(), 0);
+  }
+  const browser = {
+    accept: "text/event-stream", origin: publicOrigin, referer: publicOrigin + "/arena", "sec-fetch-site": "same-origin",
+    cookie: "user=old", authorization: "private",
+  };
+  const open = async (headers?: HeadersInit) => {
+    const response = await fetch(origin + events, { headers, signal: deadline });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type")!, /^text\/event-stream/);
+    assert.equal(response.headers.get("cache-control"), "no-store, no-transform");
+    assert.equal(response.headers.get("x-accel-buffering"), "no");
+    assert.equal(response.headers.get("set-cookie"), null);
+    const reader = response.body!.getReader();
+    const read = async () => new TextDecoder().decode((await reader.read()).value);
+    assert.equal(await read(), waiting);
+    return { reader, read };
+  };
+  const start = performance.now();
+  const first = await open(browser);
+  const second = await open();
+  const third = await open({ referer: publicOrigin + "/", "sec-fetch-site": "same-origin" });
+  assert.equal(entry.waitingCount(), 3);
+  const before = checks;
+  hold = true;
+  assert.equal(await first.read(), waiting);
+  assert.equal(await second.read(), waiting);
+  assert.equal(checks - before, 1);
+  assert.ok(release);
+  hold = false;
+  release();
+  await third.reader.cancel();
+  // The second heartbeat crosses the ordinary proxy's 3500 ms timeout.
+  assert.equal(await first.read(), waiting);
+  assert.equal(await second.read(), waiting);
+  assert.ok(performance.now() - start > 3500);
+  assert.equal(entry.waitingCount(), 2);
+  assert.deepEqual(forwarded, []);
+  pending = false;
+  for (const client of [first, second]) {
+    assert.equal(await client.read(), reconnect);
+    assert.equal((await client.reader.read()).done, true);
+  }
+  assert.equal(entry.waitingCount(), 0);
+  assert.deepEqual(forwarded, []);
+  await fetch(origin + events, { headers: { ...browser, cookie: "user=new" }, signal: deadline });
+  assert.deepEqual(forwarded, [events + " user=new"]);
+
+  pending = true;
+  const aborted = await open();
+  hold = true;
+  const [, probe] = await once(web, "request", { signal: deadline });
+  const cancelled = once(probe, "close", { signal: deadline });
+  await aborted.reader.cancel();
+  await cancelled;
+  assert.equal(entry.waitingCount(), 0);
+  assert.equal(probe.writableEnded, false);
+  hold = false;
+
+  const last = await open();
+  shutdown.abort();
+  assert.equal(entry.waitingCount(), 0);
+  assert.equal(await last.read(), reconnect);
+  assert.equal((await last.reader.read()).done, true);
+});

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fixture, failMigration, until } from "./verify-direct.mjs";
-import { latency, stream } from "./verify-stream.mjs";
+import { latency, stream, switching } from "./verify-stream.mjs";
 import { accounts, seedRound, verifyBalances } from "./verify-accounts.mjs";
-import { blockedWrites, delayPublic, opened } from "./verify-public.mjs";
+import { blockedWrites, delayPublic, opened, owner } from "./verify-public.mjs";
 import { lostBets } from "./verify-bets.mjs";
 import { spectators } from "./verify-browser.mjs";
 import { assets, board, retention, shift } from "./verify-recovery.mjs";
@@ -16,21 +16,35 @@ const count = async n => assert.deepEqual(await rows("select count(*)::int from 
 const status = async () => (await rows(`select status from runtime_state join runtime_deployment using(request_id)`))[0][0];
 const wait = value => until(value, async () => await status() === value);
 const signals = () => rows("select role,instance_id,version from runtime_signal order by role");
-const current = async () => (await fetch(lab.proxy + "/api/races/current")).json();
+const current = async () => {
+  const response = await fetch(lab.proxy + "/api/races/current", { signal: AbortSignal.timeout(4500) });
+  assert.equal(response.status, 200);
+  return response.json();
+};
+const settled = () => rows(`select id, status, finished_at, cancelled_at,
+  (select jsonb_agg(b order by b.id) from bets b where b.race_id=races.id)
+  from races where status in ('FINISHED','CANCELLED') order by round_number`);
 const ledger = () => rows("select id,type,amount,balance_after,reference_id from point_ledger order by id");
 const ready = app => fetch(app.origin + "/api/runtime/ready", { signal: AbortSignal.timeout(5000) });
 const closeBets = (seconds = 0) => lab.db.query(`update races set created_at=now()-interval '60 seconds'-$1*interval '1 second',
   betting_ends_at=now()-$1*interval '1 second' where status='BETTING'`, [seconds]);
 
-async function compare(round, cookie) {
+async function compare(round, cookie, ended) {
   feed?.close();
   feed = await stream(lab.proxy, cookie);
   const state = await feed.wait("race", race => race.roundNumber === round);
   const snapshot = await current();
-  const [[id, number]] = await rows("select id, round_number::int from races order by round_number desc limit 1");
+  const [[id, number, deadline]] = await rows("select id, round_number::int, betting_ends_at from races order by round_number desc limit 1");
+  const active = await (await ready(lab.app)).json();
+  assert.equal(active.publicPending, false);
   for (const item of [state, snapshot]) {
-    assert.deepEqual([item.raceId, item.roundNumber, item.runtime.version],
-      [id, number, (await (await ready(lab.app)).json()).version]);
+    assert.deepEqual([item.raceId, item.roundNumber, item.runtime.version, item.bettingEndsAt, item.bettingOpen],
+      [id, number, active.version, deadline.toISOString(), true]);
+  }
+  if (ended) {
+    const gap = feed.all("race").find(f => f.data === state).at - ended;
+    console.log("SSE EOF → matching race ms", Math.round(gap), "first sample remaining ms", deadline - Date.parse(state.serverTime));
+    assert.ok(gap > 0 && gap < 90000);
   }
   await count(round);
   return state;
@@ -107,7 +121,7 @@ async function verify() {
     const r = await rows("select id from races");
     return r.length && r;
   });
-  await opened(lab, 1);
+  await opened(lab, 1, first.generation);
   await seedRound(lab, id);
   await failMigration(lab);
   assert.deepEqual(await history(), initial);
@@ -147,7 +161,7 @@ async function verify() {
   await feed.seats(1 + (ui?.count ?? 0));
   if (ui) await ui.placeBet();
   else await players.B.bet(id, "instant-noodle-cup", 10);
-  const b = await candidate();
+  const same = await candidate("a");
   await feed.wait("race", race => race.runtime.phase === "DRAINING");
   await ui?.notice("이번 경기 후 업데이트합니다.");
   await ui?.capture("notice");
@@ -166,26 +180,51 @@ async function verify() {
   await sleep(1500);
   await releaseCredit();
   lab.blocked = true;
-  await feed.wait("race", data => data.runtime.phase === "SWITCHING");
-  const second = await lab.serve(b);
+  const { active: second, ended } = await switching(lab, feed, same);
+  assert.ok(first.buildId);
+  assert.equal(second.buildId, first.buildId);
+  assert.equal(second.version.split(".")[1], first.version.split(".")[1]);
   await handoffTiming(id);
   assert.notEqual(first.version, second.version);
   assert.equal((await ready(a)).status, 503);
-  assert.ok(feed.live());
+  assert.ok(!feed.live());
   assert.equal(second.publicPending, true);
   const check = await lab.exec("10001", "node", "-e",
     "fetch('http://127.0.0.1:3000/api/runtime/ready/traffic').then(r=>console.log(r.status))");
   assert.equal(check, "200");
-  await blockedWrites(lab, [a, b], players.A, id, feed.latest("audience-self").proof);
+  await blockedWrites(lab, [a, same], players.A, id, feed.latest("audience-self").proof);
+  const views = () => rows("select user_id,source_id from achievement_activity where kind='view' order by id");
+  const beforeWaiting = await views();
   await ui?.displayed();
   await ui?.arrivals();
-  await ui?.retry();
+  await ui?.suspend();
   await docker("stop", "-t", "15", a.id);
-  await until("기존 SSE 종료", () => !feed.live());
-  await delayPublic(lab, b, second.generation);
-  const round = await compare(2);
-  await ui?.resumed();
-  if (ui) await feed.seats(1 + ui.count + 2);
+  await delayPublic(lab, same, second.generation);
+  await ui?.retry();
+  assert.deepEqual(await views(), beforeWaiting);
+  lab.blocked = false;
+  await opened(lab, 2, second.generation);
+  await compare(2, undefined, ended);
+  await ui?.resumed(feed, false);
+  await ui?.close();
+  ui = undefined;
+
+  // Repeat without the injected delay, this time crossing a build boundary.
+  ui = await spectators(lab, players.B);
+  await feed.seats(1 + (ui?.count ?? 0));
+  const b = await candidate();
+  await ui?.notice("이번 경기 후 업데이트합니다.");
+  await closeBets(16);
+  const cancelled = await feed.wait("race", race => race.status === "CANCELLED");
+  await ui?.notice("결과 안내 후 업데이트합니다.");
+  const changed = await switching(lab, feed, b);
+  assert.notEqual(changed.active.version.split(".")[1], first.version.split(".")[1]);
+  await handoffTiming(cancelled.raceId);
+  await ui?.displayed(true);
+  await docker("stop", "-t", "15", same.id);
+  await opened(lab, 3, changed.active.generation);
+  const round = await compare(3, undefined, changed.ended);
+  await ui?.resumed(feed, true);
   await ui?.close();
   ui = undefined;
   assert.deepEqual(await assets(lab, racing), files);
@@ -198,13 +237,23 @@ async function verify() {
   await restartChild(b, 1000);
   await restartChild(b, 10001);
   assert.deepEqual((await board(lab)).queue, started.queue);
+  ui = await spectators(lab, players.B);
+  feed = await stream(lab.proxy);
+  await feed.seats(1 + (ui?.count ?? 0));
   const before = await ledger();
+  const killedAt = performance.now();
   await docker("kill", b.id);
   const restored = await lab.boot("a");
   const recovery = await lab.serve(restored);
+  const reroutedAt = performance.now();
+  console.log("SIGKILL → A routing ms", Math.round(reroutedAt - killedAt));
   await until("공개 경로 복구", async () => !(await (await ready(restored)).json()).publicPending);
   assert.equal(recovery.version.split(".")[1], first.version.split(".")[1]);
-  assert.equal((await compare(2)).raceId, round.raceId);
+  assert.equal((await compare(3)).raceId, round.raceId);
+  await owner(lab, recovery);
+  await ui?.resumed(feed, true, { start: killedAt, end: reroutedAt });
+  await ui?.close();
+  ui = undefined;
   assert.deepEqual(await ledger(), before);
   assert.deepEqual(await assets(lab, racing), files);
 
@@ -234,57 +283,84 @@ async function verify() {
   }
   await lab.restart(restored);
   assert.deepEqual(await ledger(), paidBeforePause);
-  assert.equal((await compare(2)).raceId, round.raceId);
+  assert.equal((await compare(3)).raceId, round.raceId);
+  ui = await spectators(lab, players.B);
+  await feed.seats(1 + (ui?.count ?? 0));
   await closeBets();
   const last = await feed.wait("race", race => race.status === "RACING");
   await shift(lab, last.raceId, 1);
   await feed.wait("race", race => race.status === "RESULT");
   const interrupted = await candidate();
-  await shift(lab, last.raceId, 16);
+  const previousResults = await settled();
+  const previousPaid = await ledger();
   await wait("SWITCHING");
   await docker("kill", interrupted.id);
   await wait("ROLLED_BACK");
-  await lab.serve(restored);
-  await opened(lab, 3);
-  const third = await compare(3, players.C.cookie);
-  await players.C.bet(third.raceId, third.entries[0].racerId, 10);
+  const rollback = await lab.serve(restored);
+  assert.equal(rollback.version, recovery.version);
+  await opened(lab, 4, rollback.generation);
+  await owner(lab, rollback);
+  assert.deepEqual(await settled(), previousResults);
+  assert.deepEqual(await ledger(), previousPaid);
+  const fourth = await compare(4, players.C.cookie);
+  await ui?.resumed(feed, false);
+  await ui?.close();
+  await players.C.bet(fourth.raceId, fourth.entries[0].racerId, 10);
   ui = await spectators(lab, players.B);
+  await feed.seats(1 + (ui?.count ?? 0));
   const final = await candidate();
   await blockCredit();
   await closeBets(16);
   await feed.wait("race", race => race.status === "CANCELLED");
-  await players.C.cheer(third.raceId, third.entries[0].racerId, feed, true);
+  await players.C.cheer(fourth.raceId, fourth.entries[0].racerId, feed, true);
   await ui?.notice("결과 안내 후 업데이트합니다.");
-  await until("취소 15초", async () => (await rows("select now() >= cancelled_at + interval '15s' from races where id=$1", [third.raceId]))[0][0]);
+  await until("취소 15초", async () => (await rows("select now() >= cancelled_at + interval '15s' from races where id=$1", [fourth.raceId]))[0][0]);
   await sleep(1500);
   await releaseCredit();
   lab.blocked = true;
-  const pending = await lab.serve(final);
-  await handoffTiming(third.raceId);
+  const { active: pending } = await switching(lab, feed, final);
+  await handoffTiming(fourth.raceId);
   assert.equal(pending.publicPending, true);
-  await ui?.displayed();
-  await ui?.close();
-  ui = undefined;
-  await count(3);
+  await ui?.displayed(true);
+  const beforeLoss = await settled();
+  await count(4);
   await until("업적 처리", async () => !(await rows("select id from achievement_activity where processed_at is null")).length);
   await verifyBalances(lab, players, id, cheer);
   assert.deepEqual(await history(), initial);
   assert.deepEqual(await rows("select status from runtime_deployment order by generation"), [
-    ["SUCCEEDED"], ["CANCELLED"], ["EXPIRED"], ["SUCCEEDED"], ["SUCCEEDED"], ["ROLLED_BACK"], ["SUCCEEDED"],
+    ["SUCCEEDED"], ["CANCELLED"], ["EXPIRED"], ["SUCCEEDED"], ["SUCCEEDED"], ["SUCCEEDED"], ["ROLLED_BACK"], ["SUCCEEDED"],
   ]);
   const paid = await ledger();
   await signalChild(1000, "SIGSTOP");
+  // Keep the proxy pinned to B through actual loss. Normal handoffs and
+  // pending heartbeats before B loses readiness must still return 200.
+  const unavailableAt = await until("B runner unavailable", async () => {
+    const sent = performance.now();
+    const response = await ready(final);
+    if (response.ok) return false;
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).status, "runner_unavailable");
+    return sent;
+  });
   assert.notEqual(await docker("wait", final.id), "0");
   const resumed = await lab.serve(restored);
+  const restoredAt = performance.now();
+  console.log("runner unavailable → A routing ms", Math.round(restoredAt - unavailableAt));
   assert.equal(resumed.generation, pending.generation + 1);
   assert.equal(resumed.publicPending, true);
   const attempts = lab.probes;
   await until("원복 세대 공개 확인 재시도", () => lab.probes > attempts + 3);
-  await count(3);
-  await blockedWrites(lab, [restored], players.C, third.raceId, feed.latest("audience-self").proof);
+  await count(4);
+  await blockedWrites(lab, [restored], players.C, fourth.raceId, feed.latest("audience-self").proof);
   lab.blocked = false;
-  await opened(lab, 4);
-  await compare(4);
+  assert.equal(resumed.version, recovery.version);
+  await opened(lab, 5, resumed.generation);
+  await owner(lab, resumed);
+  await compare(5);
+  await ui?.resumed(feed, false, { start: unavailableAt, end: restoredAt });
+  await ui?.close();
+  ui = undefined;
+  assert.deepEqual(await settled(), beforeLoss);
   assert.deepEqual(await ledger(), paid);
   await retention(lab, racing, last);
   const [[date]] = await rows("select (now() at time zone 'Asia/Seoul')::date::text");

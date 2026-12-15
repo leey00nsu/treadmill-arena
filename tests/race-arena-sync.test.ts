@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { compatibleBuild } from "../src/features/arena-playback/runtime-update";
 import { createArenaSync, raceStatus, serverTimeAt } from "../src/features/arena-playback/sync";
 import type { RaceSnapshot } from "../src/features/race-lifecycle/snapshot";
 import { raceTiming } from "../src/shared/replay/timing";
@@ -214,4 +215,20 @@ test("지표는 시계와 베팅 풀을 유지하고 단절과 경기 변경 때
   assert.equal(clock.metrics.getSnapshot(), null);
   clock.receiveMetrics({ ...counts, raceId: "r44", participantCount: 0 });
   assert.equal(clock.metrics.getSnapshot()?.participantCount, 0);
+});
+
+test("컨테이너만 바뀐 경우 direct 소스와 빌드 식별자를 모두 확인한다", () => {
+  for (const length of [40, 64]) {
+    const version = "direct." + "a".repeat(length) + ".12345678-1234-4123-8123-123456789000";
+    const page = { version, buildId: "A" };
+    const next = { ...page, version: version.slice(0, -1) + "1" };
+    assert.ok(compatibleBuild(page, next));
+    assert.ok(compatibleBuild({ version }, { version }));
+    assert.ok(!compatibleBuild(page, { ...next, buildId: "B" }));
+    assert.ok(!compatibleBuild(page, { version: next.version }));
+    assert.ok(!compatibleBuild({ version }, next));
+    assert.ok(!compatibleBuild(page, { ...next, version: next.version.replace(".a", ".b") }));
+    assert.ok(!compatibleBuild(page, { ...next, version: next.version + "0" }));
+    assert.ok(!compatibleBuild({ version: "v1", buildId: "A" }, { version: "v2", buildId: "A" }));
+  }
 });

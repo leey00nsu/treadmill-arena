@@ -2,10 +2,12 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 import type { RuntimeReadiness } from "../../src/features/race-lifecycle/runtime-config";
 import { isReplayFile, replayFiles, replayId } from "../../src/features/race-lifecycle/replay-volume";
 import { handoffDocument } from "../../src/features/arena-playback/recovery-script";
+import { createHandoff, publicSource } from "./handoff";
 import { publicProof } from "./public-probe";
 
 const ready = "/api/runtime/ready";
 const traffic = ready + "/traffic";
+const events = "/api/races/events";
 const current = "/api/races/current";
 const noStore = { "Cache-Control": "no-store, no-transform" };
 
@@ -33,38 +35,48 @@ function publicType(path: string) {
 }
 
 // 운영 감독자 하나당 한 번 생성한다. 컨테이너 ID가 같아도 새 프로세스에는 서비스 이력이 없다.
-export function gateway(origin: string, version: string) {
+export function gateway(origin: string, version: string, publicOrigin: string, stop: AbortSignal, buildId?: string) {
   const upstream = new URL(origin);
+  // The build identifier belongs to this image, never to a request or a probe payload.
+  const identity = buildId && /^[A-Za-z0-9_-]{1,128}$/.test(buildId) ? buildId : undefined;
   let servedGeneration = 0;
-  return createServer(async (req, res) => {
+  async function inspect(signal: AbortSignal) {
+    // 외부 요청의 헤더와 본문은 내부 검사에 사용하지 않는다.
+    const probe = await fetch(origin + ready, { signal, redirect: "error", cache: "no-store" });
+    const body: RuntimeReadiness = await probe.json();
+    if (body?.version !== version || signal.aborted) throw new Error("준비 응답 불일치");
+    const generation = body.generation;
+    const valid = generation !== null && Number.isSafeInteger(generation) && generation > 0 && generation >= servedGeneration;
+    const active = valid && probe.status === 200 && body.status === "ready" && body.active === true &&
+      typeof body.publicPending === "boolean";
+    const previous = valid && servedGeneration > 0 && generation <= servedGeneration + 1 &&
+      probe.status === 503 && body.active === false && body.handoff === true;
+    const serving = active && body.publicPending === false;
+    if (serving) servedGeneration = generation;
+    return { body, generation, active, previous, serving };
+  }
+
+  const handoff = createHandoff(inspect, stop);
+  const server = createServer(async (req, res) => {
     const path = req.url ?? "/";
     const local = req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::1" ||
       req.socket.remoteAddress === "::ffff:127.0.0.1";
     if ((path === traffic && !local) || ((path === ready || path === traffic) && !readOnly(req))) return unavailable(res);
     const closed = new AbortController();
     res.on("close", () => closed.abort());
-    req.on("error", () => closed.abort());
-    const signal = AbortSignal.any([closed.signal, AbortSignal.timeout(3500)]);
+    req.on("error", () => res.destroy());
+    const stream = path === events && req.method === "GET";
+    const signal = stream ? closed.signal : AbortSignal.any([closed.signal, AbortSignal.timeout(3500)]);
     try {
-      // 외부 요청의 헤더와 본문은 내부 검사에 사용하지 않는다.
-      const probe = await fetch(origin + ready, { signal, redirect: "error", cache: "no-store" });
-      const body: RuntimeReadiness = await probe.json();
-      if (body?.version !== version || signal.aborted) return unavailable(res);
-      const generation = body.generation;
-      const valid = generation !== null && Number.isSafeInteger(generation) && generation > 0 && generation >= servedGeneration;
-      const active = valid && probe.status === 200 && body.status === "ready" && body.active === true &&
-        typeof body.publicPending === "boolean";
-      const previous = valid && servedGeneration > 0 && generation <= servedGeneration + 1 &&
-        probe.status === 503 && body.active === false && body.handoff === true;
-      const serving = active && body.publicPending === false;
-      if (serving) servedGeneration = generation;
+      const { body, generation, active, previous, serving } = stream ? await handoff.check(signal) : await inspect(signal);
+      if (closed.signal.aborted || stop.aborted) return res.destroy();
       if (path === ready) {
         res.writeHead(active ? 200 : 503, {
           ...noStore, "Content-Type": "application/json", ...(!active && { "Retry-After": "1" }),
-        }).end(JSON.stringify(body));
+        }).end(JSON.stringify({ ...body, buildId: active ? identity : undefined }));
         return;
       }
-      if (!active && !previous) return unavailable(res);
+      if (generation === null || (!active && !previous)) return unavailable(res);
       if (path === traffic) {
         if (previous) {
           const check = await fetch(origin + current, { signal, redirect: "error", cache: "no-store" });
@@ -82,6 +94,10 @@ export function gateway(origin: string, version: string) {
       let type: string | undefined;
       if (!serving) {
         if (!readOnly(req)) return unavailable(res);
+        if (stream) {
+          if (!publicSource(req, publicOrigin)) return res.writeHead(403, noStore).end();
+          return handoff.open(res, previous);
+        }
         if (path === "/" || path === "/arena") {
           res.writeHead(200, { ...noStore, ...proof, "Content-Type": "text/html; charset=utf-8" }).end(handoffDocument);
           return;
@@ -115,4 +131,5 @@ export function gateway(origin: string, version: string) {
       unavailable(res);
     }
   });
+  return Object.assign(server, { waitingCount: handoff.count });
 }
