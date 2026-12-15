@@ -3,7 +3,8 @@ import { test, type TestContext } from "node:test";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { ArenaAudio } from "../src/features/arena-playback/arena-audio";
 import type { RaceSnapshot } from "../src/features/race-lifecycle/snapshot";
-import { raceTiming } from "../src/shared/replay/timing";
+import type { AnnouncerCue, AnnouncerSchedule } from "../src/shared/announcer/planner";
+import { raceTiming, simulationTickAtViewingTime } from "../src/shared/replay/timing";
 import { getTrackSettings } from "../src/shared/replay/track";
 import { ArenaMixer, arenaSoundDefaults } from "../src/shared/ui/pixel/effect-audio";
 
@@ -14,19 +15,49 @@ const entries = ["watermelon", "brick", "banana", "egg"].map((racerId, laneIndex
 }));
 const waiting = { raceId: null, roundNumber: 0, status: "WAITING", sequence: 6,
   bettingOpen: false, serverTime: iso(-70_000) } satisfies RaceSnapshot;
+// Fixed public payload, independent of the planner and of browser readiness.
+function cue(kind: AnnouncerCue["kind"], priority: number, at: number, deadline: number,
+  parts: [string, number, number?, number?][], tick?: number, cueIndex?: number): AnnouncerCue {
+  const [, length, delay = 0] = parts.at(-1)!;
+  return {
+    kind, key: `r:${kind}:${at}`, priority, at, deadline, tick, cueIndex, duration: delay + length,
+    parts: parts.map(([clipId, duration, delay = 0, offset = 0]) => ({ clipId, duration, delay, offset })),
+  };
+}
+const initial: AnnouncerSchedule = { raceId: "r", version: 1, cues: [
+  cue("bettingOpen", 3, -65_000, -15_000, [["open-1", 2.11]]),
+  cue("tenSecondsLeft", 3, -15_000, -5000, [["last-1", 1.694082]]),
+  cue("bettingClosed", 3, -5000, -2000, [["start-1", 1.18]]),
+] };
+const published: AnnouncerSchedule = { ...initial, cues: [
+  ...initial.cues,
+  cue("countdown", 5, -3000, -2000, [["start-2", 0.61]], undefined, 0),
+  cue("countdown", 5, -2000, -1000, [["start-2", 0.68, 0, 0.61]], undefined, 1),
+  cue("countdown", 5, -1000, 0, [["start-2", 0.72, 0, 1.29]], undefined, 2),
+  cue("raceStart", 5, 0, 5000, [["start-2", 0.9, 0, 2.01]], 0, 3),
+  cue("impact", 2, 2000, 5000, [["hit-4", 1.88]], 120),
+  cue("elimination", 3, 5000, 60_000,
+    [["normal-watermelon", 0.75], ["out-1", 0.79, 0.805], ["late-1", 1.83, 1.595]], 300),
+  cue("impact", 2, 10_000, 60_000, [["hit-2", 2.13]], 600),
+  cue("overtime", 5, 60_006, 62_000, [["extra-1", 1.31]], 3601),
+  cue("finalTwo", 4, 62_000, 70_000, [["late-2", 1.91]], 3960),
+] };
+const official: AnnouncerSchedule = { ...published, cues: [...published.cues,
+  cue("winner", 6, 70_000, 85_000, [["intro-1", 1.54], ["win-egg", 0.82, 1.72], ["end-1", 1.05, 2.595]]),
+] };
 const betting = { raceId: "r", roundNumber: 1, status: "BETTING", sequence: 1, bettingOpen: true,
   entries, track: getTrackSettings("STANDARD"), totalBetPool: 0,
-  serverTime: iso(-65_000), bettingEndsAt: iso(-5000) } satisfies RaceSnapshot;
+  announcerSchedule: initial, serverTime: iso(-65_000), bettingEndsAt: iso(-5000) } satisfies RaceSnapshot;
 const locked = { ...betting, status: "LOCKED", sequence: 2, bettingOpen: false } satisfies RaceSnapshot;
 const cancelled = { ...locked, status: "CANCELLED", sequence: 5, cancelReason: "PREPARATION_TIMEOUT",
   cancelledAt: iso(-1000), refund: "FULL" } satisfies RaceSnapshot;
-const racing = { ...locked, status: "RACING", sequence: 4, raceStartsAt: iso(0), raceEndsAt: iso(70_000),
+const racing = { ...locked, announcerSchedule: published, status: "RACING", sequence: 4, raceStartsAt: iso(0), raceEndsAt: iso(70_000),
   replayUrl: "/race", fallsUrl: "/falls", timing: raceTiming(5400),
   eliminations: [300, 3960, 5400].map((tick, i) => ({
     tick, racerId: entries[i].racerId, propId: entries[i].racerId, lastValidProgressMeters: 1,
   })) } satisfies RaceSnapshot;
 const scheduled = { ...racing, status: "LOCKED", sequence: 3 } satisfies RaceSnapshot;
-const result = { ...racing, status: "RESULT", sequence: 5, winnerRacerId: "egg", winnerPropId: "egg",
+const result = { ...racing, announcerSchedule: official, status: "RESULT", sequence: 5, winnerRacerId: "egg", winnerPropId: "egg",
   rankings: entries.toReversed().map(({ racerId }, index) => ({
     racerId, propId: racerId, rank: index + 1, eliminatedAtTick: null, eliminatedAtMs: null,
   })) } satisfies RaceSnapshot;
@@ -58,13 +89,22 @@ class Source {
   loop = false;
   loopStart = 0;
   loopEnd = 0;
-  playbackRate = { value: 0 };
+  rateAutomation: number[] = [];
+  playbackRate = {
+    value: 0,
+    setValueAtTime: (rate: number) => this.rateAutomation.push(rate),
+    linearRampToValueAtTime: (rate: number) => this.rateAutomation.push(rate),
+    exponentialRampToValueAtTime: (rate: number) => this.rateAutomation.push(rate),
+    setTargetAtTime: (rate: number) => this.rateAutomation.push(rate),
+    setValueCurveAtTime: () => this.rateAutomation.push(NaN),
+  };
+  stoppedAt = Infinity;
   onended: (() => void) | null = null;
   disconnected = false;
   args: number[] = [];
   stops: (number | undefined)[] = [];
   input?: Gain;
-  constructor(private started: Source[], private fail: Set<string>) {}
+  constructor(private started: Source[], private fail: Set<string>, private clock: () => number) {}
   connect(input: Gain) { this.input = input; }
   disconnect() { this.disconnected = true; }
   start(...args: number[]) {
@@ -72,7 +112,7 @@ class Source {
     this.args = args;
     this.started.push(this);
   }
-  stop(at?: number) { this.stops.push(at); }
+  stop(at?: number) { this.stops.push(at); this.stoppedAt = at ?? this.clock(); }
 }
 
 function fixture(t: TestContext) {
@@ -89,7 +129,7 @@ function fixture(t: TestContext) {
       gains.push(gain);
       return gain;
     },
-    createBufferSource: () => new Source(starts, badStart),
+    createBufferSource: () => new Source(starts, badStart, () => context.currentTime),
     async decodeAudioData(bytes: ArrayBuffer) {
       const id = new TextDecoder().decode(bytes);
       await delayed.get(id);
@@ -110,19 +150,15 @@ function fixture(t: TestContext) {
     });
   const audio = new ArenaAudio();
   t.after(audio.pause);
-  function sync(race: RaceSnapshot, now: number) {
-    context.currentTime = 100 + now / 1000;
+  function sync(race: RaceSnapshot, now: number, audioTime = 100 + now / 1000) {
+    context.currentTime = audioTime;
     audio.sync(mixer, race, now);
   }
-  function draw(race: RaceSnapshot, now: number, tick?: number, visible?: "go" | "winner" | "hit") {
-    context.currentTime = 100 + now / 1000;
+  function draw(race: RaceSnapshot, now: number, tick?: number, visible?: "go" | "winner", audioTime = 100 + now / 1000) {
+    context.currentTime = audioTime;
     audio.drawn(race, now, {
       sample: tick === undefined ? null : {
         raceId: "r", roundNumber: 1, tick,
-        collisions: visible === "hit" ? [{
-          tick: Math.floor(tick), strength100: 600, point: { x: 0, y: 0, z: 0 },
-          racerId: "egg", target: { kind: "leftRail" },
-        }] : [],
         ended: tick >= 5400, complete: tick >= 5400,
         eliminations: racing.eliminations.filter(out => out.tick <= tick),
       },
@@ -237,7 +273,10 @@ test("발화 중 바꾼 채널 값을 유지하고 취소 시 예약을 모두 �
   assert.equal(duck.gain.value, 1);
   assert.deepEqual([mixer.inputs.bgm.gain.value, mixer.inputs.crowd.gain.value], [0.23, 0.76]);
   assert.deepEqual(loops().map(s => s.buffer.id), ["last-one-rolling", "coin-flip-club"]);
-  const next = { ...betting, raceId: "next", roundNumber: 2, bettingEndsAt: iso(70_000) };
+  const next = { ...betting, raceId: "next", roundNumber: 2, bettingEndsAt: iso(70_000),
+    announcerSchedule: { ...initial, raceId: "next", cues: [
+      { ...initial.cues[0], at: 10_000, deadline: 60_000, key: "next:bettingOpen:10000" },
+    ] } };
   sync(next, 10_000);
   assert.equal(ids().at(-1), "open-1");
   const current = voices().at(-1)!;
@@ -253,7 +292,7 @@ test("늦은 버퍼가 출발을 재생하거나 숨김·복귀 뒤의 현재 �
   const { sync, draw, audio, delayed, loops, ids, victories } = fixture(t);
   let finish!: () => void;
   const pending = new Promise<void>(resolve => { finish = resolve; });
-  for (const id of ["coin-flip-club", "start-3", "start-4"]) delayed.set(id, pending);
+  for (const id of ["coin-flip-club", "start-2"]) delayed.set(id, pending);
   sync(scheduled, -2000);
   await settle();
   draw(scheduled, -500, 0);
@@ -326,27 +365,107 @@ test("경주곡 오류와 중간 소스 시작 실패를 격리하고 다음 발
   assert.equal(duck.gain.value, 1);
 });
 
-test("최고 충격은 첫 성공부터 8초 간격으로만 중계하고 그 사이 탈락과 세 명 안내는 유지한다", async t => {
-  const { sync, draw, badStart, ids, voices } = fixture(t);
+test("실패한 충돌·누락된 탈락 조합을 대체하거나 재시도하지 않고 다음 공통 멘트로 복귀한다", async t => {
+  const { sync, draw, badStart, badDecode, ids, duck, requests } = fixture(t);
+  badDecode.add("out-1");
   sync(racing, 0);
   await settle();
   draw(racing, 0, 0);
-  badStart.add("hit-1");
-  draw(racing, 1000, 60, "hit");
+  badStart.add("hit-4");
+  draw(racing, 2000, 120);
   badStart.clear();
-  draw(racing, 2000, 120, "hit");
-  assert.deepEqual(ids(), ["hit-1"]);
+  draw(racing, 2010, 121);
   draw(racing, 5000, 300);
-  draw(racing, 9000, 540, "hit");
-  draw(racing, 9999, 599.94, "hit");
-  assert.deepEqual(ids(), ["hit-1", "normal-watermelon", "out-1", "late-1"]);
-  draw(racing, 10_000, 600, "hit");
-  draw(racing, 13_000, 780, "hit");
-  draw(racing, 16_000, 960, "hit");
-  draw(racing, 18_000, 1080);
-  draw(racing, 18_010, 1080.6);
-  assert.deepEqual(voices().filter(s => s.buffer.id.startsWith("hit-")).map(s => [s.buffer.id, s.args[0]]),
-    [["hit-1", 102], ["hit-2", 110]]);
+  assert.ok(requests.includes("out-2"));
+  assert.deepEqual(ids(), []);
+  assert.deepEqual(duck.ramps, []);
+  badDecode.clear();
+  const copy = structuredClone(racing);
+  sync(copy, 5010);
+  await settle();
+  draw(copy, 5020, 301);
+  assert.deepEqual(ids(), []);
+  draw(copy, 10_000, 600);
+  assert.deepEqual(ids(), ["hit-2"]);
+  assert.equal(duck.gain.value, 0.46);
+});
+
+function checkVoiceIntervals(sources: Source[]) {
+  const intervals = sources.map(source => {
+    assert.equal(source.playbackRate.value, 1);
+    assert.deepEqual(source.rateAutomation, []);
+    const [start, offset, duration] = source.args;
+    const end = Math.min(start + Math.min(duration, source.buffer.duration - offset), source.stoppedAt);
+    return { start, end, id: source.buffer.id };
+  }).filter(segment => segment.end > segment.start).sort((a, b) => a.start - b.start);
+  for (let i = 1; i < intervals.length; i++) {
+    assert.ok(intervals[i - 1].end <= intervals[i].start + 1e-9, JSON.stringify(intervals.slice(i - 1, i + 1)));
+  }
+  return intervals;
+}
+
+test("60초 전후 물리 틱만 3배속이고 Web Audio 시계의 음성은 정상 속도로 겹치지 않는다", async t => {
+  const { sync, draw, voices, ids } = fixture(t);
+  sync(scheduled, -4000);
+  await settle();
+  for (const now of [-3000, -2000, -1000, 20, 2000, 5000, 10_000, 59_000, 60_000, 60_006, 61_000, 62_000]) {
+    const tick = simulationTickAtViewingTime(now / 1000, 5400);
+    if (now === 59_000) assert.equal(tick, 3540);
+    if (now === 60_000) assert.equal(tick, 3600);
+    if (now === 61_000) assert.equal(tick, 3780);
+    if (now === 62_000) assert.equal(tick, 3960);
+    draw(scheduled, now, tick, now === 20 ? "go" : undefined);
+  }
+  assert.deepEqual(ids(), ["start-2", "start-2", "start-2", "start-2", "hit-4", "normal-watermelon",
+    "out-1", "late-1", "hit-2", "extra-1", "late-2"]);
+  const intervals = checkVoiceIntervals(voices());
+  assert.equal(intervals.length, 11);
+  assert.deepEqual(intervals.slice(-2).map(({ start, end }) => [start, +end.toFixed(3)]),
+    [[160.006, 161.316], [162, 163.91]]);
+});
+
+test("시계 보정으로 우승 화면이 앞당겨져도 진행 중 음성·예약 파트를 모두 끊고 최신 채널 값을 유지한다", async t => {
+  const { sync, draw, voices, mixer, duck } = fixture(t);
+  sync(racing, 4000);
+  await settle();
+  draw(racing, 4100, 246);
+  draw(racing, 5000, 300);
+  const old = voices();
+  assert.equal(old.length, 3);
+  const stale = old[2].onended!;
+  sync(result, 70_000, 105.1);
+  draw(result, 70_250, 5400, "winner", 105.35);
+  assert.ok(old.every(source => source.disconnected && source.stoppedAt === 105.35));
+  stale();
+  assert.equal(duck.gain.value, 0.46);
+  mixer.setLevel("effects", 34);
+  mixer.setLevel("bgm", 28);
+  mixer.setLevel("crowd", 76);
+  draw(result, 75_000, 5400, "winner", 110.1);
+  assert.equal(duck.gain.value, 1);
+  assert.deepEqual([mixer.inputs.effects.gain.value, mixer.inputs.bgm.gain.value, mixer.inputs.crowd.gain.value],
+    [0.34, 0.28, 0.76]);
+  const intervals = checkVoiceIntervals(voices());
+  assert.deepEqual(intervals.map(row => row.id), ["normal-watermelon", "intro-1", "win-egg", "end-1"]);
+  assert.equal(intervals[0].end, intervals[1].start);
+  assert.equal(voices().length, 6);
+});
+
+test("구버전·다른 경기·손상된 중계표는 감쇠 없이 주행곡과 화면을 유지한다", async t => {
+  const { sync, draw, ids, loops, duck } = fixture(t);
+  for (const plan of [undefined, { ...published, version: 2 }, { ...published, raceId: "other" },
+    { ...published, cues: [null] }, { ...published, cues: [{ ...published.cues[8], parts: [] }] },
+    { ...published, cues: [{ ...published.cues[8], parts: [{ clipId: "unknown" }] }] },
+    { ...published, cues: [{ ...published.cues[8], duration: -1 }] }]) {
+    const invalid = { ...racing, announcerSchedule: plan } as RaceSnapshot;
+    sync(invalid, 4000);
+    await settle();
+    draw(invalid, 4500, 270);
+    draw(invalid, 5000, 300);
+  }
+  assert.deepEqual(ids(), []);
+  assert.deepEqual(duck.ramps, []);
+  assert.deepEqual(loops().map(s => s.buffer.id), ["last-one-rolling"]);
 });
 
 test("3D 재시도 첫 표본까지의 탈락은 생략하고 이후 장면만 읽는다", async t => {
@@ -522,4 +641,18 @@ test("황금 음원 시작 실패는 직전 성공을 바꾸지 않고 다음 �
   assert.equal(golden().length, 1);
   audio.goldenCrowd(["c"], ["c"]);
   assert.deepEqual(golden().map(s => s.buffer.id), ["crowd-golden-fanfare", "crowd-golden-airhorn"]);
+});
+
+test("경기 화면을 보며 탈락 직전 음량을 복원하면 다음 프레임에서 해당 조합을 읽는다", async t => {
+  const { sync, draw, ids, mixer } = fixture(t);
+  sync(racing, 4000);
+  await settle();
+  draw(racing, 4000, 240);
+  mixer.setLevel("announcer", 0);
+  sync(racing, 4500);
+  draw(racing, 4980, 298.8);
+  mixer.setLevel("announcer", 80);
+  sync(racing, 4990);
+  draw(racing, 5005, 300.3);
+  assert.deepEqual(ids(), ["normal-watermelon", "out-1", "late-1"]);
 });

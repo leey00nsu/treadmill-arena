@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { planBetting, planRace, planResult } from "../src/shared/announcer/planner";
 import { nextTransition, type Attempt, type RaceState } from "../src/features/race-lifecycle/transition";
 
 const betting: RaceState = {
@@ -81,4 +82,29 @@ test("completion and cancellation are terminal, with one new round due after 15 
       assert.deepEqual(nextTransition(race, end + 15_000, { ...first, success }), wait);
     }
   }
+});
+
+test("중계표는 채택한 출발 시각을 따르고 재시작 후 공식 결과에서만 한 번 더 확장된다", () => {
+  const opening = planBetting({ raceId: betting.id, opensAt: -60_000, bettingEndsAt: 0 });
+  const accepted = nextTransition(locked(second), 6000, { ...second, success: true });
+  assert.equal(accepted.kind, "publish");
+  const input = {
+    publishedAt: 6000, raceStartsAt: +accepted.startsAt, endTick: 1200, racerCount: 8,
+    eliminations: [{ racerId: "egg", tick: 600 }], impactTicks: [240],
+  };
+  const running = planRace(opening, input);
+  assert.deepEqual(running.cues.slice(0, 3), opening.cues);
+  assert.deepEqual(running.cues.slice(3, 6).map(cue => [cue.kind, cue.at]), [
+    ["raceStart", 7000], ["impact", 11000], ["elimination", 17000],
+  ]);
+  assert.doesNotMatch(JSON.stringify(running), /countdown|winner|win-/);
+  const restored = JSON.parse(JSON.stringify(running));
+  assert.deepEqual(planRace(restored, input), running);
+  assert.deepEqual(planResult(restored, { raceEndsAt: 27000, winnerRacerId: null }), running);
+  const outcome = { raceEndsAt: 27000, winnerRacerId: "brick" };
+  const result = planResult(restored, outcome);
+  assert.equal(result.cues.length, running.cues.length + 1);
+  assert.equal(result.cues.at(-1)?.at, 27000);
+  assert.equal(result.cues.at(-1)?.parts[1].clipId, "win-brick");
+  assert.deepEqual(planResult(JSON.parse(JSON.stringify(result)), outcome), result);
 });

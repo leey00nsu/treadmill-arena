@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경기장 중계 비교</title>
+<style>
+*{box-sizing:border-box}body{background:#0c0c0d;color:#f6f5ef;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;margin:0}main{max-width:1000px;padding:5vw 20px;margin:auto}small,b{color:#ffce55}h1{font-size:clamp(26px,4vw,42px);margin:10px 0;line-height:1.25}p,footer{color:#bcbcbc}button{font:inherit;font-weight:bold;color:inherit;background:#242425;border:1px solid #555;padding:7px 13px;cursor:pointer}button[aria-pressed=true]{color:black;background:#ffce55;border-color:#ffce55}nav{display:flex;gap:6px;flex-wrap:wrap;margin:28px 0 16px}section{display:grid;grid-template-columns:1fr 1fr;gap:14px}article{background:#19191b;border-top:4px solid var(--c);padding:18px;--c:#ff9680}article+article{--c:#77f3b2}h2{font:700 16px monospace;color:var(--c);margin:0 0 18px}.line{display:grid;grid-template-columns:62px 1fr;gap:8px;border-top:1px solid #373738;padding:12px 0;align-items:baseline}i{color:var(--c);font:700 13px monospace}strong{font-size:18px}footer{font-size:14px;border-top:1px solid #454545;margin-top:30px;padding-top:12px;overflow-wrap:anywhere}@media(max-width:670px){section{grid-template-columns:1fr}button{font-size:14px;padding:6px 9px}}
+</style><main>
+<small>▮▮▮ &nbsp; TREADMILL ARENA　/　중계 구현 결과</small>
+<h1>같은 경기, 같은 한마디</h1>
+<p>두 관전자가 듣는 멘트를 비교합니다. 기존 음원 대본을 이용한 가상 예시이며 실제 녹화나 검증 결과는 아닙니다.</p>
+<nav><button>동시 관전</button><button>음원 지연</button><button>연속 5경기</button><button>강한 충돌</button></nav>
+<div aria-live="polite"><p id="context"></p><section><article><h2>AS-IS　현재 가능한 예</h2><div></div></article><article><h2>TO-BE　구현 동작 예시</h2><div></div></article></section><p id="note"></p></div>
+<footer>로컬 검증　제어된 경기 입력에서 Chromium 두 탭의 공통 멘트 18건 일치. 한 탭에서 콜라 캔 호명을 차단해 두 조합만 생략. 연장 포함 음성 62구간은 1배속·겹침 없음. 위 대사 예시는 검증용 녹화와 별개입니다.<br>선택한 규칙　SC-01 경기 간 순환 유지 · SC-02 소진 즉시 다시 섞어 기존 빈도 유지<br>
+검증 방법　두 브라우저의 사건별 예정 시각과 클립 ID를 비교하고 하나만 음원을 누락시킨 뒤 다음 발화를 확인합니다. 연속 경기에서 순환 경계와 소진 직후 재개와 주요 안내를 확인합니다.<br>
+근거　src/features/arena-playback/arena-audio.ts의 Math.random(), announcer.ts의 choose·announcerStarted, audio-catalog.ts의 대본. 기기 출력 지연은 미측정입니다. 새 녹음과 홈 중계, 설정 화면 변경은 제외합니다.</footer></main>
+<script>
+const x='수박! 그대로 떨어지네요!',y='수박! 아웃!!',z='이제 딱 셋 남았어요!',a='여러분의 원픽은 누구?!',b='자, 베팅 시작합니다!',c='자, 다음 경기 준비됐습니다!',d='이번 경기의 주인공은 과연 누가 될까요?',e='오오! 강하게 부딪혔어요!',f='아이고! 제대로 받았는데요?!',g='와, 이걸 버티네요?!',h='이거 완전히 난장판인데요!';
+const cases=[
+['수박이 단독 탈락하고 잠시 뒤 세 명이 남습니다.',['A · 12s','B · 12s','A · 23s','B · 23s'],[x,y,z,z],[x,x,z,z],'두 브라우저가 같은 호명과 대사를 같은 경기 시각에 재생합니다.　US-1 / FR-1 / AC-1'],
+['B에서만 ‘그대로 떨어지네요!’ 음원이 늦게 준비됩니다.',['A · 12s','B · 12s','A · 23s','B · 23s'],[x,y,z,z],[x,'건너뜀 · 다른 소리 유지',z,z],'B는 조합 전체를 건너뛰고 다음 안내부터 합류합니다. 지난 멘트는 다시 틀지 않습니다.　US-1 / FR-2 / AC-2'],
+['베팅이 다섯 번 열리고 매번 네 대사를 모두 사용할 수 있습니다.',['R01','R02','R03','R04','R05'],[a,b,a,b,c],[a,b,c,d,b],'네 가지를 모두 쓴 뒤 다시 섞고 직전 대사는 피합니다.　US-2 / FR-3 / AC-4'],
+['한 경기에서 충분한 간격으로 강한 충돌 다섯 번이 발생하고 세 명이 남습니다.',['01','02','03','04','05','TOP 3'],[e,f,e,g,f,z],[e,f,g,h,f,z],'다섯 번째 충돌도 바로 중계합니다. 다시 섞을 때 네 번째 대사를 피합니다. 분위기 멘트도 같은 규칙을 따릅니다.　US-2 / FR-3 / AC-5']];
+const buttons=[...document.querySelectorAll('button')];
+function show(n){buttons.forEach((v,i)=>v.setAttribute('aria-pressed',i===n));const [title,labels,left,right,note]=cases[n];document.querySelector('#context').textContent=title;document.querySelector('#note').textContent=note;document.querySelectorAll('article div').forEach((el,i)=>el.innerHTML=(i?right:left).map((v,j)=>'<div class="line"><i>'+labels[j]+'</i><strong>'+v+'</strong></div>').join(''))}
+buttons.forEach((v,i)=>v.onclick=()=>show(i));show(0)
+</script></html>

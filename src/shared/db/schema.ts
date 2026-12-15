@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AchievementActivity, AchievementProgress } from "../../entities/achievements/rules.server";
 import type { Equipment } from "../../entities/collection/types";
+import type { AnnouncerPlan } from "../announcer/planner";
 import type { Phrase, ReactionKind } from "../cheers";
 import type { TrackPreset, TrackSettings } from "../replay/track";
 import type { RaceSimulationResult } from "../replay/result";
@@ -276,6 +277,7 @@ export const races = pgTable(
     fallsUrl: text("falls_url"),
     // Private counts keyed by permanent racer ID. Null means there was no verified summary.
     strongCollisions: jsonb("strong_collisions").$type<Record<string, number>>(),
+    announcerPlan: jsonb("announcer_plan").$type<AnnouncerPlan>(),
     preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
     winnerRacerId: text("winner_racer_id").references(() => racers.id),
     finishedAt: raceTime("finished_at"),

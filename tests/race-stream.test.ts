@@ -7,6 +7,7 @@ import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
 import type { AudienceEvent, AudiencePending, AudienceSelf } from "../src/shared/audience";
 import { raceSnapshot, type CurrentRace, type RaceRead } from "../src/features/race-lifecycle/snapshot";
 import { createRaceFeed } from "../src/features/race-lifecycle/stream";
+import { planBetting, planRace, planResult, type AnnouncerCue } from "../src/shared/announcer/planner";
 import { simulationTickAtViewingTime } from "../src/shared/replay/timing";
 import { getTrackSettings } from "../src/shared/replay/track";
 
@@ -1171,4 +1172,89 @@ test("같은 세션을 해지한 뒤 늦게 성공한 조회로 좌석과 권한
     assert.equal(audience.audienceKey(sessionA, tab.proof), undefined);
     assert.equal(await audience.viewProof(sessionA, tab.proof), undefined);
   }
+});
+
+test("현재 조회와 재접속은 단계별 공개 중계표만 전달하고 내부 순환과 미확정 우승을 숨긴다", async t => {
+  const feed = fixture(t);
+  const opening = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+  const running = planRace(opening, {
+    publishedAt: 1000, raceStartsAt: 3000, endTick: 5400, racerCount: 8, eliminations: [elimination], impactTicks: [300],
+  });
+  const complete = planResult(running, { raceEndsAt: 73000, winnerRacerId: "egg" });
+  const announcerPlan = structuredClone(complete);
+  Object.assign(announcerPlan.cues[0], { rank: secret });
+  Object.assign(announcerPlan.cues[0].parts[0], { url: secret });
+  const official = { ...finished, winnerRacerId: "egg", entries: entries.map(entry =>
+    entry.racerId === "p7" ? { ...entry, racerId: "egg" } : entry) };
+  async function check(time: number, race: CurrentRace, sequence: number, cues?: AnnouncerCue[]) {
+    // Even if a read carries the final plan, its projection must honor the public time and status.
+    feed.set(at(time, { ...race, announcerPlan }));
+    const state = await (await feed.current()).json();
+    assert.equal(state.sequence, sequence);
+    if (cues) assert.deepEqual(state.announcerSchedule, { version: 1, raceId: "r1", cues });
+    else assert.ok(!("announcerSchedule" in state));
+    assert.doesNotMatch(JSON.stringify(state), /private-marker|rotation|remaining|impactTicks|announcerPlan/);
+    if (state.status !== "RESULT") assert.doesNotMatch(JSON.stringify(state), /winner|rankings|intro-|win-|end-/);
+    for (let i = 0; i < 2; i++) {
+      const reader = (await feed.events(request())).body!.getReader();
+      assert.deepEqual(await event(reader, "1." + sequence), state);
+      await reader.cancel();
+    }
+  }
+  await check(-1, betting, 1, opening.cues);
+  await check(999, published, 2, opening.cues);
+  await check(1000, published, 3, running.cues);
+  await check(72999, official, 4, running.cues);
+  await check(73000, published, 4, running.cues);
+  await check(73000, official, 5, complete.cues);
+  await check(14000, cancelled, 5);
+  await check(88000, official, 6);
+});
+
+test("이전 버전, 다른 경기, 알 수 없는 클립과 잘못된 우승 호명은 중계표만 생략한다", () => {
+  const original = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+  for (const announcerPlan of [null, { ...original, version: 0 as const }, { ...original, raceId: "r2" },
+    ...["https://invalid.example/clip", "win-egg"].map(clipId => {
+      const plan = structuredClone(original);
+      plan.cues[0].parts[0].clipId = clipId;
+      return plan;
+    })]) {
+    const row = { ...betting, announcerPlan } as CurrentRace;
+    assert.deepEqual(raceSnapshot(at(-1, row)), raceSnapshot(at(-1)));
+  }
+});
+
+test("같은 SSE 연결에서 마감 즉시 게시하면 카운트다운과 GO가 한 번씩 추가된다", async t => {
+  const feed = fixture(t);
+  const opening = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+  const running = planRace(opening, {
+    publishedAt: 0, raceStartsAt: 3000, endTick: 5400, racerCount: 8, eliminations: [elimination], impactTicks: [],
+  });
+  feed.set(at(-1, { ...betting, announcerPlan: opening }));
+  const reader = (await feed.events(request())).body!.getReader();
+  const initial = await event(reader, "1.1");
+  const ready = { ...published, publishedAt: new Date(0), announcerPlan: running };
+  await feed.poll(at(0, ready));
+  const locked = await event(reader, "1.3");
+  const cues: AnnouncerCue[] = locked.announcerSchedule.cues;
+  assert.deepEqual(cues.slice(0, 2), initial.announcerSchedule.cues.slice(0, 2));
+  assert.deepEqual(cues.filter(cue => cue.at >= 0 && cue.at <= 3000).map(cue => [cue.kind, cue.at, cue.cueIndex]), [
+    ["countdown", 0, 0], ["countdown", 1000, 1], ["countdown", 2000, 2], ["raceStart", 3000, 3],
+  ]);
+  await feed.poll(at(500, ready));
+  await feed.poll(at(3000, ready));
+  assert.deepEqual((await event(reader, "1.4")).announcerSchedule, locked.announcerSchedule);
+  await reader.cancel();
+});
+
+test("세 명 묶음에 두 명 전용 음원이 들어간 표는 공개하지 않는다", () => {
+  const eliminations = [120, 130, 140].map((tick, i) => ({ ...elimination, tick, racerId: entries[i].racerId }));
+  const opening = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+  const announcerPlan = planRace(opening, {
+    publishedAt: 1000, raceStartsAt: 3000, endTick: 5400, racerCount: 8, eliminations, impactTicks: [],
+  });
+  const read = () => raceSnapshot(at(6000, { ...published, eliminations, announcerPlan }));
+  assert.ok("announcerSchedule" in read());
+  announcerPlan.cues.find(c => c.kind === "group")!.parts[0].clipId = "multi-1";
+  assert.ok(!("announcerSchedule" in read()));
 });

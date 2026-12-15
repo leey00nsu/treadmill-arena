@@ -2,19 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import {
-  advanceAnnouncer, announcerStarted, eliminationGroups,
-  type Announcement, type AnnouncerInput, type AnnouncerState,
+  advanceAnnouncer, type AnnouncerInput, type AnnouncerState,
 } from "../src/features/arena-playback/announcer";
-import { announcerLines, racerCalls } from "../src/features/arena-playback/audio-catalog";
+import { createArenaSync } from "../src/features/arena-playback/sync";
 import type { RaceSnapshot } from "../src/features/race-lifecycle/snapshot";
-import { raceTiming } from "../src/shared/replay/timing";
+import {
+  eliminationGroups as plannedGroups, maxImpactTicks, planBetting, planRace, planResult,
+  type AnnouncerCue, type AnnouncerPlan,
+} from "../src/shared/announcer/planner";
+import { raceTiming, simulationTickAtViewingTime } from "../src/shared/replay/timing";
 import { getTrackSettings } from "../src/shared/replay/track";
 
 const iso = (ms: number) => new Date(ms).toISOString();
-const ready = new Set([
-  ...Object.values(announcerLines).flat().map(clip => clip.id),
-  ...[...racerCalls.values()].flatMap(pair => [pair.normal.id, pair.win.id]),
-]);
 const seeds = getBaseRacerSeedRows();
 const entries = ["watermelon", "egg", "brick", "banana", "cola-can", "toy-car", "smartphone", "rubber-duck"]
   .map((racerId, laneIndex) => ({
@@ -38,112 +37,23 @@ function race(ticks: number[] = [], count = 8, endTick = 5400, endMs = 70_000) {
     raceStartsAt: iso(0), raceEndsAt: iso(endMs) } satisfies RaceSnapshot;
 }
 
-const confirmed = { ...race(), status: "LOCKED", sequence: 3 } satisfies RaceSnapshot;
 function frame(r: Extract<RaceSnapshot, { raceStartsAt: string }>, tick: number, complete = false) {
   return {
     raceId: r.raceId, roundNumber: r.roundNumber, tick, collisions: [], complete,
     ended: tick >= r.timing.endTick, eliminations: r.eliminations.filter(out => out.tick <= tick),
   };
 }
-const ids = (speech: Announcement | null) => speech?.parts.map(part => part.clip.id) ?? [];
-const playing = { kind: "impact", priority: 2 } as const;
-
 function viewer() {
   let state: AnnouncerState | null = null;
-  return (r: RaceSnapshot, now: number, tick?: number, extra: Partial<AnnouncerInput> = {}, success = true) => {
-    const sample = tick !== undefined && "raceStartsAt" in r
-      ? frame(r, tick) : null;
+  return (r: RaceSnapshot, now: number, tick?: number, extra: Partial<AnnouncerInput> = {}) => {
+    const sample = tick !== undefined && "raceStartsAt" in r ? frame(r, tick) : null;
     const result = advanceAnnouncer(state, {
-      race: r, now, sample, view: { mode: "front" }, random: 0, ready, goVisible: false, ...extra,
+      race: r, now, sample, view: { mode: "front" }, goVisible: false, ...extra,
     });
-    state = success && result.speech ? announcerStarted(result.state, result.speech) : result.state;
-    return { ...result, ids: ids(result.speech) };
+    state = result.state;
+    return result;
   };
 }
-
-test("정상 다음 경기 개시, 마감 10초 전, 실제 마감 전환은 각 한 번만 알린다", () => {
-  const read = viewer();
-  read(waiting, -64_000);
-  assert.deepEqual(read(betting, -63_000).ids, ["open-1"]);
-  assert.equal(read(betting, -62_000).speech, null);
-  assert.equal(read(betting, -13_001).speech, null);
-  assert.deepEqual(read(betting, -13_000).ids, ["last-1"]);
-  assert.equal(read(betting, -14_000).speech, null);
-  assert.equal(read(betting, -13_000).speech, null);
-  assert.equal(read(betting, -3000).speech, null);
-  assert.deepEqual(read(locked, -2980).ids, ["start-1"]);
-  assert.equal(read(locked, -2500).speech, null);
-  assert.equal(read(locked, 0).speech, null);
-  const joined = viewer();
-  assert.equal(joined(betting, -13_000).speech, null);
-  assert.equal(joined(betting, -12_900).speech, null);
-  assert.equal(joined(locked, -3000, undefined, { reset: true }).speech, null);
-});
-
-test("확정된 3초부터 한 구간씩 읽고 실제 GO와 같은 경기 표본을 기다린다", () => {
-  const read = viewer();
-  read(betting, -4000);
-  for (const [now, offset, duration] of [[-3000, 0, 0.61], [-2000, 0.61, 0.68], [-1000, 1.29, 0.72]]) {
-    const cue = read(confirmed, now, 0);
-    assert.deepEqual(cue.ids, ["start-2"]);
-    assert.equal(cue.speech?.at, now);
-    assert.equal(cue.speech?.deadline, now + 1000);
-    assert.equal(cue.speech?.parts[0].offset, offset);
-    assert.equal(cue.speech?.duration, duration);
-    assert.equal(read(confirmed, now + 1, 0).speech, null);
-  }
-  assert.equal(read(confirmed, -1, 0, { goVisible: true }).speech, null);
-  assert.equal(read(confirmed, 0, 0).speech, null);
-  assert.equal(read(race(), 1, undefined, { goVisible: true }).speech, null);
-  const go = read(race(), 10, 0.6, { goVisible: true });
-  assert.deepEqual(go.ids, ["start-2"]);
-  assert.equal(go.speech?.parts[0].offset, 2.01);
-  assert.equal(go.speech?.duration, 0.9);
-  assert.equal(read(race(), 20, 1.2, { goVisible: true }).speech, null);
-});
-
-test("짧은 준비, 미준비, 재생 실패와 시각 변경은 남은 숫자를 폐기하고 실제 출발만 허용한다", () => {
-  for (const reason of ["short", "missing", "failed", "changed", "late"]) {
-    const read = viewer();
-    read(locked, -3200);
-    const start = reason === "changed" ? { ...confirmed, raceStartsAt: iso(-200) } : confirmed;
-    const first = read(start, reason === "short" ? -2900 : reason === "changed" ? -3200 : -3000, 0,
-      reason === "missing" ? { ready: new Set() } : {}, reason !== "failed");
-    if (reason === "short" || reason === "missing") assert.equal(first.speech, null);
-    assert.equal(read(confirmed, reason === "late" ? -1600 : -2000, 0).speech, null);
-    assert.equal(read(confirmed, -1000, 0).speech, null);
-    const go = read(race(), 0, 0, { goVisible: true, playing });
-    assert.deepEqual(go.ids, ["start-3"]);
-    assert.equal(go.stop, true);
-  }
-});
-
-test("취소, 재접속, 다음 라운드에서 이전 구호를 정지하고 지난 시각을 읽지 않는다", () => {
-  const read = viewer();
-  read(locked, -4000);
-  read(confirmed, -3000, 0);
-  assert.equal(read(confirmed, -2000, 0, { reset: true }).stop, true);
-  assert.equal(read(confirmed, -1000, 0).speech, null);
-  const cancel = read(cancelled, 0, 0, { goVisible: true, playing });
-  assert.equal(cancel.stop, true);
-  assert.equal(cancel.speech, null);
-  const next = read({ ...betting, roundNumber: 2, raceId: "next", bettingEndsAt: iso(80_000) }, 20_000);
-  assert.equal(next.stop, true);
-  assert.deepEqual(next.ids, ["open-1"]);
-  assert.equal(viewer()(race(), 5, 0.3, { goVisible: true }).speech, null);
-});
-
-test("4.55·4.58초, 10.80·11.00·11.58초의 마지막 표시 뒤 각각 두 명과 다수 멘트를 고른다", () => {
-  const r = race([273, 275, 648, 660, 695]);
-  const read = viewer();
-  read(r, 0, 0);
-  assert.equal(read(r, 4550, 273).speech, null);
-  assert.deepEqual(read(r, 4584, 275).ids, ["multi-1"]);
-  assert.equal(read(r, 10_800, 648).speech, null);
-  assert.equal(read(r, 11_000, 660).speech, null);
-  assert.deepEqual(read(r, 11_584, 695).ids, ["multi-2", "late-1"]);
-  assert.equal(read(r, 11_584, 695).speech, null);
-});
 
 for (const [name, ticks, expected] of [
   ["첫 사건 +1초", [60, 120], [2]],
@@ -155,166 +65,352 @@ for (const [name, ticks, expected] of [
 ] as const) {
   test(name, () => {
     const r = race([...ticks]);
-    assert.deepEqual(eliminationGroups(r.eliminations).map(group => group.size), expected);
+    assert.deepEqual(plannedGroups(r.eliminations).map(group => group.size), expected);
   });
 }
 
-test("60초 종료와 초과를 구분하고 연장이 하위 발화를 끊으면 겹친 묶음은 재생하지 않는다", () => {
-  const closed = race([], 8, 3600, 60_000);
-  const end = viewer();
-  end(closed, 59_500, 3570);
-  assert.equal(end(closed, 60_000, 3600).speech, null);
+const schedule = { raceId: "race", opensAt: -63_000, bettingEndsAt: -3000 };
+const publication = {
+  publishedAt: -3000, raceStartsAt: 0, endTick: 5400, racerCount: 8,
+  eliminations: race().eliminations, impactTicks: [] as number[],
+};
+function planned(input: Partial<Parameters<typeof planRace>[1]> = {}) {
+  return planRace(planBetting(schedule), { ...publication, ...input });
+}
 
-  const r = race([3570, 3690]);
-  const read = viewer();
-  read(r, 59_000, 3540);
-  assert.equal(read(r, 59_500, 3570).speech, null);
-  assert.equal(read(r, 60_000, 3600).speech, null);
-  const overtime = read(r, 60_010, 3601.8, { playing });
-  assert.deepEqual(overtime.ids, ["extra-1"]);
-  assert.equal(overtime.stop, true);
-  const group = read(r, 60_500, 3690, { playing: overtime.speech });
-  assert.equal(group.stop, false);
-  assert.equal(group.speech, null);
-  assert.equal(read(r, 62_000, 3960).speech, null);
-  assert.equal(read(r, 59_900, 3594).speech, null);
-  assert.equal(read(r, 60_010, 3601.8).speech, null);
+function byKind(plan: AnnouncerPlan, kind: AnnouncerCue["kind"]) {
+  return plan.cues.filter(cue => cue.kind === kind);
+}
+
+function checkIntervals(plan: AnnouncerPlan) {
+  let end = -Infinity;
+  assert.equal(new Set(plan.cues.map(cue => cue.key)).size, plan.cues.length);
+  for (const cue of plan.cues) {
+    assert.ok(cue.at >= end - 1e-8, `${cue.key} overlaps ${end}`);
+    end = cue.at + cue.duration * 1000;
+    assert.ok(end <= cue.deadline + 1e-8, cue.key);
+  }
+}
+
+function checkCycle(ids: string[], expected: string[]) {
+  assert.equal(ids.length, expected.length + 1);
+  assert.deepEqual([...ids.slice(0, -1)].sort(), expected);
+  assert.notEqual(ids.at(-2), ids.at(-1));
+}
+
+test("공통표는 확정 전 마감까지만, 3초부터는 숫자와 GO를 각 정시에 한 번씩 계획한다", () => {
+  const before = planBetting(schedule);
+  const copy = structuredClone(before);
+  assert.deepEqual(before.cues.map(cue => [cue.kind, cue.at]), [
+    ["bettingOpen", -63_000], ["tenSecondsLeft", -13_000], ["bettingClosed", -3000],
+  ]);
+  const full = planRace(before, publication);
+  assert.deepEqual(before, copy);
+  assert.deepEqual(full, planRace(JSON.parse(JSON.stringify(before)), publication));
+  assert.deepEqual(planRace(full, publication), full);
+  assert.deepEqual(full.cues.slice(0, 2), before.cues.slice(0, 2));
+  assert.deepEqual(full.cues.slice(2, 6).map(cue =>
+    [cue.kind, cue.at, cue.parts[0].clipId, cue.parts[0].offset, cue.duration]), [
+    ["countdown", -3000, "start-2", 0, 0.61], ["countdown", -2000, "start-2", 0.61, 0.68],
+    ["countdown", -1000, "start-2", 1.29, 0.72], ["raceStart", 0, "start-2", 2.01, 0.9],
+  ]);
+  checkIntervals(full);
+  for (const publishedAt of [-2999, -1000]) {
+    const short = planned({ publishedAt });
+    assert.deepEqual(short.cues.slice(0, 3), before.cues);
+    assert.equal(byKind(short, "countdown").length, 0);
+    assert.match(byKind(short, "raceStart")[0].parts[0].clipId, /^start-[34]$/);
+    checkIntervals(short);
+  }
 });
 
-test("다음 사건까지 들어가는 호명만 선택하고 대안이 있으면 직전 성공 문구를 피한다", () => {
-  const r = race([120, 216, 480, 660, 900]);
-  const read = viewer();
-  read(r, 0, 0);
-  const first = read(r, 2000, 120);
-  assert.deepEqual(first.ids, ["normal-watermelon", "out-1"]);
-  assert.equal(first.speech?.deadline, 3600);
-  assert.equal(first.speech?.parts[1].delay, 0.805);
-  assert.ok(Math.abs(first.speech!.duration - 1.595) < 1e-8);
-  assert.deepEqual(read(r, 3600, 216).ids, ["normal-egg", "out-2"]);
-  assert.deepEqual(read(r, 8000, 480).ids, ["normal-brick", "out-1"]);
-  assert.deepEqual(read(r, 11_000, 660, { ready: new Set(["normal-banana", "out-1"]) }).ids,
-    ["normal-banana", "out-1"]);
-  assert.deepEqual(read(r, 15_000, 900).ids, ["normal-cola-can", "out-2", "late-1"]);
-  const short = race([120, 215]);
-  const few = viewer();
-  few(short, 0, 0);
-  assert.equal(few(short, 2000, 120).speech, null);
+test("다섯 경기의 개시, 우승 도입·축하와 호명 뒤 탈락 8종은 각각 독립 순환한다", () => {
+  const openings: string[] = [];
+  const intros: string[] = [];
+  const endings: string[] = [];
+  const outs: string[] = [];
+  let prior: AnnouncerPlan | undefined;
+  for (let i = 0; i < 5; i++) {
+    const initial = planBetting({ ...schedule, raceId: `round-${i}` }, prior?.rotation);
+    const eliminations = race([180, 480, 780, 1080, 1380, 1680, 1980]).eliminations;
+    const running = planRace(initial, { ...publication, eliminations, endTick: 1980 });
+    openings.push(initial.cues[0].parts[0].clipId);
+    assert.equal(byKind(running, "winner").length, 0);
+    assert.equal(running.rotation.winnerIntro, prior?.rotation.winnerIntro);
+    const phrases = byKind(running, "elimination");
+    assert.deepEqual(phrases.map(cue => cue.parts[0].clipId),
+      ["normal-watermelon", "normal-egg", "normal-brick", "normal-banana", "normal-cola-can"]);
+    assert.equal(phrases[4].parts[2].clipId, "late-1");
+    outs.push(...phrases.map(cue => cue.parts[1].clipId));
+    const official = { raceEndsAt: 33_000, winnerRacerId: "rubber-duck" };
+    assert.deepEqual(planResult(running, { ...official, winnerRacerId: null }), running);
+    assert.deepEqual(planResult(running, { ...official, winnerRacerId: "missing" }), running);
+    const result = planResult(running, official);
+    assert.deepEqual(planResult(result, official), result);
+    assert.equal(byKind(result, "winner").length, 1);
+    const [winner] = byKind(result, "winner");
+    assert.equal(winner.at, 33_000);
+    assert.equal(winner.parts.length, 3);
+    const [intro, name, end] = winner.parts;
+    assert.equal(name.clipId, "win-rubber-duck");
+    assert.equal(name.delay, intro.duration + 0.18);
+    assert.equal(end.delay, name.delay + 1.06 + 0.055);
+    intros.push(intro.clipId);
+    endings.push(end.clipId);
+    checkIntervals(result);
+    prior = JSON.parse(JSON.stringify(result));
+  }
+  checkCycle(openings, ["open-1", "open-2", "open-3", "open-4"]);
+  checkCycle(intros, ["intro-1", "intro-2", "intro-3", "intro-4"]);
+  checkCycle(endings, ["end-1", "end-2", "end-3", "end-4"]);
+  for (const start of [0, 8, 16]) {
+    checkCycle(outs.slice(start, start + 9), ["out-1", "out-2", "out-3", "out-4", "out-5", "out-6", "out-7", "out-8"]);
+  }
 });
 
-test("레이서 누락, 실패와 재접속 중 지난 묶음은 대체 호명하거나 다시 재생하지 않는다", () => {
-  const r = race([120, 300, 480, 510, 780]);
-  r.eliminations[0].racerId = "unknown";
-  const read = viewer();
-  read(r, 0, 0);
-  assert.equal(read(r, 2000, 120).speech, null);
-  assert.deepEqual(read(r, 5000, 300, {}, false).ids, ["normal-egg", "out-1"]);
-  assert.equal(read(r, 4900, 294).speech, null);
-  assert.equal(read(r, 5010, 300.6).speech, null);
-  assert.equal(read(r, 8100, 486, { reset: true }).speech, null);
-  assert.equal(read(r, 8500, 510).speech, null);
-  assert.deepEqual(read(r, 13_000, 780).ids, ["normal-cola-can", "out-1", "late-1"]);
-  const mid = viewer();
-  mid(r, 2000);
-  assert.equal(mid(r, 5500, 330).speech, null);
-  assert.deepEqual(mid(r, 8500, 510).ids, ["multi-1"]);
+test("한 경기에서 최고 강도 충돌과 8초 침묵 안내를 각각 5회 순환하고 동일 틱은 합친다", () => {
+  const impactTicks = maxImpactTicks([
+    [59, 0, 1, 0, 0, 0, 599], [60, 0, 1, 0, 0, 0, 600], [60, 1, 2, 0, 0, 0, 700],
+    [795, 0, 1, 0, 0, 0, 601], [1530, 0, 1, 0, 0, 0, 600], [2265, 0, 1, 0, 0, 0, 600],
+    [4320, 0, 1, 0, 0, 0, 600],
+  ]);
+  assert.deepEqual(impactTicks, [60, 795, 1530, 2265, 4320]);
+  const plan = planned({ impactTicks });
+  const hits = byKind(plan, "impact");
+  const moods = byKind(plan, "atmosphere");
+  assert.deepEqual(hits.map(cue => cue.at), [1000, 13_250, 25_500, 37_750, 64_000]);
+  checkCycle(hits.map(cue => cue.parts[0].clipId), ["hit-1", "hit-2", "hit-3", "hit-4"]);
+  checkCycle(moods.map(cue => cue.parts[0].clipId), ["late-3", "late-4", "late-5", "late-6"]);
+  for (const mood of moods) {
+    const prior = plan.cues[plan.cues.indexOf(mood) - 1];
+    assert.equal(mood.at - prior.at - prior.duration * 1000, 8000);
+  }
+  checkIntervals(plan);
+  const spaced = planned({ impactTicks: [120, 599, 600, 601, 1080] });
+  assert.deepEqual(byKind(spaced, "impact").map(cue => cue.at), [2000, 10_000, 18_000]);
+  checkIntervals(spaced);
+  const busy = planned({ impactTicks: [540, 660] });
+  assert.equal(byKind(busy, "atmosphere")[0].at, 8900);
+  assert.deepEqual(byKind(busy, "impact").map(cue => cue.at), [11_000]);
+  checkIntervals(busy);
 });
 
-test("두 명 잔류가 묶음과 건너뛴 세 명보다 우선하며 마지막 탈락자는 생략한다", () => {
-  const r = race([120, 130, 140, 480], 5, 480, 8000);
-  const read = viewer();
-  read(r, 0, 0);
-  assert.equal(read(r, 2167, 130).speech, null);
-  assert.deepEqual(read(r, 2334, 140).ids, ["late-2"]);
-  assert.equal(read(r, 2400, 144).speech, null);
-  assert.equal(read(r, 8000, 480).speech, null);
-  const busy = viewer();
-  busy(r, 0, 0);
-  assert.equal(busy(r, 2334, 140, { playing }).speech, null);
-  assert.equal(busy(r, 3000, 180).speech, null);
+test("첫 탈락 +1초 묶음과 동시 충돌, 두 명 잔류 및 마지막 탈락의 우선순위를 지킨다", () => {
+  const plan = planned({
+    racerCount: 7, eliminations: race([120, 180, 420, 430, 450, 720]).eliminations,
+    impactTicks: [120, 150, 180, 420, 450, 720], endTick: 720,
+  });
+  assert.deepEqual(plan.cues.filter(cue => cue.at > 0).map(cue => [cue.at, cue.parts[0].clipId]),
+    [[3000, "multi-1"], [7500, "late-2"]]);
+  checkIntervals(plan);
+  const many = planned({ eliminations: race([120, 130, 140]).eliminations });
+  assert.match(byKind(many, "group")[0].parts[0].clipId, /^multi-[2-5]$/);
 });
 
-test("최고 충격만 허용하고 8초 침묵 뒤 분위기 멘트를 한 번 선택한다", () => {
-  const r = race();
-  const collisions = [599, 600, 680].map((strength100, index) => ({
-    tick: (index + 1) * 60, strength100, point: { x: 0, y: 0, z: 0 },
-    racerId: "egg", target: { kind: "leftRail" } as const,
-  }));
-  const read = viewer();
-  read(r, 0, 0);
-  const hit = (tick: number, active = false) => read(r, tick / 60 * 1000, tick,
-    { sample: { ...frame(r, tick), collisions }, playing: active ? playing : null });
-  assert.equal(hit(60).speech, null);
-  assert.deepEqual(hit(120).ids, ["hit-1"]);
-  assert.equal(hit(180, true).speech, null);
-  assert.equal(hit(181).speech, null);
-  assert.equal(read(r, 12_409, 744.54).speech, null);
-  assert.deepEqual(read(r, 12_410, 744.6).ids, ["late-3"]);
-  assert.equal(read(r, 12_430, 745.8).speech, null);
-  assert.deepEqual(read(r, 22_000, 1320).ids, ["late-4"]);
+test("정규 60초 초과부터 연장하고 3배속 관전 시각의 다음 필수 안내를 침범하지 않는다", () => {
+  assert.equal(byKind(planned({ endTick: 3600 }), "overtime").length, 0);
+  const plan = planned({ racerCount: 4, eliminations: race([300, 3870, 4500]).eliminations,
+    endTick: 4500, impactTicks: [3540, 3600, 3601, 3870] });
+  assert.deepEqual(byKind(plan, "overtime").map(cue => [cue.at, cue.deadline]), [[60_006, 61_500]]);
+  assert.ok([1.31, 1.29].includes(byKind(plan, "overtime")[0].duration));
+  assert.equal(byKind(plan, "finalTwo")[0].at, 61_500);
+  assert.equal(byKind(plan, "impact").length, 0);
+  checkIntervals(plan);
+  const crossing = planned({ eliminations: race([3570, 3690]).eliminations });
+  assert.equal(byKind(crossing, "overtime").length, 1);
+  assert.equal(byKind(crossing, "group").length, 0);
+  checkIntervals(crossing);
 });
 
-const last = race([600], 2, 600, 10_000);
-const result = {
-  ...last, status: "RESULT", sequence: 5, winnerRacerId: "egg", winnerPropId: "egg", rankings: [],
-} satisfies RaceSnapshot;
-const podium = { sample: frame(result, 600, true), view: { mode: "winner", lane: 1 } } as const;
-
-test("RESULT, 착지 완료와 우승 화면이 모두 일치할 때만 기존 발화를 끊고 공식 우승을 한 번 읽는다", () => {
-  const read = viewer();
-  read(last, 9000, 540);
-  assert.equal(read(last, 10_000, 600, podium).speech, null);
-  assert.equal(read(result, 10_100, 600, { view: podium.view }).speech, null);
-  assert.equal(read(result, 10_200, 600, { sample: podium.sample }).speech, null);
-  assert.equal(read(result, 10_250, 600, { ...podium, view: { mode: "winner", lane: 0 } }).speech, null);
-  const win = read(result, 10_300, 600, { ...podium, playing });
-  assert.equal(win.stop, true);
-  assert.deepEqual(win.ids, ["intro-1", "win-egg", "end-1"]);
-  assert.ok(Math.abs(win.speech!.parts[1].delay - 1.72) < 1e-8);
-  assert.ok(Math.abs(win.speech!.parts[2].delay - 2.595) < 1e-8);
-  assert.ok(Math.abs(win.speech!.duration - 3.645) < 1e-8);
-  assert.equal(read(result, 10_350, 600, podium).speech, null);
+test("시간 부족 시 보류하고, 한 가지만 맞으면 반복하고, 맞는 대사가 없으면 소비하지 않는다", () => {
+  const prior = { bettingOpen: { cycle: 1, last: "open-3", remaining: ["open-2"] } };
+  const open = (ms: number) => planBetting({ ...schedule, opensAt: -13_000 - ms }, prior);
+  const skipped = open(1659);
+  assert.equal(byKind(skipped, "bettingOpen").length, 0);
+  assert.deepEqual(skipped.rotation.bettingOpen, prior.bettingOpen);
+  const only = open(1660);
+  assert.equal(only.cues[0].parts[0].clipId, "open-3");
+  const other = open(1870);
+  assert.equal(other.cues[0].parts[0].clipId, "open-4");
+  assert.equal(planBetting(schedule, other.rotation).cues[0].parts[0].clipId, "open-2");
+  assert.deepEqual(prior.bettingOpen.remaining, ["open-2"]);
+  const short = (tick: number) => planned({ eliminations: race([120, tick]).eliminations });
+  const first = byKind(short(216), "elimination")[0];
+  assert.deepEqual(first.parts.map(part => part.clipId), ["normal-watermelon", "out-1"]);
+  assert.equal(first.parts[1].delay, 0.805);
+  assert.equal(first.deadline, 3600);
+  assert.equal(byKind(short(215), "elimination")[0].at, 3584);
+  const milestone = planned({ publishedAt: -1000, racerCount: 3, eliminations: race([81]).eliminations });
+  assert.equal(byKind(milestone, "raceStart")[0].parts[0].clipId, "start-3");
+  assert.equal(byKind(milestone, "finalTwo")[0].at, 1350);
 });
 
-test("결과 중간 입장, 다른 경기 표본, 미등록 이름과 우승 호명 누락은 발표 전체를 생략한다", () => {
-  const joined = viewer();
-  joined(result, 10_100);
-  assert.equal(joined(result, 10_500, 600, podium).speech, null);
-  const read = viewer();
-  read(last, 9000, 540);
-  assert.equal(read(result, 10_100, 600, { ...podium, sample: { ...podium.sample, raceId: "other" } }).speech, null);
-  const missing = new Set(ready);
-  missing.delete("win-egg");
-  assert.equal(read(result, 10_200, 600, { ...podium, ready: missing }).speech, null);
-  assert.equal(read(result, 10_300, 600, podium).speech, null);
-  const unknown = viewer();
-  unknown(last, 9000, 540);
-  assert.equal(unknown({ ...result, winnerRacerId: "unknown", entries: [
-    entries[0], { ...entries[1], racerId: "unknown" },
-  ] }, 10_300, 600, podium).speech, null);
+function broadcast() {
+  const running = race([300, 660, 690, 1800, 2100, 3960, 5400]);
+  const before = planBetting(schedule);
+  const during = planRace(before, { ...publication, eliminations: running.eliminations, impactTicks: [120, 1200, 4300] });
+  const winner = "rubber-duck";
+  const after = planResult(during, { raceEndsAt: 70_000, winnerRacerId: winner });
+  const live = { ...running, announcerSchedule: during };
+  return {
+    open: { ...betting, announcerSchedule: before },
+    close: { ...locked, announcerSchedule: before },
+    confirmed: { ...live, status: "LOCKED", sequence: 3 } satisfies RaceSnapshot,
+    live,
+    result: { ...live, status: "RESULT", sequence: 5, winnerRacerId: winner, winnerPropId: winner,
+      announcerSchedule: after, rankings: entries.toReversed().map(({ racerId }, i) => ({
+        racerId, propId: racerId, rank: i + 1, eliminatedAtTick: null, eliminatedAtMs: null,
+      })) } satisfies RaceSnapshot,
+  };
+}
+
+test("정면 30fps·탑뷰 60fps에서 베팅부터 공식 결과까지 사건·예정 시각과 조합이 같다", () => {
+  const { open, confirmed, live, result } = broadcast();
+  function watch(fps: number, mode: "front" | "top") {
+    const read = viewer();
+    const heard: AnnouncerCue[] = [];
+    read(waiting, -64_000);
+    for (let i = -63 * fps; i <= 71 * fps; i++) {
+      const now = i * 1000 / fps;
+      const snapshot = now < -3000 ? open : now < 0 ? confirmed : now < 70_000 ? live : result;
+      const complete = now >= 70_300;
+      const tick = simulationTickAtViewingTime(now / 1000, 5400);
+      const { speech } = read(snapshot, now, tick, {
+        view: complete ? { mode: "winner", lane: 7 } : { mode }, goVisible: now > 0 && now < 500,
+        sample: now < -3000 ? null : frame(live, tick, complete),
+      });
+      if (speech) heard.push(speech);
+    }
+    return heard;
+  }
+  const heard = watch(30, "front");
+  assert.deepEqual(heard, result.announcerSchedule.cues);
+  assert.deepEqual(watch(60, "top"), heard);
+  assert.deepEqual(heard.slice(0, 7).map(cue => [cue.kind, cue.at]), [
+    ["bettingOpen", -63_000], ["tenSecondsLeft", -13_000], ["countdown", -3000],
+    ["countdown", -2000], ["countdown", -1000], ["raceStart", 0], ["impact", 2000],
+  ]);
+  assert.equal(heard.at(-1)?.parts[1].clipId, "win-rubber-duck");
 });
 
-test("재접속 뒤 표본이 늦으면 첫 표본까지 소비하고 다음 사건만 알린다", () => {
-  const r = race([120, 300, 540]);
-  const read = viewer();
-  read(r, 0, 0);
-  assert.deepEqual(read(r, 2000, 120).ids, ["normal-watermelon", "out-1"]);
-  assert.equal(read(r, 5000, undefined, { reset: true }).speech, null);
-  assert.equal(read(r, 5100, 306).speech, null);
-  assert.deepEqual(read(r, 9000, 540).ids, ["normal-brick", "out-2"]);
+test("남은 여유가 5ms인 조합도 24·30·60fps의 첫 표시 프레임에서 같은 시각과 순서로 읽는다", () => {
+  const r = race([120, 216]);
+  const live = { ...r, announcerSchedule: planned({ eliminations: r.eliminations }) };
+  for (const fps of [24, 30, 60]) {
+    const read = viewer();
+    read(live, 1999, 119.94);
+    const now = 1999 + 1000 / fps;
+    const first = read(live, now, now * 0.06).speech!;
+    assert.equal(first.at, 2000);
+    assert.equal(first.deadline, 3600);
+    assert.deepEqual(first.parts.map(p => p.clipId), ["normal-watermelon", "out-1"]);
+    const next = read(live, 3600, 216, { playing: first });
+    assert.equal(next.stop, true);
+    assert.equal(next.speech?.parts[0].clipId, "normal-egg");
+  }
+  const late = viewer();
+  late(live, 1999, 119.94);
+  assert.equal(late(live, 2200, 132).speech, null);
 });
 
-test("출발과 연장은 바로 다음 두 명 안내까지 들어가는 길이만 선택한다", () => {
+test("조회·스트림 단계 확장은 같은 키를 유지하고 과거 단계와 중복 배달을 무시한다", () => {
+  const { open, close, confirmed, live } = broadcast();
+  const clock = createArenaSync();
   const read = viewer();
-  const r = race([300, 3870], 4);
-  read(r, 59_990, 3599);
-  const extra = read(r, 60_010, 3601.8, { random: 0.55 });
-  assert.equal(extra.speech?.deadline, 61_500);
-  assert.ok(extra.speech && extra.speech.duration <= 1.49);
-  assert.equal(read(r, 61_500, 3870).speech?.kind, "finalTwo");
+  const receive = (race: RaceSnapshot, now: number) =>
+    clock.receive({ ...race, serverTime: iso(now) }, now)?.snapshot;
+  read(waiting, -64_000);
+  assert.equal(read(receive(open, -63_000)!, -63_000).speech?.kind, "bettingOpen");
+  assert.equal(read(receive(open, -62_980)!, -62_980).speech, null);
+  assert.equal(read(open, -13_000).speech?.kind, "tenSecondsLeft");
+  assert.equal(read(open, -14_000).speech, null);
+  assert.equal(read(open, -13_000).speech, null);
+  assert.equal(read(open, -3000).speech, null);
+  const closing = read(receive(close, -3000)!, -3000).speech!;
+  assert.equal(closing.kind, "bettingClosed");
+  const three = read(receive(confirmed, -2980)!, -2980, 0, { playing: closing });
+  assert.equal(three.stop, true);
+  assert.equal(three.speech?.cueIndex, 0);
+  assert.equal(receive(close, -2970), undefined);
+  assert.equal(read(confirmed, -2950, 0).speech, null);
+  assert.equal(read(confirmed, -2000, 0).speech?.cueIndex, 1);
+  assert.equal(read(confirmed, -1000, 0).speech?.cueIndex, 2);
+  assert.equal(read(receive(live, 0)!, 0, 0).speech, null);
+  assert.equal(read(live, 5, 0, { goVisible: true, sample: { ...frame(live, 0), raceId: "other" } }).speech, null);
+  const go = read(live, 20, 1.2, { goVisible: true }).speech!;
+  assert.deepEqual([go.at, go.parts[0].offset], [0, 2.01]);
+  assert.equal(read(live, 30, 1.8, { goVisible: true }).speech, null);
+  assert.equal(read(live, 2000, 119).speech, null);
+  assert.equal(read(live, 2010, 120).speech?.kind, "impact");
+  assert.equal(read(live, 5000, 299).speech, null);
+  assert.equal(read(live, 5010, 300).speech?.kind, "elimination");
+});
 
-  const start = viewer();
-  const short = race([81], 3);
-  start(locked, -100);
-  assert.deepEqual(start(short, 20, 1.2, { goVisible: true, random: 0.99 }).ids, ["start-3"]);
-  assert.equal(start(short, 1350, 81).speech?.kind, "finalTwo");
+test("지연·취소·재접속 후 지난 숫자와 출발을 반복하지 않는다", () => {
+  const { open, close, confirmed, live } = broadcast();
+  const read = viewer();
+  read(open, -5000);
+  read(close, -3000);
+  assert.equal(read(close, -2000, 0).speech, null);
+  assert.equal(read(close, 0, 0, { goVisible: true }).speech, null);
+  assert.equal(read(cancelled, 0).stop, true);
+  const returning = viewer();
+  returning(open, -5000);
+  const first = returning(confirmed, -3000, 0).speech!;
+  assert.equal(returning(cancelled, -2900, undefined, { playing: first }).stop, true);
+  const late = viewer();
+  late(confirmed, -1000, 0);
+  assert.equal(late(live, 1, 0, { reset: true, goVisible: true }).speech, null);
+  assert.equal(late(live, 100, 6, { goVisible: true }).speech, null);
+  assert.equal(late(live, 2000, 120).speech?.kind, "impact");
+});
+
+test("중간 입장·새로고침·재접속에서 첫 표본까지 소비하고 이후 공통 발화로 복귀한다", () => {
+  const { live } = broadcast();
+  for (const resume of [false, true]) {
+    const read = viewer();
+    if (resume) read(live, 0, 0);
+    assert.equal(read(live, 4900, undefined, { reset: resume }).speech, null);
+    assert.equal(read(live, 5010, 301).speech, null);
+    assert.equal(read(live, 5020, 302).speech, null);
+    assert.equal(read(live, 11_500, 690).speech?.kind, "group");
+    assert.equal(read(structuredClone(live), 11_510, 691).speech, null);
+  }
+  const read = viewer();
+  read(live, 0, 0);
+  assert.equal(read(live, 7000, 420).speech, null);
+});
+
+test("착지·공식 우승 화면과 우승 호명이 일치해야 결과를 한 번만 허용한다", () => {
+  const { live, result } = broadcast();
+  const read = viewer();
+  read(live, 69_900, 5382);
+  const sample = frame(result, 5400, true);
+  const view = { mode: "winner", lane: 7 } as const;
+  assert.equal(read(live, 70_000, 5400, { sample, view }).speech, null);
+  assert.equal(read(result, 70_050, 5400, { view }).speech, null);
+  assert.equal(read(result, 70_080, 5400, { sample }).speech, null);
+  assert.equal(read(result, 70_100, 5400, { sample, view: { ...view, lane: 0 } }).speech, null);
+  assert.equal(read(result, 70_150, 5400, { sample, view }).speech?.kind, "winner");
+  assert.equal(read({ ...result }, 70_200, 5400, { sample, view }).speech, null);
+  const late = viewer();
+  late(result, 70_001);
+  assert.equal(late(result, 70_100, 5400, { sample, view }).speech, null);
+  const wrong = structuredClone(result);
+  wrong.announcerSchedule.cues.at(-1)!.parts[1].clipId = "win-egg";
+  const other = viewer();
+  other(live, 69_900, 5382);
+  assert.equal(other(wrong, 70_100, 5400, { sample, view }).speech, null);
+});
+
+test("세 명 탈락을 두 명으로 알리는 손상된 중계표는 플레이어에서도 무시한다", () => {
+  const r = race([120, 130, 140]);
+  const announcerSchedule = planned({ eliminations: r.eliminations });
+  const group = byKind(announcerSchedule, "group")[0];
+  group.parts[0] = { clipId: "multi-1", offset: 0, duration: 1.72, delay: 0 };
+  group.duration = 1.72;
+  const live = { ...r, announcerSchedule };
+  const read = viewer();
+  read(live, 1000, 60);
+  assert.equal(read(live, group.at, 140).speech, null);
 });

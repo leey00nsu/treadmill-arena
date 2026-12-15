@@ -1,5 +1,6 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { ANNOUNCER_VERSION, planBetting, planRace, planResult } from "../../shared/announcer/planner";
 import type { createDatabaseConnection } from "../../shared/db/connection";
 import { racers, raceEntries, races, runtimeSignal } from "../../shared/db/schema";
 import { raceTiming, viewingSecondsAtTick } from "../../shared/replay/timing";
@@ -20,6 +21,7 @@ export type Publication = {
   fallsUrl: string;
   result: NonNullable<Race["preparedResult"]>;
   strongCollisions?: Race["strongCollisions"];
+  impactTicks?: readonly number[];
 };
 
 const revision = sql`${races.revision} + 1`;
@@ -27,6 +29,20 @@ const revision = sql`${races.revision} + 1`;
 async function databaseTime(tx: Transaction) {
   const { rows } = await tx.execute<{ ms: string }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
   return Number(rows[0].ms);
+}
+
+// Only resume a compatible plan belonging to the locked round.
+function storedPlan(raceId: string, plan: Race["announcerPlan"]) {
+  if (plan?.version !== ANNOUNCER_VERSION || plan.raceId !== raceId ||
+    !["betting", "running", "result"].includes(plan.phase)) return;
+  if (!Array.isArray(plan.cues) || !plan.cues.length || !plan.cues.every(cue =>
+    Number.isSafeInteger(cue?.at) && Number.isFinite(cue.duration))) return;
+  if (!plan.rotation || typeof plan.rotation !== "object" || Array.isArray(plan.rotation)) return;
+  for (const state of Object.values(plan.rotation)) {
+    if (!Number.isSafeInteger(state?.cycle) || typeof state.last !== "string" ||
+      !Array.isArray(state.remaining) || !state.remaining.every(id => typeof id === "string")) return;
+  }
+  return plan;
 }
 
 async function schedule(tx: Transaction, options?: TestOptions) {
@@ -38,11 +54,17 @@ async function schedule(tx: Transaction, options?: TestOptions) {
   const track = trackPresets[draw(trackPresets.length)];
   const size = track === "BRAWL" ? Math.min(10, candidates.length) : 8;
   const selected = Array.from({ length: size }, () => candidates.splice(draw(candidates.length), 1)[0]);
+  // Read after finish: a late restart can finish and schedule in the same transaction.
+  const [previous] = await tx.select({ id: races.id, plan: races.announcerPlan })
+    .from(races).orderBy(desc(races.roundNumber)).limit(1);
+  const rotation = previous && storedPlan(previous.id, previous.plan)?.rotation;
   const now = Math.ceil(options?.now() ?? await databaseTime(tx));
-  const [race] = await tx.insert(races).values({
+  const raceId = randomUUID();
+  await tx.insert(races).values({
+    id: raceId, announcerPlan: planBetting({ raceId, opensAt: now, bettingEndsAt: now + BETTING_MS }, rotation),
     createdAt: new Date(now), bettingEndsAt: new Date(now + BETTING_MS),
     status: "BETTING", trackCondition: track, trackConfig: getTrackSettings(track), seed: draw(2 ** 32),
-  }).returning({ id: races.id });
+  });
 
   await tx.insert(raceEntries).values(selected.map((racer, laneIndex) => {
     const { id, name, archetype, glbUrl, thumbnailUrl, colliderData, mass, friction, restitution,
@@ -52,7 +74,7 @@ async function schedule(tx: Transaction, options?: TestOptions) {
       throw new Error("Incomplete READY racer.");
     }
     return {
-      raceId: race.id, racerId: id, laneIndex, colliderData,
+      raceId, racerId: id, laneIndex, colliderData,
       snapshot: { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags },
     };
   }));
@@ -80,7 +102,7 @@ function viewingMs(tick: number) {
 }
 
 async function finish(tx: Transaction, raceId: string) {
-  const [race] = await tx.select({ result: races.preparedResult, endsAt: races.raceEndsAt })
+  const [race] = await tx.select({ result: races.preparedResult, endsAt: races.raceEndsAt, plan: races.announcerPlan })
     .from(races).where(eq(races.id, raceId));
   if (!race.result || !race.endsAt) throw new Error("Missing prepared race.");
   const { rankings } = race.result;
@@ -96,8 +118,11 @@ async function finish(tx: Transaction, raceId: string) {
     totalWins: sql`${racers.totalWins} + case when ${racers.id} = ${winnerRacerId} then 1 else 0 end`,
   }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(racers.id, raceEntries.racerId)));
   if (totals.rowCount !== rankings.length) throw new Error("Incomplete race totals.");
-  await tx.update(races).set({ status: "FINISHED", revision, finishedAt: race.endsAt, winnerRacerId })
-    .where(eq(races.id, raceId));
+  const plan = storedPlan(raceId, race.plan);
+  await tx.update(races).set({
+    status: "FINISHED", revision, finishedAt: race.endsAt, winnerRacerId,
+    announcerPlan: plan && planResult(plan, { raceEndsAt: race.endsAt.getTime(), winnerRacerId }),
+  }).where(eq(races.id, raceId));
 }
 
 type Response = { lease: Attempt; publication?: Publication };
@@ -125,6 +150,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,
         raceStartsAt: races.raceStartsAt, raceEndsAt: races.raceEndsAt,
         finishedAt: races.finishedAt, cancelledAt: races.cancelledAt,
+        ...(response?.publication && { announcerPlan: races.announcerPlan }),
       }).from(races).orderBy(desc(races.roundNumber)).limit(1).for("update");
 
       const publication = response?.publication;
@@ -163,8 +189,14 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         case "publish": {
           if (!publication) throw new Error("Missing publication.");
           const { result, replayUrl, fallsUrl } = publication;
+          const plan = storedPlan(race.id, race.announcerPlan ?? null);
+          const publishedAt = Math.ceil(now);
           await tx.update(races).set({
-            revision, publishedAt: new Date(Math.ceil(now)), raceStartsAt: action.startsAt,
+            revision, publishedAt: new Date(publishedAt), raceStartsAt: action.startsAt,
+            announcerPlan: plan && planRace(plan, {
+              publishedAt, raceStartsAt: action.startsAt.getTime(), endTick: result.endTick,
+              racerCount: result.racerIds.length, eliminations: result.eliminations, impactTicks: publication.impactTicks ?? [],
+            }),
             raceEndsAt: new Date(action.startsAt.getTime() + viewingMs(result.endTick)),
             replayUrl, fallsUrl, preparedResult: result, strongCollisions: publication.strongCollisions ?? null,
           }).where(eq(races.id, race.id));

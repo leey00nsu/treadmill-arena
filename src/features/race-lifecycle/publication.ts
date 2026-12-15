@@ -3,6 +3,7 @@ import { mkdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { maxImpactTicks } from "../../shared/announcer/planner";
 import { decodeReplayGzip } from "../../shared/replay/decode-replay";
 import { MAX_COLLISION_BYTES, validCollisions } from "../../shared/replay/collisions";
 import { MAX_FALL_BYTES, publicFalls } from "../../shared/replay/falls";
@@ -55,14 +56,15 @@ export function prepareFalls(
       if (b >= 0) strongCollisions[racerIds[b]]++;
     }
   }
+  const impactTicks = maxImpactTicks(collisions);
   const inline = Buffer.from(JSON.stringify(publicFalls(result)));
-  if (inline.length <= MAX_FALL_BYTES) return { strongCollisions, falls: inline };
+  if (inline.length <= MAX_FALL_BYTES) return { strongCollisions, impactTicks, falls: inline };
 
   const marked = Buffer.from(JSON.stringify({ ...publicFalls({ racerIds, endTick, falls }), collisionsExternal: true }));
   if (!collisions || marked.length > MAX_FALL_BYTES) throw new Error("Oversized falls file.");
   const external = Buffer.from(JSON.stringify({ racerIds, endTick, collisions }));
   if (external.length > MAX_COLLISION_BYTES) throw new Error("Oversized collision file.");
-  return { strongCollisions, falls: marked, external };
+  return { strongCollisions, impactTicks, falls: marked, external };
 }
 
 async function verifyPublicFile(url: string, expected: Uint8Array, signal: AbortSignal, web?: string) {
@@ -177,7 +179,7 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     }
     const output = await execute(job.input, timeoutMs, signal);
     signal.throwIfAborted();
-    const { prepared, falls, external, strongCollisions } = await verifyOutput(job, output);
+    const { prepared, falls, external, strongCollisions, impactTicks } = await verifyOutput(job, output);
     signal.throwIfAborted();
     const files: FileData[] = [
       { name: "replay.gz", body: output.replayGzip },
@@ -189,7 +191,7 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     await Promise.all(files.map(({ name, body }) =>
       verifyPublicFile(new URL(prefix + name, verifyBase).href, body, signal)));
     signal.throwIfAborted();
-    return { replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json", result: prepared, strongCollisions };
+    return { replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json", result: prepared, strongCollisions, impactTicks };
   }
 
   return { prepare, close: storage.close, volume: storage.root };

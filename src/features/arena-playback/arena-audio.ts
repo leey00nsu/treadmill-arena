@@ -1,8 +1,9 @@
+import type { AnnouncerCue } from "../../shared/announcer/planner";
 import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ArenaMixer } from "../../shared/ui/pixel/effect-audio";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import {
-  advanceAnnouncer, announcerStarted, type Announcement, type AnnouncerInput, type AnnouncerState,
+  advanceAnnouncer, type AnnouncerInput, type AnnouncerState,
 } from "./announcer";
 import { announcerLines as lines, arenaBgm, racerCalls } from "./audio-catalog";
 
@@ -11,7 +12,7 @@ type Track = typeof arenaBgm.waiting | typeof arenaBgm.racing |
 type Clip = { id: string; url: string };
 type Picture = Pick<AnnouncerInput, "sample" | "view" | "goVisible">;
 type Music = { source: AudioBufferSourceNode; gain: GainNode };
-type Speech = { cue: Announcement; sources: AudioBufferSourceNode[]; end: number; restore: () => void };
+type Speech = { cue: AnnouncerCue; sources: AudioBufferSourceNode[]; end: number; restore: () => void };
 
 const fadeSeconds = 0.3;
 const victoryFadeSeconds = 0.6;
@@ -67,16 +68,17 @@ export class ArenaAudio {
   private playing?: Music;
   private fading?: Music;
   private buffers = new Map<string, AudioBuffer>();
-  private ready = new Set<string>();
   private pending = new AbortController();
   private loading = new Set<string>();
   private queue: Clip[] = [];
 
   private recovering = false;
+  private hasPicture = false;
 
   sceneFailed() {
     this.stopSpeech();
     this.recovering = true;
+    this.hasPicture = false;
   }
 
   goldenCrowd(started: readonly string[], visible: readonly string[]) {
@@ -92,6 +94,7 @@ export class ArenaAudio {
     this.stopMusic();
     this.mixer = undefined;
     this.race = undefined;
+    this.hasPicture = false;
     this.voice = false;
     this.music = false;
     this.target = undefined;
@@ -111,6 +114,7 @@ export class ArenaAudio {
 
     const running = "raceStartsAt" in race && race.status !== "RESULT" && now >= Date.parse(race.raceStartsAt);
     const sameRace = previous && previous.raceId === race.raceId && previous.roundNumber === race.roundNumber;
+    if (!sameRace) this.hasPicture = false;
     // A published start time alone doesn't mean the race has been drawn.
     const music = mixer.inputs.bgm.gain.value > 0;
     const next = !music ? undefined
@@ -130,12 +134,18 @@ export class ArenaAudio {
       this.queue = [...new Set(prepare(race, priority, this.voice))];
       this.pump();
     }
-    if (this.voice) this.read(race, now, noFrame, !wasSpeakingEnabled);
+    if (this.voice) {
+      this.read(race, now, noFrame, !wasSpeakingEnabled);
+      // Restoring volume does not rejoin the race. The reset above already
+      // discarded events up to now, so the first future event is eligible.
+      if (!wasSpeakingEnabled && this.hasPicture && this.cursor) this.cursor.sampled = true;
+    }
   }
 
   drawn(race: RaceSnapshot, now: number, picture: Picture) {
     if (!this.mixer || this.race !== race) return;
     const { sample } = picture;
+    this.hasPicture = !!sample && sample.raceId === race.raceId && sample.roundNumber === race.roundNumber;
     if (sample && sample.raceId === race.raceId && sample.roundNumber === race.roundNumber &&
       "raceStartsAt" in race && race.status !== "RESULT" && now >= Date.parse(race.raceStartsAt) &&
       this.music) this.select(arenaBgm.racing);
@@ -146,7 +156,7 @@ export class ArenaAudio {
   private pump() {
     while (this.queue.length && this.loading.size < 4) {
       const clip = this.queue.shift()!;
-      if (this.loading.has(clip.id) || this.ready.has(clip.id)) continue;
+      if (this.loading.has(clip.id) || this.buffers.has(clip.id)) continue;
       this.loading.add(clip.id);
       void this.load(clip, this.mixer!.context, this.pending.signal);
     }
@@ -159,7 +169,6 @@ export class ArenaAudio {
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       if (signal.aborted) return;
       this.buffers.set(clip.id, buffer);
-      this.ready.add(clip.id);
       // Music follows the current stage. A missed voice cue stays missed.
       if (this.target?.id === clip.id) this.startMusic(this.target, buffer);
     } catch {
@@ -177,21 +186,22 @@ export class ArenaAudio {
     if (mixer.context.state !== "running") return this.pause();
     if (this.speech && mixer.context.currentTime >= this.speech.end) this.stopSpeech();
     const { state, stop, speech } = advanceAnnouncer(this.cursor, {
-      ...picture, race, now, reset, ready: this.ready, random: Math.random(), playing: this.speech?.cue,
+      ...picture, race, now, reset, playing: this.speech?.cue,
     });
     this.cursor = state;
     if (stop) this.stopSpeech();
-    if (speech && this.speak(mixer, speech)) this.cursor = announcerStarted(state, speech);
+    if (speech) this.speak(mixer, speech);
   }
 
-  private speak(mixer: ArenaMixer, cue: Announcement) {
+  private speak(mixer: ArenaMixer, cue: AnnouncerCue) {
+    if (!cue.parts.every(part => this.buffers.has(part.clipId))) return;
     const sources: AudioBufferSourceNode[] = [];
     const { context } = mixer;
     try {
-      for (const { clip } of cue.parts) {
+      for (const { clipId } of cue.parts) {
         const source = context.createBufferSource();
         sources.push(source);
-        source.buffer = this.buffers.get(clip.id)!;
+        source.buffer = this.buffers.get(clipId)!;
         source.playbackRate.value = 1;
         source.connect(mixer.inputs.announcer);
       }
@@ -205,13 +215,12 @@ export class ArenaAudio {
         sources.at(-1)!.onended = () => {
           if (this.speech?.sources === sources) this.stopSpeech();
         };
-        return true;
+        return;
       }
     } catch {
       // A source may fail after earlier parts have been scheduled.
     }
     sources.forEach(release);
-    return false;
   }
 
   private stopSpeech() {

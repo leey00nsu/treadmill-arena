@@ -66,39 +66,82 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 경기 간 반복 제한
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 라운드가 바뀌어도 같은 상황의 멘트를 얼마나 오래 기억할까요?
+- **Options**: 전체 순환은 고르게 사용하고 최근 두 개만 제외하면 순서가 더 불규칙하지만 편중될 수 있다.
+- **Recommendation**: 가능한 대사를 한 바퀴 돌리고 다시 섞되 경계에서도 직전 멘트를 피한다.
+- **Answer**: 상황별로 가능한 멘트를 한 바퀴씩 돌리고 다시 섞기. 바퀴가 바뀔 때도 직전 멘트 제외.
+- **Decision**: 경기 사이에도 상황별 공통 순환을 유지한다. 다시 섞은 첫 대사는 가능한 한 직전 대사와 다르게 한다. 고정 호명과 구호는 유지한다.
+- **Spec Refs**: US-2, FR-3, AC-4
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 선택 안내 소진
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: RESOLVED
+- **Question**: 한 경기에서 충돌 또는 분위기 대사를 모두 쓰면 어떻게 할까요?
+- **Options**: 해당 종류만 다음 경기까지 쉬면 반복이 줄고 즉시 다시 섞으면 긴 경기에서도 기존 빈도를 유지한다.
+- **Recommendation**: 소진된 종류만 쉬고 주요 안내는 유지한다.
+- **Answer**: 바로 다시 섞어 기존 빈도로 계속 중계하기.
+- **Decision**: 사용자가 긴 경기에서도 해설을 유지하는 안을 선택했다. 충돌과 분위기 대사는 각자 소진 즉시 다시 섞고 기존 간격과 우선순위에 따라 이어 간다.
+- **Spec Refs**: US-2, FR-3, AC-5
 
----
+## D001: 경기별 중계표와 비공개 순환 상태 (2026-12-15)
 
-## D001: announcer-sync 결정 (2026-12-15)
-
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 각 탭의 난수·준비 여부·직전 발화가 달라 한 번 놓치면 다음 중계까지 달라진다.
+- **Constraints**: 재접속과 실행기 교대, 공개 전 결과 보호, 기존 사전 제작 음원과 설정 유지.
+- **Options**: 브라우저의 경기별 고정 난수만으로는 이전 경기의 가변 발화 수를 복원하기 어렵다. 실시간 개별 발화 전송은 중간 입장과 연결 공백에 별도 복구가 필요하다.
+- **Decision**: 서버가 경기 단계별로 발화를 확정하고 경기 행에 중계표와 다음 순환 상태를 함께 보관한다. 기존 스냅샷에 공개 가능한 항목만 싣고 기기는 출력 여부만 판단한다.
+- **Rationale**: 채택된 전환과 같은 트랜잭션으로 한 번만 진행하고 새 탭도 같은 순서를 받는다. 공통 순환을 기준으로 하므로 개별 기기에서 누락한 멘트는 재생 보상하지 않는다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 편성 잠금과 게시·공식 결과의 경계를 활용한다.
+  - **DONE 전 확정 시점**: 게시 롤백과 두 탭 비교에서 다음 순환과 재생의 일치를 확인했다.
+  - **머지 후 확인**: 통합 대기
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: f99ac29, 9f4812b 및 이 기록과 함께 커밋되는 브라우저 재생 변경
+  - **PR**: 로컬 작업
+  - **Test/Log**: 아래 T01~03 및 [검사 결과](tasks.md)
+- **Consequences**: 경기별 저장·전송 항목이 늘어 클립 ID와 사건 시각 위주로 제한한다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: Codex 01a278e3-0f95-7ce3-9c96-22b56a770be9 (Herschel the 2nd), plan_reviewer, model inherit, reasoning high, onUnavailable inherit
+- Reviewed Spec Hash: c6bad3403f6471b7dc4cf53e7646451b0a82731ebeed9856087fed182d5b6013
+- Reviewed Plan Hash: 9f4590975ccecc857d564048597dcd4b501b4a663ad246d12ff7e8c333e848d7
+- Evidence: spec.md 59행과 plan.md 30·86·87·95·96행 및 AC-1~5와 공개 계약 대조, 정규화 해시 일치. 게시 트랜잭션 실패 후 순환 상태와 연장 음원 속도·중첩 검증 부족을 지적했다.
+- 반영: T02 저장 후 커밋 실패·재시도와 정상 단일 실행 비교, T03 음성 속도 및 실제 재생 구간 대조를 추가했다. 미반영 지적은 없으며 1회 검수 한도에 따라 변경된 계획은 독립 재검수하지 않았다.
+
+- 잔여 위험: 검수 반영 후 계획 본문 해시가 바뀌어 위 검수 해시는 수정 전 대상에만 해당한다.
+
+### T01 순환 검증
+
+- 공통 음원 카탈로그와 상황별 순환·단계별 계획기 적용. 고정 마감 안내와 카운트다운이 겹치는 경우 카운트다운을 우선한다. 앞선 발화의 처리와 단계 확장은 재생 통합에서 추가 확인한다.
+- pnpm exec tsx --test tests/race-announcer.test.ts 26/26, tests/race-audio-catalog.test.ts 4/4 및 pnpm lint·pnpm typecheck 통과. 임시 모의 입력 5,000경기 60,432건의 시각·비중첩·순환 검사 통과. 실제 기기 출력 측정은 포함하지 않았다.
+
+### T02 영속성과 공개 경계
+
+- PostgreSQL 17.12 격리 DB와 실제 워커, 고정 경기 시계로 편성·게시·완료와 다음 편성을 확인했다. 0018 마이그레이션·재적용 및 의도적 열 충돌 시 스키마와 이력 보존, 충돌 해소 후 재적용 통과.
+- 지연 예외로 게시 직후 롤백한 행은 별도 연결에서 변경이 없었다. 정상 단일 실행과 재시도 중계표·다음 순환 상태 SHA-256 모두 ac339d857d4a3adee3ca55e18d65a92479fcc69c4c5ab33208dddb5edc353e28. 재시작·취소·구버전·중복 및 공식 결과 전 우승 제외 확인. 환경 파일 변경 없음.
+
+### T03 재생 검증
+
+실제 로컬 빌드와 Chromium 카메라·설정·MP3·Web Audio를 사용했다. 경기 입력과 리플레이·시계 이동을 제어했다. 두 탭 중 하나에서 normal-cola-can.mp3를 차단해 20건 중 해당 조합 2건이 생략되고 나머지 18건의 공통 순서가 일치했다. 연장 3배속을 포함한 양수 재생 구간 62개는 모두 정상 속도이고 중첩이 없었다. 우승 시 예약분도 취소됐다. 홈 중계 요청과 발화는 0건, 아나운서 0→100에서 나머지 음량은 그대로였다. 30/60fps는 자동 테스트로 확인했다. 운영망과 물리 출력 지연은 측정하지 않았다.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: Codex 01a27900-df56-7660-bc11-a95a8ec50fda (Faraday the 2nd), feature_reviewer, model inherit, reasoning high, onUnavailable inherit
+- Base: 87cf8c7eb5ed618408f3bb884a328da6ed8092f0
+- Pre-PR Reviewed Head: bbd63ece3d6d802e176774be6432becc2635ebfd
+- Pre-PR Reviewed Tree: df1cab759a81c3cdd82a31b6267ee19f47a62cf3
+- Evidence: 필수 문서 6개, 변경 코드와 HTML 및 검증 기록 대조. 집중 테스트 77개 통과 후 추가 입력에서 24fps 경계의 탈락 누락, 4990ms 음소거 해제 직후 5000ms 사건 누락, 세 명 탈락 시 손상된 multi-1 검증 누락을 재현했다.
+
+### 검수 후 조치
+
+- 수정 전 24fps, 음량 복원, 잘못된 3인 탈락 공개 세 테스트 실패를 확인했다. 프레임 지연 허용을 100ms까지로 두고 기한을 이미 지난 대사는 제외하며 다음 대사 시작 시 이전 꼬리를 끊는다. 화면을 보고 있던 중 음량만 복원하면 해제 시각까지 소비하고 다음 사건을 유지한다. 서버와 재생기가 동일한 1초 묶음 인원 검사를 수행한다.
+- 수정 후 클라이언트 손상 표 방어까지 포함한 집중 검사 74건과 lint 및 typecheck 통과. 미반영 지적은 없다. 검수 한도 1회로 수정된 대상은 독립 재검수하지 않았다. 두 탭 증거는 검수 전이며 경계 수정은 자동화 회귀로 검증했다.

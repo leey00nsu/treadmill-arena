@@ -313,7 +313,8 @@ test("충돌 기록이 없는 이전 워커도 두 파일과 기존 레이서 �
   const legacy = structuredClone(original);
   delete legacy.result.collisions;
   const prepare = publisher(async () => legacy);
-  const { result } = await prepare(first, 4000, AbortSignal.timeout(4000));
+  const { result, impactTicks } = await prepare(first, 4000, AbortSignal.timeout(4000));
+  assert.deepEqual(impactTicks, []);
   assert.deepEqual(result, legacy.result);
   assert.equal(files.size, 2);
   const json = JSON.parse([...files].find(([key]) => key.endsWith("/falls.json"))![1].toString());
@@ -341,7 +342,8 @@ for (const count of [4097, 18000]) {
   test(`${count}건을 크기에 맞게 게시하고 전수 복원하며 DB 결과에는 포함하지 않는다`, async t => {
     const { publisher, files } = await storage(t);
     const output = withRows(count);
-    const { result, fallsUrl } = await publisher(async () => output)(first, 4000, AbortSignal.timeout(4000));
+    const { result, fallsUrl, impactTicks } = await publisher(async () => output)(first, 4000, AbortSignal.timeout(4000));
+    assert.deepEqual(impactTicks, Array.from({ length: Math.ceil(count / 52) }, (_, i) => i + 1));
     assert.ok(!("collisions" in result));
     const path = new URL(fallsUrl).pathname.slice("/public/".length);
     const body = files.get(path)!;
@@ -374,6 +376,17 @@ for (const count of [4097, 18000]) {
     }
   });
 }
+
+test("파일 분리와 관계없이 같은 강도 경계와 틱 중복 제거를 적용한다", async t => {
+  const { publisher } = await storage(t);
+  for (const count of [4097, 18000]) {
+    const output = withRows(count);
+    for (const row of output.result.collisions) row[6] = row[0] === 20 ? 600 : row[0] === 50 ? 601 : 599;
+    const publication = await publisher(async () => output)(first, 4000, AbortSignal.timeout(4000));
+    assert.deepEqual(publication.impactTicks, [20, 50]);
+    assert.ok(!("impactTicks" in publication.result));
+  }
+});
 
 test("별도 충돌 파일의 공개 바이트 하나가 다르면 게시를 거부한다", async t => {
   const { publisher, files } = await storage(t, (request, res) => {
