@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,11 +29,35 @@ const first: Preparation = {
 const second: Preparation = { ...first, attempt: 2, monotonicDeadline: 14000, expiresAt: new Date(14000) };
 let original: RaceOutput;
 
+async function listen(t: TestContext, handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
+  const handlers: Promise<void>[] = [];
+  const errors: unknown[] = [];
+  const server = createServer((req, res) => {
+    handlers.push(handle(req, res).catch(error => {
+      errors.push(error);
+      res.destroy();
+    }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    });
+    await Promise.all(handlers);
+    if (errors.length) throw new AggregateError(errors, "HTTP fixture failed");
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  return "http://127.0.0.1:" + address.port;
+}
+
 // 쓰기·공개 읽기 경로가 다른 저장소에서 외부에 보인 요청과 바이트만 기록한다.
 async function storage(t: TestContext, fault?: (request: string, res: ServerResponse) => boolean) {
   const files = new Map<string, Buffer>();
   const requests: string[] = [];
-  const server = createServer(async (req, res) => {
+  const endpoint = await listen(t, async (req, res) => {
     const path = new URL(req.url!, "http://localhost").pathname;
     const key = path.split("/").slice(2).join("/");
     const request = req.method + " " + path;
@@ -43,7 +67,13 @@ async function storage(t: TestContext, fault?: (request: string, res: ServerResp
       assert.ok(req.headers.authorization);
       assert.equal(req.headers["content-encoding"], undefined);
       const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
+      try {
+        for await (const chunk of req) chunks.push(chunk);
+      } catch (error) {
+        // 다른 PUT이 먼저 실패하면 아직 읽고 있는 병렬 요청도 취소된다.
+        if (!req.complete && req.destroyed && error instanceof Error && "code" in error && error.code === "ECONNRESET") return;
+        throw error;
+      }
       if (fault?.(request, res)) return;
       files.set(key, Buffer.concat(chunks));
       res.end();
@@ -58,15 +88,6 @@ async function storage(t: TestContext, fault?: (request: string, res: ServerResp
       res.end(body.subarray(10));
     }
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => {
-    server.close();
-    server.closeAllConnections();
-  });
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  const endpoint = "http://127.0.0.1:" + address.port;
   const env = {
     RACE_S3_ENDPOINT: endpoint, RACE_S3_BUCKET: "bucket", RACE_S3_REGION: "us-east-1",
     RACE_S3_ACCESS_KEY_ID: "test", RACE_S3_SECRET_ACCESS_KEY: "test", RACE_PUBLIC_BASE_URL: endpoint + "/public",
@@ -158,7 +179,7 @@ test("설정·출전 순서·시각·순위·탈락·낙하 또는 Gzip이 어�
   assert.deepEqual(requests, []);
 });
 
-function observer() {
+function observer(initial = first, retry = second) {
   const stop = new AbortController();
   const failed: number[] = [];
   const published: Publication[] = [];
@@ -166,14 +187,14 @@ function observer() {
   let now = 0;
   const store: Parameters<typeof runRaceLoop>[0] = {
     async advance() {
-      if (++calls === 1) return first;
-      if (calls === 2 && now > 4000 && now < 14000) return second;
+      if (++calls === 1) return initial;
+      if (calls === 2 && now > initial.monotonicDeadline && now < retry.monotonicDeadline) return retry;
       stop.abort();
       return null;
     },
     async fail(job) {
       failed.push(job.attempt);
-      if (job.attempt === 1) return second;
+      if (job.attempt === 1) return retry;
       stop.abort();
       return null;
     },
@@ -260,44 +281,62 @@ test("두 번 모두 공개 바이트가 손상되면 예약 없이 실패한다
   assert.equal(requests.filter((r) => r.startsWith("PUT")).length, 4);
 });
 
-test("낙하 파일 하나가 멈추면 시한에 전송을 중단하고 남은 시간만 사용한다", async (t) => {
+test("낙하 파일 하나가 멈추면 시한에 전송을 중단하고 남은 시간만 사용한다", { timeout: 20_000 }, async (t) => {
   const loop = observer();
   const budgets: number[] = [];
+  const abortedAtClose = Promise.withResolvers<boolean>();
+  let firstSignal: AbortSignal | undefined;
+  let abortedAfterMs = 0;
   let hanging: ServerResponse | undefined;
-  const { publisher } = await storage(t, (request, res) => {
+  const { publisher, files } = await storage(t, (request, res) => {
     if (hanging || !request.startsWith("GET") || !request.endsWith("/falls.json")) return false;
     hanging = res;
-    res.write("[");
+    res.once("close", () => abortedAtClose.resolve(firstSignal?.aborted === true));
+    // 올바른 첫 바이트만 보내 검증 실패 없이 실제 전송 기한까지 기다린다.
+    res.write(files.get(request.slice("GET /public/".length))!.subarray(0, 1));
     loop.setTime(4001);
-    t.mock.timers.tick(4001);
-    t.mock.timers.reset();
     return true;
   });
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  await loop.run(publisher(async (_, budget) => {
+  const startedAt = performance.now();
+  await loop.run(publisher(async (_, budget, signal) => {
+    if (!firstSignal) {
+      assert.ok(signal);
+      firstSignal = signal;
+      signal.addEventListener("abort", () => { abortedAfterMs = performance.now() - startedAt; }, { once: true });
+    }
     budgets.push(budget!);
     return original;
   }));
   assert.deepEqual(budgets, [4000, 9999]);
-  assert.ok(hanging?.destroyed);
+  assert.ok(hanging);
+  assert.equal(await abortedAtClose.promise, true);
+  // 정리 중의 abort와 실제 기한 만료를 구분하고 타이머 반올림만 허용한다.
+  assert.ok(abortedAfterMs >= 4000 - 5, `premature abort at ${abortedAfterMs} ms`);
+  assert.ok(hanging.destroyed && !hanging.writableEnded);
   assert.deepEqual(loop.failed, []);
   assert.equal(loop.published.length, 1);
 });
 
-test("두 번의 기한이 지난 뒤 도착한 성공으로 취소를 번복하지 않는다", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const loop = observer();
+test("두 번의 기한이 지난 뒤 도착한 성공으로 취소를 번복하지 않는다", async () => {
+  const loop = observer(
+    { ...first, monotonicDeadline: 10, expiresAt: new Date(10) },
+    { ...second, monotonicDeadline: 21, expiresAt: new Date(21) },
+  );
   const attempts: number[] = [];
-  const late = Promise.withResolvers<Publication>();
-  await loop.run(async (job, budget) => {
+  const pending: PromiseWithResolvers<Publication>[] = [];
+  await loop.run(job => {
     attempts.push(job.attempt);
-    loop.setTime(job.expiresAt.getTime() + 1);
-    t.mock.timers.tick(budget + 1);
+    loop.setTime(job.monotonicDeadline + 1);
+    const late = Promise.withResolvers<Publication>();
+    pending.push(late);
     return late.promise;
   });
-  late.resolve({ result: original.result, replayUrl: "late", fallsUrl: "late" });
-  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(attempts, [1, 2]);
+  assert.deepEqual(loop.published, []);
+  assert.deepEqual(loop.failed, []);
+  for (const late of pending) late.resolve({ result: original.result, replayUrl: "late", fallsUrl: "late" });
+  await Promise.all(pending.map(late => late.promise));
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(loop.published, []);
   assert.deepEqual(loop.failed, []);
 });
@@ -441,12 +480,11 @@ test("볼륨 모드는 저장 위치와 내부 웹 주소가 명시된 경우에
 });
 
 test("볼륨에서 전체 파일을 함께 공개하고 손상된 첫 응답은 버린 뒤 새 UUID로 게시한다", async t => {
-  const env = await volume(t);
   const output = withRows(18000);
   const loop = observer();
   const ids = new Set<string>();
   const requests: string[] = [];
-  const server = createServer(async (req, res) => {
+  const endpoint = await listen(t, async (req, res) => {
     const [, api, replays, id, file] = req.url!.split("/");
     assert.equal(api + "/" + replays, "api/replays");
     ids.add(id);
@@ -458,14 +496,11 @@ test("볼륨에서 전체 파일을 함께 공개하고 손상된 첫 응답은 
     if (ids.size === 1 && file === "collisions.json") body[0] ^= 1;
     res.writeHead(200, Object.fromEntries(response.headers)).end(body);
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => { server.close(); server.closeAllConnections(); });
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  const publisher = createPublisher({ ...env, RACE_INTERNAL_ORIGIN: "http://127.0.0.1:" + address.port }, async () => output);
+  // 서버와 진행 중인 요청을 정리한 뒤 임시 볼륨을 삭제하도록 순서대로 등록한다.
+  const env = await volume(t);
+  const publisher = createPublisher({ ...env, RACE_INTERNAL_ORIGIN: endpoint }, async () => output);
+  t.after(publisher.close);
   await loop.run(publisher.prepare);
-  publisher.close();
   assert.deepEqual(loop.failed, [1]);
   assert.equal(loop.published.length, 1);
   assert.equal(ids.size, 2);

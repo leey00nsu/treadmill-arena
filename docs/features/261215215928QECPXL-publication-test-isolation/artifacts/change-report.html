@@ -1,0 +1,7 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>경주 게시 검사와 배포 복구</title>
+<style>body{max-width:940px;margin:6vh auto;padding:20px;background:#111;color:#eee;font:17px/1.65 system-ui;word-break:keep-all}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}section{padding:20px;background:#222;border-top:4px solid #ff897c}section+section{border-color:#9cf899}b{display:block;padding:12px;background:#333}small{color:#ccc}</style>
+<h1>리플레이 게시 검사와 배포 복구</h1><p>실제 경주 규칙과 화면은 유지합니다. HTTP 통신을 사용하는 테스트끼리 영향을 주지 않도록 분리합니다.</p>
+<main><section><h2>As-Is · 관측한 실패</h2><b>main 푸시 → b4a8676 빌드</b>↓ 손상 응답 2회 검사 종료<p>Node HTTP 파서 타이머에서 예외 발생</p><b>경주 검사 실패 → 배포 중단</b><p>운영 서버는 87cf8c7 유지</p></section>
+<section><h2>To-Be · 제안</h2><b>손상 2회 → 게시 0건 → 연결 정리</b>↓ 기한 제어와 HTTP 시간 분리<p>첫 전송 중단 → 남은 시간으로 한 번 재시도</p><b>연속 10회 및 전체 검사 → 빌드</b><p>통과 후 재배포하고 최신 SHA와 경기 이벤트 확인. 실패 시 이전 버전 여부 확인.</p></section></main>
+<small>근거 · tests/race-publication.test.ts 248행, Dockerfile, Coolify 배포 b0aknxvgclncd1blle3jniew. 전역 시간 모의와의 인과관계는 검증 전 가설입니다.</small></html>
+<h2>로컬 검증 결과</h2><p>게시 테스트 10회 각 20개 및 경주 361개 통과. 수정 전 로컬에서도 오류가 재현되지 않아 인과관계는 미확정입니다. 운영 전환은 병합 후 확인합니다.</p>

@@ -66,39 +66,42 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+사용자가 요청한 배포 복구에 필요한 테스트 수정으로 한정한다. [변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## D001: 테스트 시간과 HTTP 수명 분리 (2026-12-16)
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Context**: Node 22.23.2의 onParserTimeout에서 parser.deref()가 undefined인 상태로 테스트 종료 뒤 호출됐다.
+- **Constraints**: 실통신과 손상·기한 검증 유지, 제품 동작 불변.
+- **Decision**: HTTP 통신 중 전역 타이머를 임의로 앞당기지 않고 연결 종료를 확인한다.
+- **Rationale**: Node 내장 HTTP 클라이언트도 타이머를 사용한다. 정확한 재현 조건은 미확인이다.
+- **Trace**: FR-1, FR-2 및 AC-1, AC-2
+- **Evidence**: Coolify b0aknxvgclncd1blle3jniew 빌드 단계 10, tests/race-publication.test.ts 248행과 뒤따르는 전역 시간 모의 검사.
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+### Plan Review Round 1/1
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27bba-39d8-79e2-9f11-2dd334626de2 (Gibbs the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: 90629b57de6bcce2d2c439934903c7cce3e1c733212ed514c6d2d6c05fa34d9b
+- Reviewed Plan Hash: f6301dd1dcadc829a791f0803923a50daba3393616f7568b6de1aaba6572f919
+- Evidence: spec.md 39·46행 및 plan.md 24·67·74행의 지연 결과 관찰 시점, spec.md 40·50행 및 plan.md 75·86행의 배포 실패 영향 확인을 검토했다. 검토자가 두 해시 일치를 확인했다.
+- Remediation: 지연 성공 처리 완료 후 최종 게시 수 재검사와 실패 시 실제 서비스 상태 재검사를 계획에 추가한다. 검토 상한 1회로 수정된 계획의 추가 독립 검수는 없으며 실제 실패 재현 여부는 미확인이다.
 
----
+### AC-1 검증
 
-## D001: publication-test-isolation 결정 (2026-12-15)
+Node 22.23.2, pnpm 10.34.5. 수정 전 단일 실행 20/20으로 원래 오류는 로컬 미재현이다. 전역 시간 모의를 제거하고 HTTP 서버 종료, 진행 중 핸들러 완료, 게시자 정리를 확인했다. 첫 응답의 미완료 종료와 중단 신호, 예산 4000·9999, 정상 재게시 1건, 손상 시 PUT 4건·게시 0건, 두 지연 응답 처리 후 게시 0건을 검사했다.
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+수정 후 10개 독립 프로세스의 실행 시간(ms)은 7990.00, 7876.50, 8481.54, 7926.96, 7811.08, 7866.02, 7801.84, 7814.34, 7870.49, 7828.06이다. 각 20/20 통과, 모두 종료 코드 0, 건너뜀·취소·종료 후 예외 0건이다. lint, typecheck, build:race, test:race 361/361, git diff --check 통과. AC-2는 로컬 통합 후 실제 배포에서 확인한다.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Reviewer: 독립 Codex subagent 01a27bc0-5073-7e71-bb4a-196dd3a6d4e8 (Laplace the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Decision: changes_requested
+- Base SHA: b4a867649ce45b8e2055c93ec9b324defdfee0d8
+- Pre-PR Reviewed Head: 1c28a7f1a1d7608388b00c30eef5d9600186556c
+- Pre-PR Reviewed Tree: 1df6627a434dd36563ad1ce0f22132148836613b
+- Evidence: tests/race-publication.test.ts 284–309행과 src/features/race-lifecycle/loop.ts 18–25, 46–50행 대조. 검토자가 500ms 기한과 500ms 조기 실패도 통과하는 결함을 메모리 내 실험으로 확인했다. 실제 중단 시점의 단조 시계 검증이 필요하다. AC-2는 배포 이후 확인한다.
+
+- Remediation: 첫 신호를 필수 확인하고 실제 abort 시점에 performance.now()로 측정한 경과 시간이 3995ms 이상인지 확인한다. 기존 4000ms 예산에서 타이머 정밀도 5ms만 허용한다. 임시 복사본에서 기한 500ms와 준비 500ms 후 거절을 각각 주입해 504.93ms와 505.59ms에서 의도한 premature abort 단언이 실패함을 확인했다.
+- Final verification: 최종본으로 게시 테스트 독립 10회 모두 20/20 및 전체 경주 352+9개, lint, typecheck, git diff --check 통과. 미해결 검토 지적은 없다. 라운드 상한으로 수정된 대상은 재검토하지 않았다. Coolify 현상은 로컬 미재현이고 배포 이후에만 운영 결과를 판단한다.

@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261215215928QECPXL-publication-test-isolation`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261215215928QECPXL-publication-test-isolation/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 조기 중단 검출 보강
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 1c28a7f1a1d7608388b00c30eef5d9600186556c
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 1df6627a434dd36563ad1ce0f22132148836613b
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,19 @@
 
 ---
 
+- [DONE][PRD-RACE-CYCLE] T-261215215928QECPXL-publication-test-isolation-01 리플레이 게시 테스트의 실시간 기한 및 HTTP 종료 격리
+  - Date: 2026-12-16
+  - Acceptance:
+    - 손상·지연·늦은 성공의 기존 보장을 지키며 게시 테스트 10회와 전체 경주 검사가 비동기 예외 없이 통과한다.
+  - Checklist:
+    - [x] 두 전역 타이머 모의를 제거하고 실제 응답 중단과 두 서버 및 게시자 종료를 확인한다.
+    - [x] 게시 10회와 lint, typecheck, test:race 및 diff 검증 결과를 기록한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +102,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +113,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm build:race` | 2026-12-16 | 통과 |
+| `pnpm exec tsx --test tests/race-publication.test.ts` | 2026-12-16 | 조기 중단 검출 보강 후 독립 10회 모두 20/20 통과 |
+| `pnpm lint` | 2026-12-16 | 통과 |
+| `pnpm typecheck` | 2026-12-16 | 통과 |
+| `pnpm test:race` | 2026-12-16 | 352+9개 통과 |
+| `git diff --check` | 2026-12-16 | 통과 |
 
-완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+[검증 근거](decisions.md)에서 조기 중단 및 조기 실패 변이 두 건의 검출을 확인할 수 있다. 2026-12-16 사용자가 구현 결과와 로컬 미재현 한계를 확인하고 A로 구현을 승인했다. 병합은 별도 승인 대상이며 운영 배포는 병합 후 확인한다.
+
+<!-- lee-spec-kit:workflow-sync sha256:f5611f0f6947e2dc0d42da6ee10b00cb57aa3747385934eb5fa5c3d13edf17a5 -->

@@ -1,10 +1,4 @@
-# Feature Spec: publication-test-isolation
-
-> Spec의 제목과 개요, 목적, Spec 결정 확인, 변경 전후 비교, 사용자 스토리, 기능 요구사항, 비기능 요구사항, 관련 문서를 유지합니다. 예시는 실제 기능 내용으로 바꿉니다. 해당하지 않는 요구사항은 그 섹션에 이유를 짧게 기록합니다.
-
-> 기술 스택은 plan.md에서 다룹니다.
-
----
+# Feature Spec: 리플레이 게시 테스트 격리
 
 ## 개요
 
@@ -12,81 +6,55 @@
 - **기능명**: publication-test-isolation
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-15
-- **상태**: -
-  - 값: Draft | Review | Approved
-
----
+- **상태**: Approved
 
 ## 목적
 
-리플레이 게시 테스트의 HTTP 타이머 간섭과 종료 후 비동기 예외를 제거해 Coolify 배포 복구
-
-(이 기능이 왜 필요한지, 어떤 문제를 해결하는지)
-
----
+공개 리플레이 검증이 끝난 뒤 발생하는 HTTP 비동기 예외로 정상 변경의 배포가 중단되는 문제를 해결한다.
 
 ## Spec 결정 확인
 
-- **Clarification Status**: Pending
-- **Clarification Summary**: -
-
-상태 값은 Pending | Complete이며 필드명과 값은 영문 그대로 유지합니다. Complete 전에는 조사와 기존 답변으로 추가 질문이 불필요한 이유 또는 기록된 결정을 범위·인수 조건에 어떻게 반영했는지 요약합니다. 자리표시자 요약으로 완료하지 않습니다.
-
-질문은 [decisions.md](decisions.md)에 실제 `## SC-01: 제목`으로 기록합니다(`###`도 허용). D001 ADR과 번호를 분리하며 OPEN 질문은 완료를 막습니다. RESOLVED·DELEGATED·DEFERRED 기록마다 구체적인 Answer, Decision, Spec Refs가 필요합니다. 각각 실제 사용자 답변, 명시적 사용자 위임과 에이전트의 선택·범위, 명시적 사용자 보류 합의와 제외 범위·후속 조치를 기록합니다. 침묵이나 시간 초과는 동의가 아닙니다.
-
-먼저 사실을 조사하고 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문합니다. 필요한 답변을 기다린 뒤 종속 질문을 이어가며 기존 답변을 재사용하고 일상적인 구현 세부사항은 묻지 않습니다. 답변과 인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 Pending으로 되돌립니다. 질문 중 HTML 보고서는 초안이며 기존 Spec 승인 전에 갱신합니다. 리뷰 maxRounds로 질문을 자동 완료하지 않습니다.
-
----
+- **Clarification Status**: Complete
+- **Clarification Summary**: 사용자가 실패 수정과 재배포 및 운영 확인을 요청했다. 기존 게시 규칙·게임 동작·배포 검사 기준은 유지하며 테스트 격리만 필요해 추가 제품 선택은 없다.
 
 ## 변경 전후 비교
 
-- **비교 보고서**: [As-Is / To-Be](artifacts/change-report.html)
-- Spec 검토 전에 보고서를 작성하고 함께 제시합니다. 작성 기준은 `npx lee-spec-kit docs get create-feature --json`을 따릅니다.
-- 같은 사용자 시나리오를 기준으로 현재 상태와 변경 후 동작을 비교합니다. 신규 기능이면 현재의 부재 또는 수동 대체 절차를 설명합니다.
+[실패 흐름과 복구 확인 방법](artifacts/change-report.html)
 
 | 비교 항목 | As-Is: 현재 상태와 근거 | To-Be: 제안 동작 | 관련 요구사항 / 확인 방법 |
 | --- | --- | --- | --- |
-| {핵심 시나리오} | {현재 코드·화면·관찰 근거 또는 미확인} | {변경 후 기대 동작} | {US/FR/AC 및 검증 방법} |
-
----
+| 게시 검사 | b4a8676 빌드에서 테스트 종료 후 Node HTTP 예외 | 테스트별 통신과 시간 제어를 격리 | FR-1, AC-1 반복 검사 |
+| 서비스 | 이전 87cf8c7 유지 | 검증을 통과한 새 커밋으로 전환 | FR-2, AC-2 운영 확인 |
 
 ## 사용자 스토리
 
-### US-1: {스토리 제목}
+### US-1: 안전한 재배포
 
-**As a** {사용자 유형}
-**I want** {원하는 것}
-**So that** {이유/가치}
+**As a** 운영자
+**I want** 손상과 시간 초과 검증이 끝나면 비동기 작업도 종료되기를 원한다.
+**So that** 검사를 생략하지 않고 새 버전을 배포할 수 있다.
 
 **Acceptance Criteria:**
 
-- [ ] (검증 조건)
-
----
+- [ ] AC-1. 손상 2회 시 게시 0건, 지연 시 첫 전송 중단과 잔여 시간 재시도, 늦은 결과 무시를 보존한다. 게시 테스트 연속 10회와 전체 경주 검사가 종료 후 예외 없이 통과한다.
+- [ ] AC-2. Dockerfile의 기존 검사와 빌드를 유지한다. 병합 후 main 푸시로 Coolify 배포 성공과 해당 SHA 활성화, 경기장 HTTP 200과 실시간 이벤트를 확인한다.
 
 ## 기능 요구사항
 
-### FR-1: {요구사항 제목}
+### FR-1: 테스트간 비동기 격리
 
-(상세 설명)
+tests/race-publication.test.ts에서 실제 HTTP 연결의 수명과 경주 기한을 독립적으로 제어하고 서버 및 클라이언트 종료를 완료한다. 오류 무시, 검사 삭제, 실패한 실행만 재시도하는 우회는 금지한다.
 
----
+### FR-2: 운영 전환 확인
+
+기존 자동 배포 경로를 이용한다. 이전 버전의 정상 응답과 새 버전의 활성화를 구분하고 실패하면 해당 단계와 서비스 영향을 알린다.
 
 ## 비기능 요구사항
 
-- **성능**:
-- **보안**:
-
----
+- **성능**: 운영 시간 제한과 재시도 횟수를 유지한다. 성능 개선은 범위에서 제외한다.
+- **보안**: 외부 저장소에 테스트 데이터를 전송하지 않고 로그에 인증 정보를 남기지 않는다.
 
 ## 관련 문서
 
-- PRD: `../../prd/`
-- PRD Refs: - (예: `PRD-FR-001`, `PRD-US-002`, `PRD-SCOPE-V1-DESKTOP-EDITOR`)
-  - 이미 원문 요구사항 문서에 정의된 ID만 적으세요. `spec.md`나 `tasks.md`에서 임의로 PRD ID를 만들지 않습니다.
-  - 레거시 요구사항 문서에 아직 PRD ID가 없다면, 먼저 원문에 ID를 backfill한 뒤 이 필드와 `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 요구사항/스코프 변경 시 PRD 문서 + 이 필드 + `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 구현 중 더 나은 사용자 동작이 발견되어 최종 요구사항이 바뀌었다면, 이를 영구적인 `[NON-PRD]` 예외로 두지 말고 PRD 업데이트로 취급하세요.
-- Design Refs: - (선택 사항, 명시적인 UI/UX 디자인 작업에만 프로젝트 루트 기준 경로 사용)
-  - Design System: - (예: `docs/designs/design-system.md`)
-  - Visual Brief: - (예: `docs/designs/<feature-visual-brief>.md`)
+- PRD: [자동 경주 사이클](../../prd/treadmill-arena-prd.md)
+- PRD Refs: PRD-RACE-CYCLE
