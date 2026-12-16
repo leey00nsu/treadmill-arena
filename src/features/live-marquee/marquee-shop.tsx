@@ -78,9 +78,7 @@ function LimitMessage({ limit }: { limit: NonNullable<Shop["limit"]> }) {
   return notice?.text ?? null;
 }
 
-type EditorProps = ShopAccess & { location: "shop" | "arena" };
-
-export function MarqueeShop({ owner, loading, visible, ...props }: Omit<EditorProps, "scope"> & {
+export function MarqueeShop({ owner, loading, visible, ...props }: Omit<ShopAccess, "scope"> & {
   owner: string | null | undefined;
   loading: boolean;
 }) {
@@ -97,13 +95,11 @@ export function MarqueeShop({ owner, loading, visible, ...props }: Omit<EditorPr
   </>;
 }
 
-function Editor({ location, ...access }: EditorProps) {
+function Editor(access: ShopAccess) {
   const shop = useMarqueeShop(access);
   const { snapshot, uncertain, busy, notice, priceChanged, failed } = shop;
   const [message, setMessage] = useState(uncertain?.message ?? "");
   if (!access.visible) return null;
-  const Layout = location === "shop" ? "main" : "section";
-  const Heading = location === "shop" ? "h1" : "h2";
   const reason = marqueeInputError(message);
   const display = snapshot?.page?.display;
   const next = snapshot?.marquee.next;
@@ -111,10 +107,10 @@ function Editor({ location, ...access }: EditorProps) {
   const after = points == null ? null : points - MARQUEE_PRICE;
   const duration = MARQUEE_DURATION_MS / 1000;
   return (
-    <Layout className={styles.layout} data-location={location}>
+    <section className={styles.layout}>
       <PixelPanel className={styles.editor}>
         <div className={styles.line}>
-          <Heading className={styles.heading}><PixelIcon name="monitor" />전광판 광고</Heading>
+          <h2 className={styles.heading}><PixelIcon name="monitor" />전광판 광고</h2>
           <strong className={styles.price}>{duration}초 · {MARQUEE_PRICE}P</strong>
         </div>
         <div className={styles.board} role="group" aria-label="경기장 공개 미리보기">
@@ -176,13 +172,9 @@ function Editor({ location, ...access }: EditorProps) {
           <LimitMessage key={shop.limit.receivedAt} limit={shop.limit} />
         </div>}
       </PixelPanel>
-      {(access.scope || location === "shop") && <div className={styles.side}>
-        {access.scope && <Orders shop={shop} />}
-        {location === "shop" && <PixelPanel className={styles.reward}>
-          <PixelIcon name="flag" size={32} />
-          <div><strong>방송국 사장</strong><p>광고 10건을 끝까지 송출하면 받는 칭호</p></div>
-        </PixelPanel>}
+      {access.scope && <div className={styles.side}>
+        <Orders shop={shop} />
       </div>}
-    </Layout>
+    </section>
   );
 }

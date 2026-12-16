@@ -13,25 +13,19 @@
 
 /* Apply to the showcase root and repeat on portalled content. */
 .theme {
-  --pixel-black: #090909;
   --pixel-panel: #1b1b1b;
   --pixel-ink: #fff4d6;
   --pixel-yellow: #ffd43b;
   --pixel-coral: #ff705c;
   --pixel-mint: #61e6a6;
-  --pixel-cyan: #62e4ec;
 
-  --pixel-muted: #c3bdae;
   --pixel-raised: #302f2d;
-  --pixel-frame: #827f76;
-  --pixel-bevel: #585650;
   --pixel-shadow: #000;
   --pixel-action: var(--pixel-yellow);
   --pixel-selected: var(--pixel-yellow);
   --pixel-on-accent: var(--pixel-black);
   --pixel-warning: var(--pixel-coral);
   --pixel-success: var(--pixel-mint);
-  --pixel-focus: var(--pixel-cyan);
   --pixel-info: var(--pixel-cyan);
   --pixel-pop: 220ms steps(4, end);
   --pixel-burst: 720ms steps(8, end);

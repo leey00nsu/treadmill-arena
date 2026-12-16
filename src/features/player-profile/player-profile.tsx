@@ -2,12 +2,9 @@
 
 import { betStatusLabel } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
-import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
-import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import { ProfileAchievements } from "../achievements/profile-achievements";
-import { ArenaHeader } from "../arena-playback/arena-header";
-import arena from "../arena-playback/arena.module.css";
+import { HeaderAccount } from "../arena-playback/arena-header";
 import type { Catalog } from "../collection/appearance";
 import { accountCatalog } from "../collection/catalog";
 import { Locker } from "../collection/locker";
@@ -122,40 +119,37 @@ function Dashboard({ session, refresh, catalog: baseCatalog }: { session: Ready;
   );
 }
 
-export function PlayerProfile({ initialReduced, catalog }: { initialReduced: boolean; catalog: Catalog }) {
-  const feedback = usePixelFeedback("home", initialReduced);
+export function PlayerProfile({ catalog }: { catalog: Catalog }) {
   const { view, refresh, logout } = useProfile();
 
   return (
-    <div className={`${theme.theme} ${arena.arena}`} data-reduced={feedback.reduced}>
-      <div className={arena.board}>
-        <ArenaHeader page="내 프로필" feedback={feedback}>
-          {view.phase === "ready" ? (
-            <AccountMenu key={view.profile.scope} profile={view.bets.profile} onLogout={logout} />
-          ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
-            <AccountButton busy={view.phase === "loading"} onClick={refresh}
-              aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
-          )}
-        </ArenaHeader>
+    <>
+      <HeaderAccount>
         {view.phase === "ready" ? (
-          <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} />
-        ) : (
-          <main className={styles.notice}>
-            <PixelPanel>
-              <h1>내 프로필</h1>
-              {view.phase === "loading" && <p role="status">프로필 확인 중…</p>}
-              {view.phase === "guest" && <>
-                <p>로그인하면 내 프로필과 전적을 확인할 수 있어요.</p>
-                <LoginDialog trigger={<PixelButton variant="default">로그인</PixelButton>} />
-              </>}
-              {view.phase === "error" && <>
-                <p role="alert">프로필과 내역을 불러오지 못했습니다.</p>
-                <PixelButton onClick={refresh}>다시 시도</PixelButton>
-              </>}
-            </PixelPanel>
-          </main>
+          <AccountMenu key={view.profile.scope} profile={view.bets.profile} onLogout={logout} />
+        ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
+          <AccountButton busy={view.phase === "loading"} onClick={refresh}
+            aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
         )}
-      </div>
-    </div>
+      </HeaderAccount>
+      {view.phase === "ready" ? (
+        <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} />
+      ) : (
+        <main className={styles.notice}>
+          <PixelPanel>
+            <h1>내 프로필</h1>
+            {view.phase === "loading" && <p role="status">프로필 확인 중…</p>}
+            {view.phase === "guest" && <>
+              <p>로그인하면 내 프로필과 전적을 확인할 수 있어요.</p>
+              <LoginDialog trigger={<PixelButton variant="default">로그인</PixelButton>} />
+            </>}
+            {view.phase === "error" && <>
+              <p role="alert">프로필과 내역을 불러오지 못했습니다.</p>
+              <PixelButton onClick={refresh}>다시 시도</PixelButton>
+            </>}
+          </PixelPanel>
+        </main>
+      )}
+    </>
   );
 }

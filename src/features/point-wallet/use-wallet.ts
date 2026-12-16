@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { watchSession } from "../sign-in/session-events";
 import { pointsChanged, walletSession, watchPoints } from "./updates";
 import type { HistoryPage } from "./history-pages";
 import type { readWallet } from "@/entities/wallet/store";
@@ -145,21 +146,18 @@ export function useWallet() {
   }, []);
 
   useEffect(() => {
-    function refresh() {
-      if (document.hidden) {
-        receipt.current = undefined;
-        if (claimInFlight.current) reread.current = true;
-        else pending.current?.controller.abort();
-        setState({ phase: "loading" });
-      } else {
-        void run({ kind: "read" });
-      }
+    function hide() {
+      receipt.current = undefined;
+      if (claimInFlight.current) reread.current = true;
+      else pending.current?.controller.abort();
+      setState({ phase: "loading" });
     }
-    const channel = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
-    channel?.addEventListener("message", refresh);
-    window.addEventListener("focus", refresh);
+    function refresh() {
+      if (document.hidden) hide();
+      else void run({ kind: "read" });
+    }
+    const stopWatching = watchSession({ refresh, hide });
     window.addEventListener("online", refresh);
-    document.addEventListener("visibilitychange", refresh);
     const stop = watchPoints("bet", () => {
       // 같은 세션의 포인트 갱신이 출석 영수증을 지우지 않도록 범위를 유지한다.
       const wallet = receipt.current;
@@ -169,10 +167,8 @@ export function useWallet() {
     refresh();
     return () => {
       stop();
-      channel?.close();
-      window.removeEventListener("focus", refresh);
+      stopWatching();
       window.removeEventListener("online", refresh);
-      document.removeEventListener("visibilitychange", refresh);
       pending.current?.controller.abort();
     };
   }, [run]);

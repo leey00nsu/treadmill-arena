@@ -18,7 +18,7 @@ import { nextCheerChoice, type CheerSelection } from "./cheer-selection";
 import type { Bet, BetBook } from "./use-bets";
 import styles from "./cheers.module.css";
 
-export type BubbleLayer = { reactionSize: (frame: RenderedFrame) => { width: number; height: number } | undefined; draw: (frame: RenderedFrame, golden?: readonly Rect[]) => Rect[] };
+export type BubbleLayer = { reactionSize: (frame: RenderedFrame) => { width: number; height: number } | undefined; draw: (frame: RenderedFrame, blocked?: readonly Rect[]) => Rect[] };
 
 export function CheerLayer({ items, titles, selfKey, ref, hidden }: {
   items: ReturnType<CheerBoard["getSnapshot"]>;
@@ -72,27 +72,30 @@ export function CheerLayer({ items, titles, selfKey, ref, hidden }: {
         height: Math.max(...live.map(({ size }) => Math.ceil(size.height))) + 8,
       };
     },
-    draw(frame, golden) {
+    draw(frame, blocked) {
       const reserved: Rect[] = [];
       const live = measure(frame);
       live.forEach(item => {
         const { node, point, size: { width: w, height: h } } = item;
         const { preferred } = item;
         let { left, top, tail, below, sideTail } = preferred;
-        if (golden?.some(r => left - 4 < r.right && left + w + 4 > r.left && top - 4 < r.bottom && top + h + 4 > r.top)) {
-          // Free reactions may still overlap each other. Never remove one to make room.
-          const [slot] = goldenLayout(frame, golden, [{ width: w + 8, height: h + 8, point }]);
-          if (slot) {
-            left = slot.left + 4;
-            top = slot.top + 4;
-            if (!point.edge) {
-              const anchor = point.y + point.size / 2;
-              sideTail = anchor < top || anchor > top + h ? undefined
-                : point.x < left ? "left" : point.x > left + w ? "right" : undefined;
-              below = !sideTail && anchor < top + h / 2;
-            }
-            tail = Math.max(7, Math.min(w - 7, point.x - left));
+        if (blocked?.some(r => left - 4 < r.right && left + w + 4 > r.left && top - 4 < r.bottom && top + h + 4 > r.top)) {
+          // Free reactions may overlap one another, never the announcement.
+          const [slot] = goldenLayout(frame, blocked, [{ width: w + 8, height: h + 8, point }]);
+          if (!slot) {
+            // Retry on the next frame as soon as the reserved area clears.
+            node.style.visibility = "hidden";
+            return;
           }
+          left = slot.left + 4;
+          top = slot.top + 4;
+          if (!point.edge) {
+            const anchor = point.y + point.size / 2;
+            sideTail = anchor < top || anchor > top + h ? undefined
+              : point.x < left ? "left" : point.x > left + w ? "right" : undefined;
+            below = !sideTail && anchor < top + h / 2;
+          }
+          tail = Math.max(7, Math.min(w - 7, point.x - left));
         }
         node.style.visibility = "visible";
         node.style.transform = `translate(${left}px, ${top}px)`;

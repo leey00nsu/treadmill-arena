@@ -1,28 +1,38 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { reactionKind, type ReactionKind } from "../../cheers";
 import {
-  arenaSoundDefaults, EffectAudio, type ArenaSound, type AudioChannel, type AudioStatus, type PixelSound,
+  arenaSoundDefaults, EffectAudio, type ArenaSound, type AudioChannel, type AudioStatus, type InteractionSound, type PixelSound,
 } from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
 
-// A layout notice borrows the current page's feedback without opening another audio context.
+// A layout notice borrows the public shell's feedback without opening another audio context.
 export type PixelFeedbackRef = RefObject<{ audio: EffectAudio; reduced: boolean } | null>;
 export const PixelFeedbackTarget = createContext<PixelFeedbackRef | null>(null);
 
-export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", initialReduced = false) {
+export const PixelFeedback = createContext<ReturnType<typeof useFeedbackOwner> | null>(null);
+
+export function usePixelFeedback(initialReduced = false) {
+  const feedback = useContext(PixelFeedback);
+  if (!feedback?.arenaSound) throw new Error("Public feedback requires the public shell");
+  // Keep the server cookie value for the first render of animated pages.
+  const reduced = feedback.motionReady ? feedback.reduced : initialReduced;
+  return { ...feedback, arenaSound: feedback.arenaSound, reduced };
+}
+
+export function useFeedbackOwner(mode: "home" | "showcase") {
   const [{ volume, audioStatus, arenaSound }, setAudio] = useState<{
     volume: number; audioStatus: AudioStatus; arenaSound?: ArenaSound;
   }>(() => ({
-    volume: 0, audioStatus: "off", arenaSound: mode === "arena" ? arenaSoundDefaults() : undefined,
+    volume: 0, audioStatus: "off", arenaSound: mode === "home" ? arenaSoundDefaults() : undefined,
   }));
   const [audio] = useState(() => new EffectAudio(
     (volume, audioStatus, arenaSound) => setAudio({ volume, audioStatus, arenaSound }), mode,
   ));
   const [systemReduced, setSystemReduced] = useState(false);
-  const [manualReduced, setManual] = useState(initialReduced);
-  const reduced = systemReduced || manualReduced;
+  const [manualReduced, setManual] = useState<boolean>();
+  const reduced = systemReduced || !!manualReduced;
 
   const targetRef = useContext(PixelFeedbackTarget);
   useEffect(() => {
@@ -56,21 +66,14 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
     audio.setMotor(running && !document.hidden);
   }, [audio]);
 
-  useEffect(() => {
-    if (mode !== "arena") return;
-    audio.restoreSettings();
-    function activate(event: Event) {
-      if (event.isTrusted && !document.hidden) audio.activate();
-    }
-    window.addEventListener("click", activate, true);
-    window.addEventListener("keydown", activate, true);
-    return () => {
-      window.removeEventListener("click", activate, true);
-      window.removeEventListener("keydown", activate, true);
-    };
-  }, [audio, mode]);
+  const enterArena = useCallback(() => audio.enterArena(), [audio]);
+  const stopArena = useCallback(() => audio.stopArena(), [audio]);
+  const interact = useCallback((clip?: InteractionSound) => {
+    if (!document.hidden) audio.interact(clip);
+  }, [audio]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (mode === "home") audio.restoreSettings();
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     function updateMotion() {
       setSystemReduced(media.matches);
@@ -92,6 +95,7 @@ export function usePixelFeedback(mode: "arena" | "showcase" | "home" = "arena", 
   }, [audio, mode, stopAudio]);
 
   return {
+    enterArena, stopArena, interact, activate: () => audio.activate(), motionReady: manualReduced !== undefined,
     arenaSound, getMixer, setChannel: (key: AudioChannel, value: number) => audio.setChannel(key, value),
     retryAudio: () => audio.activate(true),
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
@@ -103,7 +107,7 @@ export function usePixelEffects(now: () => number = Date.now) {
   const [timeline] = useState(() => new EffectTimeline());
   const [frame, setFrame] = useState<EffectFrame | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const feedback = usePixelFeedback("showcase");
+  const feedback = useFeedbackOwner("showcase");
   const { sound, crowd, stopAudio, reduced } = feedback;
   const reduceMotion = useRef(false);
   useEffect(() => {

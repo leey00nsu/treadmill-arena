@@ -2,19 +2,20 @@ import * as THREE from "three";
 import { disposeMeshes } from "../../entities/racer/model";
 import type { MarqueeDisplay } from "../../shared/marquee";
 import { DEFAULT_MARQUEE } from "./marquee-board";
+import { railLights, specialSurfaces } from "./track-surfaces";
 import { seats } from "./seating";
 import { FLOOR_Y_METERS, LIP_DEPTH_METERS, LIP_HEIGHT_METERS, RAIL_HEIGHT_METERS, RAIL_WIDTH_METERS } from "../race-simulation/track";
 import { springStrengthAtTick, type TrackSettings } from "../../shared/replay/track";
 
 type Paint = CanvasRenderingContext2D;
 
-function texture(width: number, height: number, draw: (ctx: Paint) => void) {
+function texture(width: number, height: number, draw: (ctx: Paint, width: number, height: number) => void) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("경기장 텍스처를 만들 수 없습니다.");
-  draw(ctx);
+  draw(ctx, width, height);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.magFilter = THREE.NearestFilter;
@@ -89,7 +90,13 @@ function drawMarquee(ctx: Paint, ad: MarqueeDisplay | null) {
     ctx.fillStyle = ctx.shadowColor = color;
     ctx.shadowBlur = 8;
     ctx.font = `700 ${size}px "Arena Galmuri", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
-    ctx.fillText(value, 640, y, 1192);
+    // Canvas centers the advance width and em box, which can leave the ink off-center.
+    const maxWidth = 1192;
+    const metrics = ctx.measureText?.(value);
+    const scale = metrics && metrics.width > maxWidth ? maxWidth / metrics.width : 1;
+    const dx = metrics ? (metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) * scale / 2 : 0;
+    const dy = metrics ? (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2 : 0;
+    ctx.fillText(value, 640 + dx, y + dy, maxWidth);
   }
   if (ad) {
     line(ad.title ? `[${ad.title}] ${ad.nickname}` : ad.nickname, 62, 74, "#85faff");
@@ -169,7 +176,9 @@ function createDeck(track: TrackSettings) {
   const deck = new THREE.Group();
   const half = length / 2;
   const { box, batch } = blockBatch(deck);
-  const belt = beltMap(width);
+  const lights = railLights[track.preset];
+  const belt = track.preset === "STANDARD" ? beltMap(width)
+    : texture(Math.round(width * 128), 256, specialSurfaces[track.preset]);
   belt.wrapT = THREE.RepeatWrapping;
   belt.repeat.y = length / 2;
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(width, length), new THREE.MeshLambertMaterial({ map: belt }));
@@ -222,19 +231,19 @@ function createDeck(track: TrackSettings) {
   for (const side of [-1, 1]) {
     const x = side * (width / 2 + 0.075);
     box(0.07, 1.4, 0.04, x * 0.77, -1.96, -half + 0.3, 0xff5035);
-    box(0.07, 0.01, length, x, 0.148, 0, 0xffe7ad);
-    box(0.04, 0.12, length, x + side * 0.26, -0.18, 0, 0xfd4e32);
-    box(0.15, 0.05, 0.02, x + side * 0.08, -0.16, -half - 0.215, 0xffe7ad);
-    box(0.23, 0.16, 0.02, x + side * 0.08, -0.18, -half - 0.2, 0xff553e);
+    box(0.07, 0.01, length, x, 0.148, 0, lights.strip);
+    box(0.04, 0.12, length, x + side * 0.26, -0.18, 0, lights.side);
+    box(0.15, 0.05, 0.02, x + side * 0.08, -0.16, -half - 0.215, lights.strip);
+    box(0.23, 0.16, 0.02, x + side * 0.08, -0.18, -half - 0.2, lights.cap);
     for (let i = 0; i < 12; i++) {
       lamps.push(box(0.11, 0.025, length / 12 - 0.14, x + side * 0.17, 0.11,
         ((i + 0.5) / 12 - 0.5) * length, 0xffffff));
     }
   }
   const leds = batch(new THREE.MeshBasicMaterial());
-  const orange = new THREE.Color(0xfd4529);
-  const gold = new THREE.Color(0xffcb39);
-  const white = new THREE.Color(0xfffee2);
+  const slow = new THREE.Color(lights.slow);
+  const fast = new THREE.Color(lights.fast);
+  const pulse = new THREE.Color(lights.pulse);
   const base = new THREE.Color();
   let previous = -1;
   function update(incline: number, distance: number, speed: number, tick: number) {
@@ -249,8 +258,8 @@ function createDeck(track: TrackSettings) {
     const step = Math.floor(distance * 12 / length);
     if (previous === step) return;
     previous = step;
-    base.lerpColors(orange, gold, Math.min(1, speed / track.regulationMaxSpeedMetersPerSecond));
-    lamps.forEach((index, i) => leds.setColorAt(index, (i + step) % 6 === 0 ? white : base));
+    base.lerpColors(slow, fast, Math.min(1, speed / track.regulationMaxSpeedMetersPerSecond));
+    lamps.forEach((index, i) => leds.setColorAt(index, (i + step) % 6 === 0 ? pulse : base));
     leds.instanceColor!.needsUpdate = true;
   }
   return { deck, update };

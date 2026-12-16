@@ -28,6 +28,7 @@ const marqueeClip = "marquee-c2";
 const resultClips = ["all-out", "refund-coin"] as const;
 const arenaClips = [...resultClips, ...goldenClips.map(clip => clip.id), marqueeClip] as const;
 type Clip = typeof resultClips[number] | typeof clips[number] | CrowdClip | GoldenClip | typeof marqueeClip;
+export type InteractionSound = "click" | "select";
 export type PixelSound = Cue | typeof resultClips[number] | typeof marqueeClip | Exclude<typeof clips[number], "motor" | "go" | "countdown">;
 export type AudioStatus = "off" | "starting" | "on" | "failed";
 
@@ -162,6 +163,10 @@ export class EffectAudio {
   private context?: AudioContext;
   private output?: GainNode;
   private pending?: AbortController;
+  private racePending?: AbortController;
+  private activation?: Promise<void>;
+  private loading = new Map<InteractionSound, Promise<void>>();
+  private feedbackGeneration = 0;
   private settings?: ArenaSound;
   private arenaMixer?: ArenaMixer;
   private status: AudioStatus = "off";
@@ -175,7 +180,7 @@ export class EffectAudio {
       return true;
     },
   };
-  private voices = new Set<AudioBufferSourceNode>();
+  private voices = new Map<AudioBufferSourceNode, Clip>();
   private impacts = new Set<AudioBufferSourceNode>();
   private impactMix?: GainNode;
   private motor?: AudioBufferSourceNode;
@@ -195,7 +200,7 @@ export class EffectAudio {
     private notify: (volume: number, status: AudioStatus, settings?: ArenaSound) => void,
     private mode?: "showcase" | "arena" | "home",
   ) {
-    if (mode === "arena") this.settings = arenaSoundDefaults();
+    if (mode === "arena" || mode === "home") this.settings = arenaSoundDefaults();
   }
 
   get mixer() {
@@ -209,7 +214,7 @@ export class EffectAudio {
 
   // Restore preferences after hydration, without creating a context.
   restoreSettings() {
-    if (this.mode !== "arena") return;
+    if (!this.settings) return;
     this.settings = readArenaSound();
     this.publish("off");
   }
@@ -233,7 +238,8 @@ export class EffectAudio {
     }
     if (!settings.crowd) this.stopCrowd();
     if (!settings.effects) {
-      for (const voice of this.voices) {
+      this.feedbackGeneration++;
+      for (const voice of this.voices.keys()) {
         if (voice !== this.cheering) this.release(voice);
       }
     }
@@ -253,7 +259,7 @@ export class EffectAudio {
     if (this.context?.state === "running") return;
     this.volume = 100;
     this.publish("starting");
-    void this.enable();
+    this.activation = this.enable();
   }
 
   toggle() {
@@ -283,7 +289,7 @@ export class EffectAudio {
       return;
     }
     this.publish("starting");
-    void this.enable();
+    this.activation = this.enable();
   }
 
   private async enable() {
@@ -304,12 +310,14 @@ export class EffectAudio {
       if (pending.signal.aborted) return;
       if (context.state !== "running") throw new Error("Audio suspended");
       this.publish("on");
-      if (!initial) return;
-      const sounds: readonly Clip[] = this.mode === "home" ? ["click"]
-        : this.mode ? [...clips, ...Object.values(crowdClips).flat(),
-          ...(this.mode === "arena" ? arenaClips : [])] : clips;
-      for (const clip of sounds) {
-        if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
+      if (this.settings) {
+        this.prepareFeedback("click");
+        if (this.mode === "arena") this.prepareArena();
+      } else if (initial) {
+        const sounds = this.mode === "showcase" ? [...clips, ...Object.values(crowdClips).flat()] : clips;
+        for (const clip of sounds) {
+          if (!this.buffers.has(clip)) void this.load(context, clip, pending.signal);
+        }
       }
     } catch {
       if (pending.signal.aborted) return;
@@ -318,26 +326,80 @@ export class EffectAudio {
     }
   }
 
+  // The public shell owns the context. Load race clips only while the arena is mounted.
+  enterArena() {
+    this.mode = "arena";
+    if (this.status === "on") this.prepareArena();
+    return () => {
+      this.mode = "home";
+      this.stopArena();
+      this.racePending?.abort();
+      this.racePending = undefined;
+      for (const clip of this.buffers.keys()) {
+        if (clip !== "click" && clip !== "select") this.buffers.delete(clip);
+      }
+    };
+  }
+
+  private prepareArena() {
+    if (!this.context || this.racePending) return;
+    this.racePending = new AbortController();
+    this.prepareFeedback("select");
+    for (const clip of [...clips, ...Object.values(crowdClips).flat(), ...arenaClips]) {
+      if (clip !== "click" && clip !== "select" && !this.buffers.has(clip)) {
+        void this.load(this.context, clip, this.racePending.signal);
+      }
+    }
+  }
+
+  private prepareFeedback(clip: InteractionSound) {
+    if (!this.context || !this.pending || this.buffers.has(clip)) return;
+    if (!this.loading.has(clip)) {
+      this.loading.set(clip, this.load(this.context, clip, this.pending.signal));
+    }
+    return this.loading.get(clip);
+  }
+
   private async load(context: AudioContext, clip: Clip, signal: AbortSignal) {
     try {
       const extension = clip.startsWith("crowd-") || clip === marqueeClip ? ".mp3" : ".wav";
       const response = await fetch("/pixel/audio/" + clip + extension, { signal, redirect: "error" });
       if (!response.ok) return;
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
-      // Decoding never triggers playback. Only a subsequent live cue can use this buffer.
       if (!signal.aborted) this.buffers.set(clip, buffer);
     } catch {
       // A missing or invalid clip stays silent and can be retried on unmute.
     }
   }
 
-  // Never activate audio for a background event. Only borrow an already
-  // running effects channel, and let the caller cancel just this voice.
+  // Only deliberate UI actions may wait for activation and decoding. Race
+  // events still sample their buffer once and never replay a missed cue.
+  interact(clip: InteractionSound = "click") {
+    this.activate();
+    if (this.status === "on" || this.status === "starting") this.feedback(clip);
+  }
+
   playNotice() {
-    if (!this.settings || this.settings.muted || !this.settings.effects) return;
-    const voice = this.start("select");
-    if (voice) return () => {
-      if (this.voices.has(voice)) this.release(voice);
+    if (this.mixer) return this.feedback("select");
+  }
+
+  private feedback(clip: InteractionSound) {
+    if (!this.settings?.effects || this.settings.muted) return;
+    const generation = this.feedbackGeneration;
+    let cancelled = false;
+    let voice: AudioBufferSourceNode | undefined;
+    const current = () => !cancelled && generation === this.feedbackGeneration && !globalThis.document?.hidden;
+    const play = async () => {
+      if (this.status === "starting") await this.activation;
+      if (!current()) return;
+      const loading = this.prepareFeedback(clip);
+      if (loading) await loading;
+      if (current()) voice = this.start(clip);
+    };
+    void play();
+    return () => {
+      cancelled = true;
+      if (voice && this.voices.has(voice)) this.release(voice);
     };
   }
 
@@ -432,7 +494,7 @@ export class EffectAudio {
       }
       voice.onended = () => this.release(voice, true);
       voice.start();
-      this.voices.add(voice);
+      this.voices.set(voice, clip);
       if (impact) this.impacts.add(voice);
       if (voice.loop) this.motor = voice;
       return voice;
@@ -456,6 +518,12 @@ export class EffectAudio {
   }
 
   stop() {
+    this.feedbackGeneration++;
+    this.stopArena();
+    for (const voice of this.voices.keys()) this.release(voice);
+  }
+
+  stopArena() {
     this.arenaMixer?.goldenCrowd([], []);
     this.arenaMixer?.restore();
     this.stopEffects(false);
@@ -465,15 +533,19 @@ export class EffectAudio {
   stopEffects(keepMarquee = true) {
     this.stopCrowd();
     // The ad spans round changes. Full stop, mute and disposal still cut the cue.
-    const ongoing = keepMarquee && this.buffers.get(marqueeClip);
-    for (const voice of this.voices) {
-      if (voice.buffer !== ongoing) this.release(voice);
+    for (const [voice, clip] of this.voices) {
+      if (clip === "click" || clip === "select" || (keepMarquee && clip === marqueeClip)) continue;
+      this.release(voice);
     }
   }
 
   dispose() {
     this.volume = 0;
     this.stop();
+    this.racePending?.abort();
+    this.racePending = undefined;
+    this.activation = undefined;
+    this.loading.clear();
     this.pending?.abort();
     this.pending = undefined;
     this.status = "off";

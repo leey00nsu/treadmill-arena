@@ -1,5 +1,6 @@
 import { createAuthClient } from "better-auth/client";
 import { AUTH_RETURN_PATH } from "@/shared/auth/paths";
+import { sessionNotifier } from "./session-events";
 
 let client: ReturnType<typeof createAuthClient> | undefined;
 
@@ -26,6 +27,13 @@ export async function googleAuthorizationURL(signal: AbortSignal) {
 }
 
 export async function signOut() {
-  const { data, error } = await authClient().signOut({ disableRedirect: true });
-  if (error || !data?.success) throw new Error("Sign-out failed.");
+  const notify = sessionNotifier();
+  try {
+    const { data, error } = await authClient().signOut({ disableRedirect: true });
+    if (error || !data?.success) throw new Error("Sign-out failed.");
+  } finally {
+    // Even a lost response may have revoked the session. Notify other
+    // listeners after navigation too, when the initiating page is gone.
+    notify();
+  }
 }

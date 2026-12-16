@@ -1,18 +1,21 @@
 .stage {
   --fx-pop: var(--pixel-pop, 220ms steps(4, end));
   --fx-burst: var(--pixel-burst, 720ms steps(8, end));
-  isolation: isolate;
   position: relative;
   overflow: hidden;
   height: 100%;
   color: var(--pixel-ink, #fff4d6);
   font-weight: 900;
-  container-type: inline-size;
 }
 
-.scene { position: relative; height: 100%; }
+/* Broadcast results share the picture's stacking context with the external
+   nameplates and golden cheers. Keep seat and hover priorities local. */
+.stage[data-broadcast="false"] { isolation: isolate; }
+.scene { position: relative; height: 100%; isolation: isolate; }
 .overlay {
   position: absolute;
+  container-type: inline-size;
+  z-index: 3;
   inset: 0;
   display: grid;
   place-items: center;
@@ -25,6 +28,8 @@
   color: var(--pixel-action, #ffd43b);
   font-weight: 1000;
   line-height: 1.1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: clamp(3px, .12em, 8px) var(--pixel-black, #090909);
   text-shadow: 0 4px #b45615, 0 8px #080808, 4px 0 #080808, -4px 0 #080808, 0 -4px #080808;
   animation: pop var(--fx-pop);
 }
@@ -54,19 +59,19 @@
 }
 .ko span:not(.burst), .victory span:not(.burst) {
   padding: 2px 10px;
-  background: var(--pixel-black, #090909);
-  box-shadow: 0 3px #000;
+  text-shadow: -1px -1px #000, 1px -1px #000, -1px 1px #000, 1px 1px #000, 0 3px #000;
   font-size: clamp(15px, 3cqw, 21px);
 }
 .victory {
   display: grid;
-  justify-items: center;
-  gap: 4px;
+  grid-template-columns: auto minmax(0, 1fr);
+  place-items: center;
+  gap: 8px;
   padding: 0 12px 36px;
 }
-.victory svg { animation: pop var(--fx-pop); }
-.victory strong { font-size: clamp(26px, 6cqw, 40px); margin-bottom: 8px; }
-.victory span:not(.burst) { color: var(--pixel-action, #ffd43b); font-variant-numeric: tabular-nums; }
+.victory svg { width: clamp(36px, 10cqw, 72px); height: auto; animation: pop var(--fx-pop); }
+.victory strong { font-size: clamp(26px, 6cqw, 40px); }
+.victory span:not(.burst) { grid-column: 1 / -1; color: var(--pixel-action, #ffd43b); font-variant-numeric: tabular-nums; }
 .bubble {
   --outline: var(--pixel-black);
   display: flex;
@@ -157,11 +162,14 @@
   align-items: center;
   justify-content: center;
   transform: none;
-  padding: 10px 0;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin-top: 8px;
+  padding: 4px 8px;
   gap: 8px;
 }
 .stage[data-broadcast="true"] .victory svg { width: clamp(32px, 7cqw, 54px); height: auto; flex: none; }
 .stage[data-broadcast="true"] .victory strong { font-size: clamp(20px, 5cqw, 34px); }
-.stage[data-broadcast="true"] .ko strong { font-size: clamp(20px, 5cqw, 30px); }
+.stage[data-broadcast="true"] .ko strong { flex: none; font-size: clamp(20px, 5cqw, 30px); }
 .stage[data-broadcast="true"] .names { gap: 3px; }
 .stage[data-broadcast="true"] .names span { padding: 1px 5px; font-size: clamp(12px, 2cqw, 16px); }

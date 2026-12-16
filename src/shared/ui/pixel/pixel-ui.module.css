@@ -35,7 +35,7 @@
   justify-content: center;
   gap: 6px;
   min-height: 44px;
-  padding: 6px 14px 8px;
+  padding: 7px 14px;
   line-height: 1.25;
   background-image: linear-gradient(#ffffff0d 50%, #00000008 50%);
 }
@@ -58,7 +58,7 @@
   background-color: var(--pixel-success);
   color: var(--pixel-on-accent);
 }
-.button:disabled, .card:disabled, .tab:disabled {
+.button:disabled, .button[aria-disabled="true"], .card:disabled, .tab:disabled {
   cursor: not-allowed;
   color: var(--pixel-muted);
   background: var(--pixel-panel);
@@ -67,8 +67,8 @@
   --base: var(--pixel-black);
 }
 .button[aria-busy="true"] { cursor: progress; color: var(--pixel-info); }
-.button:hover:enabled, .card:hover:enabled { --edge: var(--pixel-ink); }
-.button:active:enabled, .card:active:enabled, .tab:active:enabled {
+.button:hover:enabled:not([aria-disabled="true"]), .card:hover:enabled { --edge: var(--pixel-ink); }
+.button:active:enabled:not([aria-disabled="true"]), .card:active:enabled, .tab:active:enabled {
   transform: translateY(3px);
   --shine: #0005;
   --base: transparent;
@@ -197,6 +197,7 @@
 .dialog [data-slot="dialog-close"] { color: var(--pixel-ink); border-radius: 0; }
 .dialog [data-slot="dialog-close"]:hover { background: var(--pixel-raised); }
 .dialog [data-slot="dialog-close"]:focus-visible { outline-offset: -3px; }
+.dialogBody [role="alert"] { color: var(--pixel-warning); }
 .dialog .description { color: var(--pixel-muted); font-size: 16px; }
 @media (max-width: 880px) {
   .header { grid-template-columns: 1fr auto; padding: 8px 10px 0; gap: 4px; }
@@ -206,26 +207,13 @@
   .tab { padding-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .button:active:enabled, .card:active:enabled, .tab:active:enabled { transform: none; }
+  .button:active:enabled:not([aria-disabled="true"]), .card:active:enabled, .tab:active:enabled { transform: none; }
 }
 
-.scroll {
-  overflow: auto;
-  scrollbar-color: var(--pixel-frame) var(--pixel-black);
-}
+.scroll { overflow: auto; }
 .scroll:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 2px; }
-@supports selector(::-webkit-scrollbar) {
-  .scroll { scrollbar-color: auto; }
-  .scroll::-webkit-scrollbar { width: 12px; height: 12px; }
-  .scroll::-webkit-scrollbar-track { background: var(--pixel-black); }
-  .scroll::-webkit-scrollbar-thumb {
-    background: var(--pixel-frame);
-    border: 2px solid var(--pixel-black);
-    box-shadow: inset 2px 2px var(--pixel-muted), inset -2px -2px var(--pixel-bevel);
-  }
-  .scroll::-webkit-scrollbar-thumb:hover { background: var(--pixel-focus); }
-}
 
+.button > .value { flex: 1; text-align: center; }
 .value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .optionBadge {
   flex: none;

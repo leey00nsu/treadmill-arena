@@ -449,7 +449,7 @@ test("초기 명단, 입퇴장 순서와 각 연결의 비공개 증표를 분�
   const y = opening(second);
   assert.notEqual(x.self.key, y.self.key);
   assert.ok(!first.includes(y.self.proof) && !second.includes(x.self.proof));
-  const one = { key: x.self.key, order: 1, avatar: "default", title: null };
+  const one = { key: x.self.key, order: 1, avatar: "anonymous", title: null };
   const two = { ...one, key: y.self.key, order: 2 };
   assert.deepEqual(x.snapshot, { type: "snapshot", sequence: 1, members: [one] });
   assert.deepEqual(y.snapshot, { type: "snapshot", sequence: 2, members: [one, two] });
@@ -632,7 +632,7 @@ test("같은 계정 세 연결과 게스트 두 연결은 세 자리만 쓰고 �
 
 test("느린 인증 중에도 경기·타인 명단을 받고 같은 계정에 합류할 때만 구버전 본인 키를 한 번 받는다", async t => {
   const late = Promise.withResolvers<typeof sessionA>();
-  const feed = fixture(t, async () => profiles);
+  const feed = fixture(t, async () => profiles.map(profile => ({ ...profile, avatar: "default", title: null })));
   const early = await subscribe(t, feed, () => late.promise);
   const fast = await subscribe(t, feed, async () => sessionB);
   const closed = await subscribe(t, feed, () => late.promise);
@@ -650,6 +650,10 @@ test("느린 인증 중에도 경기·타인 명단을 받고 같은 계정에 �
   await feed.poll(at(100));
   const next = await bytes(early.reader);
   const guestSelf = await confirmed(guest);
+  assert.deepEqual(guestSelf.snapshot.members, [
+    { key: first.key, order: 1, avatar: "default", title: null },
+    { key: guestSelf.key, order: 2, avatar: "anonymous", title: null },
+  ]);
   assert.deepEqual(frames(next, "audience-preview"), [{ type: "join", sequence: 2, member: guestSelf.snapshot.members[1] }]);
   assert.ok(next.endsWith(metrics(2, 0)));
   assert.equal(updates(await bytes(fast.reader)).length, 1);

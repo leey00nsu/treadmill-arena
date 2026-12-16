@@ -25,7 +25,7 @@ export function AllOut({ banner: { phase, quiet }, refund, reduced, home = false
   const streak = refund?.streak ?? 0;
   return (
     <div className={styles.result} data-home={home} data-reduced={reduced || quiet} role="status" aria-atomic="true">
-      <div key={phase} className={styles.banner} data-phase={phase}>
+      <div key={phase} className={styles.banner} data-arena-banner={phase} data-phase={phase}>
         <strong>{out ? "ALL OUT!" : "NO WINNER"}</strong>
         <span>{out ? "전원 탈락" : "경기 무효"}</span>
         {!out && refund && <div className={styles.receipt}>

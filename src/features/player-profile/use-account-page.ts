@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { AchievementAction } from "@/entities/achievements/types";
 import type { CollectionAction } from "@/entities/collection/types";
 import type { publicProfile } from "@/entities/player-profile/policy";
 import { signOut } from "../sign-in/auth-client";
+import { watchSession } from "../sign-in/session-events";
 
 type Session = { scope: string; expiresAt: string };
 export type Profile = Session & {
@@ -63,7 +63,6 @@ export function useAccountPage<T extends object>(load: (profile: Profile, signal
   const [view, setView] = useState<View<T>>({ phase: "loading" });
   const active = useRef<AbortController | null>(null);
   const generation = useRef(0);
-  const channel = useRef<BroadcastChannel | null>(null);
 
   // All reads and edits belong to one generation. Only cursor positions may
   // survive a focus check, and only after the server confirms the same scope.
@@ -94,32 +93,17 @@ export function useAccountPage<T extends object>(load: (profile: Profile, signal
   }, [load]);
 
   useEffect(() => {
-    const listener = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
-    channel.current = listener;
     function hide() {
       active.current?.abort();
-      // Drop private DOM before the browser freezes a back/forward cache entry.
-      flushSync(() => setView({ phase: "loading" }));
+      setView({ phase: "loading" });
     }
-    function restore(event: PageTransitionEvent) {
-      if (event.persisted) void refresh();
-    }
-    listener?.addEventListener("message", refresh);
-    window.addEventListener("pagehide", hide);
-    window.addEventListener("pageshow", restore);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    const stop = watchSession({ refresh, hide });
     const timer = window.setTimeout(refresh, 0);
     return () => {
       window.clearTimeout(timer);
-      listener?.close();
-      channel.current = null;
+      stop();
       active.current?.abort();
       active.current = null;
-      window.removeEventListener("pagehide", hide);
-      window.removeEventListener("pageshow", restore);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
     };
   }, [refresh]);
 
@@ -139,8 +123,6 @@ export function useAccountPage<T extends object>(load: (profile: Profile, signal
       // this session active. A lost response may still have revoked it.
       const current = await request<Profile>("/api/profile", view.signal, view.profile.scope).catch(() => null);
       if (current) throw error;
-    } finally {
-      channel.current?.postMessage("refresh");
     }
     // A focus refresh can replace the original view before sign-out finishes.
     if (active.current) void refresh();

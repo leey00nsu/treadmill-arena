@@ -30,7 +30,7 @@ export function PixelArt({
 
 export const pixelIcons = [
   "eye", "users", "clock", "speed-fast", "flag", "play", "heart",
-  "settings-cog", "monitor", "volume-3", "volume-x", "check", "square-alert", "close",
+  "settings-cog", "monitor", "volume-3", "volume-x", "check", "square-alert", "close", "circle-question",
 ] as const;
 
 export function PixelIcon({

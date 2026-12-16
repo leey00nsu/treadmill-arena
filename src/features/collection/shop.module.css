@@ -62,6 +62,7 @@
   top: 2px;
   right: 2px;
 }
+.card small, .buy > div > div { display: flex; align-items: center; }
 .card small { align-self: start; font-size: 13px; padding-right: 15px; }
 .card b { color: var(--pixel-action); white-space: nowrap; }
 .card b[data-locked="true"], .buy p, .details b, .preview [role="alert"] { color: #ff8879; }
@@ -124,21 +125,4 @@
   .card small, .condition { font-size: 12px; }
   .filters button, .buy button { padding: 4px 6px; font-size: 13px; }
   .worn { font-size: 13px; }
-}
-.departments {
-  display: grid;
-  max-width: 1160px;
-  margin: 12px auto;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.departments button[aria-pressed="true"] {
-  --edge: #e69223;
-  --shine: #fff6a2;
-  --base: #df8715;
-  background-color: var(--pixel-selected);
-}
-@media (max-width: 540px) {
-  .departments { margin: 8px auto; gap: 6px; }
-  .departments button { padding-inline: 6px; font-size: 14px; }
 }

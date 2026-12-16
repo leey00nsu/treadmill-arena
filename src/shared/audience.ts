@@ -3,6 +3,9 @@ export type AudiencePending = { proof: string };
 export type AudienceSelf = AudiencePending & { key: string };
 export type AudienceTransition = { key: string | null };
 
+// Public seat appearance only. This key is never an inventory item.
+export const ANONYMOUS_AVATAR = "anonymous";
+
 export type AudienceMember = {
   key: string;
   order: number;

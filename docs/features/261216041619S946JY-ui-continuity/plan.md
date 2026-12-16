@@ -12,141 +12,146 @@
 - **기능 ID**: 261216041619S946JY
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-16
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261216041619S946JY-ui-continuity/decisions.md
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested — 추가 태스크 검증 기준 보강
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: 4ef56be26b238b79aec5374eea6a7dd6b30dca57c21b29fc9c821aecfbd4d35d
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: bc8edd1d5b711a82b15133a9dd8d9f913236efc0f5b444230ee4b20baf650431
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
 
 ## 기술 스택
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+Next.js App Router, React, TypeScript, CSS Modules와 기존 Pixel UI, Web Audio를 유지한다. 새 런타임 패키지와 API, 데이터 변경은 없다.
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
+1. AC-1. 루트 layout의 AchievementNotifications 아래에 공개 화면 클라이언트 셸을 유지한다. pathname으로 홈·경기장·레이서·상점·랭킹·프로필·업적만 구분하고 관리자·인증 콜백·개발 경로는 제외한다. 공통 ArenaHeader, 로고, 내비게이션과 설정은 경로 key 없이 유지한다. 각 화면의 계정 버튼은 고정 폭 슬롯에 portal로 연결하고 기존 서버 세션 판정과 경기장 book을 유지한다. 전환 중에는 이전 개인 정보를 즉시 숨기고 페이지 해제 때 슬롯도 해제한다. 활성 링크·제목·초점·좁은 화면의 헤더 치수를 맞춘다. 계정 변경, 복원, 배포 교체에 필요한 재검증은 보존하고 중복 refresh만 제거한다. 중계와 3D 자원은 화면에서 소유한다.
+2. AC-2. 셸의 단일 피드백 제공자가 기존 저장값과 동작 줄이기를 복원하고 업적 알림에도 같은 출력을 제공한다. 사용자 최초 입력에서 오디오를 활성화하고 클릭음만 우선 준비한다. 디코딩을 기다리는 첫 유효 조작은 한 번만 전달하며 숨김·무음·실패 시 폐기한다. 포털 포함 신뢰된 활성화 click을 한 경로에서 처리하고 키보드에서 click을 만들지 않는 탭·선택은 값 확정 시 처리한다. 기존 전용음은 공통음 대상에서 제외한다. 설정과 소리 소유권을 분리해 경기장 이탈 시 모터·음악·관중·아나운서와 예약을 정리하고 이동 클릭은 잘리지 않게 한다. 비경기장에서는 중계 클립을 선로딩하지 않는다. 디자인 예시는 독립 유지한다.
+3. AC-3. shop의 광고 상태와 탭 줄, 광고 컴포넌트와 전용 요청 경로를 없앤다. 경기장의 신청·검토·취소·지갑 갱신, 상점 구매와 업적 표시는 보존한다.
+4. AC-4~5. 문서와 포털 포함 overflow 목록을 실제 scrollHeight/Width와 대조해 공통 픽셀 스타일을 적용한다. OS 자동 숨김은 유지한다. 로그인 Dialog의 초점·취소·에러·콜백 계약을 보존하며 포털에 테마와 PixelButton을 적용한다.
+5. AC-6. ArenaPanels에서 첫 프레임 유무와 무관하게 같은 grid 행·열과 모바일 높이를 예약한다. 중계 안에서만 준비 문구를 쓰고 우측과 하단은 정적 제목과 aria-busy, 스피너를 표시한다. 미확인 행동을 비활성화한다. 첫 표시 가능한 프레임에서만 opacity 전환하고 모션 축소 시 즉시 보인다. 서버 지연과 WebGL 실패를 구분해 기존 재시도 경로와 마지막 정상 장면을 유지한다.
+6. AC-7~8. 관중·라벨·응원, 경기 결과, 조작 팝업, 모달의 부모 stacking context와 top layer를 조사한다. 경기 화면 내부 순서를 명시하고 장식은 pointer-events를 통과시킨다. 현재 트랙 preset별 설명은 실제 물리 설정과 대조한 정적 문구로 두고 아이콘 버튼과 설명을 연결한다. 경계에서 위치를 보정하고 터치 토글·초점 이탈·Escape·트랙 교체 시 정리한다.
 
----
+7. AC-9~10. 확인된 비로그인만 전용 아바타 키를 전송한다. 기존 로그인 기본값 default, 연결 확인 전 제외, 좌석 순서와 계정 합산, 비공개 정보 보호를 유지한다. 관중 표시 전용으로만 픽셀 실루엣을 만들고 WebGL과 DOM에서 동일하게 사용한다. 알파 테스트로 사라지거나 불투명해지지 않게 합성하며 기존 아바타의 투명도와 렌더 순서를 보존한다. 홈의 자기 좌석 조작만 없앤다.
+8. AC-7·8·11. 승리와 KO 등 연출에서만 사각 배경과 사각 그림자를 제거한다. 글자 자체의 외곽선과 픽셀 그림자, 필요시 겹친 응원 위치 조정으로 가독성을 확보한다. 트로피와 문구의 flex 중앙 정렬을 깨는 아래 여백을 정리한다. 기존 아이콘 배포·라이선스 방식으로 지정 SVG를 사용한다.
+9. AC-12. 공통 컴포넌트부터 페이지별 폰트·line-height·패딩·아이콘·타이포그래피를 점검한다. 다중 행·표·본문의 좌우 의도와 기준선을 보존하며 3D와 캔버스 문구는 시각 검증한다. 원인이 확인된 영역만 교정한다.
+10. AC-13~14. 기존 STANDARD의 beltMap과 조명 갱신 경로를 그대로 보존한다. 다른 네 프리셋은 생성 시에만 결정적 반복 텍스처와 레일 색을 선택한다. 카메라와 형상, 게임 물리, 램프와 벨트 이동 시계는 유지한다. 교체 시 이전 텍스처와 재질을 해제하며 홈과 경기장에 같은 장면을 쓴다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
+- 01: src/app/layout.tsx, src/app/ 공개 경로와 셸, src/features/arena-playback/arena-header.tsx 및 arena.module.css, 각 화면의 ArenaHeader 호출부, sign-in/auth-entry.tsx와 계정 슬롯.
+- 02: src/shared/ui/pixel/{use-pixel-effects,effect-audio}.ts 및 제공자, src/features/arena-playback/{arena,arena-settings,roster}.tsx, 기존 효과음 호출부, tests/pixel-effects.test.ts.
+- 03: src/features/collection/shop.tsx 및 shop.module.css, src/features/live-marquee/marquee-shop.tsx.
+- 04: src/app/globals.css, src/shared/ui/pixel/pixel-ui.module.css, src/features/sign-in 및 스크롤 누락 패널과 Dialog.
+- 05: src/features/arena-playback/{arena,roster}.tsx, arena.module.css, 첫 프레임 표시부와 로딩 상태.
+- 06: src/features/arena-playback/의 HUD·관중·응원 및 트랙 도움말, src/shared/ui/pixel/pixel-effects.module.css, 아래 두 공용 문서.
 
----
+- 07: src/features/race-lifecycle/audience.ts, src/shared/audience.ts, arena-playback의 spectators, audience-layer, seating, landing-broadcast와 외형 표시부, tests/race-stream.test.ts 및 tests/race-audience.test.ts.
+- 08: src/shared/ui/pixel 및 public/pixel/pixelarticons, arena-playback의 all-out, track-help 및 연출 CSS.
+- 09: src/app, src/features, src/shared/ui의 실제 정렬 오류가 확인된 텍스트와 스타일, 캔버스 문구.
+- 10: src/features/arena-playback/stadium.ts와 필요시 인접 벨트 텍스처 모듈. 각 태스크에서 PRD와 디자인 시스템의 해당 규칙을 동기화한다.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 공통 UI와 화면별 세션·중계 자원의 수명 분리가 핵심이다. [D001](decisions.md)에 기록한다. 표시 전용 익명 구분과 트랙 재질의 경계는 D002에 기록한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: NONE
+- **Reason**: 홈 설정 전용 클릭음과 상점 광고 등 기존 규칙을 교체한다. 서버 구조·배포·시작 절차는 유지한다. 구현 검수에서 발견한 인증 조회 실패 처리와 비로그인 관중 설명도 해당 공용 문서에 반영한다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:designs/design-system.md, docs:prd/authentication-overview.md, docs:prd/race-lifecycle-overview.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| ---- | ---- | ---- | ---- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | 공유 설정, 로그인, 스크롤, 고정 레이아웃과 도움말, 익명 관중, 정렬, 경기 연출, 트랙 재질 |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: US-1 AC-1~14, 데스크톱과 터치에서 동일한 조작 결과.
+- **전제조건**: 격리 로컬 DB와 테스트 계정, 게스트, 전환 가능한 경기 및 모의 지연, 브라우저 재생 허용.
+- **성공 후 보장**: 헤더 유지, 조작당 1회 효과음, 중계 자원 해제, 결과 가독성, 주문 보존.
+- **중요한 실패 후 보장**: 음원 실패가 이동을 막지 않고 인증 실패·연결 단절에 과거 계정 표시나 거래 재전송이 없다.
+- **의도적으로 지원하지 않는 사례**: 외부 OAuth 페이지 스타일, 강제 OS 스크롤바 변경, 브라우저 자동재생 제한 우회.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| ---- | ---- | ---- | ---- | ---- |
+| AC-1 | NONE | 비테스트 | 헤더 재생성·세션 잔류 | 실제 DOM 동일성, 문서 요청과 백엔드 세션 |
+| AC-2 | UPDATE | 단위 | 설정 무시·첫 음 누락·이중 재생 | tests/pixel-effects.test.ts의 모의 소스 시작 건수와 음원 요청 |
+| AC-3~5 | NONE | 비테스트 | 광고 중복·스크롤 누락·로그인 실패 후 초점 유실 | 실제 주문·요청과 화면 키보드 이동 |
+| AC-6~8 | NONE | 비테스트 | 위치 이동·결과 가림·설명 잘림 | 화면 좌표·겹침 캡처와 트랙 계약 |
+| AC-9~10 | UPDATE | 단위·통합 | 게스트 헬멧 오인·세션 전환 오류 | race-stream과 race-audience의 실제 SSE 결과, 기본 계정과 비교 |
+| AC-11~12 | NONE | 비테스트 | 사각 배경 잔류·글자 정렬 | 실제 브라우저 텍스트/아이콘 좌표와 캡처 |
+| AC-13~14 | NONE | 비테스트 | 재질 혼동·기본 변경·전환 누수 | 동일 편성 전후 캡처와 원본 물리 코드 비교 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+기존 자동 검사와 아래 브라우저 확인을 병행한다. 영구 E2E 인프라 추가, CSS 문자열 단언, Google 실계정 로그인 및 외부 유료 검토는 제외한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
+- **구현 중**: 각 작업에서 pnpm typecheck와 아래 번호별 검사를 수행한다. 격리 환경에서 실행하며 원격 쓰기와 실제 결제는 없다.
+- **태스크 완료 전**: pnpm lint, git diff --check 및 각 번호의 결과와 미검증 조건을 tasks.md에 기록한다.
+- **Feature 완료 전**: 설정된 pnpm lint, pnpm typecheck, pnpm build, pnpm test:auth, pnpm test:props, pnpm test:race, pnpm test:wallet, pnpm test:betting 전체. 개별 tsx 실행은 태스크 검증이다.
+- **수동/UI 검증**: 로컬 Chrome 데스크톱 1440×900과 터치 390×844, 좁은 320px 및 확대 확인. 아래 순서대로 확인한다.
+- **전체 테스트 필요 여부**: Yes — 공용 셸과 세션, 경기장 상호작용 영향.
 
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
+1. 게스트와 테스트 세션으로 메뉴 순회·뒤로/앞으로, 동일 document와 banner 확인. 다른 탭 로그아웃 후 이전 닉네임·잔액 미노출, 홈↔경기장 왕복 후 SSE 연결 하나, 다른 화면에서는 관전 연결 해제 확인. pnpm test:auth.
+2. pnpm exec tsx --test tests/pixel-effects.test.ts tests/race-arena-audio.test.ts tests/race-audio-mixer.test.ts. 최초 진입 전 저장값 설정, 지연 디코딩·실패, mute/0, 설정 전환, 일반 클릭과 전용음 및 포털·Enter·Space에서 소스 시작 1/0건과 이탈 후 중계 정지 확인.
+3. pnpm exec tsx --test tests/collection.test.ts tests/marquee-shop.test.ts. 상점에 광고 요청과 탭 없음, 상품 구매·보관함, 경기장 모의 승인과 대기 주문 취소·30P 환급 1회 확인.
+4. pnpm test:auth. 로그인·에러 복귀·재시도·Esc와 초점 복원 확인. 계정·확성기·상점·안내·기타 긴 목록 및 문서와 포털의 스크롤 스타일과 터치 도달 확인.
+5. pnpm exec tsx --test tests/race-arena-transition.test.ts tests/race-arena-sync.test.ts. 첫 중계 응답 2초 지연, 오류 후 재연결, 모션 축소와 다음 라운드 확인. 01 착수 전 895866e와 05 이후 및 최종본에서 같은 머신·Node·Chrome·로컬 프로덕션 빌드·고정 경기 응답을 사용한다. 뷰포트별 새 컨텍스트, 캐시 비움, 무워밍업, 동시 1명, 직접 진입·새로고침·홈 이동별 각 3회. 첫 틀부터 장면 표시 후 1초까지 매 프레임 헤더·중계·패널·하단의 DOMRect와 누락 기록. 표시되는 영역 경계의 최대 절대 이동과 중앙값·범위(px), 목표 0, 누락은 실패로 별도 보고한다. 거래 활성화 지연·불필요한 연결 여부도 확인한다. 환경·재현 명령과 스크립트·원본은 artifacts/performance/에 보존하고 D001 Performance Evidence와 비교 HTML에 실측 및 한계를 남긴다.
+6. pnpm exec tsx --test tests/race-audience.test.ts tests/race-arena-events.test.ts. 본인 좌석과 응원을 결과 위치에 겹쳐 카운트다운·우승·무승부·전원탈락 화면을 캡처하고 모달과 메뉴 클릭·초점을 확인한다. 다섯 트랙 도움말 열기·닫기와 화면 경계, /dev/design 예시 영향, docs-audit --json --enforce 확인.
 
----
+#### 실패와 복원 판정 기준
+
+- 01: 서로 다른 닉네임과 잔액을 가진 격리 계정 A→B 변경, 이력 복원·pageshow, 배포 대기 후 공개 재개를 각각 재현한다. 별도 세션 조회로 현재 사용자와 로그아웃 여부를 확정한다. 변경 통지 또는 복원 직후부터 검증 응답을 지연한 구간과 완료까지 DOM 변경 기록과 프레임을 대조해 A 메뉴·잔액·개인 내역이 잠깐이라도 나타나거나 A로 조작 가능하면 실패다.
+- 02: 재생 허용 상태에서 최초 포인터 입력과 click 없이 방향키로 탭을 변경하는 첫 입력을 별개 새 컨텍스트에서 확인한다. 오디오 소스 시작 기록을 입력별로 나눠 선택 확정은 1회, 비활성·호버·타이핑·스크롤·프로그램 변경은 각각 0회여야 한다. 무음·효과음 0에서도 같은 확인을 반복한다.
+- 03·05: 격리 DB에서 광고 접수 완료 직후 브라우저에 반환할 응답만 차단한다. 단절과 재연결, 조회와 같은 요청 재시도에서 단일 주문과 원장 차감 30P 한 건을 확인한다. 대기 취소도 응답 유실과 중복 요청을 재현해 원장 환급 30P 한 건과 원래 잔액을 대조한다. 베팅 확정 직후에도 연결을 끊고 복원하여 주문과 차감이 각각 한 번이며 재연결 자체가 쓰기를 만들지 않는지 확인한다.
+- 05: 응답 대기 시 미확인 값에 가짜 0이 없고 상태 안내가 접근성 트리에 노출되어야 한다. 포인터·키보드로 미검증 거래 요청이 발생하지 않아야 한다. 재연결 중 마지막 장면과 안내를 캡처하고 정상 다음 경기에서는 초기 안내가 DOM에 다시 붙지 않는지 확인한다.
+
+7. pnpm exec tsx --test tests/race-stream.test.ts tests/race-audience.test.ts tests/race-landing.test.ts. 로컬 게스트·로그인 기본·장착 계정 동시 확인, 로그아웃·재접속·여러 탭·미확인, 자기·타인 3D/DOM 일치, 홈 버튼과 포커스 부재, 장착 거절과 카탈로그 미포함 확인.
+8. pnpm exec tsx --test tests/pixel-effects.test.ts tests/race-arena-events.test.ts. 320·390·1440px 모의 우승 시 트로피와 문구 세로 중심 및 그룹 가로 오차 1 CSS px 이내. KO·다중 탈락·포인트·카운트다운·전원 탈락·무효·응원 겹침의 실제 화면과 사각 배경 부재 확인. 아이콘 원본 대조와 포인터·터치·키보드 재검사.
+9. 같은 세 폭과 200% 확대에서 AC-12 전체 경로(격리 관리자 포함), 게스트와 로그인, 긴 값·빈 상태·오류·팝업·표·캔버스 글자를 화면별 기록. 중앙형 요소와 텍스트 행의 수평·수직 중심 오차, 잘림·침범과 글리프의 시각 중심을 구별한다. pnpm test:auth 및 공통 조작 확인.
+10. pnpm exec tsx --test tests/race-arena-camera.test.ts tests/race-arena-transition.test.ts. 같은 고정 경기의 프리셋별 전환과 기본 복귀, 세 시점·홈·모바일·밝은 레이서, 저채도 구분 및 재질 자원 해제를 관찰한다. 변경 전 기본 캡처와 속도별 동작을 비교하고 git diff로 물리·치수·카메라 불변을 확인한다. 최종 확인은 기존 전체 검사와 강화한 layout.mjs 18회 및 DRAIN=1 REPS=1 6회, 문서 감사로 진행한다.
+
+#### 추가 검수 판정 기준
+
+- 07. 로그인 전후와 숨김 탭 복귀에서 게스트는 연결당 1석, 계정은 여러 탭 1석이며 공개 관전 수도 일치해야 한다. 익명 키로 구매·수집·장착을 각각 시도해 카탈로그와 보상·장비·원장에 변경이 없음을 확인한다.
+- 08. 출발 GO와 무승부도 검정 박스가 없어야 한다. 일반 네임태그와 말풍선은 기존 외형과 위치를 유지하며 중요 문구와 겹치는 경우만 조정한다.
+- 09. 단일 중앙형 제어는 내용 묶음과 가용 내부 영역 중심 차이 1 CSS px 이내, 아이콘과 문구 행의 세로 중심 차이도 1px 이내다. 좌우가 비대칭인 제어는 아이콘·화살표 예약 공간을 뺀 문구 칸으로 판단한다. 표는 같은 열의 의도된 시작 또는 끝선과 같은 행의 동일 서체 기준선 오차가 1px 이내여야 한다. 여러 줄은 문단 시작선과 줄 간격을 보존하고 잘림·불필요한 겹침이 없어야 한다. 예외인 의도적 광학 보정은 화면 근거를 남긴다.
+- 10. 레일·가장자리는 급경사 주황 화살표, 고속 시안 이중선, 난투 적색 사선, 빙판 얼음빛 서리로 구분한다. 알려진 벨트 이동 거리 두 값으로 기존 2m 반복 방향과 위상 차이를 계산해 실제 UV 변화와 대조한다. 고정 리플레이 좌표와 순위, 원래 물리·카메라 코드 불변을 확인한다. 각 트랙에서 기본 복귀 시 동일 조건의 표면 픽셀과 조명, 원래 캔버스 유지, 렌더 지속과 이전 맵 해제를 확인한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- Spec: [spec.md](spec.md)
+- Decisions: [decisions.md](decisions.md)

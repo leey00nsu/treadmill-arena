@@ -11,14 +11,13 @@ type Feedback = { cancel: boolean; error: boolean; text: string };
 
 export type ShopAccess = {
   scope?: string;
-  signal?: AbortSignal;
   visible: boolean;
   refresh: () => void;
   onBalanceChange?: () => void;
 };
 
 // The caller keys the editor by account. Hiding a panel suspends reads only.
-export function useMarqueeShop({ scope, signal, visible, refresh, onBalanceChange }: ShopAccess) {
+export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: ShopAccess) {
   const [uncertain, setUncertain] = useState(() => scope && pending?.scope === scope ? pending.input : undefined);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [history, setHistory] = useState<string[]>([]);
@@ -52,9 +51,9 @@ export function useMarqueeShop({ scope, signal, visible, refresh, onBalanceChang
   }, [scope, visible]);
 
   useEffect(() => {
-    if (!visible || busy || signal?.aborted) return;
+    if (!visible || busy) return;
     const controller = new AbortController();
-    const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    const active = controller.signal;
     let timer: number;
     async function load() {
       if (active.aborted || document.hidden) return;
@@ -102,7 +101,7 @@ export function useMarqueeShop({ scope, signal, visible, refresh, onBalanceChang
     }
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [scope, signal, cursor, busy, version, refresh, visible, uncertain, onBalanceChange]);
+  }, [scope, cursor, busy, version, refresh, visible, uncertain, onBalanceChange]);
 
   useEffect(() => {
     if (!visible || !snapshot?.marquee.active || snapshot.marquee.paused) return;
@@ -124,9 +123,9 @@ export function useMarqueeShop({ scope, signal, visible, refresh, onBalanceChang
   }
 
   async function act(action: Action) {
-    if (!visible || !scope || signal?.aborted || writing.current) return;
+    if (!visible || !scope || writing.current) return;
     const controller = new AbortController();
-    const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    const active = controller.signal;
     const cancel = action.kind === "cancel";
     writing.current = controller;
     if (action.kind === "buy") pending = { scope, input: action.input };
@@ -175,9 +174,6 @@ export function useMarqueeShop({ scope, signal, visible, refresh, onBalanceChang
     } finally {
       writing.current = null;
       if (!controller.signal.aborted) {
-        // A shop focus check can abort a purchase after the server committed.
-        // Retain its exact key until the owner explicitly checks or retries.
-        if (signal?.aborted && !cancel && pending?.scope === scope) setUncertain(pending.input);
         setBusy(undefined);
         setVersion(v => v + 1);
       }

@@ -4,6 +4,7 @@ import type { BetConflict, readBets } from "@/entities/betting/store";
 import type { HistoryPage } from "../point-wallet/history-pages";
 import { pointsChanged, watchPoints, watchWalletSession } from "../point-wallet/updates";
 import { signOut } from "../sign-in/auth-client";
+import { watchSession } from "../sign-in/session-events";
 import { GoldenSender } from "./golden-send";
 import type { GoldenBoard } from "./golden-board";
 import { useGolden } from "./use-golden";
@@ -59,10 +60,13 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
   const reading = useRef<{ controller: AbortController; moving: boolean; refresh: boolean } | null>(null);
   const lookup = useRef<AbortController | null>(null);
   const posting = useRef<AbortController | null>(null);
-  const sessionChannel = useRef<BroadcastChannel | null>(null);
   const last = useRef<Account | null | undefined>(undefined);
 
+  const interruptedFirstRead = useRef(false);
   const session = useCallback((account: Account | null) => {
+    // The event stream may have authenticated before the first account response.
+    const reconnect = interruptedFirstRead.current;
+    interruptedFirstRead.current = false;
     const previous = last.current;
     last.current = account;
     if (previous === undefined && !account) clearTicket();
@@ -70,12 +74,15 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
       const ticket = restoreTicket(account.scope);
       if (ticket) setSubmission(checking(ticket));
     }
-    if (previous !== undefined && previous?.scope !== account?.scope) {
+    const changed = previous !== undefined && previous?.scope !== account?.scope;
+    if (changed) {
       clearTicket();
       lookup.current?.abort();
       posting.current?.abort();
       posting.current = null;
       setSubmission(undefined);
+    }
+    if (reconnect || changed) {
       window.dispatchEvent(new Event("arena-session-changed"));
     } else if (previous && account && previous.points !== account.points) {
       // An open wallet also needs to see spectator relief and settlement.
@@ -132,7 +139,8 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
 
   const refresh = useCallback(() => void read(), [read]);
 
-  const revalidate = useCallback(() => {
+  const hide = useCallback(() => {
+    if (last.current === undefined) interruptedFirstRead.current = true;
     reading.current?.controller.abort();
     // The server might have committed even when this tab lost the response.
     posting.current?.abort();
@@ -140,13 +148,17 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     lookup.current?.abort();
     setSubmission(value => value?.status === "sending" || value?.status === "unknown"
       ? checking({ ...value.ticket }) : value);
-    setView({ phase: "loading" });
+    setView(current => current.phase === "guest" ? current : { phase: "loading" });
+  }, []);
+
+  const revalidate = useCallback(() => {
+    hide();
     void read();
-  }, [read]);
+  }, [hide, read]);
 
   // Drop private snapshots before painting the held scene. The durable
   // ticket is rechecked by GET only after a fresh, matching login.
-  if (suspended && view.phase !== "loading") setView({ phase: "loading" });
+  if (suspended && view.phase !== "guest" && view.phase !== "loading") setView({ phase: "loading" });
   if (suspended && submission) setSubmission(undefined);
   useLayoutEffect(() => {
     if (!suspended) return;
@@ -158,28 +170,21 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
   }, [suspended]);
 
   useEffect(() => {
-    const channel = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
-    sessionChannel.current = channel;
-    channel?.addEventListener("message", revalidate);
-    window.addEventListener("focus", revalidate);
+    const stopWatching = watchSession({ refresh: revalidate, hide });
     window.addEventListener("online", revalidate);
-    document.addEventListener("visibilitychange", revalidate);
     const stop = watchPoints("claim", () => void read());
     const stopSession = watchWalletSession(scope => {
       if (last.current?.scope !== scope) revalidate();
     });
     return () => {
-      sessionChannel.current = null;
-      channel?.close();
+      stopWatching();
       stop();
       stopSession();
-      window.removeEventListener("focus", revalidate);
       window.removeEventListener("online", revalidate);
-      document.removeEventListener("visibilitychange", revalidate);
       reading.current?.controller.abort();
       posting.current?.abort();
     };
-  }, [read, revalidate]);
+  }, [hide, read, revalidate]);
 
   const race = sync?.snapshot;
   useEffect(() => {
@@ -308,17 +313,12 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     try {
       await signOut();
     } catch (error) {
-      // Other tabs must also check whether the server processed a lost response.
-      sessionChannel.current?.postMessage("refresh");
       if (last.current?.scope === account.scope) {
         reading.current?.controller.abort();
         void read();
       }
       throw error;
     }
-    // Handoff can clear this tab's account while signOut is in flight.
-    // Other tabs still need to revalidate the completed logout.
-    sessionChannel.current?.postMessage("refresh");
     if (last.current?.scope !== account.scope) return;
     reading.current?.controller.abort();
     session(null);

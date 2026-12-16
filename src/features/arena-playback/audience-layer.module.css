@@ -96,20 +96,8 @@
 }
 .seat[data-inset="true"] b { top: auto; bottom: 0; }
 .seat[data-edge="true"] b { left: 0; }
-.home {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 4px 8px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  border: 2px solid var(--pixel-action);
-  color: var(--pixel-action);
-  background: var(--pixel-panel);
-  font-size: 13px;
-}
-.layer .home svg { width: 24px; height: 24px; }
+.seat[data-marker="above"] b { top: -18px; bottom: auto; }
+.seat[data-marker="hidden"] b { visibility: hidden; }
 .viewer {
   margin: auto;
   background: var(--pixel-panel);

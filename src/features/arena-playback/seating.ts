@@ -1,3 +1,4 @@
+import type { Rect } from "./labels";
 import type { RenderedFrame } from "./scene";
 import type { SeatProjection } from "./spectators";
 import { audienceSeatOrder, audienceSeats, createAudienceStore, seatAudience, type AudiencePlacement } from "./audience";
@@ -37,7 +38,7 @@ export function createSeatedAudience() {
 export type SeatedAudience = ReturnType<typeof createSeatedAudience>;
 
 // The seat hit target and the space kept clear for the local spectator use the same projection.
-export function seatPosition(point: SeatProjection, { width, height, view, rear }: RenderedFrame) {
+export function seatPosition(point: SeatProjection, { width, height, view, rear }: RenderedFrame, banner?: Rect) {
   const size = point.edge ? 36 : Math.round(point.size);
   let x = Math.round(point.x), y = Math.round(point.y);
   if (point.edge) {
@@ -47,6 +48,14 @@ export function seatPosition(point: SeatProjection, { width, height, view, rear 
     if (view.mode === "top" && point.y < 1) {
       x = Math.round(width / 2);
       y = 6;
+    }
+    // The winner camera can project the offscreen indicator onto the trophy.
+    // Slide it along the same edge, keeping the arrow and hit target together.
+    if (view.mode === "winner" && banner && y < banner.bottom && y + size > banner.top &&
+        x + 32 > banner.left && x - 32 < banner.right) {
+      const side = x < width / 2 ? banner.left - 32 : banner.right + 32;
+      if (side >= 32 && side <= width - 32) x = Math.round(side);
+      else y = Math.min(height - 52, Math.ceil(banner.bottom + 15));
     }
     if (rear && x < rear.bounds.right + 32 && y + size + 8 > rear.bounds.top) y = rear.bounds.top - size - 12;
   }

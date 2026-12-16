@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { PixelFeedback } from "./use-pixel-effects";
+import type { InteractionSound } from "./effect-audio";
 import { PixelIcon } from "./pixel-assets";
 import { PixelButton } from "./pixel-ui";
 import styles from "./pixel-ui.module.css";
@@ -13,14 +15,16 @@ type Props = {
   action?: string;
   options: Option[];
   value: string | null;
-  onChange: (value: string) => void;
+  onChange: (value: string) => void | false;
+  selectionSound?: InteractionSound;
   disabled?: boolean;
   fallbackFocus?: RefObject<HTMLButtonElement | null>;
   className?: string;
 };
 
-export function PixelSelect({ label, placeholder, action, options, value, onChange, disabled, fallbackFocus, className }: Props) {
+export function PixelSelect({ label, placeholder, action, options, value, onChange, selectionSound, disabled, fallbackFocus, className }: Props) {
   const id = useId();
+  const feedback = useContext(PixelFeedback);
   const trigger = useRef<HTMLButtonElement>(null);
   const alternate = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -93,10 +97,10 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
     option?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
-  function commit(option: Option) {
+  function commit(option: Option, event: MouseEvent | KeyboardEvent) {
     if (!open || option.disabled) return;
     close();
-    onChange(option.value);
+    if (onChange(option.value) !== false && event.isTrusted) feedback?.interact(selectionSound);
   }
 
   function navigate(event: KeyboardEvent) {
@@ -106,7 +110,7 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
       case "ArrowDown": next++; break;
       case "Home": next = 0; break;
       case "End": next = enabled.length - 1; break;
-      case "Enter": case " ": event.preventDefault(); commit(enabled[index]); return;
+      case "Enter": case " ": event.preventDefault(); commit(enabled[index], event); return;
       case "Escape": event.preventDefault(); close(); return;
       case "Tab": close(); return;
       default: return;
@@ -125,6 +129,7 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         toggle(event.currentTarget);
+        if (event.isTrusted) feedback?.interact();
       }
     },
   };
@@ -143,7 +148,7 @@ export function PixelSelect({ label, placeholder, action, options, value, onChan
           {options.map(option => (
             <div key={option.value} role="option" tabIndex={-1} aria-selected={option.value === value}
               aria-disabled={!!option.disabled} data-cursor={option.value === cursor}
-              onMouseDown={event => event.preventDefault()} onClick={() => commit(option)}>
+              onMouseDown={event => event.preventDefault()} onClick={event => commit(option, event)}>
               {option.badge ? <>
                 <span className={styles.value}>{option.label}</span>
                 <span className={styles.optionBadge}>{option.badge}</span>

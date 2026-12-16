@@ -122,10 +122,9 @@
 .page [data-category="achievement"] { --category: #c69aff; }
 .page [data-category="usage"] { --category: #ffad71; }
 .page [data-category="system"] { --category: #ff8190; }
-.page button[data-category] { border-bottom: 3px solid var(--category); }
+.page button[data-category] { border-block-width: 3px; border-bottom-color: var(--category); }
 .terminal, .ledger, .goals, .results {
   overflow: auto;
-  scrollbar-color: var(--pixel-frame) var(--pixel-panel);
   padding: 10px;
   max-height: min(475px, 70dvh);
   background: #050505;

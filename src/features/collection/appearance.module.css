@@ -8,7 +8,7 @@
 .look[data-compact="true"] { font-size: 14px; gap: 10px; }
 .look small { color: var(--pixel-muted); font-size: 12px; }
 .face { display: block; filter: drop-shadow(2px 3px var(--pixel-shadow)); flex: none; }
-.medal { display: inline-block; width: 16px; height: 18px; margin-right: 4px; vertical-align: middle; }
+.medal { flex: none; width: 16px; height: 18px; margin-right: 4px; }
 .frame .medal { position: absolute; bottom: -4px; right: -6px; }
 .tone, .frame, .badge { color: #e8e4d8; }
 :is(.tone, .frame, .badge)[data-grade="rare"] { color: #4dd9ff; }
@@ -16,13 +16,13 @@
 :is(.tone, .frame, .badge)[data-grade="legendary"] { color: #ffd447; }
 .badge, .frame {
   position: relative;
-  display: inline-block;
   max-width: 100%;
   background: #101010;
   border: 2px solid currentColor;
   padding: 4px 9px;
 }
-.frame { padding: 6px; background: var(--pixel-panel); }
+.badge { display: inline-flex; align-items: center; }
+.frame { display: inline-block; padding: 6px; background: var(--pixel-panel); }
 :is(.badge, .frame)[data-grade="rare"] { outline: 1px solid currentColor; outline-offset: 2px; }
 :is(.badge, .frame)[data-grade="epic"] { box-shadow: 0 0 14px #c084fc55; }
 :is(.badge, .frame)[data-grade="legendary"] {

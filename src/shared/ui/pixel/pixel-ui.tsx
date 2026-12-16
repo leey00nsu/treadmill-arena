@@ -4,11 +4,12 @@
 // Copyright (c) 2025 8bitcn. MIT, see public/pixel/8bitcn-LICENSE.txt.
 import * as Tabs from "@radix-ui/react-tabs";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
+import { useContext, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 import { Badge as ShadcnBadge } from "@/shared/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import type { AudioStatus } from "./effect-audio";
+import { PixelFeedback } from "./use-pixel-effects";
 import { PixelArt, PixelIcon } from "./pixel-assets";
 import theme from "./pixel-theme.module.css";
 import styles from "./pixel-ui.module.css";
@@ -26,11 +27,11 @@ export function PixelButton({
 }: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { busy?: boolean }) {
   return (
     <button
+      aria-busy={busy}
       {...props}
       className={cn(buttonVariants({ variant, size }), className)}
       data-pixel-border={variant === "outline" ? "outline" : "shaded"}
       type={type}
-      aria-busy={busy}
       disabled={disabled || busy}
     />
   );
@@ -99,10 +100,31 @@ export function PixelPanel({ className, ...props }: ComponentProps<"div">) {
 export const PixelTabs = Tabs.Root;
 export const PixelTabContent = Tabs.Content;
 export function PixelTabList({ className, ...props }: ComponentProps<typeof Tabs.List>) {
-  return <Tabs.List {...props} className={cn(styles.list, className)} />;
+  const feedback = useContext(PixelFeedback);
+  return <Tabs.List {...props} className={cn(styles.list, className)} onKeyDown={event => {
+    props.onKeyDown?.(event);
+    if (!feedback || !event.isTrusted || !event.defaultPrevented ||
+      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) return;
+    // Radix defers roving focus. Only a changed selection in this list is a
+    // commit. Pointer and Enter/Space activations have their own events.
+    const list = event.currentTarget;
+    const selected = () => list.querySelector('[role="tab"][aria-selected="true"]');
+    const previous = selected();
+    window.setTimeout(() => {
+      const next = selected();
+      if (next && next !== previous && next === document.activeElement) feedback.interact();
+    });
+  }} />;
 }
 export function PixelTab({ className, ...props }: ComponentProps<typeof Tabs.Trigger>) {
-  return <Tabs.Trigger {...props} className={cn(styles.tab, className)} />;
+  const feedback = useContext(PixelFeedback);
+  return <Tabs.Trigger {...props} className={cn(styles.tab, className)} onMouseDown={event => {
+    props.onMouseDown?.(event);
+    // Radix selects on mousedown. A resized panel can move the tab away
+    // before mouseup, so the eventual click may target the list instead.
+    if (event.isTrusted && !event.defaultPrevented && event.button === 0 && !event.ctrlKey &&
+      !event.currentTarget.closest(':disabled, [aria-disabled="true"], [inert]')) feedback?.interact();
+  }} />;
 }
 
 export function PixelHeader({ children, account }: { children: ReactNode; account: ReactNode }) {
@@ -153,14 +175,16 @@ export function PixelStat({ label, value, amount }: {
   );
 }
 
-export function PixelDialog({ trigger, title, description, children }: {
+type PixelDialogProps = Pick<ComponentProps<typeof Dialog>, "open" | "onOpenChange"> & {
   trigger: ReactElement;
   title: string;
   description: string;
   children: ReactNode;
-}) {
+};
+
+export function PixelDialog({ trigger, title, description, children, ...props }: PixelDialogProps) {
   return (
-    <Dialog>
+    <Dialog {...props}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className={cn(theme.theme, styles.frame, styles.dialog, "overflow-visible rounded-none border-0 p-0")}>
         <div className={styles.dialogBody}>

@@ -64,7 +64,7 @@
 .table tbody tr { height: 58px; border-bottom: 2px solid var(--pixel-raised); }
 .table tbody tr:last-child { border-bottom: 0; }
 .table tbody td:nth-child(3) { font-size: 18px; }
-.rank svg { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.rank { display: inline-flex; vertical-align: top; align-items: center; gap: 4px; }
 .rank[data-rank="1"] { color: var(--pixel-action); --rim: #aa600d; }
 .rank[data-rank="2"] { color: #d9e0ee; --rim: #697997; }
 .rank[data-rank="3"] { color: #ffa36a; --rim: #914726; }
@@ -109,7 +109,8 @@
   .card .player { flex-direction: row; font-size: 15px; gap: 8px; }
   .card .player svg { width: 48px; height: 48px; }
   .card .player small, .summary, .record > span { font-size: 12px; }
-  .rank svg { width: 16px; height: 16px; margin-right: 2px; }
+  .rank { gap: 2px; }
+  .rank svg { width: 16px; height: 16px; }
   .record { text-align: right; max-width: 42vw; }
   .record strong { font-size: 16px; }
   .layout .board { padding: 8px; }

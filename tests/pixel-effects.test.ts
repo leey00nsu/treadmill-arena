@@ -93,7 +93,7 @@ test("a single cheer lasts 2.5s and duplicate signals never renew it", () => {
   assert.equal(fx.sample(4000).frame, null);
 });
 
-function audioFixture(t: TestContext, decode = async (clip: string) => clip, mode?: "arena" | "showcase" | "home") {
+function audioFixture(t: TestContext, decode = async (clip: string) => clip, mode?: "arena" | "showcase" | "home", resume = async () => {}) {
   const starts: string[] = [];
   const stops: string[] = [];
   const requests: string[] = [];
@@ -102,7 +102,7 @@ function audioFixture(t: TestContext, decode = async (clip: string) => clip, mod
   const original = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
   class Context {
     state = "running";
-    async resume() {}
+    resume = resume;
     async close() {}
     createGain() {
       const gain = { value: 1 };
@@ -135,6 +135,95 @@ function audioFixture(t: TestContext, decode = async (clip: string) => clip, mod
 }
 
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test("첫 조작은 활성화와 디코딩을 한 번씩 기다리고 다음 조작과 합쳐지지 않는다", async t => {
+  const ready = Promise.withResolvers<void>();
+  const decoded = Promise.withResolvers<string>();
+  const { audio, starts, requests } = audioFixture(t, () => decoded.promise, "home", () => ready.promise);
+  audio.toggle();
+  audio.activate();
+  audio.interact();
+  assert.deepEqual(requests, []);
+  ready.resolve();
+  await settle();
+  audio.activate();
+  audio.interact();
+  assert.deepEqual(starts, []);
+  decoded.resolve("click");
+  await settle();
+  assert.deepEqual(starts, ["click", "click"]);
+  audio.interact();
+  assert.deepEqual(starts, ["click", "click", "click"]);
+  assert.deepEqual(requests, ["/pixel/audio/click.wav"]);
+});
+
+for (const reason of ["mute", "zero", "hidden", "failure"] as const) {
+  test(`첫 효과음 대기 중 ${reason} 발생 시 나중에 재생하지 않는다`, async t => {
+    const late = Promise.withResolvers<string>();
+    const { audio, starts } = audioFixture(t, () => late.promise, "home");
+    audio.interact();
+    audio.toggle();
+    audio.interact();
+    await settle();
+    if (reason === "mute") {
+      audio.toggle();
+      audio.interact();
+      audio.toggle();
+    } else if (reason === "zero") {
+      audio.setChannel("effects", 0);
+      audio.interact();
+      audio.setChannel("effects", 50);
+    } else if (reason === "hidden") audio.stop();
+    if (reason === "failure") late.reject(new Error("decode"));
+    else late.resolve("click");
+    await settle();
+    assert.deepEqual(starts, []);
+    audio.interact();
+    await settle();
+    assert.deepEqual(starts, reason === "failure" ? [] : ["click"]);
+  });
+}
+
+test("경기장 이탈은 중계와 예약을 정리하지만 이동 클릭과 전용 선택음을 끊지 않는다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const first = Promise.withResolvers<string>();
+  const { audio, starts, stops, requests } = audioFixture(t, async clip =>
+    clip === "click" ? first.promise : clip, "home");
+  audio.toggle();
+  await settle();
+  assert.deepEqual(requests, ["/pixel/audio/click.wav"]);
+  const leave = audio.enterArena();
+  await settle();
+  audio.interact("select");
+  audio.setMotor(true);
+  audio.crowd("cheer");
+  audio.interact();
+  leave();
+  first.resolve("click");
+  await settle();
+  t.mock.timers.tick(150);
+  audio.setMotor(true);
+  assert.deepEqual(starts, ["select", "motor:loop", "click"]);
+  assert.deepEqual(stops, ["motor"]);
+  assert.equal(requests.filter(url => url.endsWith("select.wav")).length, 1);
+  audio.stop();
+  assert.deepEqual(stops, ["motor", "select", "click"]);
+});
+
+test("업적은 새 컨텍스트를 열지 않고 공통 출력의 선택음 한 건만 취소한다", async t => {
+  const { audio, requests, starts, stops } = audioFixture(t, undefined, "home");
+  audio.playNotice();
+  assert.deepEqual(requests, []);
+  audio.toggle();
+  await settle();
+  const cancel = audio.playNotice();
+  await settle();
+  audio.interact();
+  cancel?.();
+  assert.deepEqual(starts, ["select", "click"]);
+  assert.deepEqual(stops, ["select"]);
+  assert.deepEqual(requests, ["/pixel/audio/click.wav", "/pixel/audio/select.wav"]);
+});
 
 test("무음 → 50 → 23 → 음소거 → 23, 모터를 한 번만 시작하고 종료한다", async t => {
   const { audio, gains, starts, stops, states, requests } = audioFixture(t);
@@ -227,7 +316,7 @@ test("음소거 전에 요청한 디코딩이 새 오디오의 버퍼를 덮어�
 });
 
 for (const mode of ["arena", "showcase"] as const) {
-  test(`${mode}에서 일반 관중 음원을 한 번씩 불러오고 경기장만 황금 음원을 추가한다`, async t => {
+  test(`${mode}에서 일반 관중 음원을 한 번씩 불러오고 경기장만 황금·전광판 음원을 추가한다`, async t => {
     const { audio, requests } = audioFixture(t, undefined, mode);
     audio.toggle();
     await settle();
@@ -240,6 +329,7 @@ for (const mode of ["arena", "showcase"] as const) {
       ] : []),
       "/pixel/audio/crowd-jeer.mp3", "/pixel/audio/crowd-roar.mp3", "/pixel/audio/crowd-short.mp3",
       "/pixel/audio/crowd-swell.mp3", "/pixel/audio/crowd-whistle.mp3",
+      ...(mode === "arena" ? ["/pixel/audio/marquee-c2.mp3"] : []),
     ]);
   });
 }

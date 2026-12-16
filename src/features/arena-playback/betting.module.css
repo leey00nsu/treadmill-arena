@@ -1,4 +1,5 @@
 .box {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
@@ -26,12 +27,12 @@
   background: var(--pixel-black);
 }
 .payouts caption { padding-bottom: 4px; font-size: 13px; color: var(--pixel-muted); }
-.payouts th { font-size: 13px; color: var(--pixel-muted); padding: 4px 1px 0; }
-.payouts td { color: var(--pixel-action); font-size: 16px; padding-bottom: 4px; }
+.payouts th { font-size: 13px; color: var(--pixel-muted); padding: 2px 1px; }
+.payouts td { color: var(--pixel-action); font-size: 16px; padding-block: 2px; }
 .payouts th:last-child { width: 22%; }
 .payouts th[scope="row"], .payouts th[scope="row"] + td { width: 20%; }
 .payouts caption strong, .payouts td.estimate, .balance b[data-confirmed="true"] { color: var(--pixel-success); }
-.payouts td.estimate { font-size: 15px; border-top: 2px solid var(--pixel-bevel); padding-top: 3px; }
+.payouts td.estimate { font-size: 15px; box-shadow: inset 0 2px var(--pixel-bevel); padding-block: 4.5px; }
 .payouts td:last-child:not(.estimate) { color: var(--pixel-muted); }
 .balance, .record > div, .result > div { justify-content: space-between; }
 .balance strong { font-size: 16px; color: var(--pixel-action); white-space: nowrap; }
@@ -46,6 +47,11 @@
   padding: 6px;
   font-size: 13px;
   color: var(--pixel-muted);
+}
+@container (width < 250px) {
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .payouts td { font-size: 14px; }
+  .payouts td.estimate { font-size: 12px; }
 }
 .stats dd { color: var(--pixel-ink); }
 .stats span { display: flex; gap: 2px; margin-block: 3px; }

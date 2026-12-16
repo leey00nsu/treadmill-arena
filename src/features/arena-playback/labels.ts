@@ -3,6 +3,16 @@ import type { RenderedFrame } from "./scene";
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
 
+// Share the painted banner and its text-shadow clearance across all overlays.
+export function bannerBox(screen: Element | null | undefined): Rect | undefined {
+  const banner = screen?.querySelector("[data-arena-banner]");
+  if (!screen || !banner) return;
+  const origin = screen.getBoundingClientRect();
+  const box = banner.getBoundingClientRect();
+  return { left: box.left - origin.left - 6, top: box.top - origin.top - 6,
+    right: box.right - origin.left + 6, bottom: box.bottom - origin.top + 9 };
+}
+
 export function labelBox(point: NonNullable<RenderedFrame["labels"][number]>, bounds: Rect) {
   const sx = (bounds.right - bounds.left) / 100;
   const sy = (bounds.bottom - bounds.top) / 100;
@@ -127,5 +137,5 @@ export function nameplates(root: HTMLElement) {
       container.style.visibility = "hidden";
     });
   }
-  return { draw, dispose: () => observer.disconnect() };
+  return { draw, banner: () => bannerBox(root.parentElement), dispose: () => observer.disconnect() };
 }

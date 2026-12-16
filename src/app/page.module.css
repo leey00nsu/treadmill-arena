@@ -29,7 +29,7 @@
 .hero svg { width: 100%; height: auto; }
 .hero .enter {
   margin-top: 16px;
-  padding: 14px clamp(20px, 3vw, 44px) 16px;
+  padding: 15px clamp(20px, 3vw, 44px);
   font-size: clamp(20px, 2.25vw, 32px);
   text-decoration: none;
 }
@@ -62,7 +62,7 @@
 
 @media (max-width: 760px) {
   .board .stage { padding: 6px; }
-  .hero .enter { padding-block: 12px 14px; }
+  .hero .enter { padding-block: 13px; }
   .board .guide { padding: 10px 2px; }
   .guide ol { font-size: clamp(12px, 3.7vw, 16px); }
   .guide b { display: block; margin: 0 0 4px; font-size: 16px; }
@@ -70,5 +70,5 @@
 }
 @media (max-height: 820px) {
   .hero { padding-block: 24px; }
-  .hero .enter { padding-block: 7px 10px; }
+  .hero .enter { padding-block: 8.5px; }
 }

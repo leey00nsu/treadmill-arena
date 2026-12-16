@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { seatOutfit } from "../src/features/arena-playback/audience-avatar";
 import { seatLabelPosition, watchSeatName } from "../src/features/arena-playback/audience-titles";
 import { createSeatedAudience, seats as arenaSeats } from "../src/features/arena-playback/seating";
 import { audienceSeatOrder, audienceSeats, seatAudience } from "../src/features/arena-playback/audience";
@@ -8,6 +9,30 @@ import { audienceSeatOrder, audienceSeats, seatAudience } from "../src/features/
 const members = Array.from({ length: 13 }, (_, i) => ({
   key: String(i + 1), order: i + 1, avatar: "default", title: null,
 }));
+
+test("관중석은 확인된 게스트만 익명으로 표시하고 계정의 기본 헬멧과 장착 외형을 유지한다", () => {
+  const catalog = [
+    { id: "default", name: "기본 헬멧", kind: "avatar", source: "free", grade: "basic" },
+    { id: "avatar-cap", name: "모자 쓴 관전자", kind: "avatar", source: "free", grade: "basic" },
+  ] as const;
+  const cap = { ...members[1], avatar: "avatar-cap" };
+  const guest = { ...members[2], avatar: "anonymous" };
+  const audience = createSeatedAudience();
+  assert.ok(audience.receivePending({ proof: "pending" }));
+  assert.ok(audience.receive({ type: "snapshot", sequence: 2, members: [members[0], cap] }));
+  assert.equal(audience.getSnapshot()?.selfKey, undefined);
+  assert.equal(audience.getPlacement()?.seats.filter(Boolean).length, 2);
+  assert.ok(audience.receiveSelf({ key: guest.key, proof: "pending" }));
+  assert.ok(audience.receive({ type: "snapshot", sequence: 3, members: [members[0], cap, guest] }));
+  const looks = audience.getPlacement()!.seats.flatMap(m => m ? [seatOutfit(catalog, m)] : []);
+  assert.equal(looks.length, 3);
+  assert.equal(looks[0].avatar, catalog[0]);
+  assert.equal(looks[1].avatar, catalog[1]);
+  assert.equal(looks[2].avatar.name, "익명 관중");
+  assert.equal(looks[2].title, undefined);
+  assert.ok(!("id" in looks[2].avatar));
+  assert.equal(seatOutfit(catalog, { ...members[1], avatar: "unknown" }).avatar, catalog[0]);
+});
 
 test("좌석 좌표는 정면 중앙부터 양옆으로, 측면은 전광판 쪽부터 나열한다", () => {
   const seats = audienceSeats([5, 4], [2, 1]);

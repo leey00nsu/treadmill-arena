@@ -4,7 +4,7 @@
   grid-template-columns: minmax(0, 1.35fr) minmax(350px, 1fr);
   align-items: start;
   gap: 18px;
-  margin: 16px auto;
+  margin: 0 auto 10px;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -15,17 +15,17 @@
   padding: 22px;
 }
 .side { min-width: 0; display: grid; gap: 16px; }
-.line, .heading, .balance, .reward, .balance > span {
+.line, .heading, .balance, .balance > span {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .line, .balance { justify-content: space-between; flex-wrap: wrap; }
-.layout h1, .layout h2 { font-size: 20px; }
+.layout h2 { font-size: 20px; }
 .heading > span, .quote strong, .link, .orders li[data-state="WAITING"] strong { color: var(--pixel-info); }
-.price, .board b, .reward strong { color: var(--pixel-action); }
+.price, .board b { color: var(--pixel-action); }
 .price { font-size: 18px; white-space: nowrap; }
-.layout small, .hint, .reward p, .empty { color: var(--pixel-muted); font-size: 13px; }
+.layout small, .hint, .empty { color: var(--pixel-muted); font-size: 13px; }
 .layout [role="alert"], .layout [data-invalid="true"], .balance b, .layout [data-error="true"] { color: #ff9180; }
 .feedback, .orders li[data-state="ACTIVE"] strong { color: var(--pixel-success); }
 .feedback:empty { display: none; }
@@ -72,8 +72,6 @@
 .quote, .confirm { display: grid; gap: 6px; background: #101010; border: 2px solid #413f3a; padding: 12px; }
 .balance { border-top: 2px dashed var(--pixel-bevel); margin-top: 5px; padding-top: 10px; font-size: 14px; }
 .balance > span { flex-wrap: wrap; gap: 5px; }
-.reward { gap: 14px; }
-.reward > span { color: #c084fc; }
 .orders li { border-top: 2px dashed var(--pixel-bevel); padding: 13px 0; }
 .orders li:last-child { padding-bottom: 0; }
 .orders li > p { margin: 6px 0; font-size: 16px; }
@@ -82,17 +80,15 @@
 .link { min-height: 44px; cursor: pointer; font-size: 14px; }
 .link:hover { color: var(--pixel-ink); }
 .link:disabled { color: var(--pixel-muted); cursor: wait; }
-/* Keep the arena form inside its tab panel, including the narrow landscape column. */
-.layout[data-location="arena"] { margin-block: 0 10px; }
 .layout:has(.editor:only-child) { grid-template-columns: minmax(0, 1fr); max-width: 650px; }
 @media (max-width: 850px), (max-height: 510px) {
   .layout { grid-template-columns: minmax(0, 1fr); max-width: 650px; gap: 12px; }
   .board { min-height: 114px; }
 }
 @media (max-width: 540px), (max-height: 510px) {
-  .layout { margin: 10px auto; font-size: 14px; }
+  .layout { font-size: 14px; }
   .layout > .editor, .side > .orders { padding: 14px 11px; gap: 9px; }
-  .layout h1, .layout h2, .price { font-size: 16px; }
+  .layout h2, .price { font-size: 16px; }
   .board { padding: 14px; gap: 4px; font-size: 14px; }
   .board b { font-size: 17px; }
   .editor textarea { min-height: 72px; }
@@ -102,7 +98,7 @@
   .confirm button { font-size: 13px; padding-inline: 6px; }
 }
 @media (min-width: 570px) and (max-height: 510px) {
-  .layout[data-location="arena"] .balance > span { flex-basis: 100%; }
-  .layout[data-location="arena"] .board { font-size: 13px; }
-  .layout[data-location="arena"] .board b { font-size: 15px; }
+  .layout .balance > span { flex-basis: 100%; }
+  .layout .board { font-size: 13px; }
+  .layout .board b { font-size: 15px; }
 }

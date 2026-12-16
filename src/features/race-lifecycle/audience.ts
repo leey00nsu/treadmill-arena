@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { AudienceEvent, AudienceMember } from "../../shared/audience";
+import { ANONYMOUS_AVATAR, type AudienceEvent, type AudienceMember } from "../../shared/audience";
 import { isPublicNickname } from "../../shared/nickname/policy";
 import type { CheerLogin } from "./cheers";
 
-const guest: Pick<AudienceMember, "avatar" | "title"> = { avatar: "default", title: null };
+const guest: Pick<AudienceMember, "avatar" | "title"> = { avatar: ANONYMOUS_AVATAR, title: null };
 const VIEW_KEEPALIVE_MS = 4000;
 const REFRESH_MS = 4000;
 const MAX_CHANGES = 256;

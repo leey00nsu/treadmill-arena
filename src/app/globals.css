@@ -17,6 +17,14 @@
 }
 
 :root {
+  /* The document scrollbar and portalled panels share the pixel palette. */
+  --pixel-black: #090909;
+  --pixel-cyan: #62e4ec;
+  --pixel-muted: #c3bdae;
+  --pixel-frame: #827f76;
+  --pixel-bevel: #585650;
+  --pixel-focus: var(--pixel-cyan);
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
@@ -33,5 +41,23 @@
 @layer base {
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+dialog:modal { overscroll-behavior: contain; }
+
+@media (forced-colors: none) {
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--pixel-frame) var(--pixel-black); }
+  }
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--pixel-black); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--pixel-frame);
+      border: 2px solid var(--pixel-black);
+      box-shadow: inset 2px 2px var(--pixel-muted), inset -2px -2px var(--pixel-bevel);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--pixel-focus); }
   }
 }

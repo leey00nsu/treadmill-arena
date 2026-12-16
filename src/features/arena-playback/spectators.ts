@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { ANONYMOUS_AVATAR } from "../../shared/audience";
+import { anonymousAvatar } from "./audience-avatar";
 import { seats, type SeatedAudience } from "./seating";
 import { fallbackHelmet } from "./fallback-helmet";
 import type { SpectatorMotion, SpectatorPose } from "./spectator-motion";
@@ -22,6 +24,12 @@ function avatarAtlas(host: HTMLElement, signal: AbortSignal) {
     ctx.fillStyle = color(token);
     ctx.fill(new Path2D(path));
   }
+  ctx.save();
+  ctx.translate(tile, 0);
+  ctx.fillStyle = anonymousAvatar.fill;
+  ctx.fill(new Path2D(anonymousAvatar.path));
+  ctx.restore();
+  indices.set(ANONYMOUS_AVATAR, 1);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.minFilter = map.magFilter = THREE.NearestFilter;
@@ -109,7 +117,10 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   geometry.setAttribute("position", positions);
   geometry.setAttribute("uv", uv);
   geometry.setIndex(seats.flatMap((_, i) => [0, 1, 2, 2, 1, 3].map(v => 4 * i + v)));
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }));
+  const mesh = new THREE.Mesh(geometry, [
+    new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  ]);
   mesh.frustumCulled = false;
   mesh.layers.set(1);
   scene.add(mesh);
@@ -126,7 +137,7 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   let previous: ReturnType<SeatedAudience["getPlacement"]>;
   let loaded = -1;
 
-  // A single batch of camera-facing cutouts. No React render or texture allocation per frame.
+  // Pack opaque accounts and translucent guests from opposite ends of the same buffer.
   function update(camera: THREE.Camera, height: number, crowd: SpectatorMotion, audience: SeatedAudience, cheers?: CheerBoard) {
     const placement = audience.getPlacement();
     const changed = previous !== placement || loaded !== indices.size;
@@ -134,7 +145,7 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
     loaded = indices.size;
     marker.visible = false;
     const self = audience.getSnapshot()?.selfKey;
-    let count = 0;
+    let accounts = 0, guestStart = seats.length;
     placement?.seats.forEach((member, i) => {
       if (!member) return;
       if (member.key === self) {
@@ -148,18 +159,22 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
       bursts[i] = pose.burst;
       spectatorCenter(camera, height, seat, pose, centers[i]);
       tilt.setFromAxisAngle(normal, -pose.lean).premultiply(camera.quaternion);
+      const slot = member.avatar === ANONYMOUS_AVATAR ? --guestStart : accounts++;
       const index = indices.get(member.avatar) ?? indices.get("default") ?? 0;
       for (let corner = 0; corner < 4; corner++) {
         const u = corner % 2, v = corner >> 1;
         vertex.set(u - 0.5, v - 0.5, 0).multiplyScalar(seat.size).applyQuaternion(tilt).add(centers[i]);
-        positions.setXYZ(4 * count + corner, vertex.x, vertex.y, vertex.z);
-        if (changed) uv.setXY(4 * count + corner, (index % columns + u) / columns, 1 - (Math.floor(index / columns) + 1 - v) / columns);
+        positions.setXYZ(4 * slot + corner, vertex.x, vertex.y, vertex.z);
+        if (changed) uv.setXY(4 * slot + corner, (index % columns + u) / columns, 1 - (Math.floor(index / columns) + 1 - v) / columns);
       }
-      count++;
     });
     positions.needsUpdate = true;
-    if (changed) uv.needsUpdate = true;
-    geometry.setDrawRange(0, count * 6);
+    if (changed) {
+      uv.needsUpdate = true;
+      geometry.clearGroups();
+      if (accounts) geometry.addGroup(0, accounts * 6, 0);
+      if (guestStart < seats.length) geometry.addGroup(guestStart * 6, (seats.length - guestStart) * 6, 1);
+    }
   }
 
   const rest = new THREE.Vector3();

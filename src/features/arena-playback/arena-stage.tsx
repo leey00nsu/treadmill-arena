@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
@@ -24,12 +24,13 @@ import { useScene } from "./use-scene";
 import type { ArenaPlayback } from "./playback";
 import type { RacerCacheRef } from "./use-racer-cache";
 import type { ArenaRace, RenderedFrame } from "./scene";
+import { DrainNotice } from "./update-notice";
 import { serverTimeAt, type ArenaSync } from "./sync";
 import styles from "./arena.module.css";
 
 type StageProps = {
   cache: RacerCacheRef;
-  frozen: boolean;
+  connection: ReactElement | null;
   audience: SeatedAudience;
   cheers: CheerBoard;
   marquee: MarqueeBoard;
@@ -90,8 +91,9 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
 }
 
 export function ArenaStage({
-  cache, frozen, audience, cheers, marquee, fallbackSign, golden, betRacerId, refund, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
+  cache, connection, audience, cheers, marquee, fallbackSign, golden, betRacerId, refund, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
+  const frozen = connection !== null;
   const seats = useRef<SeatLayer>(null);
   const gold = useRef<GoldenDisplay>(null);
   const bubbles = useRef<BubbleLayer>(null);
@@ -168,10 +170,14 @@ export function ArenaStage({
     { frozen, audience, cheers, marquee, race, playback, view, reduced, sound, sync },
     (frame, first, plates) => {
       const current = drawn(frame, first);
-      const placed = gold.current?.draw(frame);
-      const free = bubbles.current?.draw(frame, placed?.rects) ?? [];
-      const popups = placed?.rects.length ? [...placed.rects, ...free] : free;
-      const occupied = seats.current?.draw(frame, popups, placed?.lights) ?? [];
+      const notice = current || banner ? plates.banner() : undefined;
+      const placed = gold.current?.draw(frame, notice);
+      const golden = placed?.rects ?? [];
+      const blocked = notice ? [...golden, notice] : golden;
+      const free = bubbles.current?.draw(frame, blocked) ?? [];
+      const popups = golden.length ? [...golden, ...free] : free;
+      const occupied = seats.current?.draw(frame, popups, placed?.lights, notice) ?? [];
+      if (notice) occupied.push(notice);
       const cue = current?.frame;
       plates.draw(frame, frame.recovered && cue?.kind === "countdown" ? undefined : cue, popups, occupied);
     }, () => {
@@ -181,12 +187,12 @@ export function ArenaStage({
       stopEffects();
     });
 
+  // The renderer survives round changes. Only its first drawn scene fades in.
+  const [intro, setIntro] = useState<"pending" | "fade" | "done">("pending");
+  if (intro === "pending" && visible) setIntro(reduced ? "done" : "fade");
+  if (intro === "fade" && (!visible || reduced)) setIntro("done");
   const unavailable = !ready || !matches;
   const finished = race?.status === "RESULT" && view.mode === "winner";
-  function switchView(next: ArenaView) {
-    sound(next.mode === "follow" ? "select" : "click");
-    choose(next);
-  }
 
   return (
     <PixelPanel className={styles.stage}>
@@ -194,7 +200,7 @@ export function ArenaStage({
         <div className={styles.viewport}>
           <PixelEffects broadcast frame={frozen || unavailable ? null : effect?.frame ?? null}
             reduced={reduced || !!effect?.quiet} playbackKey={effect?.key ?? ""}>
-            <div className={styles.screen} data-race-motion>
+            <div className={styles.screen} data-race-motion data-visible={visible} data-fade={intro === "fade"}>
               <div className={styles.screen} ref={host} role="img" aria-label="러닝머신 경주와 낙하 장면"
                 style={{ visibility: visible ? "visible" : "hidden" }} />
               {!frozen && <ArenaAudience audience={audience} cheers={cheers} seats={seats} bubbles={bubbles} hidden={unavailable} />}
@@ -208,38 +214,41 @@ export function ArenaStage({
             ))}
           </div>
           {!frozen && !unavailable && banner && <AllOut banner={banner} refund={refund} reduced={reduced} />}
+          {!frozen && sync.snapshot.runtime?.phase === "DRAINING" && (
+            <div className={styles.drain}><DrainNotice race={sync.snapshot} /></div>
+          )}
           {delayed && <span className={styles.previous} role="status">중계 자료 수신이 지연되고 있습니다.</span>}
           {previousLabel && <span className={styles.previous}>{previousLabel}</span>}
-          {playback.status === "error" ? (
-            <div className={styles.notice} role="alert">
+          {frozen ? <div className={styles.connection}>{connection}</div> : playback.status === "error" ? (
+            <div className={styles.notice} tabIndex={0} role="alert">
               {!visible && fallbackSign}
               <p>중계 자료를 불러오거나 확인하지 못했습니다.</p>
-              {!frozen && <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>}
+              <PixelButton onClick={playback.retry}>중계 자료 다시 받기</PixelButton>
             </div>
           ) : failed ? (
-            <div className={styles.notice} role="alert">
+            <div className={styles.notice} tabIndex={0} role="alert">
               {!visible && fallbackSign}
               <p>{graphics ? "3D 경기장을 표시할 수 없습니다." : "레이서 모델을 불러오지 못했습니다."} 중계 상태와 명단은 계속 확인할 수 있습니다.</p>
-              {!frozen && <PixelButton onClick={() => {
+              <PixelButton onClick={() => {
                 retry();
                 onStatus("loading");
                 choose({ mode: "front" });
-              }}>경기장 다시 시도</PixelButton>}
+              }}>경기장 다시 시도</PixelButton>
             </div>
-          ) : !visible && <div className={styles.notice} role="status">
+          ) : !visible && <div className={styles.notice} tabIndex={0} role="status">
             {fallbackSign}
             {race && (playback.status === "loading" ? "중계 자료를 불러오고 있습니다." : "경기장 준비 중")}
           </div>}
         </div>
         {!frozen && <GoldenLayer ref={gold} reactionSize={reactionSize} board={golden} audio={audio} reduced={reduced} fallback={unavailable} />}
       </div>
-      {!frozen && race && <div role="group" aria-label="카메라 시점" className={styles.cameras}>
+      {frozen || !race ? <div className={styles.cameras}><PixelIcon name="eye" />시점 대기</div> : <div role="group" aria-label="카메라 시점" className={styles.cameras}>
         <span><PixelIcon name="eye" />시점</span>
         <PixelButton ref={front} size="sm" disabled={unavailable} aria-pressed={view.mode === "front"}
-          onClick={() => switchView({ mode: "front" })}>정면</PixelButton>
+          onClick={() => choose({ mode: "front" })}>정면</PixelButton>
         <PixelButton size="sm" disabled={unavailable} aria-pressed={view.mode === "top"}
-          onClick={() => switchView({ mode: "top" })}>탑뷰</PixelButton>
-        <PixelSelect key={race.raceId} action="추적" label="추적 레이서" placeholder="대상 선택"
+          onClick={() => choose({ mode: "top" })}>탑뷰</PixelButton>
+        <PixelSelect key={race.raceId} action="추적" selectionSound="select" label="추적 레이서" placeholder="대상 선택"
           className={styles.target} disabled={unavailable} fallbackFocus={front}
           options={race.entries.map(({ racerId, name }, lane) => ({
             value: racerId, label: name, disabled: !!(hidden & (1 << lane)),
@@ -247,13 +256,13 @@ export function ArenaStage({
           value={view.mode === "follow" ? race.entries[view.lane].racerId : null}
           onChange={id => {
             const lane = race.entries.findIndex(entry => entry.racerId === id);
-            if (lane < 0 || (hidden & (1 << lane))) return;
-            if (playback.status === "ready" && !playback.sample(performance.now()).poses[lane].visible) return;
-            switchView({ mode: "follow", lane });
+            if (lane < 0 || (hidden & (1 << lane))) return false;
+            if (playback.status === "ready" && !playback.sample(performance.now()).poses[lane].visible) return false;
+            choose({ mode: "follow", lane });
           }} />
         {"winnerRacerId" in race && podium && (
           <PixelButton size="sm" aria-pressed={finished} disabled={!ready}
-            onClick={() => switchView({ mode: "winner", lane: race.entries.findIndex(e => e.racerId === race.winnerRacerId) })}>
+            onClick={() => choose({ mode: "winner", lane: race.entries.findIndex(e => e.racerId === race.winnerRacerId) })}>
             우승
           </PixelButton>
         )}

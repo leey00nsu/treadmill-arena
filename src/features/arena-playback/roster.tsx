@@ -28,14 +28,13 @@ function watchLayout(change: () => void) {
   return () => media.removeEventListener("change", change);
 }
 
-export function useArenaTabs(sound: (cue: "click") => void) {
+export function useArenaTabs() {
   const compact = useSyncExternalStore(watchLayout, () => window.matchMedia(COMPACT_ARENA).matches, () => false);
   const roster = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState("entries");
   const [bottom, setBottom] = useState("cheer");
   const [mobile, setMobile] = useState("entries");
   function select(value: string, waiting = false) {
-    sound("click");
     if (value === "cheer" || value === "marquee") {
       setBottom(value);
       // Keep the active tab and its controls below the sticky broadcast.
@@ -58,6 +57,81 @@ function RosterTabs({ tabs, children }: { tabs: ArenaTabs; children: ReactNode }
   </PixelTabs>;
 }
 
+function RosterFrame({ tabs, state = "live", children }: {
+  tabs: ArenaTabs;
+  state?: "live" | "loading" | "held";
+  children: ReactNode;
+}) {
+  const { compact, roster } = tabs;
+  const pending = state !== "live";
+  const busy = state === "loading";
+  return <>
+    <RosterTabs tabs={tabs}>
+      <div ref={roster} className={styles.roster}>
+        <PixelTabList aria-busy={busy} className={styles.tabs} aria-label="경기 정보">
+          <PixelTab disabled={pending} value="entries">베팅</PixelTab>
+          {compact && <>
+            <PixelTab disabled={pending} value="cheer">응원</PixelTab>
+            <PixelTab disabled={pending} className={styles.marqueeTab} value="marquee">전광판 광고</PixelTab>
+          </>}
+          <PixelTab disabled={pending} value="history">내역</PixelTab>
+        </PixelTabList>
+        {children}
+      </div>
+    </RosterTabs>
+    {!compact && <PixelTabList aria-busy={busy} className={styles.bottomTabs} aria-label="경기장 참여">
+      <PixelTab disabled={pending} value="cheer">응원</PixelTab>
+      <PixelTab disabled={pending} value="marquee">전광판 광고</PixelTab>
+    </PixelTabList>}
+  </>;
+}
+
+export function PendingRoster({ tabs, race, busy }: { tabs: ArenaTabs; race?: ArenaRace | null; busy: boolean }) {
+  const indicator = busy ? <i className={styles.spinner} aria-hidden="true" /> : <PixelIcon name="clock" />;
+  return <>
+    <RosterFrame tabs={tabs} state={busy ? "loading" : "held"}>
+      <div className={`${styles.content} ${pixel.scroll}`}>
+        <PixelPanel className={styles.lineup} aria-busy={busy}>
+          <h2><PixelIcon name="flag" size={18} />{race && "rankings" in race ? "최종 순위" : "출전 레이서"}</h2>
+          {race ? ("rankings" in race
+            ? <ol aria-label="최종 순위">{race.rankings.map(({ rank, racerId }) =>
+                <li key={racerId}>{rank === 1 ? "우승 · " : rank + "위 · "}{race.entries.find(e => e.racerId === racerId)?.name}</li>)}</ol>
+            : <ul>{race.entries.map(entry => <li key={entry.racerId}>{entry.name}</li>)}</ul>)
+            : <div className={styles.pending}>{indicator}</div>}
+        </PixelPanel>
+      </div>
+    </RosterFrame>
+    {!tabs.compact && <PixelPanel className={`${styles.bottom} ${styles.pending}`} aria-busy={busy} aria-label="경기장 참여">
+      {indicator}
+    </PixelPanel>}
+  </>;
+}
+
+export function WaitingRoster({ tabs, book, children }: { tabs: ArenaTabs; book: BetBook; children: ReactNode }) {
+  const { compact, roster } = tabs;
+  const controls = <PixelTabList className={styles.bottomTabs} aria-label="경기 정보">
+    <PixelTab value="history">내역</PixelTab>
+    <PixelTab value="marquee">전광판 광고</PixelTab>
+  </PixelTabList>;
+  if (compact) return (
+    <div ref={roster} className={styles.roster}>
+      {controls}
+      <PixelTabContent value="history" className={`${styles.content} ${pixel.scroll}`}>
+        <PixelPanel className={styles.lineup}>{children}<BetHistory book={book} /></PixelPanel>
+      </PixelTabContent>
+    </div>
+  );
+  return <>
+    <div className={styles.roster}>
+      <PixelPanel className={styles.lineup}><h2>출전 레이서</h2>{children}</PixelPanel>
+    </div>
+    {controls}
+    <PixelTabContent value="history" className={styles.bottom}>
+      <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
+    </PixelTabContent>
+  </>;
+}
+
 // Keep checkout and its pending request mounted between races.
 export function ArenaPanels({ tabs, book, playing, live, children }: {
   tabs: ArenaTabs;
@@ -66,23 +140,14 @@ export function ArenaPanels({ tabs, book, playing, live, children }: {
   live: boolean;
   children: ReactNode;
 }) {
-  const value = playing || tabs.value === "marquee" ? tabs.value : "history";
+  const value = !live || playing || tabs.value === "marquee" ? tabs.value : "history";
   const advertising = live && value === "marquee";
   return (
     <PixelTabs className={styles.grid} value={value}
       onValueChange={next => tabs.select(next, !playing)}>
       {children}
-      {live && !playing && <>
-        <PixelTabList className={styles.bottomTabs} aria-label="경기 정보">
-          <PixelTab value="history">내역</PixelTab>
-          <PixelTab value="marquee">전광판 광고</PixelTab>
-        </PixelTabList>
-        <PixelTabContent value="history" className={styles.bottom}>
-          <PixelPanel className={styles.waitHistory}><BetHistory book={book} /></PixelPanel>
-        </PixelTabContent>
-      </>}
       <PixelTabContent forceMount value="marquee" className={styles.bottom} hidden={!advertising}>
-        <MarqueeShop location="arena" visible={advertising} loading={book.phase === "loading"}
+        <MarqueeShop visible={advertising} loading={book.phase === "loading"}
           owner={book.phase === "guest" ? null : book.account?.scope}
           refresh={book.refresh} onBalanceChange={book.refresh} />
       </PixelTabContent>
@@ -112,7 +177,7 @@ export function Feed({ race, out }: BoardProps) {
   );
 }
 
-export function Roster({ audience, pool, selection, race, out, view, hidden, ready, choose, sound, reward, book, bet, sync, tabs }: BoardProps & {
+export function Roster({ audience, pool, selection, race, out, view, hidden, ready, choose, reward, book, bet, sync, tabs }: BoardProps & {
   audience: SeatedAudience;
   pool: PoolStore;
   selection: CheerSelection;
@@ -125,9 +190,8 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
   hidden: number;
   ready: boolean;
   choose: (view: ArenaView) => void;
-  sound: (cue: "click" | "select") => void;
 }) {
-  const { compact, value, roster } = tabs;
+  const { value } = tabs;
   const snapshot = useSyncExternalStore(pool.subscribe, pool.getSnapshot);
   const bets = snapshot?.raceId === race.raceId ? snapshot : null;
   const open = useBettingOpen(race, sync);
@@ -145,16 +209,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
     : race.entries;
 
   return <>
-    <RosterTabs tabs={tabs}>
-      <div ref={roster} className={styles.roster}>
-        <PixelTabList className={styles.tabs} aria-label="경기 정보">
-          <PixelTab value="entries">베팅</PixelTab>
-          {compact && <>
-            <PixelTab value="cheer">응원</PixelTab>
-            <PixelTab className={styles.marqueeTab} value="marquee">전광판 광고</PixelTab>
-          </>}
-          <PixelTab value="history">내역</PixelTab>
-        </PixelTabList>
+    <RosterFrame tabs={tabs}>
         <PixelTabContent value="entries" className={`${styles.content} ${pixel.scroll}`}>
           <PixelPanel className={styles.lineup}>
             <div className={styles.lineupHead}>
@@ -187,7 +242,8 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                 return (
                   <li key={racerId} data-out={!result && eliminated} data-winner={champion} data-top={top}>
                     <PixelRacerCard name={name} className={styles.card}
-                      selected={selected} disabled={!open && (!ready || !!(hidden & (1 << laneIndex)))}
+                      data-sound={selected ? "click" : "select"} selected={selected}
+                      disabled={!open && (!ready || !!(hidden & (1 << laneIndex)))}
                       aria-label={[
                         result ? (i + 1) + "위" : "", name, marker,
                         eliminated ? "탈락" : selected ? "추적 중" : "",
@@ -195,7 +251,6 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                         open && !bet && !blocked ? "베팅 대상 선택" : "관찰",
                       ].filter(Boolean).join(" ")}
                       onClick={event => {
-                        sound(selected ? "click" : "select");
                         if (ready) choose(!open && selected ? { mode: "front" } : { mode: "follow", lane: laneIndex });
                         if (!open || blocked) return;
                         setPick({ id: racerId, scope });
@@ -238,12 +293,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
             ))}
           </PixelPanel>
         </PixelTabContent>
-      </div>
-    </RosterTabs>
-    {!compact && <PixelTabList className={styles.bottomTabs} aria-label="경기장 참여">
-      <PixelTab value="cheer">응원</PixelTab>
-      <PixelTab value="marquee">전광판 광고</PixelTab>
-    </PixelTabList>}
+    </RosterFrame>
     <PixelTabContent forceMount value="cheer" className={styles.bottom} hidden={value !== "cheer"}>
       <CheerControls audience={audience} selection={selection} bet={bet} race={race} book={book} sync={sync} />
     </PixelTabContent>

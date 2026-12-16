@@ -7,23 +7,16 @@ import art from "../collection/appearance.module.css";
 import { AudienceCatalog } from "./audience-layer";
 import type { ArenaAudio } from "./arena-audio";
 import type { GoldenBoard } from "./golden-board";
-import { labelBox, type Rect } from "./labels";
+import { bannerBox, labelBox, type Rect } from "./labels";
 import type { RenderedFrame } from "./scene";
 import type { SeatProjection } from "./spectators";
 import styles from "./golden-layer.module.css";
 
 type Placement = { rects: Rect[]; lights: Set<string> };
-export type GoldenDisplay = { draw: (frame: RenderedFrame) => Placement };
+export type GoldenDisplay = { draw: (frame: RenderedFrame, banner?: Rect) => Placement };
 
-function obstacles(screen: HTMLElement, frame: RenderedFrame) {
-  const blocked: Rect[] = [];
-  const banner = screen.querySelector<HTMLElement>("[data-arena-banner]");
-  if (banner) {
-    const origin = screen.getBoundingClientRect();
-    const box = banner.getBoundingClientRect();
-    blocked.push({ left: box.left - origin.left - 6, top: box.top - origin.top - 6,
-      right: box.right - origin.left + 6, bottom: box.bottom - origin.top + 9 });
-  }
+function obstacles(frame: RenderedFrame, banner?: Rect) {
+  const blocked: Rect[] = banner ? [banner] : [];
   if (frame.rear) blocked.push(frame.rear.bounds);
   if (frame.view.mode === "winner") {
     const winner = frame.labels[frame.view.lane];
@@ -40,7 +33,7 @@ export function GoldenLayer({ board, audio, reduced, fallback, ref, reactionSize
   const catalog = useContext(AudienceCatalog);
   const root = useRef<HTMLDivElement>(null);
   const last = useRef<RenderedFrame | null>(null);
-  const paint = useCallback((frame: RenderedFrame | null, at: number) => {
+  const paint = useCallback((frame: RenderedFrame | null, at: number, banner?: Rect) => {
     const layer = root.current!;
     const placement: Placement = { rects: [], lights: new Set() };
     if (!items.length) {
@@ -74,7 +67,7 @@ export function GoldenLayer({ board, audio, reduced, fallback, ref, reactionSize
     const sceneHeight = screen.clientHeight;
     const scene = active && frame && board.draw({
       reactionSize: reactionSize?.(frame),
-      ...common, height: sceneHeight, allowDock: true, projectSeat: frame.projectSeat, blocked: obstacles(screen, frame),
+      ...common, height: sceneHeight, allowDock: true, projectSeat: frame.projectSeat, blocked: obstacles(frame, banner),
     });
     // A large podium or a short screen can consume every free strip. In that
     // case add one measured row outside the scene, before the camera buttons.
@@ -128,15 +121,16 @@ export function GoldenLayer({ board, audio, reduced, fallback, ref, reactionSize
   }, [audio, board, items, reduced, reactionSize]);
 
   useImperativeHandle(ref, () => ({
-    draw(frame) {
+    draw(frame, banner) {
       last.current = frame;
-      return paint(frame, frame.at);
+      return paint(frame, frame.at, banner);
     },
   }), [paint]);
 
   useLayoutEffect(() => {
     if (fallback) last.current = null;
-    paint(last.current, performance.now());
+    const screen = root.current?.previousElementSibling;
+    paint(last.current, performance.now(), last.current && items.length ? bannerBox(screen) : undefined);
     if (!fallback || !items.length) return;
     let raf: number;
     function tick() {

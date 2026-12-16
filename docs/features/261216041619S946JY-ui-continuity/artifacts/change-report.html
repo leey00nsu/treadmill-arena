@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>메뉴 이동과 경기장 준비 화면 비교</title>
+<style>
+*{box-sizing:border-box}body{background:#0d0d0c;color:#fff4d6;margin:4vw auto;padding:0 16px;max-width:1100px;font:16px/1.6 system-ui}h1{font-size:clamp(23px,4vw,38px);margin:4px 0 12px}small,b,button{color:#ffd43b}article,section{border:2px solid #4e4b41;background:#1a1917;padding:16px}main{display:grid;grid-template-columns:1fr 1fr;gap:16px}h2{font-size:18px;margin:0 0 16px}section{margin-top:16px}p{color:#d2cfc5}header,footer,.field,aside{background:#090909;border:2px solid #736e5d;padding:9px}header,footer{margin-bottom:6px;font-weight:bold}footer{margin:6px 0 0}figure{margin:0;font-size:clamp(11px,1.2vw,14px);font-weight:600}figure>div{display:grid;grid-template-columns:2fr 1fr;gap:5px}.field{height:208px;position:relative;display:grid;place-items:center;text-align:center}aside{display:grid;align-content:space-between}i{color:#75edc4;font-style:normal}button{background:#191918;font:bold 14px monospace;border:2px solid;cursor:pointer}button:focus-visible{outline:3px solid white}output{display:none;position:absolute;background:#26251f;padding:8px;top:38px;border:2px solid #ffd43b;left:8px;right:8px}button:is(:hover,:focus)+output,button[aria-expanded=true]+output{display:block}nav{position:absolute;left:9px;top:7px}strong{color:#78e8c6}.after{border-color:#78e8c6}li{margin:10px 0}ul{padding-left:20px}a{color:#78e8c6}@media(max-width:820px){main{grid-template-columns:1fr}}@media(max-width:480px){figure>div{grid-template-columns:1fr}.field{height:155px}aside{min-height:82px}}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px}.shots img{width:100%;margin-top:10px;display:block} </style>
+<small>TREADMILL ARENA　/　UI 비교 및 검증</small><h1>메뉴는 그대로, 경기 화면은 준비되는 대로</h1>
+<p>배포본 f092f90의 상점 → 레이서 → 랭킹 → 경기장 이동에서 문서 요청은 총 1회였고 헤더는 이동할 때마다 교체됐습니다. 아래는 같은 경기장 진입 상황을 단순화한 도식입니다.</p>
+<!-- Pixelarticons circle-question.svg
+MIT License
+
+Copyright (c) 2019 Gerrit Halfmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<section id="verified"><h2>구현 화면 · 트랙 비교</h2><p>로컬 빌드에서 같은 출전 명단으로 촬영했습니다. 기본 트랙의 벨트·레일·조명은 유지했고 특수 트랙 네 종류만 바꿨습니다. 경기 물리와 카메라 배율은 그대로입니다. 이미지를 누르면 원본이 열립니다.</p><div class="shots" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))"><a href="track-before.png">변경 전 · 기본<img loading="lazy" alt="변경 전 · 기본" src="track-before.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="track-STANDARD.png">기본<img loading="lazy" alt="기본" src="track-STANDARD.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="track-STEEP_INCLINE.png">급경사<img loading="lazy" alt="급경사" src="track-STEEP_INCLINE.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="track-HIGH_SPEED.png">고속<img loading="lazy" alt="고속" src="track-HIGH_SPEED.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="track-BRAWL.png">난투<img loading="lazy" alt="난투" src="track-BRAWL.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="track-SLIPPERY.png">빙판<img loading="lazy" alt="빙판" src="track-SLIPPERY.png" style="width:100%;height:auto;display:block;margin-top:8px"></a></div><h2>관중과 경기 안내</h2><p>각 수정 시점의 로컬 개발 화면입니다. 관중은 격리된 테스트 계정과 비로그인 창을 사용했고, 경기 연출은 고정한 모의 경기로 확인했습니다. 이후 적용한 트랙 외형과 일부 정렬은 위 화면에서 확인할 수 있습니다.</p><div class="shots"><a href="anonymous-seat.png">익명 관중<img loading="lazy" alt="익명 관중" src="anonymous-seat.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="signal-multi.png">동시 탈락<img loading="lazy" alt="동시 탈락" src="signal-multi.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="signal-winner.png">우승<img loading="lazy" alt="우승" src="signal-winner.png" style="width:100%;height:auto;display:block;margin-top:8px"></a><a href="signal-refund.png">전원 탈락 후 반환<img loading="lazy" alt="전원 탈락 후 반환" src="signal-refund.png" style="width:100%;height:auto;display:block;margin-top:8px"></a></div></section>
+<section id="revision">
+<h2>추가 변경 제안 · 구현 전</h2>
+<div class="samples"><div><small>관중석 · 비로그인 전용</small><div class="row">
+<svg width="64" height="64" viewBox="0 0 24 24" opacity=".68" aria-label="익명 관중 시안"><path fill="#d9e2e3" d="M9 2h6v2h2v7h-2v2H9v-2H7V4h2ZM7 15h10v1h3v2h2v4H2v-4h2v-2h3Z"/><path fill="#839295" d="M15 5h2v6h-2v2H9v-2h5V9h1ZM4 20h16v-2h2v4H2v-4h2Z"/></svg>헬멧 없이 반투명 실루엣</div></div>
+<div><small>우승 · 배경 제거와 중심선 교정</small><div class="row win"><svg width="36" height="36" viewBox="0 0 18 18"><path fill="#ffd43b" d="M4 1h10v2h3v6h-3v1h-2v2h-2v3h3v2H5v-2h3v-3H6v-2H4V9H1V3h3Zm0 3H2v4h2Zm10 0v4h2V4Z" fill-rule="evenodd"/></svg>우유팩 우승!</div></div></div>
+<p>실측한 가로 중심 오차는 0.01px 미만, 글자 중심은 트로피보다 약 4px 높았습니다. 정렬 확인은 전 화면의 버튼·탭·표·안내·전광판까지 적용합니다. 경기 안내는 문자 외곽선만 남기고 KO 이름·포인트 등 작은 검정 박스도 제거합니다. 홈 왼쪽 위 ‘내 자리’ 버튼도 제거합니다.</p>
+<h2>기본은 그대로 · 특수 트랙 4종 비교</h2>
+<div id="tracks" aria-label="트랙 시안 선택"></div>
+<div class="samples">
+<div><a id="standard" href="standard.png"><img style="display:block;width:100%" src="standard.png" alt="기존 기본 트랙 정면 화면"></a><svg viewBox="0 0 360 220" id="race" role="img" aria-label="트랙별 색과 무늬를 비교하는 개념도"><defs><pattern id="weave" width="8" height="8" patternUnits="userSpaceOnUse"><path fill="#24737d" d="M0 0h4v4H0ZM4 4h4v4H4Z"/><path stroke="#123e50" d="M0 1h4M4 5h4"/></pattern><pattern id="mat1" patternUnits="userSpaceOnUse" width="48" height="22"><rect width="48" height="22" fill="#83321f"/><path d="M-2 16 24 5l26 11" stroke="#5b231e" stroke-width="9" fill="none"/><path d="M-2 13 24 2l26 11" stroke="#c85c36" stroke-width="7" fill="none"/><path d="M-2 10 24-1l26 11" stroke="#e78b59" stroke-width="2" fill="none"/></pattern><pattern id="mat2" patternUnits="userSpaceOnUse" width="48" height="48"><rect width="48" height="48" fill="#10515c"/><path fill="url(#weave)" d="M0 0h48v48H0z"/><path stroke="#71fffe" stroke-width="2" opacity=".4" d="M5 4v31M9 0v23M32 29v12"/></pattern><pattern id="mat3" patternUnits="userSpaceOnUse" width="32" height="32"><rect width="32" height="32" fill="#633143"/><path fill="#391f31" d="M3 15 11 4l3 2-8 11ZM18 4l3-1 9 12-3 2ZM18 31l9-12 3 2-9 12ZM2 20l3-2 9 12-3 2Z"/><path fill="#be6670" d="M3 12 11 1l3 2-8 11ZM18 1l3-1 9 12-3 2ZM18 28l9-12 3 2-9 12ZM2 17l3-2 9 12-3 2Z"/><path stroke="#ed9593" d="M3 12 11 1M21 1l9 11M18 28l9-12M2 17l3-2"/></pattern><pattern id="mat4" patternUnits="userSpaceOnUse" width="126" height="88"><rect width="126" height="88" fill="#559fc4"/><path fill="#72bad4" d="M0 0H48L32 28 5 39 0 34ZM50 0H105L79 24 60 18ZM32 28 60 18 79 24 68 66 29 52ZM94 59 126 34V88H106Z"/><path fill="#3886b3" opacity=".6" d="M68 66 79 24 111 30 94 59ZM5 39 29 52 35 88H0Z"/><path fill="none" stroke="#ccf8ff" opacity=".57" d="M0 34 5 39 32 28 48 0M32 28 29 52 68 66 94 59 126 34M68 66 63 78 48 88M94 59l-7-14 6-8M29 52l-9 6-4 11M79 24l-8-5 4-7"/><path fill="#ecfeff" opacity=".19" d="M30 0h14L0 44V30ZM115 0h10L37 88H27ZM126 8v3L49 88h-3ZM102 0h4L18 88h-4Z"/><path fill="#eaffff" d="M16 20h2v2h-2zM59 42h2v6h-2zM57 44h6v2h-6zM99 12h2v2h-2zM112 70h2v2h-2z"/></pattern></defs>
+<rect width="360" height="220" fill="#100f10"/><g fill="#333"><path d="M0 38h360v15H0zM0 58h360v14H0zM0 78h360v14H0z"/></g><path stroke="#625b57" d="M0 34h360M0 54h360M0 74h360"/><text x="180" y="25" fill="#ffd43b" font-weight="900" text-anchor="middle">TREADMILL ARENA</text>
+<g id="deck"><path id="surface" fill="url(#mat4)" stroke="#75736e" stroke-width="9" d="M106 59H254L313 198H47Z"/><path fill="none" stroke="currentColor" stroke-width="5" d="M102 56 42 199M258 56 318 199"/><g id="motif" fill="none" stroke="currentColor" stroke-width="3"/></g>
+<g id="items" stroke="#171519" stroke-width="1.5"><g transform="translate(148 114)"><circle r="16" fill="#59c35a"/><path stroke="#226d37" stroke-width="5" fill="none" d="M-6-14Q-17 0-6 14M0-16v32M6-14Q17 0 6 14"/></g><g transform="translate(198 147) rotate(18)"><rect x="-11" y="-17" width="22" height="34" fill="#ef432f"/><path stroke="white" stroke-width="4" d="M-11-17h22M-11 17h22M-10 5l20-10"/></g><ellipse cx="205" cy="88" rx="7" ry="10" fill="#fff1cc"/></g></svg></div>
+<div><div class="row"><b id="trackName"></b><span style="width:24px;display:flex;color:#62e4ec"><svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M18 22H6V20H18V22ZM6 20H4V18H6V20ZM20 20H18V18H20V20ZM4 18H2V6H4V18ZM13 18H11V16H13V18ZM22 18H20V6H22V18ZM15 13H13V15H11V11H15V13ZM17 11H15V8H17V11ZM9 10H7V8H9V10ZM15 8H9V6H15V8ZM6 6H4V4H6V6ZM20 6H18V4H20V6ZM18 4H6V2H18V4Z"/></svg></span></div><p id="meaning"></p>
+<p>기존 카메라 배율을 유지합니다. 급경사·고속·난투·미끄러운 트랙의 벨트와 레일만 바꿉니다.</p><small>기본은 현재 로컬 3D 화면 캡처, 나머지 4종은 구현 전 도식입니다.</small></div></div>
+</section>
+<style>
+.samples{display:grid;grid-template-columns:1fr 1fr;gap:18px}.row{display:flex;align-items:center;gap:9px;min-height:68px}.win{font-weight:900;font-size:22px;color:#ffd43b;justify-content:center;text-shadow:2px 2px #090909,-2px -2px #090909;background:repeating-linear-gradient(15deg,#413337 0 10px,#674045 10px 16px)}#tracks{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 14px}#tracks button,select{padding:8px 10px;color:var(--ink,#fff4d6);background:#111;border:2px solid}#tracks [aria-pressed=true]{background:var(--ink);color:black;border-color:var(--ink)}#race{width:100%;display:block}@media(max-width:680px){.samples{grid-template-columns:1fr}}
+</style>
+<script>
+{
+const $=s=>document.getElementById(s)
+const tracks=[["기본", "#ffda54", "현재 검은 고무 벨트, 차선, 가장자리 표식과 속도에 따른 레일 조명을 그대로 유지합니다.", "", "변경 없음"], ["급경사", "#ff9440", "벽돌빛의 두꺼운 갈매기형 고무 홈과 주황색 오르막 표식을 조합합니다.", "M-6 6L0 0l6 6", "테라코타 고무 러그"], ["고속", "#4efbea", "촘촘한 청록색 카본 직조 위로 길게 뻗은 시안색 이중선이 속도감을 줍니다.", "M-3 0v14M3 0v14", "청록 카본 섬유"], ["난투", "#ff5369", "붉은 강철판의 마름모 돌기와 양옆의 경고 사선이 좁은 폭을 강조합니다.", "M-6 0 6 9M-6 6 6 15", "적색 강철 발판"], ["미끄러운 트랙", "#a1efff", "푸른 빙판에 옅은 얼음 결정과 서리, 비스듬한 반사광이 흐릅니다. 균열은 얕게 그려 장애물처럼 보이지 않게 합니다.", "M-6 0 0 5l6-5M0 9v6M-3 12h6", "빙하 얼음"]]
+function render(i){
+const [name,color,desc,path,material]=tracks[i]
+$('standard').hidden=i!==0
+$('race').style.display=i===0?'none':'block'
+$('surface').setAttribute('fill','url(#mat'+(i||4)+')')
+$('race').style.color=color
+$('deck').setAttribute('transform','translate(180 125) scale('+(i===3?0.52:1)+' 1) translate(-180 -125)')
+$('trackName').textContent=name+' · '+material
+$('meaning').textContent=desc
+$('motif').replaceChildren()
+for(let j=0;j<6;j++)for(const k of [-1,1]){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',path);p.setAttribute('transform','translate('+(180+k*(62+j*9))+' '+(67+j*21)+')');$('motif').appendChild(p)}
+Array.from($('tracks').children).forEach((el,n)=>el.setAttribute('aria-pressed',n===i))
+}
+tracks.forEach(([name,color],i)=>{const t=document.createElement('button');t.textContent=name;t.style.setProperty('--ink',color);t.addEventListener('click',()=>render(i));$('tracks').appendChild(t)})
+render(0)
+}
+</script>
+<section id="shots"><h2>추가 변경 전 구현 화면 · 모바일 390px</h2><p>로컬 개발 서버에서 촬영했습니다. 트랙 도움말과 우승 화면은 겹침 검증용 모의 경기를 사용했습니다. 이미지를 누르면 원본이 열립니다.</p><div class="shots"><a href="390-loading.png">경기 준비<img alt="경기 준비 화면" src="390-loading.png"></a><a href="390-help-BRAWL.png">난투 도움말<img alt="난투 도움말 화면" src="390-help-BRAWL.png"></a><a href="390-winner.png">우승과 응원<img alt="우승과 응원 화면" src="390-winner.png"></a><a href="login.png">공통 로그인<img alt="공통 로그인 화면" src="login.png"></a></div></section><h2 style="margin-top:28px">초기 설계 비교 · 목업</h2><main><article><h2>최초 변경 전 · 경기를 기다릴 때</h2><figure><header>홈　<b>경기장</b>　레이서　상점　랭킹</header><div class="field">현재 경기를 확인하고 있습니다.</div></figure><p>경기 응답 전에는 베팅 영역과 하단 탭이 비어 있습니다. 헤더의 계정 영역도 아직 보이지 않습니다.</p></article>
+<article class="after"><h2><strong>제안 · 영역별 준비</strong></h2><figure><header>홈　<b>경기장</b>　레이서　상점　랭킹　<i>◌</i></header><div><div class="field"><nav>트랙 확인 중</nav>현재 경기를 확인하고 있습니다.</div><aside>베팅　내역<i>◌　명단 확인 중</i><span>1P　5P　10P</span></aside></div><footer>응원　전광판 광고　　 <i>◌</i></footer></figure><p>패널과 탭 자리를 먼저 잡습니다. 데이터가 도착하면 해당 영역만 채우고 3D 장면은 부드럽게 표시합니다. 거래는 확인 후 열립니다.</p></article></main>
+<section><h2>제안 · 경기 중 트랙 안내와 결과 표시</h2><main><figure class="field"><nav>난투 <button aria-label="난투 설명" aria-expanded="false">?</button><output>벨트 폭이 좁아 레이서끼리 더 자주 부딪힐 수 있어요.</output></nav><b style="font-size:24px">WINNER!　수박</b><i style="position:absolute;bottom:12px;left:24px">나 ▼</i></figure><div>물음표에 마우스를 올리거나 탭해 보세요. 실제 화면에서는 다섯 트랙에 맞는 설명이 표시됩니다.<p>현재 ‘나’ 표시가 우승 문구를 덮는 사례가 있습니다. 관중과 말풍선 위에 경기 결과를 그리고, 열린 창과 그 안의 조작을 가장 앞에 둡니다.</p></div></main></section>
+<section><h2>함께 달라지는 부분</h2><ul><li>화면별 헤더와 오디오 → 공통 헤더와 경기장 설정 공유. 무음 해제 및 효과음 0 초과 시 첫 조작부터 한 번 재생합니다.</li><li>상점과 경기장의 광고 탭 → 경기장에서만 신청·조회·취소합니다. 기존 주문은 유지합니다.</li><li>기본 스크롤바가 남은 계정 메뉴·조합 미리보기·확성기 확인창 등 → 공통 픽셀 스크롤바를 적용합니다.</li><li>일반 로그인 대화상자 → 앱의 픽셀 창과 버튼으로 통일합니다. 외부 Google 화면은 그대로입니다.</li></ul>
+<p>로컬 프로덕션 Chrome에서 2초 지연을 주고 데스크톱·모바일 직접 진입, 새로고침, 홈 이동을 각 3회 확인했습니다. 초기 영역 누락은 18/18회에서 0/18회로 줄었습니다. 존재하는 경계의 이동은 전후 최소·중앙·최대 모두 0 CSS px입니다. 처음부터 없던 영역의 이동량은 비교할 수 없습니다. 수정 후 실제 3D 표시와 중간 누락도 검사했습니다. 일반 18회와 배포 안내 6회 모두 표시 성공, 누락 0회, 최대 이동 0px입니다. <a href="../decisions.md">조사 기록</a></p></section>
+<script>const b=document.querySelector('nav button');document.onclick=e=>{b.setAttribute('aria-expanded',e.target===b?'true':'false');if(e.target!==b)b.blur()};document.onkeydown=e=>{if(e.key==='Escape'){b.setAttribute('aria-expanded','false');b.blur()}};b.onblur=()=>b.setAttribute('aria-expanded','false')</script></html>

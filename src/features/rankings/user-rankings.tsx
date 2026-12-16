@@ -6,11 +6,9 @@ import {
   type RankingEntry, type Rankings,
 } from "@/shared/rankings";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
-import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
 import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
-import { ArenaHeader } from "../arena-playback/arena-header";
-import arena from "../arena-playback/arena.module.css";
+import { HeaderAccount } from "../arena-playback/arena-header";
 import { Avatar, outfit, type Catalog } from "../collection/appearance";
 import appearance from "../collection/appearance.module.css";
 import { AccountButton, AccountMenu } from "../sign-in/account-menu";
@@ -182,7 +180,7 @@ function RankingBoard({ data, catalog, move }: { data: Rankings; catalog: Catalo
 }
 
 export function UserRankings({ initialReduced, catalog }: { initialReduced: boolean; catalog: Catalog }) {
-  const feedback = usePixelFeedback("home", initialReduced);
+  const feedback = usePixelFeedback(initialReduced);
   const { query, setQuery, data, view, refresh, logout } = useRankings();
   const { category, period } = query;
   const main = useRef<HTMLElement>(null);
@@ -244,50 +242,48 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
   }, [query, view, data, position, feedback.reduced]);
 
   return (
-    <div className={`${theme.theme} ${arena.arena}`} data-reduced={feedback.reduced}>
-      <div className={arena.board}>
-        <ArenaHeader page="랭킹" feedback={feedback}>
-          {view.phase === "ready" ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} />
-            : view.phase === "guest" ? <LoginDialog />
-              : <AccountButton busy={view.phase === "loading"} onClick={refresh}
-                aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
-        </ArenaHeader>
-        <main ref={main} className={styles.main}>
-          <h1><PixelArt name="trophy" size={32} />유저 랭킹</h1>
-          <PixelTabs value={category} onValueChange={value => setQuery({ category: value as RankingCategory, period, page: 1 })}>
-            <div className={styles.filters}>
-              <PixelTabList aria-label="부문">
-                {rankingCategories.map(value => <PixelTab key={value} value={value}>{categories[value]}</PixelTab>)}
-              </PixelTabList>
-              <div role="group" aria-label="기간">
-                {rankingPeriods.map(value => (
-                  <PixelButton key={value} size="sm" aria-pressed={period === value}
-                    onClick={() => setQuery({ category, period: value, page: 1 })}>{periods[value]}</PixelButton>
-                ))}
-              </div>
+    <>
+      <HeaderAccount>
+        {view.phase === "ready" ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} />
+          : view.phase === "guest" ? <LoginDialog />
+            : <AccountButton busy={view.phase === "loading"} onClick={refresh}
+              aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
+      </HeaderAccount>
+      <main ref={main} className={styles.main}>
+        <h1><PixelArt name="trophy" size={32} />유저 랭킹</h1>
+        <PixelTabs value={category} onValueChange={value => setQuery({ category: value as RankingCategory, period, page: 1 })}>
+          <div className={styles.filters}>
+            <PixelTabList aria-label="부문">
+              {rankingCategories.map(value => <PixelTab key={value} value={value}>{categories[value]}</PixelTab>)}
+            </PixelTabList>
+            <div role="group" aria-label="기간">
+              {rankingPeriods.map(value => (
+                <PixelButton key={value} size="sm" aria-pressed={period === value}
+                  onClick={() => setQuery({ category, period: value, page: 1 })}>{periods[value]}</PixelButton>
+              ))}
             </div>
-            {rankingCategories.map(value => (
-              <PixelTabContent key={value} value={value} className={styles.results}>
-                {query.changed && <p className={styles.changed} role="status">집계가 변경되어 첫 페이지부터 다시 조회합니다.</p>}
-                {data === undefined && <PixelPanel className={styles.notice} role="status">랭킹 조회 중…</PixelPanel>}
-                {data === null && (
-                  <PixelPanel className={styles.notice}>
-                    <p role="alert">랭킹을 불러오지 못했습니다.</p>
-                    <PixelButton onClick={() => { activePanel()?.focus(); setQuery({ ...query }); }}>다시 시도</PixelButton>
-                  </PixelPanel>
-                )}
-                {data && (
-                  <div className={styles.layout}>
-                    <RankingCard data={data} catalog={catalog} accountError={view.phase === "error"} refresh={refresh}
-                      onJump={myPage !== null ? jumpToMine : undefined} />
-                    <RankingBoard data={data} catalog={catalog} move={move} />
-                  </div>
-                )}
-              </PixelTabContent>
-            ))}
-          </PixelTabs>
-        </main>
-      </div>
-    </div>
+          </div>
+          {rankingCategories.map(value => (
+            <PixelTabContent key={value} value={value} className={styles.results}>
+              {query.changed && <p className={styles.changed} role="status">집계가 변경되어 첫 페이지부터 다시 조회합니다.</p>}
+              {data === undefined && <PixelPanel className={styles.notice} role="status">랭킹 조회 중…</PixelPanel>}
+              {data === null && (
+                <PixelPanel className={styles.notice}>
+                  <p role="alert">랭킹을 불러오지 못했습니다.</p>
+                  <PixelButton onClick={() => { activePanel()?.focus(); setQuery({ ...query }); }}>다시 시도</PixelButton>
+                </PixelPanel>
+              )}
+              {data && (
+                <div className={styles.layout}>
+                  <RankingCard data={data} catalog={catalog} accountError={view.phase === "error"} refresh={refresh}
+                    onJump={myPage !== null ? jumpToMine : undefined} />
+                  <RankingBoard data={data} catalog={catalog} move={move} />
+                </div>
+              )}
+            </PixelTabContent>
+          ))}
+        </PixelTabs>
+      </main>
+    </>
   );
 }

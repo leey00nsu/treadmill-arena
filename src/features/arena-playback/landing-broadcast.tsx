@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton } from "@/shared/ui/pixel/pixel-ui";
-import { AudienceLayer } from "./audience-layer";
 import type { SeatedAudience } from "./seating";
 import type { ArenaView } from "./camera";
 import { watchLanding, type LandingState } from "./controller";
@@ -51,7 +50,6 @@ function Track({ cache, frozen, audience, race, playback, reduced, sync }: {
           {race?.entries.map(entry => <div key={entry.racerId}><i /><span>{entry.name}</span></div>)}
         </div>
       </div>
-      <AudienceLayer home audience={audience} hidden={frozen || !visible} />
       {!frozen && matches && !failed && banner &&
         <AllOut banner={banner} reduced={reduced} home />}
       {delayed && <span className={styles.previous} role="status">중계 자료 수신이 지연되고 있습니다.</span>}
