@@ -2,6 +2,7 @@ import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Pool } from "pg";
+import type { ReplayRetentionMetrics } from "../../shared/db/schema";
 import { checkVolume, isReplayFile, replayId } from "./replay-volume";
 
 type Reference = {
@@ -40,59 +41,104 @@ function expired(ref: Reference, id: string, cutoff: Date) {
   return end && end <= cutoff && ref.replayUrl === prefix + "replay.gz" && ref.fallsUrl === prefix + "falls.json";
 }
 
+type Guard = (remove: () => Promise<boolean>) => Promise<void>;
+
 async function inspect(directory: string, cutoff?: Date) {
-  const stat = await lstat(directory);
-  if (!stat.isDirectory() || (cutoff && stat.mtimeMs > cutoff.getTime())) return;
-  const files = await readdir(directory);
-  for (const file of files) {
-    if (!isReplayFile(file)) return;
-    const entry = await lstat(join(directory, file));
-    if (!entry.isFile() || entry.nlink !== 1) return;
-    if (cutoff && entry.mtimeMs > cutoff.getTime()) return;
+  try {
+    return await readDirectory(directory, cutoff);
+  } catch (error) {
+    // A staging directory can be renamed or removed by the health check.
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
+    throw error;
   }
-  return files;
 }
 
-async function pruneBatch(root: string, names: string[], lookup: Lookup, signal: AbortSignal) {
+async function readDirectory(directory: string, cutoff?: Date) {
+  const stat = await lstat(directory);
+  if (!stat.isDirectory()) return;
+  const files = await readdir(directory);
+  let bytes = 0;
+  let recent = !!cutoff && stat.mtimeMs > cutoff.getTime();
+  let unsafe = false;
+  for (const file of files) {
+    if (!isReplayFile(file)) {
+      unsafe = true;
+      continue;
+    }
+    const entry = await lstat(join(directory, file));
+    if (!entry.isFile() || entry.nlink !== 1) unsafe = true;
+    else bytes += entry.size;
+    if (cutoff && entry.mtimeMs > cutoff.getTime()) recent = true;
+  }
+  return { files, bytes, recent, unsafe };
+}
+
+async function pruneBatch(root: string, names: string[], lookup: Lookup, signal: AbortSignal,
+  guard: Guard, metrics: ReplayRetentionMetrics,
+) {
   const ids = names.map(name => name.replace(/^\.tmp-/, ""));
   const { cutoff, references } = await lookup(ids);
   const candidates = [];
   for (const [i, name] of names.entries()) {
-    if (signal.aborted) return;
+    signal.throwIfAborted();
     const id = ids[i];
     const refs = referencesFor(references, id);
-    if (refs.length && (name !== id || !refs.every(ref => expired(ref, id, cutoff)))) continue;
     const directory = join(root, name);
     const orphan = refs.length === 0;
-    if (orphan && !await inspect(directory, cutoff).catch(() => undefined)) continue;
-    candidates.push({ id, directory, orphan });
+    const info = await inspect(directory, orphan ? cutoff : undefined);
+    metrics.bytes += info?.bytes ?? 0;
+    if (!info || info.unsafe) metrics.protected.unsafe++;
+    else if (info.recent) metrics.protected.recent++;
+    else if (!orphan && (name !== id || !refs.every(ref => expired(ref, id, cutoff)))) metrics.protected.reference++;
+    else candidates.push({ id, directory, orphan });
   }
 
-  const orphans = candidates.filter(c => c.orphan).map(c => c.id);
-  const latest = orphans.length ? (await lookup(orphans)).references : [];
+  if (!candidates.length) return;
+  const latest = (await lookup(candidates.map(c => c.id))).references;
   for (const { id, directory, orphan } of candidates) {
-    if (signal.aborted) return;
-    if (orphan && referencesFor(latest, id).length) continue;
-    // Recheck after the DB round trip. A staging directory can move or gain files.
-    const files = await inspect(directory, orphan ? cutoff : undefined).catch(() => undefined);
-    if (!files) continue;
-    for (const file of files) await unlink(join(directory, file));
-    await rmdir(directory);
+    signal.throwIfAborted();
+    const refs = referencesFor(latest, id);
+    if (orphan ? refs.length : !refs.length || !refs.every(ref => expired(ref, id, cutoff))) {
+      metrics.protected.reference++;
+      continue;
+    }
+    const info = await inspect(directory, orphan ? cutoff : undefined);
+    if (!info || info.unsafe) metrics.protected.unsafe++;
+    else if (info.recent) metrics.protected.recent++;
+    else {
+      for (const file of info.files) {
+        await guard(async () => {
+          signal.throwIfAborted();
+          await unlink(join(directory, file));
+          return false; // Only a completed directory counts as a removal.
+        });
+      }
+      await guard(async () => {
+        signal.throwIfAborted();
+        await rmdir(directory);
+        metrics.eligible++;
+        return true;
+      });
+    }
   }
 }
 
-export async function pruneReplayVolume(root: string, lookup: Lookup, signal: AbortSignal) {
+export async function pruneReplayVolume(root: string, lookup: Lookup, signal: AbortSignal,
+  guard: Guard = async remove => { await remove(); },
+) {
   await checkVolume(root);
+  const metrics: ReplayRetentionMetrics = { bytes: 0, eligible: 0, protected: { reference: 0, recent: 0, unsafe: 0 } };
   const names: string[] = [];
   for await (const entry of await opendir(root)) {
-    if (signal.aborted) return;
+    signal.throwIfAborted();
     if (!entry.isDirectory() || !replayId.test(entry.name.replace(/^\.tmp-/, ""))) continue;
     names.push(entry.name);
     if (names.length === 64) {
-      await pruneBatch(root, names, lookup, signal);
+      await pruneBatch(root, names, lookup, signal, guard, metrics);
       names.length = 0;
       await sleep(1000, undefined, { signal });
     }
   }
-  if (names.length && !signal.aborted) await pruneBatch(root, names, lookup, signal);
+  if (names.length) await pruneBatch(root, names, lookup, signal, guard, metrics);
+  return metrics;
 }

@@ -24,6 +24,57 @@
 3. 완료된 기존 배포의 `runtime_state.request_id`를 확인하고 최초 한 번만 시작 명령을 `node out/init/scripts/runtime/supervisor.js --adopt <기존-request_id>`로 지정한다. 요청 불일치, 미완료 배포, 남은 신호나 정산, 미충족 표시 시간은 이행을 차단한다. 설정을 기본 명령으로 되돌린다. 이력이 불완전하거나 별도 실행기가 남았다면 강제 초기화하지 않는다.
 4. 이행 실패 시 새 컨테이너와 재시작을 먼저 정지한다. 새 경기·원장 변경 여부를 대조하고, 변경이 없을 때만 정지 시점의 일관된 DB와 볼륨 백업 및 기존 배포 구성을 복원한다. 변경이 있으면 기록을 보존하고 대조·복구한 뒤 단일 실행기만 연다. 자동 역마이그레이션이나 실행 중인 두 구성의 동시 쓰기를 금지한다.
 
+## 이번 테스트 배포에서만 실행하는 오프라인 초기화
+
+[단발 도구](../../scripts/runtime/reset-test.ts)는 지정된 테스트 앱의 기존 계정·세션·게임 자료·로컬 리플레이를 영구 삭제한다. 이번 보존 정책 도입 시 한 번만 별도 실행한다. 일반 배포·기동·마이그레이션·관리자 화면에는 호출 경로가 없다. 승인 파일, 유지보수 계정과 명령을 Coolify의 앱 설정이나 배포 훅에 넣지 않는다. 다른 서비스와 클러스터나 볼륨을 공유하면 적용할 수 없다.
+
+### 대상 확정과 정지
+
+1. 승인된 **테스트** 환경의 Coolify 앱 UUID·도메인·소스 SHA, 직접 연결한 PG 17 리소스·DB명·앱 로그인 역할, 호스트와 `/data/replays`의 영구 마운트 원본을 대조해 작업 기록에 고정한다. 기존 컨테이너의 실행 버전과 DB의 현재 성공 세대가 일치해야 한다. 도구는 Coolify API를 호출하지 않는다. 이 대응 관계와 테스트 용도는 운영자가 독립적으로 확인해야 한다. 복제본, 공유 저장소, 구형 배포, 외부 저장소가 섞이거나 식별이 불확실하면 중단한다.
+2. 해당 앱의 자동 배포·재시작·예약 작업을 끄고 대기 빌드 및 교체가 없음을 확인한다. 외부 트래픽을 유지보수 화면으로 전환하고 후보·기존 컨테이너와 별도 웹·실행기를 정상 종료한다. Docker에서 해당 앱 프로세스와 볼륨을 사용하는 컨테이너가 하나도 없는지, DB에서 웹·실행기 모두 `stopped_at=seen_at`이고 `ready_at`이 비었는지 확인한다. 신호를 직접 고치거나 잠금 파일을 지우지 않는다. 이 시점의 DB·볼륨·직전 이미지와 설정을 함께 백업하고 복원 가능성을 확인한다.
+3. 같은 릴리스의 신뢰한 별도 체크아웃에서 Node 22, pnpm 10, `pnpm install --frozen-lockfile`로 도구를 준비한다. 앱을 기동하지 않고 기존 마이그레이션 계정으로 `DATABASE_URL`과 기존 `RACER_ASSET_VERSION`을 별도 주입해 `pnpm exec tsx scripts/runtime/init.ts`를 한 번 실행한다. 0025까지의 26개 이력과 기본 레이서 12종을 확인하고 앱 자격 증명을 작업 환경에서 제거한다. 이미 일치하면 생략한다. 이후 이력이나 카탈로그가 다르면 초기화를 거부한다.
+4. 전용 PG 클러스터에서만 DBA가 임시 슈퍼유저 `arena_reset_202612`를 생성하고 직접 접속을 검증한다. 암호는 작업자 전용 비밀로 주입한다. 기본 postgres·템플릿과 대상 외에 별도 DB가 없어야 한다. 기존 LOGIN 역할과 복구 방법을 먼저 기록하고, 이 유지보수 역할 외에는 모두 `NOLOGIN`으로 전환한다. 앱 역할이 슈퍼유저인 경우에도 적용한다. 이 차단은 DB 재시작 후에도 유지한다. 기존 연결과 준비된 트랜잭션이 없고 유지보수 계정 외의 새 접속이 거절되는지 확인한다. 도구가 계정 설정을 변경하거나 기존 세션을 강제로 끊지는 않는다.
+
+### 일회성 승인과 실행
+
+작업 호스트나 격리한 유지보수 컨테이너에서만 대상 볼륨을 단독으로 연결한다. 원래 UID·권한과 숨김 파일을 유지하고 Linux 로컬 파일시스템의 `flock`과 디렉터리 동기화를 지원해야 한다. 마운트 안에 다른 마운트, 링크, 알 수 없는 파일이 있으면 중단한다. 다음 값을 **같은 실행 환경**에서 확인한다. SQL의 `:'app_role'`은 실제 앱 역할을 담은 psql 변수다.
+
+```sql
+SELECT current_database() AS database, d.oid::text AS "databaseOid",
+       p.system_identifier::text AS "systemId", a.rolname AS "appRole", a.xmin::text AS "roleEpoch"
+FROM pg_database d CROSS JOIN pg_control_system() p CROSS JOIN pg_authid a
+WHERE d.datname=current_database() AND a.rolname=:'app_role' AND NOT a.rolcanlogin;
+SELECT request_id AS request, generation, target_version AS version
+FROM runtime_state JOIN runtime_deployment USING (request_id)
+WHERE status='SUCCEEDED' AND completed_at IS NOT NULL AND public_confirmed_at IS NOT NULL;
+SELECT role, generation, version, ready_at, seen_at, stopped_at FROM runtime_signal;
+SELECT to_regnamespace('arena_reset_202612');
+```
+
+- 최초 실행에서 각 대상 조회는 한 행, 신호는 같은 최신 세대 두 행, 마지막 조회는 NULL이어야 한다. 이전 표식이나 영수증이 있으면 아래 복구 기준을 따른다.
+- 볼륨 밖 작업자 전용 `/approval/test.json`에 첫 두 조회의 필드들을 한 JSON 객체로 합친다. `generation`만 정수이고 나머지는 문자열이다. `environment`는 `treadmill-arena-test-202612`, `application`은 확인한 Coolify 앱 UUID, `nonce`는 새 UUID v4, `volume`은 `/data/replays` 같은 실제 절대 경로, `inode`는 해당 경로의 `stat -c %i` 결과다. 시크릿과 계정 데이터는 넣지 않는다.
+- 승인 파일 원본 바이트의 SHA-256 소문자 64자를 별도로 대조한다. 유지보수 세션에서 psql 변수 `db`와 `digest`를 검증한 DB명과 해시로 설정한 뒤 `ALTER DATABASE :"db" SET arena.test_reset_202612 = :'digest';`를 실행한다. 확인한 볼륨 루트의 `.arena-reset-202612.ready`를 **기존 파일이 없을 때만** 생성하고 같은 해시와 LF 한 개만 기록한다. 양쪽 증거와 승인 파일을 재확인한 후 SQL 세션까지 닫는다.
+- 내부망 직접 연결 전용 `ARENA_RESET_URL`은 `postgresql://arena_reset_202612:<인코딩한 암호>@<내부 호스트>:<포트>/<DB명>` 형식의 비밀로 주입한다. 풀러, 쿼리 옵션, 일반 앱의 환경 파일을 사용하지 않는다. 도구는 DB 식별자·역할 변경 시점·승인 해시·배포 상태·전체 로그인 차단·세션 및 DB 잠금·감독자 파일 잠금을 대조한다.
+
+```sh
+pnpm exec tsx --conditions=react-server scripts/runtime/reset-test.ts --apply-test-202612 /approval/test.json
+```
+
+### 중단과 복구
+
+오류·전원 장애·응답 유실 때에도 앱과 자동 작업 및 로그인 차단을 유지한다. 다른 작업자가 실행 중이면 기다린다. 유지보수 계정으로 `SELECT phase, binding, recorded_at FROM arena_reset_202612.receipt;`와 볼륨 표식을 대조하고 조회 연결을 닫는다. 승인 파일, 역할, 마운트, 배포 세대와 DB·파일 내용이 그대로인 경우만 같은 명령을 재시도한다.
+
+| DB 기록 | 허용되는 복구 |
+| --- | --- |
+| 전용 스키마 없음 | 최초 승인 표식 `.ready`만 있고 원본이 온전한 경우에만 최초 실행한다. |
+| `prepared` | `.ready` 또는 `.moving` 상태에서 처음 기록한 UUID 및 `.tmp-UUID` 디렉터리만 같은 볼륨의 `.arena-reset-202612.old`로 이어서 이동한다. 대상 테이블 목록을 잠그고 원장 불변 트리거만 트랜잭션 안에서 잠시 해제한다. 지정 테이블 초기화, 소유 시퀀스 재시작, 트리거 복구, 기본 레이서 정의·설정 복원, 전광판·로그 수집 기준 행 생성과 `committed` 기록이 함께 커밋된다. |
+| `committed` | DB를 다시 비우지 않는다. `.moving` 상태에서 기록한 격리 파일의 남은 부분만 지운다. 이미 `.done`이면 완료 기록만 마친다. |
+| `complete` | `.arena-reset-202612.done`과 해시를 대조한다. 재실행은 거절된다. 두 완료 증거와 감독자 잠금 파일은 계속 보존한다. |
+
+불일치·누락·새 쓰기가 발견되면 재승인, 표식 삭제, 수동 이동이나 강제 초기화를 금지한다. 원본과 백업을 대조하고 원인을 조사한다. 재개 전 신규 쓰기가 없고 복원이 승인된 경우에만 동일 시점 DB·볼륨을 쌍으로 복구한다. 재개 후 생성된 자료가 있으면 이전 백업으로 되감지 않는다.
+
+완료 후 **아직 차단한 상태로** 계정·세션·경기·원장·로그와 이전 리플레이·격리 디렉터리 0건, 기본 레이서 12종과 누적 전적 0, `races_round_number_seq`의 `last_value=1, is_called=false`, 마이그레이션·배포 이력과 잠금 파일 보존을 확인한다. 기존 LOGIN 권한만 복구하고 기존 DBA로 접속을 확인한 뒤 임시 유지보수 역할을 `NOLOGIN`으로 잠그고 비밀을 회수한다. 승인 파일은 실행 환경에서 분리한다. 새 이미지를 기본 명령으로 한 번 배포한다. `publicPending=true`일 때 새 컨테이너로 [공개 검사 경로](#공개-경로-확인)를 먼저 열어 감독자가 도메인으로 접근할 수 있게 한다. 공개 확인 완료, 첫 라운드 1, 이전 쿠키 거절과 같은 Google 식별자의 신규 계정·초기 잔액 0을 확인한 뒤 일반 트래픽과 자동 배포·재시작을 복구한다. 다음 배포부터는 일반 인계만 사용한다.
+
 ## 레이서 에셋 전환과 원복
 
 `RACER_ASSET_VERSION`은 다음 신규 편성의 기본 레이서 세대를 지정한다. 생략하면 `arcade-v2`다. `base`와 `arcade-v2`만 허용한다. 감독자는 이 설정을 초기화와 실행기에 전달한다. `arcade-v2`는 조정한 기본 물리값과 버전 2 트랙을, `base`는 이전 물리값과 버전 필드가 없는 트랙을 선택한다. 모델·아이콘·충돌 좌표 두 세트와 [두 트랙 설정](./race-simulation-overview.md#트랙과-탈락-판정), 출전별 재생 검증이 포함된 호환 이미지를 보관한다. 기존 이미지가 구형만 지원한다면 첫 교체는 호환 이미지에 `RACER_ASSET_VERSION=base`를 지정해 구형 편성을 유지한다. 정상 동작과 복구 가능 여부를 확인한 뒤 다음 인계에서 신형을 활성화한다.

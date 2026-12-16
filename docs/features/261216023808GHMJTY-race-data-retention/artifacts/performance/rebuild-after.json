@@ -1,0 +1,91 @@
+{
+ "mode": "rebuild",
+ "phase": "after",
+ "time": "2026-12-16T03:04:47.466Z",
+ "node": "v22.23.2",
+ "os": [
+  "darwin",
+  "arm64",
+  "25.5.0"
+ ],
+ "pg": [
+  {
+   "version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+   "buffers": "128MB",
+   "fsync": "on",
+   "db": "reconstructed"
+  }
+ ],
+ "cold": {
+  "races": {
+   "rows": 5100,
+   "row_bytes": 3486960,
+   "heap": 3710976,
+   "indexes": 1204224,
+   "toast_incl_index": 8192,
+   "total": 4956160
+  },
+  "race_entries": {
+   "rows": 42840,
+   "row_bytes": 5465157,
+   "heap": 5955584,
+   "indexes": 9920512,
+   "toast_incl_index": 8192,
+   "total": 15917056
+  }
+ },
+ "hot": {
+  "races": {
+   "rows": 4900,
+   "row_bytes": 81050780,
+   "heap": 4464640,
+   "indexes": 1277952,
+   "toast_incl_index": 83329024,
+   "total": 89104384
+  },
+  "race_entries": {
+   "rows": 41160,
+   "row_bytes": 100236360,
+   "heap": 48177152,
+   "indexes": 9412608,
+   "toast_incl_index": 61063168,
+   "total": 118693888
+  }
+ },
+ "combined": {
+  "races": {
+   "rows": 10000,
+   "row_bytes": 84537740,
+   "heap": 8175616,
+   "indexes": 2367488,
+   "toast_incl_index": 83329024,
+   "total": 93904896
+  },
+  "race_entries": {
+   "rows": 84000,
+   "row_bytes": 105701517,
+   "heap": 54124544,
+   "indexes": 19243008,
+   "toast_incl_index": 61063168,
+   "total": 134471680
+  }
+ },
+ "storage": {
+  "races": {
+   "rows": 10000,
+   "row_bytes": 84906220,
+   "heap": 10002432,
+   "indexes": 2932736,
+   "toast_incl_index": 170024960,
+   "total": 182992896
+  },
+  "race_entries": {
+   "rows": 84000,
+   "row_bytes": 105701520,
+   "heap": 98435072,
+   "indexes": 25370624,
+   "toast_incl_index": 124592128,
+   "total": 248446976
+  }
+ }
+}

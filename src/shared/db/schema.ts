@@ -277,7 +277,8 @@ export const races = pgTable(
     raceEndsAt: raceTime("race_ends_at"),
     replayUrl: text("replay_url"),
     fallsUrl: text("falls_url"),
-    // Private counts keyed by permanent racer ID. Null means there was no verified summary.
+    compacted: boolean("compacted").default(false).notNull(),
+    archivedEndTick: integer("archived_end_tick"),
     strongCollisions: jsonb("strong_collisions").$type<Record<string, number>>(),
     announcerPlan: jsonb("announcer_plan").$type<AnnouncerPlan>(),
     preparedResult: jsonb("prepared_result").$type<Omit<RaceSimulationResult, "frames">>(),
@@ -290,6 +291,19 @@ export const races = pgTable(
     cancelReason: text("cancel_reason", { enum: ["PREPARATION_FAILED", "PREPARATION_TIMEOUT"] }),
   },
   (t) => [
+    uniqueIndex("races_detail_state_unique").on(t.id, t.compacted),
+    index("races_retention_idx").on(t.roundNumber).where(sql`not ${t.compacted}`),
+    index("races_replay_dir_idx").on(sql`split_part(${t.replayUrl}, '/', -2)`),
+    index("races_falls_dir_idx").on(sql`split_part(${t.fallsUrl}, '/', -2)`),
+    check("races_detail_check", sql`
+      case when ${t.compacted} then
+        ${t.status} in ('FINISHED', 'CANCELLED') and ${t.preparedResult} is null
+        and ${t.strongCollisions} is null and ${t.announcerPlan} is null
+        and (${t.status} = 'FINISHED') = (${t.archivedEndTick} is not null)
+        and (${t.archivedEndTick} is null or ${t.archivedEndTick} between 1 and
+          case when ${t.trackConfig}->>'version' = '3' then 10800 else 5400 end)
+      else ${t.archivedEndTick} is null end
+    `),
     index("races_all_out_idx").on(t.id, t.finishedAt).where(sql`${t.resultReason} = 'ALL_OUT'`),
     uniqueIndex("races_one_active").on(sql`(1)`).where(sql`${t.status} in ('BETTING', 'LOCKED', 'RACING')`),
     check("races_round_check", sql`
@@ -319,7 +333,7 @@ export const races = pgTable(
         end
         and ${t.raceEndsAt} > ${t.raceStartsAt} and ${t.raceEndsAt} <= ${t.raceStartsAt} +
           case when ${t.trackConfig}->>'version' = '3' then interval '120 seconds' else interval '70 seconds' end
-        and ${t.replayUrl} is not null and ${t.fallsUrl} is not null and ${t.preparedResult} is not null
+        and ${t.replayUrl} is not null and ${t.fallsUrl} is not null and (${t.compacted} or ${t.preparedResult} is not null)
       end
     `),
     check("races_outcome_check", sql`
@@ -329,7 +343,7 @@ export const races = pgTable(
       and (${t.resultReason} is null or (
         ${t.resultReason} = 'ALL_OUT' and ${t.status} = 'FINISHED' and ${t.resultRule} = 'VOID_ALL_OUT'
       ))
-      and case when ${t.status} = 'FINISHED' and ${t.resultRule} = 'VOID_ALL_OUT' then
+      and case when not ${t.compacted} and ${t.status} = 'FINISHED' and ${t.resultRule} = 'VOID_ALL_OUT' then
         coalesce(jsonb_array_length(${t.preparedResult}->'racerIds') >= 2
           and (${t.resultReason} is not null) = (jsonb_array_length(${t.preparedResult}->'eliminations')
             = jsonb_array_length(${t.preparedResult}->'racerIds')), false)
@@ -366,7 +380,7 @@ export const racePreparations = pgTable("race_preparations", {
 ]);
 
 type RacerRow = typeof racers.$inferSelect;
-type EntrySnapshot = {
+export type EntrySnapshot = {
   [Key in "name" | "archetype" | "glbUrl" | "thumbnailUrl" | "tags" | "mass" | "friction" |
     "restitution" | "rollingScore" | "stabilityScore"]: NonNullable<RacerRow[Key]>;
 };
@@ -378,8 +392,9 @@ export const raceEntries = pgTable(
     raceId: uuid("race_id").notNull().references(() => races.id),
     racerId: text("racer_id").notNull().references(() => racers.id),
     laneIndex: integer("lane_index").notNull(),
-    snapshot: jsonb("snapshot").$type<EntrySnapshot>().notNull(),
-    colliderData: jsonb("collider_data").$type<NonNullable<RacerRow["colliderData"]>>().notNull(),
+    snapshot: jsonb("snapshot").$type<EntrySnapshot | Pick<EntrySnapshot, "name">>().notNull(),
+    compacted: boolean("compacted").default(false).notNull(),
+    colliderData: jsonb("collider_data").$type<NonNullable<RacerRow["colliderData"]>>(),
     seedPool: integer("seed_pool").default(0).notNull(),
     userBetPool: integer("user_bet_pool").default(0).notNull(),
     finalRank: integer("final_rank"),
@@ -387,6 +402,18 @@ export const raceEntries = pgTable(
     eliminatedAtMs: integer("eliminated_at_ms"),
   },
   (t) => [
+    // The migration makes this FK deferrable only for the atomic retention transaction.
+    foreignKey({
+      name: "race_entries_detail_fk",
+      columns: [t.raceId, t.compacted],
+      foreignColumns: [races.id, races.compacted],
+    }),
+    check("race_entries_detail_check", sql`
+      ${t.compacted} = (${t.colliderData} is null)
+      and (not ${t.compacted} or coalesce(
+        jsonb_typeof(${t.snapshot}->'name') = 'string' and length(${t.snapshot}->>'name') > 0
+        and ${t.snapshot} - 'name' = '{}'::jsonb, false))
+    `),
     uniqueIndex("race_entries_race_id_unique").on(t.raceId, t.id),
     uniqueIndex("race_entries_racer_unique").on(t.raceId, t.racerId),
     uniqueIndex("race_entries_lane_unique").on(t.raceId, t.laneIndex),
@@ -483,6 +510,7 @@ export const achievementActivity = pgTable(
   (t) => [
     uniqueIndex("achievement_activity_source_unique").on(t.userId, t.kind, t.sourceId),
     index("achievement_activity_view_idx").on(t.sourceId, t.userId).where(sql`${t.kind} = 'view'`),
+    index("achievement_activity_pending_source_idx").on(t.sourceId).where(sql`${t.processedAt} is null`),
     index("achievement_activity_pending_idx").on(t.userId, t.id).where(sql`${t.processedAt} is null`),
     check("achievement_activity_state_check", sql`
       (${t.processedAt} is null) = (${t.payload} is not null)
@@ -590,6 +618,7 @@ export const achievementReaction = pgTable(
     index("achievement_reaction_free_idx").on(t.acceptedAt, t.userId).where(sql`not ${t.golden}`),
     index("achievement_reaction_broadcast_idx").on(t.broadcastAt, t.userId).where(sql`${t.golden} and ${t.broadcastAt} is not null`),
     index("achievement_reaction_cooldown_idx").on(t.userId, t.acceptedAt),
+    index("achievement_reaction_race_idx").on(t.raceId),
     index("achievement_reaction_pending_idx").on(t.raceId, t.userId).where(sql`${t.processedAt} is null`),
     check("achievement_reaction_check", sql`${t.kind} in ('cheer', 'boo') and ${t.viewingMs} between 0 and 120000`),
   ],
@@ -833,5 +862,39 @@ export const runtimeSignal = pgTable("runtime_signal", {
   check("runtime_signal_check", sql`
     ${t.role} in ('web','runner') and ${t.generation} >= 0 and length(${t.version}) between 1 and 128
     and ${t.startedAt} <= ${t.seenAt} and ${t.readyAt} between ${t.startedAt} and ${t.seenAt}
+  `),
+]);
+
+export type RaceRetentionMetrics = {
+  databaseBytes: number;
+  raceBytes: number;
+  eligible: number;
+  protected: Record<"latest" | "active" | "recent" | "unsettled" | "activity" | "reaction" | "allOut" | "invalid", number>;
+  achievementPending: number;
+  achievementRecent: number;
+  achievementEvidence: number;
+  achievementEligible: number;
+};
+
+export type ReplayRetentionMetrics = {
+  bytes: number;
+  eligible: number;
+  protected: Record<"reference" | "recent" | "unsafe", number>;
+};
+
+// One current snapshot per job. A failed attempt never replaces a previous measurement with zero.
+export const retentionStatus = pgTable("retention_status", {
+  job: text("job", { enum: ["races", "replays"] }).primaryKey(),
+  attemptedAt: raceTime("attempted_at").notNull(),
+  succeededAt: raceTime("succeeded_at"),
+  failedAt: raceTime("failed_at"),
+  processed: integer("processed").notNull(),
+  failures: integer("failures").notNull(),
+  measuredAt: raceTime("measured_at"),
+  metrics: jsonb("metrics").$type<RaceRetentionMetrics | ReplayRetentionMetrics>(),
+}, t => [
+  check("retention_status_check", sql`
+    ${t.job} in ('races', 'replays') and ${t.processed} >= 0 and ${t.failures} >= 0
+    and (${t.measuredAt} is null) = (${t.metrics} is null)
   `),
 ]);

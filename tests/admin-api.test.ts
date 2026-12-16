@@ -9,9 +9,10 @@ import { GET as achievements, POST as change } from "../src/app/api/admin/achiev
 import { GET as logs } from "../src/app/api/admin/logs/route";
 import { GET as overview } from "../src/app/api/admin/overview/route";
 import { GET as points, POST as adjust } from "../src/app/api/admin/points/route";
+import { GET as retention } from "../src/app/api/admin/retention/route";
 import { GET as users } from "../src/app/api/admin/users/route";
 import { GET as wallet } from "../src/app/api/wallet/route";
-import type { AdminAchievements, AdminAchievementReceipt, AdminLogs, AdminOverview, AdminPointReceipt, AdminPoints } from "../src/entities/admin/types";
+import type { AdminAchievements, AdminAchievementReceipt, AdminLogs, AdminOverview, AdminPointReceipt, AdminPoints, AdminRetention } from "../src/entities/admin/types";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { audienceLogin } from "../src/app/api/races/events/observer";
 import { raceFeed } from "../src/features/race-lifecycle/current.server";
@@ -28,7 +29,7 @@ if (!url || !["postgres:", "postgresql:"].includes(url.protocol) ||
 const oracle = new Client({ connectionString: url.href });
 const origin = "http://localhost:3000";
 const adminEmail = "private-email@example.invalid";
-const routes = { achievements, logs, overview, points, users };
+const routes = { achievements, logs, overview, points, retention, users };
 const markers = ["private-", "@example.invalid", "192.0.2.123"];
 let admin: Headers, ordinary: Headers;
 
@@ -138,6 +139,39 @@ test("게스트·일반·동일 세션의 목록 제외와 DB 권한 회수 시 
   }
   await get("users");
   assert.deepEqual(await memberState(), { points: 173, ledger: 1, actions: 0 });
+});
+
+test("저장량은 미측정과 실패·이전 집계를 구별하고 허용한 숫자만 읽는다", async () => {
+  assert.deepEqual(await get("retention"), { races: null, replays: null });
+  await get("retention", "delete=1", admin, 400);
+  const metrics = { bytes: 4294967297, eligible: 0, protected: { recent: 2, reference: 1, unsafe: 3 } };
+  const { rows: [row] } = await oracle.query(`insert into retention_status
+    (job,attempted_at,succeeded_at,failed_at,processed,failures,measured_at,metrics) values
+    ('replays',now(),now()-interval '1 day',now(),2,1,now()-interval '1 day',$1),
+    ('races',now(),null,now(),0,1,null,null) returning attempted_at,measured_at`,
+  [{ ...metrics, path: "private-path", protected: { ...metrics.protected, raw: "private-body" } }]);
+  const state = async () => (await oracle.query(`
+    select (select array_agg(xmin order by job) from retention_status) jobs,
+      (select array_agg(xmin order by id) from session) sessions,
+      (select array_agg(xmin order by id) from "user") users,
+      (select count(*) from operation_event) events,
+      (select count(*) from admin_action) actions`)).rows;
+  const before = await state();
+  const attemptedAt = row.attempted_at.toISOString();
+  const measuredAt = row.measured_at.toISOString();
+  const expected: AdminRetention = {
+    races: { attemptedAt, succeededAt: null, failedAt: attemptedAt, failures: 1, processed: 0, measurement: null },
+    replays: {
+      attemptedAt, succeededAt: measuredAt, failedAt: attemptedAt, failures: 1, processed: 2,
+      measurement: { measuredAt, stale: true, metrics },
+    },
+  };
+  assert.deepEqual(await get("retention"), expected);
+  assert.deepEqual(await get("retention"), expected);
+  assert.deepEqual(await state(), before);
+  await oracle.query(`update retention_status set metrics=metrics - 'bytes' where job='replays'`);
+  assert.deepEqual(await get("retention", "", admin, 503), { code: "ADMIN_UNAVAILABLE" });
+  await oracle.query("delete from retention_status");
 });
 
 test("닉네임·고유 ID로 같은 대상과 실제 잔액을 조회하고 원문·세션·내부 오류를 제외한다", async t => {

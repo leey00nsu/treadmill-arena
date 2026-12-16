@@ -1,6 +1,6 @@
 import { announcerLines as lines, racerCalls, type AnnouncerClip } from "../../shared/announcer/catalog";
 import { ANNOUNCER_VERSION, announcementPriority, appendThree, matchesGroupSize, type AnnouncerCue, type AnnouncerSchedule } from "../../shared/announcer/planner";
-import type { raceEntries, races } from "../../shared/db/schema";
+import type { EntrySnapshot, raceEntries, races } from "../../shared/db/schema";
 import type { Elimination } from "../../shared/replay/result";
 import { raceTiming } from "../../shared/replay/timing";
 import { overtimeRate, type TrackSettings } from "../../shared/replay/track";
@@ -8,8 +8,8 @@ import type { publicRuntime } from "./runtime";
 import { DISPLAY_MS } from "./transition";
 
 type Entry = Pick<typeof raceEntries.$inferSelect,
-  "racerId" | "userBetPool" | "laneIndex" | "snapshot" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
->;
+  "racerId" | "userBetPool" | "laneIndex" | "finalRank" | "eliminatedAtTick" | "eliminatedAtMs"
+> & { snapshot: EntrySnapshot };
 
 export type CurrentRace = Pick<typeof races.$inferSelect,
   "id" | "totalBetPool" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
@@ -7,11 +10,13 @@ import { changeAdminAchievement } from "../src/entities/achievements/admin.serve
 import { processPendingAchievements, recordAchievementActivity } from "../src/entities/achievements/store.server";
 import { adjustAdminPoints } from "../src/entities/wallet/admin.server";
 import { adminQuery } from "../src/entities/admin/query";
-import { LedgerChanged, readAdminLogs, readAdminPoints } from "../src/entities/admin/store.server";
+import { LedgerChanged, readAdminLogs, readAdminPoints, readAdminRetention } from "../src/entities/admin/store.server";
 import type { AdminCategory, AdminLog, AdminPointRequest } from "../src/entities/admin/types";
 import * as schema from "../src/shared/db/schema";
 import { saveNickname } from "../src/entities/player-profile/store";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
+import { measureRaces, recordRetention } from "../src/features/race-lifecycle/data-retention";
+import { pruneReplayVolume, replayReferences } from "../src/features/race-lifecycle/replay-retention";
 import { createRaceStore } from "../src/features/race-lifecycle/store";
 import { configureAuth } from "../src/shared/auth/server";
 import { createDatabaseConnection } from "../src/shared/db/connection";
@@ -39,6 +44,54 @@ before(async () => {
   await oracle.query("set lock_timeout = '5s'");
 });
 after(async () => { await Promise.all([app.close(), oracle.end()]); });
+
+test("관리자 집계는 실행기 측정 시점의 DB·파일 크기와 건수를 쓰기 없이 반환한다", async t => {
+  const root = await mkdtemp(join(tmpdir(), "admin-replays-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const old = join(root, randomUUID()), recent = join(root, randomUUID());
+  await mkdir(old);
+  await mkdir(recent);
+  const replay = join(old, "replay.gz"), falls = join(recent, "falls.json");
+  await writeFile(replay, Buffer.alloc(2345));
+  await writeFile(falls, '{"falls":[]}');
+  for (const path of [replay, old]) await utimes(path, 0, 0);
+  const bytes = (await stat(replay)).size + (await stat(falls)).size;
+
+  await fixture(async db => {
+    await db.insert(racers).values(getBaseRacerSeedRows());
+    await oracle.query(`with rounds as (
+      insert into races(status,track_condition,track_config,seed,created_at,betting_ends_at,cancelled_at,cancel_reason)
+      select 'CANCELLED','STANDARD','{"preset":"STANDARD"}',0,at-interval '60 seconds',at,at,'PREPARATION_FAILED'
+      from (values (now()-interval '9 days'),(now()-interval '1 day'),(now())) as times(at)
+      order by at returning id
+    ) insert into race_entries(race_id,racer_id,lane_index,snapshot,collider_data)
+      select rounds.id,team.id,team.lane,'{"name":"archived"}','{}' from rounds cross join
+        (select id,row_number() over(order by id)-1 as lane from racers order by id limit 8) team`);
+    const signal = new AbortController().signal;
+    const races = await measureRaces(db);
+    const { rows: [sizes] } = await oracle.query(`select pg_database_size(current_database())::float8 as "databaseBytes",
+      (pg_total_relation_size('races') + pg_total_relation_size('race_entries'))::float8 as "raceBytes"`);
+    const replays = await pruneReplayVolume(root, ids => replayReferences(oracle, ids), signal);
+    await recordRetention(db, "local", signal, "races", 0, 0, races);
+    await recordRetention(db, "local", signal, "replays", 1, 0, replays);
+    const writes = async () => (await oracle.query(`
+      select relid,n_tup_ins,n_tup_upd,n_tup_del from pg_stat_xact_user_tables order by relid`)).rows;
+    const before = await writes();
+    const result = await readAdminRetention(db);
+    assert.deepEqual(result.races?.measurement?.metrics, {
+      ...sizes, eligible: 1, achievementEligible: 0, achievementRecent: 0, achievementPending: 0, achievementEvidence: 0,
+      protected: { latest: 1, recent: 1, active: 0, unsettled: 0, activity: 0, reaction: 0, allOut: 0, invalid: 0 },
+    });
+    assert.deepEqual(result.replays?.measurement?.metrics, {
+      bytes, eligible: 1, protected: { reference: 0, recent: 1, unsafe: 0 },
+    });
+    assert.equal(result.replays?.processed, 1);
+    assert.equal(result.replays?.measurement?.stale, false);
+    assert.deepEqual(await writes(), before);
+    assert.equal(await readFile(falls, "utf8"), '{"falls":[]}');
+    t.diagnostic(JSON.stringify({ ...sizes, replayBytes: bytes }));
+  });
+});
 
 test("세션 발급과 직접 닉네임 변경만 한 번 기록하고 갱신·방문·실패와 비공개 필드를 제외한다", async () => {
   const { internalAdapter: auth } = await configureAuth(app.db, {
@@ -119,7 +172,7 @@ test("경기 마감과 출발은 예약 시각과 분리하고 재시도 시 최
     select betting_ends_at, betting_closed_at, race_starts_at, started_at from races where id=$1`, [first.raceId])).rows[0];
   const expected = {
     betting_ends_at: new Date(start + 60000), betting_closed_at: new Date(start + 60500),
-    race_starts_at: new Date(start + 64500), started_at: null,
+    race_starts_at: new Date(start + 64000), started_at: null,
   };
   assert.deepEqual(await times(), expected);
   now = start + 65000;
@@ -211,7 +264,7 @@ function query(view: "logs" | "points", filter: string, asOf = clock) {
 }
 
 // The reader opens nested savepoints. Roll back the entire fixture even on success.
-async function fixture(run: (db: Parameters<typeof readAdminLogs>[0]) => Promise<void>) {
+async function fixture(run: (db: Parameters<Parameters<typeof app.db.transaction>[0]>[0]) => Promise<void>) {
   const done = new Error("rollback fixture");
   try {
     await drizzle(oracle, { schema }).transaction(async tx => {

@@ -1,3 +1,5 @@
+import type { RaceRetentionMetrics, ReplayRetentionMetrics } from "@/shared/db/schema";
+
 // Browser-safe response contracts. Instants are UTC, calendar dates are Korean local dates.
 export const adminCategories = ["race", "user", "points", "achievement", "usage", "system"] as const;
 export type AdminCategory = typeof adminCategories[number];
@@ -29,6 +31,18 @@ export type AdminOverview = {
   viewerCount: number;
   seatCount: number;
   seatCapacity: number;
+};
+type RetentionJob<T> = {
+  attemptedAt: string;
+  succeededAt: string | null;
+  failedAt: string | null;
+  processed: number;
+  failures: number;
+  measurement: { measuredAt: string; stale: boolean; metrics: T } | null;
+};
+export type AdminRetention = {
+  races: RetentionJob<RaceRetentionMetrics> | null;
+  replays: RetentionJob<ReplayRetentionMetrics> | null;
 };
 export type AdminUser = { userId: string; nickname: string | null; points: number };
 export type AdminUsers = { items: AdminUser[]; hasMore: boolean };

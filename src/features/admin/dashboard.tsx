@@ -8,6 +8,7 @@ import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { AdminAccess, kst, useRead } from "./client";
 import { History } from "./history";
 import { MemberTools } from "./member-tools";
+import { Retention } from "./retention";
 import styles from "./dashboard.module.css";
 
 const phases = {
@@ -73,6 +74,7 @@ export function AdminDashboard({ scope }: { scope: string }) {
     <main className={theme.theme + " " + styles.page}>
       <div className={styles.layout}>
         <Overview />
+        <Retention />
         <History view="points" version={version} />
         <History view="logs" version={version} />
         <MemberTools onSaved={() => setVersion(v => v + 1)} />

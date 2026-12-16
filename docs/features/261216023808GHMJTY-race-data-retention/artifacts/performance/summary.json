@@ -1,0 +1,318 @@
+{
+  "reads": {
+    "seed-before": {
+      "scan": [
+        "Result",
+        "Seq Scan"
+      ],
+      "ms": {
+        "min": 3.385,
+        "median": 4.9575,
+        "p95": 5.828,
+        "max": 6.179
+      },
+      "hits": {
+        "min": 1201,
+        "median": 1201,
+        "p95": 1201,
+        "max": 1201
+      },
+      "read": {
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "blocks": {
+        "min": 1201,
+        "median": 1201,
+        "p95": 1201,
+        "max": 1201
+      }
+    },
+    "indexed-after": {
+      "scan": [
+        "Result",
+        "Bitmap Heap Scan"
+      ],
+      "ms": {
+        "min": 0.514,
+        "median": 0.564,
+        "p95": 0.737,
+        "max": 0.798
+      },
+      "hits": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      },
+      "read": {
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "blocks": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      }
+    },
+    "seed-after": {
+      "scan": [
+        "Result",
+        "Bitmap Heap Scan"
+      ],
+      "ms": {
+        "min": 0.505,
+        "median": 0.533,
+        "p95": 0.601,
+        "max": 0.621
+      },
+      "hits": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      },
+      "read": {
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "blocks": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      }
+    },
+    "compact-after": {
+      "scan": [
+        "Result",
+        "Bitmap Heap Scan"
+      ],
+      "ms": {
+        "min": 0.521,
+        "median": 0.5945,
+        "p95": 0.781,
+        "max": 0.908
+      },
+      "hits": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      },
+      "read": {
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "blocks": {
+        "min": 164,
+        "median": 164,
+        "p95": 164,
+        "max": 164
+      }
+    },
+    "long-before": {
+      "scan": [
+        "Result",
+        "Seq Scan"
+      ],
+      "ms": {
+        "min": 35.601,
+        "median": 41.1245,
+        "p95": 51.741,
+        "max": 60.495
+      },
+      "hits": {
+        "min": 384,
+        "median": 688,
+        "p95": 960,
+        "max": 992
+      },
+      "read": {
+        "min": 10209,
+        "median": 10513,
+        "p95": 10785,
+        "max": 10817
+      },
+      "blocks": {
+        "min": 11201,
+        "median": 11201,
+        "p95": 11201,
+        "max": 11201
+      }
+    },
+    "long-after": {
+      "scan": [
+        "Result",
+        "Bitmap Heap Scan"
+      ],
+      "ms": {
+        "min": 0.58,
+        "median": 0.613,
+        "p95": 0.761,
+        "max": 0.854
+      },
+      "hits": {
+        "min": 230,
+        "median": 230,
+        "p95": 230,
+        "max": 230
+      },
+      "read": {
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "blocks": {
+        "min": 230,
+        "median": 230,
+        "p95": 230,
+        "max": 230
+      }
+    }
+  },
+  "workload": {
+    "before": {
+      "errors": 0,
+      "writes": 0,
+      "outcome": [
+        {
+          "n": 20,
+          "expected": 20,
+          "credits": 20,
+          "balance": 6000
+        }
+      ],
+      "startMs": {
+        "min": 1.691,
+        "median": 2.1925,
+        "p95": 4.519,
+        "max": 10.771
+      },
+      "finishMs": {
+        "min": 5.899,
+        "median": 7.8475,
+        "p95": 14.67,
+        "max": 24.166
+      },
+      "settleMs": {
+        "min": 6.588,
+        "median": 8.809,
+        "p95": 17.519,
+        "max": 18.652
+      }
+    },
+    "after": {
+      "errors": 0,
+      "writes": 200,
+      "outcome": [
+        {
+          "n": 20,
+          "expected": 20,
+          "credits": 20,
+          "balance": 6000
+        }
+      ],
+      "startMs": {
+        "min": 2.288,
+        "median": 4.262,
+        "p95": 5.935,
+        "max": 10.136
+      },
+      "finishMs": {
+        "min": 7.318,
+        "median": 10.71,
+        "p95": 16.001,
+        "max": 29.964
+      },
+      "settleMs": {
+        "min": 9.637,
+        "median": 13.5845,
+        "p95": 15.985,
+        "max": 17.234
+      }
+    }
+  },
+  "storage": {
+    "baseline": {
+      "row_bytes": 370629621,
+      "heap": 108150784,
+      "indexes": 19841024,
+      "toast_incl_index": 294551552,
+      "total": 422608896
+    },
+    "afterMigration": {
+      "row_bytes": 370723621,
+      "heap": 108150784,
+      "indexes": 21725184,
+      "toast_incl_index": 294567936,
+      "total": 424525824
+    },
+    "regenerated": {
+      "row_bytes": 370723621,
+      "heap": 108158976,
+      "indexes": 21725184,
+      "toast_incl_index": 294551552,
+      "total": 424501248
+    },
+    "afterUpdates": {
+      "row_bytes": 190607740,
+      "heap": 108437504,
+      "indexes": 28303360,
+      "toast_incl_index": 294617088,
+      "total": 431439872
+    },
+    "reconstructed": {
+      "row_bytes": 190239257,
+      "heap": 62300160,
+      "indexes": 21610496,
+      "toast_incl_index": 144392192,
+      "total": 228376576
+    },
+    "compactOnly": {
+      "row_bytes": 8952117,
+      "heap": 9666560,
+      "indexes": 11124736,
+      "toast_incl_index": 16384,
+      "total": 20873216
+    },
+    "detailedOnly": {
+      "row_bytes": 181287140,
+      "heap": 52641792,
+      "indexes": 10690560,
+      "toast_incl_index": 144392192,
+      "total": 207798272
+    }
+  },
+  "reductionPct": {
+    "rows": 48.571908665659514,
+    "rebuilt": 45.96030084515779,
+    "lookup100kMedian": 98.509404369658,
+    "lookup100kBlocks": 97.94661190965093
+  },
+  "projectionGiB": {
+    "baseline": 10.056101989746093,
+    "retained": 1.1487405814376532
+  },
+  "overhead": {
+    "batch": {
+      "processed": 5100,
+      "failures": 0,
+      "cursor": 5100,
+      "ms": 47221.301416999995
+    },
+    "wal": 270600720,
+    "walPerRace": 53058.964705882354,
+    "previewMs": 2195.624958
+  }
+}

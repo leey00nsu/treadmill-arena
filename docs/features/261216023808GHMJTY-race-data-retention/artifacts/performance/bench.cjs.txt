@@ -1,0 +1,164 @@
+const load=require('module').createRequire(process.cwd()+'/package.json')
+const {Pool}=load('pg'), {drizzle}=load('drizzle-orm/node-postgres')
+const schema=load('./out/race/shared/db/schema.js')
+const race=name=>load('./out/race/features/race-lifecycle/'+name+'.js')
+const {viewingMsAtTick}=load('./out/race/shared/replay/timing.js')
+const {getTrackSettings}=load('./out/race/shared/replay/track.js')
+const {planBetting,planRace,planResult}=load('./out/race/shared/announcer/planner.js')
+const assert=require('node:assert/strict')
+const [mode,phase]=process.argv.slice(2)
+const connectionString=process.env.DATABASE_URL
+assert.match(connectionString,/^postgresql:\/\/postgres:fixture@127\.0\.0\.1:56791\/(arena|baseline|refs|finalsample|concurrent|reconstructed)$/)
+const pool=new Pool({connectionString}), db=drizzle(pool,{schema})
+const q=async(...args)=>(await pool.query(...args)).rows
+const output={mode,phase,time:new Date(),node:process.version,os:[process.platform,process.arch,require('os').release()]}
+const file=__dirname+'/'+mode+'-'+phase+'.json'
+const save=()=>require('fs').writeFileSync(file,JSON.stringify(output,null,1)+'\n')
+const id=n=>'00000042-0000-4000-8000-'+String(n).padStart(12,'0')
+async function seed(){
+ const entrants=load('./out/race/entities/racer/base-racers.js').getBaseRacerSeedRows()
+ const {runRace}=load('./out/race/features/race-simulation/server.js')
+ const anchor=Date.parse('2026-12-15T00:00:00Z')
+ output.templates=[]
+ const templates=[]
+ for(const [i,track] of ['STANDARD','STEEP_INCLINE','HIGH_SPEED','BRAWL','SLIPPERY'].entries()){
+  const config=getTrackSettings(track,'current'), team=entrants.slice(0,track==='BRAWL'?10:8)
+  const {result}=await runRace({seed:42,track,trackConfig:config,entrants:team})
+  const {strongCollisions,impactTicks}=race('publication').prepareFalls(result)
+  delete result.collisions
+  const duration=viewingMsAtTick(result.endTick,result.overtimePlaybackRate)
+  const starts=anchor-duration
+  const plan=planResult(planRace(planBetting({raceId:'00000042-0000-4000-8000-'+String(i+1).padStart(12),opensAt:starts-64000,bettingEndsAt:starts-4000}),{publishedAt:starts-4000,fixedStart:true,raceStartsAt:starts,endTick:result.endTick,overtimePlaybackRate:result.overtimePlaybackRate,racerCount:team.length,eliminations:result.eliminations,impactTicks}),{raceEndsAt:anchor,winnerRacerId:result.rankings[0].racerId})
+  const entries=team.map(({id,name,archetype,glbUrl,thumbnailUrl,mass,friction,restitution,rollingScore,stabilityScore,tags,colliderData},lane)=>{
+   const {rank,eliminatedAtTick:tick}=result.rankings.find(r=>r.racerId===id)
+   return {lane,id,rank,tick,ms:tick===null?null:viewingMsAtTick(tick,result.overtimePlaybackRate),colliderData,snapshot:{name,archetype,glbUrl,thumbnailUrl,mass,friction,restitution,rollingScore,stabilityScore,tags}}
+  })
+  templates.push({track,config,result,plan,strongCollisions,duration,entries})
+  output.templates.push([track,team.length,result.endTick,duration])
+ }
+ const origin=phase==="after"?new Date(require("./seed-before.json").origin):(await q("select date_trunc('milliseconds',now()) as t"))[0].t
+ output.origin=origin
+ await q(`with fixture as materialized (select (k-1)::int as idx,f from jsonb_array_elements($1::jsonb) with ordinality as a(f,k)),
+  series as (select g,('00000042-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid as rid,
+  $2::timestamptz-round((10000-g)*86400000.0/700)*interval '1 ms' as ending, f from generate_series(1,10000) g join fixture on idx=(g-1)%5),
+  times as (select *,ending-(f->>'duration')::int*interval '1 ms' as start from series)
+  insert into races(id,round_number,status,track_condition,track_config,seed,created_at,betting_ends_at,betting_closed_at,private_preparation,fixed_start,attempt,attempt_expires_at,published_at,race_starts_at,started_at,race_ends_at,finished_at,replay_url,falls_url,prepared_result,result_rule,winner_racer_id,announcer_plan,strong_collisions)
+  select rid,g,'FINISHED',f->>'track',f->'config',42,start-interval '64 s',start-interval '4 s',start-interval '4 s',true,true,1,start-interval '2 s',start-interval '4 s',start,start,ending,ending,'/api/replays/'||rid||'/replay.gz','/api/replays/'||rid||'/falls.json',f->'result','VOID_ALL_OUT',f#>>'{result,rankings,0,racerId}',jsonb_set(f->'plan','{raceId}',to_jsonb(rid)),f->'strongCollisions' from times order by g`,[JSON.stringify(templates),origin])
+ await q(`with fixture as materialized (select (k-1)::int as idx,e from jsonb_array_elements($1::jsonb) with ordinality a(f,k), lateral jsonb_array_elements(f->'entries') e)
+ insert into race_entries(id,race_id,racer_id,lane_index,snapshot,collider_data,final_rank,eliminated_at_tick,eliminated_at_ms)
+ select md5(g||':'||(e->>'lane'))::uuid,('00000042-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid,e->>'id',(e->>'lane')::int,e->'snapshot',e->'colliderData',(e->>'rank')::int,(e->>'tick')::int,(e->>'ms')::int from generate_series(1,10000) g join fixture on idx=(g-1)%5 order by g,(e->>'lane')::int`,[JSON.stringify(templates)])
+ await q("select setval('races_round_number_seq',10000)")
+ await q("analyze races; analyze race_entries")
+}
+async function storage(prefix='public'){
+ const values={}
+ for(const name of ['races','race_entries']){
+  const table=prefix+'.'+name
+  values[name]=(await q(`select count(*)::int rows,sum(pg_column_size(t))::float8 row_bytes,
+    pg_relation_size('${table}')::float8 heap,pg_indexes_size('${table}')::float8 indexes,
+    (select pg_total_relation_size(reltoastrelid)::float8 from pg_class where oid='${table}'::regclass) toast_incl_index,
+    pg_total_relation_size('${table}')::float8 total from ${table} t`))[0]
+ }
+ return values
+}
+async function refs(){
+ const ids=Array.from({length:64},(_,i)=>id(1+i*149+(i%2)*200000))
+ let query
+ await race('replay-retention').replayReferences({query:(s,p)=>{query=s;return pool.query(s,p)}},ids)
+ output.sql=query.trim()
+ output.refs=[]
+ await q("analyze races")
+ for(let i=-3;i<20;i++){
+  const doc=(await q('EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) '+query,[ids]))[0]['QUERY PLAN'][0]
+  if(i<0)continue
+  const plan=doc.Plan
+  if(!i)output.plan=plan
+  assert.equal(plan['Actual Rows'],32)
+  output.refs.push([doc['Execution Time'],plan['Shared Hit Blocks'],plan['Shared Read Blocks']])
+ }
+}
+async function main(){
+ output.pg=await q("select version(),current_setting('shared_buffers') buffers,current_setting('fsync') fsync,current_database() db")
+ if(mode==='seed')await seed()
+ if(mode==='long'){
+  if(phase==='before'){
+   // Extra history only for the URL scan, full race rows, no extra entry rows.
+   await q(`insert into races(id,round_number,status,track_condition,track_config,seed,created_at,betting_ends_at,betting_closed_at,private_preparation,fixed_start,attempt,attempt_expires_at,published_at,race_starts_at,started_at,race_ends_at,finished_at,replay_url,falls_url,prepared_result,result_rule,winner_racer_id,announcer_plan,strong_collisions)
+   select rid,g,status,track_condition,track_config,seed,created_at,betting_ends_at,betting_closed_at,private_preparation,fixed_start,attempt,attempt_expires_at,published_at,race_starts_at,started_at,race_ends_at,finished_at,'/api/replays/'||rid||'/replay.gz','/api/replays/'||rid||'/falls.json',prepared_result,result_rule,winner_racer_id,announcer_plan,strong_collisions from generate_series(10001,100000) g join races on round_number=(g-1)%5+1 cross join lateral (select ('00000042-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid rid) v`)
+  }
+  output.n=await q("select count(*) from races")
+ }
+ if(mode==='load')return loadTest()
+ if(mode==='compact')await compact()
+ if(mode==='rebuild')await rebuild()
+ output.storage=await storage()
+ if(mode!=='rebuild')await refs()
+}
+main().then(save).catch(e=>{console.error(e.message,e.stack.slice(0,700));process.exitCode=1}).finally(()=>pool.end())
+async function loadTest(){
+ const {settlePending}=load('./out/race/entities/betting/settlement.js')
+ let now
+ const store=race('store').createRaceStore(db,{now:()=>now,draw:()=>0},'local')
+ await q(`insert into "user"(id,name,email,reserved_payout) values('fixture','fixture','fixture@example.invalid',6000)`)
+ const worker=new Pool({connectionString,max:1,statement_timeout:2000,lock_timeout:40})
+ const task=drizzle(worker,{schema})
+ const timed=async f=>{const t=performance.now();await f();return +(performance.now()-t).toFixed(3)}
+ output.errors=0;output.writes=0;output.timings=[]
+ try{
+  for(let i=0;i<20;i++){
+   const [r]=await q(`insert into races(status,track_condition,track_config,seed,created_at,betting_ends_at,betting_closed_at,private_preparation,fixed_start,attempt,attempt_expires_at,published_at,race_starts_at,race_ends_at,replay_url,falls_url,prepared_result,result_rule,strong_collisions,total_bet_pool)
+    select 'LOCKED',track_condition,track_config,seed,created_at,betting_ends_at,betting_closed_at,private_preparation,fixed_start,attempt,attempt_expires_at,published_at,race_starts_at,race_ends_at,replay_url,falls_url,prepared_result,result_rule,strong_collisions,100 from races where round_number=9996
+    returning id,race_starts_at,race_ends_at,betting_ends_at`)
+   await q(`insert into race_entries(race_id,racer_id,lane_index,snapshot,collider_data,user_bet_pool)
+    select $1,racer_id,lane_index,snapshot,collider_data,case when final_rank=1 then 100 else 0 end from race_entries where race_id=$2`,[r.id,id(9996)])
+   await q(`insert into bets(user_id,race_id,entry_id,amount) select 'fixture',race_id,id,100 from race_entries where race_id=$1 and user_bet_pool=100`,[r.id])
+   const concurrent=phase==='after'?race('data-retention').compactBatch(task,'local',new AbortController().signal,i*10).catch(()=>{output.errors++}):null
+   now=+r.race_starts_at
+   assert.equal(now-r.betting_ends_at,4000)
+   const start=await timed(store.advance)
+   now=+r.race_ends_at
+   const finish=await timed(store.advance)
+   const settlement=await timed(async()=>{output.errors+=await settlePending(db)})
+   const result=await concurrent
+   output.writes+=result?.processed??0
+   output.errors+=result?.failures??0
+   output.timings.push([start,finish,settlement])
+  }
+  output.outcome=await q(`select count(*)::int n,count(*) filter(where started_at=betting_ends_at+interval '4 s' and finished_at=race_ends_at and b.status='WON' and b.payout=300)::int expected,(select count(*)::int from point_ledger where type='PAYOUT') credits,(select points from "user" where id='fixture') balance from bets b join races r on r.id=b.race_id`)
+  assert.deepEqual(output.outcome,[{n:20,expected:20,credits:20,balance:6000}])
+ }finally{await worker.end()}
+}
+async function compact(){
+ const {compactBatch,measureRaces}=race('data-retention')
+ const sig=new AbortController().signal
+ const start=performance.now()
+ output.preview=await measureRaces(db)
+ output.previewMs=performance.now()-start
+ const [{lsn}]=await q('select pg_current_wal_insert_lsn() lsn')
+ let cursor=0,processed=0,failures=0
+ const t=performance.now()
+ // Exactly 510 x 10 oldest races to keep the same cohort even after wall clock drift.
+ for(let i=0;i<510;i++){
+  const batch=await compactBatch(db,'local',sig,cursor)
+  cursor=batch.cursor
+  processed+=batch.processed
+  failures+=batch.failures
+  if(batch.failures)throw Error('compaction failure at '+cursor)
+ }
+ output.batch={processed,failures,cursor,ms:performance.now()-t}
+ output.wal=await q('select pg_wal_lsn_diff(pg_current_wal_insert_lsn(),$1::pg_lsn)::float8 bytes',[lsn])
+ assert.equal(processed,5100)
+ output.cohorts=await q(`select compacted,count(*) n,min(round_number),max(round_number) from races group by compacted`)
+}
+async function rebuild(){
+ for(const [prefix,filter] of [['cold','r.compacted'],['hot','not r.compacted'],['combined','true']]){
+  await q('create schema '+prefix)
+  for(const name of ['races','race_entries']){
+   const target=prefix+'.'+name
+   await q('create table '+target+' (like public.'+name+' including all)')
+   await q('insert into '+target+' select '+(name==='races'?'r.*':'e.*')+' from public.races r '+(name==='races'?'':'join public.race_entries e on e.race_id=r.id ')+'where '+filter+' order by r.round_number'+(name==='races'?'':',e.lane_index'))
+   await q('vacuum analyze '+target)
+  }
+  output[prefix]=await storage(prefix)
+ }
+}

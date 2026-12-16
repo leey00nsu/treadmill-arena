@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261216023808GHMJTY-race-data-retention`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261216023808GHMJTY-race-data-retention/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 정산 일치·파일 작업 격리·임시 경로·측정 근거 보강
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 998f9c56e4d6a64e8ff0215993422c578bea55a1
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 5860130fda49339eaa7b36c8c1aa8f466e5bcc98
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -68,6 +68,8 @@
 
 ## 태스크 목록
 
+[보관 정책 비교 초안](artifacts/change-report.html)
+
 > 아래에 태스크를 추가하세요. **최소 1개가 필요**합니다.
 > 태스크는 하나의 순차 리스트로 유지하고, 위에서 아래 순서 자체를 실행 우선순위로 취급하세요.
 > 새 태스크 append에는 `npx lee-spec-kit task add <feature-ref> --title "..." --ref NON-PRD --acceptance "..." --check "..." --doc "docs:prd/system-architecture.md"` 사용을 우선하세요.
@@ -76,6 +78,53 @@
 > 수동 편집이 필요하면 현재 태스크 근처가 아니라 `태스크 목록`의 마지막 기존 태스크 block 아래에만 append 하세요.
 
 ---
+
+- [DONE][PRD-RACE-CYCLE] T-261216023808GHMJTY-race-data-retention-01 경기 상세 자동 경량화와 업적 근거 보존 및 리플레이 조회 개선
+  - Date: 2026-12-16
+  - Acceptance:
+    - AC-1~5·7. 확정 후 168시간·처리 후 720시간과 파일 24시간 경계를 지키고 기존 내역과 권리를 보존한다.
+  - Checklist:
+    - [x] 사전 기준선과 적용 후 동일 조건의 저장량·조회·경기 간섭 측정 원본을 확보한다.
+    - [x] DB 제약·마이그레이션·보호 사유·공정한 재시도·인계·전적과 업적 중복·파일 정책을 검증한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ADMIN] T-261216023808GHMJTY-race-data-retention-02 관리자 저장량 및 자동 정리 결과 조회
+  - Date: 2026-12-16
+  - Acceptance:
+    - AC-6·7. 관리자만 읽기 전용 집계와 최근 정리 상태, 실패·미측정 구분을 확인한다.
+  - Checklist:
+    - [x] 비관리자와 권한 회수·DB 불변·실측 용량과 대상 건수를 대조한다.
+    - [x] 데스크톱과 모바일에서 정상·오류·미측정과 기존 관리자 기능을 확인한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261216023808GHMJTY-race-data-retention-03 테스트 환경 전용 일회성 초기화 절차 및 격리 리허설
+  - Date: 2026-12-16
+  - Acceptance:
+    - AC-8. 식별한 테스트 환경에서만 1회 실행할 도구를 격리 검증한다. 실제 초기화는 이번 배포 시 별도로 실행한다.
+  - Checklist:
+    - [x] 계정·세션·게임·파일 초기화, 1라운드 재개와 기본값·배포 상태 보존을 검증한다.
+    - [x] 오인 대상·중복·중단·재시도·재배포와 신규 데이터 보호를 확인한다.
+  - Docs:
+    - docs:prd/runtime-deployment.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
 
 ## Repository Knowledge (완료 비차단)
 
@@ -89,9 +138,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+2026-12-16 사용자가 A로 43b7db0까지의 자동 정리·관리자 조회·단발 초기화 도구 구현과 검증 결과를 승인했다. main 스쿼시 병합은 별도 승인 대상이며 실제 테스트 서버 초기화는 배포 시점에만 실행한다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +151,25 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-16 | 전체 통과 |
+| `pnpm typecheck` | 2026-12-16 | 통과 |
+| `pnpm build` | 2026-12-16 | 통과, Edge Runtime 경고 7건 |
+| `pnpm build:race` | 2026-12-16 | 통과 |
+| `pnpm db:generate` | 2026-12-16 | 0025 생성 |
+| `pnpm db:migrate` | 2026-12-16 | 빈 DB, 실패 롤백과 재적용 확인 |
+| `pnpm test:race` | 2026-12-16 | 369+9 통과 |
+| `pnpm test:achievements:db` | 2026-12-16 | 27 통과 |
+| `pnpm test:betting:db` | 2026-12-16 | 25 통과 |
+| `git diff --check` | 2026-12-16 | 통과 |
+| `임시 Playwright` | 2026-12-16 | 관리자 1280·390 및 권한·미측정·실패 확인 |
+| `격리 성능 측정` | 2026-12-16 | decisions.md D001 참조 |
+| `pnpm exec tsx --conditions=react-server --test tests/retention-db.test.ts` | 2026-12-16 | 5 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/runtime-db.test.ts` | 2026-12-16 | 5 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/rankings-db.test.ts` | 2026-12-16 | 5 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/admin-api.test.ts` | 2026-12-16 | 8 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/admin-db.test.ts` | 2026-12-16 | 14 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/retention-reset.test.ts` | 2026-12-16 | 1 통과 |
+| `pnpm exec tsx --test tests/race-publication.test.ts` | 2026-12-16 | 검수 보완 후 23건 통과 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:319be1d6231d820d2f49763cf059dd00042f881efb4001fd546a10fe0fd6e8c3 -->

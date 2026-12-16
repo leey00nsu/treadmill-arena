@@ -1,0 +1,46 @@
+const assert = require("node:assert/strict")
+const read = name => require('./'+name+'.json')
+const before = read('seed-before'), after=read('compact-after'), rebuild = read('rebuild-after')
+assert.equal(after.batch.processed,5100)
+assert.equal(after.batch.failures,0)
+assert.equal(after.pg[0].db,'finalsample')
+const total=(rows,metric='total')=>Object.values(rows).reduce((sum,row)=>sum+row[metric],0)
+const GiB=2**30
+function stats(rows,i){
+ const values=rows.map(row=>row[i]).sort((a,b)=>a-b)
+ assert.equal(values.length,20)
+ return {min:values[0],median:+((values[9]+values[10])/2).toFixed(4),p95:values[18],max:values[19]}
+}
+const output={reads:{},workload:{}}
+for(const sample of ['seed-before','indexed-after','seed-after','compact-after','long-before','long-after']){
+ const {refs,plan}=read(sample)
+ output.reads[sample]={
+  scan:plan.Plans.map(n=>n['Node Type']),ms:stats(refs,0),hits:stats(refs,1),read:stats(refs,2),
+  blocks:stats(refs.map(([,h,r])=>[h+r]),0)
+ }
+}
+for(const phase of ['before','after']){
+ const {errors,writes,timings,outcome}=read('load-'+phase)
+ assert.equal(errors,0)
+ assert.equal(writes,phase==='before'?0:200)
+ assert.equal(outcome[0].expected,20)
+ output.workload[phase]={errors,writes,outcome,startMs:stats(timings,0),finishMs:stats(timings,1),settleMs:stats(timings,2)}
+}
+const storage=output.storage={}
+for(const [sample,rows] of Object.entries({baseline:before.storage,afterMigration:read('indexed-after').storage,
+ regenerated:read('seed-after').storage,afterUpdates:after.storage,reconstructed:rebuild.combined,
+ compactOnly:rebuild.cold,detailedOnly:rebuild.hot})){
+ storage[sample]=Object.fromEntries(['row_bytes','heap','indexes','toast_incl_index','total'].map(k=>[k,total(rows,k)]))
+}
+output.reductionPct={
+ rows:100*(1-storage.afterUpdates.row_bytes/storage.baseline.row_bytes),
+ rebuilt:100*(1-storage.reconstructed.total/storage.baseline.total),
+ lookup100kMedian:100*(1-output.reads['long-after'].ms.median/output.reads['long-before'].ms.median),
+ lookup100kBlocks:100*(1-output.reads['long-after'].blocks.median/output.reads['long-before'].blocks.median)
+}
+output.projectionGiB={
+ baseline:storage.baseline.total*255500/10000/GiB,
+ retained:(storage.compactOnly.total*250600/5100+storage.detailedOnly.total)/GiB
+}
+output.overhead={batch:after.batch,wal:after.wal[0].bytes,walPerRace:after.wal[0].bytes/5100,previewMs:after.previewMs}
+console.log(JSON.stringify(output,null,2))

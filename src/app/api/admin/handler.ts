@@ -1,16 +1,19 @@
 import { readAdminAchievements } from "@/entities/achievements/admin.server";
 import { adminQuery, userQuery } from "@/entities/admin/query";
-import { LedgerChanged, readAdminLogs, readAdminPoints, readAdminUsers } from "@/entities/admin/store.server";
+import { LedgerChanged, readAdminLogs, readAdminPoints, readAdminRetention, readAdminUsers } from "@/entities/admin/store.server";
 import type { AdminOverview } from "@/entities/admin/types";
 import { seats } from "@/features/arena-playback/seating";
 import { raceFeed } from "@/features/race-lifecycle/current.server";
 import { getAdminSession } from "@/shared/auth/access";
 import { database, invalid, json } from "../points";
 
-export async function adminRead(request: Request, view: "overview" | "users" | "points" | "logs" | "achievements") {
+export async function adminRead(request: Request, view: "overview" | "retention" | "users" | "points" | "logs" | "achievements") {
   try {
     if (!await getAdminSession(request.headers)) return json(404, { code: "NOT_FOUND" });
     const params = new URL(request.url).searchParams;
+    if (view === "retention") {
+      return params.size ? invalid() : json(200, await readAdminRetention(database()));
+    }
     if (view === "overview") {
       if (params.size) return invalid();
       const live = await raceFeed.overview(seats.length);

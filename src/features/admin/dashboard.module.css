@@ -85,6 +85,23 @@
 .stats strong { font-size: 25px; }
 .stats .panel:first-child strong { color: var(--pixel-action); }
 
+.jobs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  background: #101010;
+  font-size: 14px;
+}
+.job strong { color: var(--pixel-info); font-size: 24px; }
+.job .group { align-items: baseline; }
+.run { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-block: 4px; }
+.job h4 { color: var(--pixel-action); margin-top: 12px; }
+.reasons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); column-gap: 22px; }
+.reasons .line { padding-block: 4px; border-bottom: 1px solid #363531; }
+.reasons dt { color: var(--pixel-muted); }
+
 .money { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .money article { padding: 14px; background: #101010; --tone: var(--credit); }
 .money article + article { --tone: var(--debit); }
@@ -183,8 +200,8 @@
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stats strong { font-size: 20px; }
   .line { gap: 8px; }
-  .tools { grid-template-columns: minmax(0, 1fr); }
-  .tool { padding: 12px; }
+  .jobs, .tools { grid-template-columns: minmax(0, 1fr); }
+  .job, .tool { padding: 12px; }
   .money { gap: 6px; }
   .money article { padding: 8px; }
   .money :is(small, p) { font-size: 13px; }

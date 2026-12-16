@@ -7,6 +7,7 @@ import { settlePending } from "../../entities/betting/settlement";
 import { tickMarquee } from "../../entities/marquee/timeline";
 import * as schema from "../../shared/db/schema";
 import { monitorBatch, openOperationLog, PRUNE_BATCH_SIZE, type OperationRecorder } from "../../shared/operation-events";
+import { recordRetention, removeOwnedReplay, runRetentionCycle } from "./data-retention";
 import { runRaceLoop } from "./loop";
 import { createPublisher, probeReplay } from "./publication";
 import { pruneReplayVolume, replayReferences } from "./replay-retention";
@@ -105,23 +106,57 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
   }
 }
 
-async function maintainReplays(connectionString: string, root: string, signal: AbortSignal, owner: Runner) {
+async function maintainRaces(connectionString: string, signal: AbortSignal, owner: Runner) {
   const pool = new Pool({
-    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
+    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 5000,
+    query_timeout: 6000, lock_timeout: 40, idle_in_transaction_session_timeout: 3000,
   });
-  pool.on("error", () => console.error("재생 파일 정리 DB 연결이 끊어졌습니다."));
+  pool.on("error", () => console.error("경기 정리 DB 연결이 끊어졌습니다."));
+  const db = drizzle(pool, { schema });
+  let cursor = 0;
+  let nextMeasurement = 0;
   try {
     while (!signal.aborted) {
       try {
-        const db = drizzle(pool, { schema });
+        const measure = Date.now() >= nextMeasurement;
+        const result = await runRetentionCycle(db, owner, signal, cursor, measure);
+        cursor = result.cursor;
+        if (measure) nextMeasurement = Date.now() + 60_000;
+      } catch {
+        if (!signal.aborted) console.error("경기 정리 상태를 다음 주기에 다시 확인합니다.");
+      }
+      await sleep(cursor ? 1000 : 60_000, undefined, { signal }).catch(() => {});
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+async function maintainReplays(connectionString: string, root: string, signal: AbortSignal, owner: Runner) {
+  const pool = new Pool({
+    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
+    lock_timeout: 40, idle_in_transaction_session_timeout: 2000,
+  });
+  pool.on("error", () => console.error("재생 파일 정리 DB 연결이 끊어졌습니다."));
+  const db = drizzle(pool, { schema });
+  try {
+    while (!signal.aborted) {
+      let processed = 0;
+      try {
         if (await db.transaction(tx => ownsRace(tx, owner))) {
-          await pruneReplayVolume(root, async ids => {
+          const metrics = await pruneReplayVolume(root, async ids => {
             if (!await db.transaction(tx => ownsRace(tx, owner))) throw new Error("실행 권한이 변경되었습니다.");
             return replayReferences(pool, ids);
-          }, signal);
+          }, signal, async remove => {
+            if (await removeOwnedReplay(db, owner, signal, remove)) processed++;
+          });
+          await recordRetention(db, owner, signal, "replays", processed, 0, metrics);
         }
       } catch {
-        if (!signal.aborted) console.error("재생 파일 정리를 다음 주기에 다시 시도합니다.");
+        if (!signal.aborted) {
+          await recordRetention(db, owner, signal, "replays", processed, 1).catch(() => {});
+          console.error("재생 파일 정리를 다음 주기에 다시 시도합니다.");
+        }
       }
       await sleep(60_000, undefined, { signal }).catch(() => {});
     }
@@ -147,6 +182,7 @@ async function main() {
   process.on("SIGTERM", stop);
   const log = openOperationLog(connectionString, "RUNNER");
   const maintenance = maintainLog(log, shutdown.signal);
+  const retention = maintainRaces(connectionString, shutdown.signal, runner ?? "local");
   const replays = publisher.volume && maintainReplays(connectionString, publisher.volume, shutdown.signal, runner ?? "local");
   let lastAdvance = performance.now();
   let advancing = false;
@@ -196,7 +232,7 @@ async function main() {
     stop();
     clearInterval(watchdog);
     publisher.close();
-    await Promise.all([settlements, achievements, marquee, maintenance, replays]);
+    await Promise.all([settlements, achievements, marquee, maintenance, retention, replays]);
     await log.recorder.flush();
     await log.close();
     process.off("SIGINT", stop);

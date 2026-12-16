@@ -176,6 +176,13 @@
       "when": 1797386402662,
       "tag": "0024_fixed_start",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797389570853,
+      "tag": "0025_race_retention",
+      "breakpoints": true
     }
   ]
 }

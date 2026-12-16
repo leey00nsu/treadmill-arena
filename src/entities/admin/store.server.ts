@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
+import { retentionStatus } from "@/shared/db/schema";
 import { isPublicNickname } from "@/shared/nickname/policy";
 import { achievementById } from "../achievements/catalog.server";
 import { publicCatalog } from "../collection/catalog";
@@ -9,12 +10,64 @@ import { during, eventPage } from "./events.server";
 import { encodeCursor, type AdminQuery, type userQuery } from "./query";
 import {
   eventNames, pointTypes, type AdminLog, type AdminLogs, type AdminPoints, type AdminPointType,
-  type AdminTotals, type AdminTransaction, type AdminUser, type AdminUsers,
+  type AdminRetention, type AdminTotals, type AdminTransaction, type AdminUser, type AdminUsers,
 } from "./types";
 
-type Database = Pick<ReturnType<typeof createDatabaseConnection>["db"], "transaction" | "execute">;
+type Connection = ReturnType<typeof createDatabaseConnection>["db"];
+type Database = Pick<Connection, "transaction" | "execute">;
 type Reader = Pick<Database, "execute">;
 const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
+
+// The runner owns measurement. Project only known counters from its untyped JSONB boundary.
+function count(value: number) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid retention counter");
+  return value;
+}
+
+export async function readAdminRetention(db: Pick<Connection, "select">): Promise<AdminRetention> {
+  const rows = await db.select({
+    job: retentionStatus.job, attemptedAt: retentionStatus.attemptedAt,
+    succeededAt: retentionStatus.succeededAt, failedAt: retentionStatus.failedAt,
+    processed: retentionStatus.processed, failures: retentionStatus.failures,
+    measuredAt: retentionStatus.measuredAt, metrics: retentionStatus.metrics,
+    stale: sql<boolean>`${retentionStatus.measuredAt} <= now() - interval '5 minutes'`,
+  }).from(retentionStatus);
+  const result: AdminRetention = { races: null, replays: null };
+  for (const row of rows) {
+    const { job, measuredAt, stale, metrics: m, processed, failures } = row;
+    const run = {
+      attemptedAt: row.attemptedAt.toISOString(), succeededAt: row.succeededAt?.toISOString() ?? null,
+      failedAt: row.failedAt?.toISOString() ?? null, processed, failures,
+    };
+    if (!measuredAt) {
+      result[job] = { ...run, measurement: null };
+      continue;
+    }
+    if (!m) throw new Error("Missing retention metrics");
+    const stamp = { measuredAt: measuredAt.toISOString(), stale };
+    if (job === "races" && "databaseBytes" in m) {
+      const { latest, active, recent, unsettled, activity, reaction, allOut, invalid } = m.protected;
+      const metrics = {
+        databaseBytes: count(m.databaseBytes), raceBytes: count(m.raceBytes), eligible: count(m.eligible),
+        achievementEligible: count(m.achievementEligible), achievementPending: count(m.achievementPending),
+        achievementRecent: count(m.achievementRecent), achievementEvidence: count(m.achievementEvidence),
+        protected: {
+          latest: count(latest), active: count(active), recent: count(recent), unsettled: count(unsettled),
+          activity: count(activity), reaction: count(reaction), allOut: count(allOut), invalid: count(invalid),
+        },
+      };
+      result.races = { ...run, measurement: { ...stamp, metrics } };
+    } else if (job === "replays" && "bytes" in m) {
+      const { reference, recent, unsafe } = m.protected;
+      const metrics = {
+        bytes: count(m.bytes), eligible: count(m.eligible),
+        protected: { reference: count(reference), recent: count(recent), unsafe: count(unsafe) },
+      };
+      result.replays = { ...run, measurement: { ...stamp, metrics } };
+    } else throw new Error("Unexpected retention metrics");
+  }
+  return result;
+}
 
 export async function readAdminUsers(db: Reader, { q, userId }: NonNullable<ReturnType<typeof userQuery>>): Promise<AdminUsers> {
   const filter = userId ? sql`u.id=${userId}`

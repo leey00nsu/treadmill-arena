@@ -561,6 +561,7 @@ test("DB 종료·취소 24시간 경계와 미게시 파일 참조를 재확인�
   // 일부 볼륨은 수정 시각을 초 단위로 저장한다. 경기 시각은 위에서 1ms까지 구분한다.
   const fresh = await make(".tmp-", new Date(cutoff.getTime() + 1000));
   const unknown = await make("old-"), linked = await make(), resumed = await make(".tmp-");
+  const vanished = await make(".tmp-");
   const extra = await make();
   await writeFile(join(root, extra, "other.json"), "{}");
   await symlink(join(root, active, "falls.json"), join(root, linked, "replay.gz"));
@@ -576,10 +577,13 @@ test("DB 종료·취소 24시간 경계와 미게시 파일 참조를 재확인�
   assert.deepEqual((await readdir(root)).sort(), before);
   let reads = 0;
   await pruneReplayVolume(root, async ids => {
-    if (++reads === 1) return { cutoff, references };
-    assert.deepEqual(ids.sort(), [pending.slice(5), orphan, publishing, resumed.slice(5)].sort());
+    if (++reads === 1) {
+      await rm(join(root, vanished), { recursive: true });
+      return { cutoff, references };
+    }
+    assert.deepEqual(ids.sort(), [finished, cancelled, pending.slice(5), orphan, publishing, resumed.slice(5)].sort());
     await writeFile(join(root, resumed, "replay.gz"), "new");
-    return { cutoff, references: [ref(publishing, "LOCKED")] };
+    return { cutoff, references: [...references, ref(publishing, "LOCKED")] };
   }, signal);
   assert.equal(reads, 2);
   assert.deepEqual((await readdir(root)).sort(), [early, active, external, publishing, fresh, unknown, linked, extra, resumed].sort());
@@ -687,4 +691,34 @@ test("종료 신호나 작업 권한 상실 시 응답하지 않는 비공개 �
     }, stop.signal, () => 0);
     assert.equal(aborted, true);
   }
+});
+
+test("혼합 참조와 삭제 직전 인계를 보호하고 재시작하면 만료된 디렉터리만 제거한다", async t => {
+  const { RACE_VOLUME_DIR: root } = await volume(t);
+  const cutoff = new Date("2026-01-01T00:00:00Z");
+  const old = new Date(+cutoff - 1);
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const [expired, mixed, other, recent, changed] = ids;
+  for (const id of ids) {
+    await mkdir(join(root, id));
+    await writeFile(join(root, id, "falls.json"), "123");
+  }
+  const ref = (id: string, at: Date, falls = id) => ({
+    status: "FINISHED", finishedAt: at, cancelledAt: null,
+    replayUrl: `/api/replays/${id}/replay.gz`, fallsUrl: `/api/replays/${falls}/falls.json`,
+  });
+  const references = [ref(expired, old), ref(mixed, old), ref(mixed, old, other),
+    ref(recent, new Date(+cutoff + 1)), ref(changed, cutoff)];
+  const signal = new AbortController().signal;
+  const lookup = async () => ({ cutoff, references });
+  await assert.rejects(pruneReplayVolume(root, lookup, signal, async () => {
+    throw new Error("lost owner");
+  }), /lost owner/);
+  assert.deepEqual((await readdir(root)).sort(), [...ids].sort());
+  let reads = 0;
+  const metrics = await pruneReplayVolume(root, async () => ({
+    cutoff, references: ++reads === 1 ? references : [...references, ref(changed, new Date(+cutoff + 1))],
+  }), signal);
+  assert.deepEqual(metrics, { bytes: 15, eligible: 1, protected: { reference: 4, recent: 0, unsafe: 0 } });
+  assert.deepEqual((await readdir(root)).sort(), [mixed, other, recent, changed].sort());
 });

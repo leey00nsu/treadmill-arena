@@ -4,7 +4,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { syncBaseRacers } from "../../entities/racer/seed";
 import { ANNOUNCER_VERSION, planBetting, planRace, planResult } from "../../shared/announcer/planner";
 import type { createDatabaseConnection } from "../../shared/db/connection";
-import { racers, raceEntries, racePreparations, races, runtimeSignal } from "../../shared/db/schema";
+import { type EntrySnapshot, racers, raceEntries, racePreparations, races, runtimeSignal } from "../../shared/db/schema";
 import { allOutTime, matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, overtimeRate, resolveTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
@@ -98,10 +98,17 @@ async function schedule(tx: Transaction, options?: TestOptions) {
 async function readInput(tx: Transaction, raceId: string) {
   const [race] = await tx.select({ track: races.trackCondition, trackConfig: races.trackConfig, seed: races.seed })
     .from(races).where(eq(races.id, raceId));
-  const entries = await tx.select().from(raceEntries)
-    .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
-  const entrants = entries.map(({ racerId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
-    ({ id, colliderData, mass, friction, restitution }));
+  // The detail FK prevents a compacted entry in any open race.
+  const entries = await tx.select({
+    racerId: raceEntries.racerId, colliderData: raceEntries.colliderData,
+    snapshot: sql<EntrySnapshot>`${raceEntries.snapshot}`,
+  }).from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.compacted, false)))
+    .orderBy(asc(raceEntries.laneIndex));
+  const entrants = entries.map(({ racerId: id, colliderData, snapshot }) => {
+    if (!colliderData) throw new Error("Incomplete race input.");
+    const { mass, friction, restitution } = snapshot;
+    return { id, colliderData, mass, friction, restitution };
+  });
   return { ...race, entrants };
 }
 

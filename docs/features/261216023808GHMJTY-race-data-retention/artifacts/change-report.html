@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경기 데이터 보관 정책 · Treadmill Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:4vh 5%;max-width:1030px;background:#0c0c0c;color:#faf7ed;font:16px/1.65 system-ui;word-break:keep-all}h1{font-size:clamp(28px,5vw,46px);line-height:1.25}small,b,output{color:#ffda54}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:16px}section{border:2px solid #494949;background:#191919;padding:18px}h2,h3{margin:12px 0}p{color:#ccc}strong{font-size:30px}hr{border:1px solid #444;margin:30px 0}input{width:100%;accent-color:#ffda54}i{display:block;height:15px;background:#ffda54;margin:12px 0}section+section i{background:#69e1a1}td,th{text-align:left;padding:10px 5px;border-bottom:1px solid #333}table{width:100%;border-collapse:collapse}th{color:#69e1a1}a{color:#ffd659} @media(max-width:520px){body{font-size:14px}}
+</style>
+<small>TREADMILL ARENA　/　로컬 검증</small>
+<h1>경기 기록은 남기고<br>기한이 지난 상세 자료는 정리</h1>
+<section style="border-color:#ff8665"><small style="color:#ff997e">이번 테스트 배포 한 번만</small><h2>전체 초기화 → 1라운드</h2><p>계정·세션과 모든 게임 기록, 리플레이를 지웁니다. 다음 로그인은 신규 가입입니다. 기본 레이서 정의·DB 스키마·배포 설정·환경변수는 유지합니다. 재배포 시 반복하지 않습니다.</p></section><h2>초기화 후 자동 정리</h2><p>운영 표본 1,035경기에서 경기·출전 테이블이 37.2 MiB를 차지했습니다. 최근 24시간 리플레이 694세트는 약 48.2 MiB였습니다.</p>
+<label for="days">하루 700경기 기준 · <output id="period"></output></label>
+<input id="days" type="range" min="1" max="365" value="365" step="1">
+<main><section><small>현재 · 경기 상세와 요약 모두 누적</small><h2>상세 보유 경기</h2><strong id="all"></strong><i></i><p>출전 당시 충돌체·스냅샷과 물리 결과·중계표를 계속 보관합니다.</p></section>
+<section><small>제안 · 정산을 마친 경기 기준</small><h2>상세 보유 경기</h2><strong id="keep"></strong><i id="ratio"></i><p id="why"></p></section></main>
+<p>막대는 상세 자료가 남은 경기 수를 나타냅니다. 정리 지연과 보호 대상은 제외한 예시입니다. 요약 행·인덱스가 남으므로 디스크 절감률은 별도 측정합니다.</p>
+<table><thead><tr><th>자료</th><th>현재</th><th>제안</th></tr></thead><tbody>
+<tr><td>리플레이 파일</td><td>24시간</td><td>24시간 유지 · 참조 조회 개선</td></tr>
+<tr><td>상세 결과·충돌·중계</td><td>계속 보관</td><td>종료 후 7일 뒤 정리</td></tr>
+<tr><td>출전 레이서</td><td>전체 스냅샷</td><td>당시 이름·순위 등 필수 정보 유지</td></tr>
+<tr><td>베팅·원장·전적·감사</td><td>계속 보관</td><td>유지</td></tr>
+<tr><td>업적 활동</td><td>처리 시 본문 제거</td><td id="activity">처리 후 30일 경과한 불필요한 잔여 상세만 정리</td></tr></tbody></table>
+<h2>자동 정리</h2><p id="launch">기한이 지나면 자동으로 정리합니다. 관리자 화면은 최근 성공 시각, 정리량, 보호 사유, 실패와 저장량을 읽기 전용으로 보여줍니다.</p>
+<p>진행 중이거나 정산·후속 처리가 남은 경기, 최신 경기, 보존 여부가 불확실한 자료는 건너뜁니다. 같은 작업을 반복해도 순위·포인트·업적은 달라지지 않아야 합니다.</p>
+<hr><h2>격리 환경에서 확인한 관리자 화면</h2><p>화면에 표시된 값은 테스트용 예시입니다. 5분이 지난 측정값은 오래된 측정으로 표시합니다.</p>
+<a href="1280-reasons.png"><img src="1280-reasons.png" alt="보호 사유를 펼친 데스크톱" style="width:100%"></a>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"><a href="390-normal.png">모바일 정상<img style="width:100%" src="390-normal.png" alt="모바일 정상"></a><a href="390-stale.png">실패·지연<img style="width:100%" src="390-stale.png" alt="실패·지연"></a><a href="390-empty.png">미측정<img style="width:100%" src="390-empty.png" alt="미측정"></a><a href="390-error.png">조회 실패<img style="width:100%" src="390-error.png" alt="조회 실패"></a></div>
+<h2>격리 DB 측정</h2><a href="performance/METHOD.md">D001 측정 절차</a> · <a href="performance/summary.json">측정값과 통계</a><p>첫 작업 구현 기준이며 최종 검수에서 지급액 검사와 파일 잠금 범위를 보완하기 전 수치입니다.</p><p>10만 경기에서 파일 참조 조회 중앙값 41.12 → 0.61ms. 1만 경기 표본에서 5,100경기를 정리했습니다. 연 25만 5,500경기 기준 경기·출전 테이블은 재구성 크기로 10.06 → 1.15GiB로 추정합니다. 정리 직후 할당량은 증가했고 동시 정산 중앙값은 8.81 → 13.58ms로 늘었습니다.</p><hr><small>2026-12-16 운영 표본 및 현재 코드 기준 · replay-retention.ts, schema.ts, betting/store.ts, spectator-activity.ts, rankings/store.server.ts. 제안 검토용이며 운영 데이터는 변경하지 않습니다.</small>
+<script>
+const limit=7,days=document.querySelector('#days')
+days.oninput=()=>{const n=Number(days.value),fmt=x=>(x*700).toLocaleString('ko-KR')+'경기';document.querySelector('#period').textContent=n+'일';document.querySelector('#all').textContent=fmt(n);document.querySelector('#keep').textContent=fmt(Math.min(n,limit));document.querySelector('#ratio').style.width=100*Math.min(1,limit/n)+'%';document.querySelector('#why').textContent='최근 '+limit+'일은 상세를 유지하고 '+fmt(Math.max(0,n-limit))+'는 필수 기록만 남깁니다.'}
+days.oninput()
+</script></html>
