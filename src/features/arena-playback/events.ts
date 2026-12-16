@@ -7,10 +7,13 @@ type EventInput = Pick<RenderedFrame, "labels" | "view"> & {
   round: number;
   now: number;
   startsAt: number | null;
+  pendingThreeAt?: number;
+  receivedAt?: number;
   entries: readonly { racerId: string; name: string }[];
   sample: Pick<ArenaFrame, "complete" | "eliminations" | "allOut"> | null;
   winner: string | null;
   first: boolean;
+  replayOnly?: boolean;
 };
 
 export type BroadcastEffect = {
@@ -28,7 +31,9 @@ export class ArenaEvents {
   private count = 0;
   private sampled = false;
   private announced = false;
-  private heard = new Set<Cue>();
+  private lastCue = Infinity;
+  private threeReceivedAt?: number;
+  private publishedReceivedAt?: number;
   private active: BroadcastEffect | null = null;
   private until = 0;
   private pendingScope?: string;
@@ -50,17 +55,22 @@ export class ArenaEvents {
   }
 
   // undefined means no change. null removes the current overlay.
-  read({ round, now, startsAt, entries, sample, labels, view, winner, first }: EventInput): BroadcastEffect | null | undefined {
+  read(input: EventInput): BroadcastEffect | null | undefined {
+    const { round, now, startsAt, pendingThreeAt, receivedAt, entries, sample, labels, view, winner, first, replayOnly } = input;
     const out = sample?.eliminations ?? [];
     const changed = round !== this.round;
     if (changed) {
       this.round = round;
-      this.heard.clear();
+      this.lastCue = Infinity;
       this.announced = false;
       this.coinPlayed = false;
     }
     if (changed || first) {
-      this.joined = now;
+      if (changed || !replayOnly) {
+        this.joined = now;
+        this.threeReceivedAt = undefined;
+        this.publishedReceivedAt = undefined;
+      }
       this.pendingScope = undefined;
       this.sampled = false;
       this.count = out.length;
@@ -94,6 +104,29 @@ export class ArenaEvents {
       return this.active;
     }
 
+    // Preserve the first authorization across clock samples and a publication
+    // that arrives between the THREE boundary and its first rendered frame.
+    if (pendingThreeAt !== undefined || startsAt !== null) this.threeReceivedAt ??= receivedAt;
+    if (startsAt !== null) this.publishedReceivedAt ??= receivedAt;
+    const pending = pendingThreeAt !== undefined && now >= pendingThreeAt && now < pendingThreeAt + 1000;
+    const cue = pending ? 3 : countdownAt(startsAt, this.joined, now);
+    // A first-frame elimination must not displace GO before it can be
+    // painted. Leave the knockout cursor untouched until GO clears.
+    if (this.active?.frame.kind === "countdown" && this.active.frame.cue === cue) return;
+    // A clock correction cannot revive a skipped or consumed number.
+    const seconds = cue === "GO!" ? 0 : cue ?? Infinity;
+    const authorized = cue === 3 ? this.threeReceivedAt : this.publishedReceivedAt;
+    const late = typeof cue === "number" && authorized !== undefined &&
+      authorized > (pending ? pendingThreeAt : startsAt! - cue * 1000);
+    if (!late && cue !== null && seconds < this.lastCue && (cue === "GO!" || !out.length)) {
+      this.lastCue = seconds;
+      const remaining = pending ? pendingThreeAt + 3000 - now : startsAt! - now;
+      this.active = {
+        key: String(cue), frame: { kind: "countdown", cue, remaining }, sound: cue,
+      };
+      return this.active;
+    }
+
     if (out.length > this.count) {
       // Events crossing the same frame shake the scene together, including ties.
       const players = out.slice(this.count).map(({ racerId }) => {
@@ -108,17 +141,6 @@ export class ArenaEvents {
     }
     if (this.active?.frame.kind === "knockout" && now < this.until) return;
 
-    const cue = countdownAt(startsAt, this.joined, now);
-    if (cue !== null && !out.length) {
-      if (this.active?.frame.kind === "countdown" && this.active.frame.cue === cue) return;
-      if (!this.heard.has(cue)) {
-        this.heard.add(cue);
-        this.active = {
-          key: String(cue), frame: { kind: "countdown", cue, remaining: startsAt! - now }, sound: cue,
-        };
-        return this.active;
-      }
-    }
     if (this.active || changed || first) {
       this.active = null;
       return null;

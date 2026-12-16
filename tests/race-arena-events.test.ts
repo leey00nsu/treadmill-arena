@@ -341,3 +341,49 @@ test("전원 착지 후 KO를 지우고 반환을 확인한 같은 계정만 동
   reconnect.read({ ...refund, first: true });
   assert.equal(reconnect.resultSound(refund.sample, refund.now, confirmed), undefined);
 });
+
+test("시계가 건너뛴 숫자는 되감아도 재생하지 않고 첫 탈락은 GO 뒤에 표시한다", () => {
+  const events = new ArenaEvents();
+  assert.equal(events.read({ ...racing, now: -500 }), null);
+  assert.equal(events.read({ ...racing, now: 0 })?.sound, 3);
+  assert.equal(events.read({ ...racing, now: 2001 })?.sound, 1);
+  for (const now of [10, 1000, 2000]) assert.equal(events.read({ ...racing, now })?.sound, undefined);
+  assert.equal(events.read({ ...falling, now: 3020 })?.sound, "GO!");
+  assert.equal(events.read({ ...falling, now: 3100 }), undefined);
+  assert.equal(events.read({ ...falling, now: 3850 })?.sound, "eliminated");
+  assert.equal(events.read({ ...falling, now: 3900 }), undefined);
+});
+
+test("출발 경계를 넘긴 리플레이 복구와 실제 복귀를 구분한다", () => {
+  for (const replayOnly of [true, false]) {
+    const events = new ArenaEvents();
+    const previous = { ...start, startsAt: 3500, now: 3488 };
+    assert.equal(events.read(previous)?.sound, 1);
+    const next = { ...previous, sample: racing.sample, now: 3505, first: true, replayOnly };
+    assert.equal(events.read(next)?.sound, replayOnly ? "GO!" : undefined);
+    assert.equal(events.read({ ...next, now: 3522, first: false })?.sound, undefined);
+    assert.equal(new ArenaEvents().read(next)?.sound, undefined);
+  }
+});
+
+test("게시 전에는 3만 표시하고 늦게 확인한 숫자는 건너뛴다", () => {
+  for (const receivedAt of [1000, 1001]) {
+    const events = new ArenaEvents();
+    const pending = { ...start, startsAt: null, pendingThreeAt: 0, receivedAt: -1000 };
+    assert.equal(events.read({ ...pending, now: -1 }), null);
+    assert.equal(events.read({ ...pending, now: 0 })?.sound, 3);
+    assert.equal(events.read({ ...pending, now: 500 }), undefined);
+    assert.equal(events.read({ ...pending, now: 1000 }), null);
+    const confirmed = { ...start, receivedAt };
+    assert.equal(events.read({ ...confirmed, now: receivedAt })?.sound, receivedAt === 1000 ? 2 : undefined);
+    assert.equal(events.read({ ...confirmed, now: 2000 })?.sound, 1);
+    assert.equal(events.read({ ...confirmed, now: 3000 })?.sound, "GO!");
+  }
+});
+
+test("3을 이미 받은 창은 다음 프레임 직전 공개가 확정돼도 구호를 놓치지 않는다", () => {
+  const events = new ArenaEvents();
+  events.read({ ...start, startsAt: null, pendingThreeAt: 0, receivedAt: -1000, now: -5 });
+  assert.equal(events.read({ ...start, receivedAt: 1, now: 5 })?.sound, 3);
+  assert.equal(events.read({ ...start, receivedAt: 1001, now: 1005 })?.sound, 2);
+});

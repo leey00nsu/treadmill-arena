@@ -15,7 +15,7 @@ import {
   readRuntimeState, transitionRuntime, type RuntimeCommand,
 } from "../src/features/race-lifecycle/runtime";
 import { processSpectatorActivity } from "../src/features/race-lifecycle/spectator-activity";
-import { createRaceStore } from "../src/features/race-lifecycle/store";
+import { createRaceStore, type Preparation } from "../src/features/race-lifecycle/store";
 import { createDatabaseConnection } from "../src/shared/db/connection";
 import { racers } from "../src/shared/db/schema";
 import { raceTiming } from "../src/shared/replay/timing";
@@ -66,6 +66,78 @@ async function signal(generation: number, version: string) {
       started_at=now(),seen_at=now(),ready_at=now(),stopped_at=null`, [instances.web, instances.runner, generation, version]);
   return instances;
 }
+
+function verifiedFixture(job: Preparation, order?: string[]) {
+  const racerIds = job.input.entrants.map(e => e.id);
+  return {
+    replay: Buffer.from("verified"), falls: Buffer.from("{}"),
+    result: {
+      ...raceTiming(1200, 2), racerIds, track: job.trackConfig, eliminations: [], falls: [],
+      rankings: (order ?? racerIds).map((racerId, i) =>
+        ({ racerId, rank: i + 1, progressMeters: racerIds.length - i, eliminatedAtTick: null })),
+    },
+  };
+}
+
+test("비공개 작업은 한 번만 회수하고 T 정각까지만 저장하며 늦은 결과와 손상은 폐기한다", async t => {
+  const previous = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "test" });
+  t.after(() => {
+    if (previous === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Object.assign(process.env, { NODE_ENV: previous });
+  });
+  for (const scenario of ["ready", "late", "corrupt", "failed", "publishLate"]) {
+    const rollback = new Error("rollback private fixture");
+    await assert.rejects(db.transaction(async tx => {
+      let now = 0;
+      const restart = () => createRaceStore(tx, { now: () => now, draw: () => 0 }, "local");
+      await restart().advance();
+      const first = await restart().advance();
+      assert.ok(first?.token);
+      assert.equal(+first.expiresAt, 30000);
+      now = 30000;
+      assert.equal(await restart().advance(), null);
+      now++;
+      const retry = await restart().advance();
+      assert.ok(retry?.token && retry.token !== first.token);
+      assert.equal(+retry.expiresAt, 60000);
+      assert.equal(retry.attempt, 2);
+      assert.deepEqual(retry.input, first.input);
+      assert.equal(await restart().complete(first, verifiedFixture(first)), false);
+      if (scenario === "failed") {
+        assert.ok(await restart().complete(retry, null));
+        assert.equal(await restart().advance(), null);
+        assert.equal((await tx.execute("select id from races where status='BETTING' and revision=1")).rowCount, 1);
+      }
+      now = scenario === "late" ? 60001 : 60000;
+      if (scenario !== "failed") {
+        assert.equal(await restart().complete(retry, verifiedFixture(retry)), scenario !== "late");
+      }
+      if (scenario === "corrupt") await tx.execute("update race_preparations set checksum='corrupt'");
+      const job = await restart().advance();
+      if (scenario === "ready" || scenario === "publishLate") {
+        assert.ok(job?.verified);
+        assert.equal(+job.expiresAt, 62000);
+        const publication = { replayUrl: "/replay", fallsUrl: "/falls", result: job.verified.result };
+        now = scenario === "ready" ? 62000 : 62001;
+        assert.equal(await restart().publish(job, publication), scenario === "ready");
+        assert.equal(await restart().advance(), null);
+        assert.equal(await restart().publish(job, publication), false);
+        if (scenario === "ready") {
+          assert.equal((await tx.execute("select id from races where fixed_start and race_starts_at=to_timestamp(64)")).rowCount, 1);
+        } else {
+          assert.equal((await tx.execute("select id from races where status='CANCELLED' and race_starts_at is null")).rowCount, 1);
+        }
+      } else {
+        assert.equal(job, null);
+        assert.equal((await tx.execute("select id from races where status='CANCELLED' and published_at is null")).rowCount, 1);
+        assert.equal(await restart().complete(retry, verifiedFixture(retry)), false);
+      }
+      assert.equal((await tx.execute("select race_id from race_preparations")).rowCount, 0);
+      throw rollback;
+    }), rollback);
+  }
+});
 
 test("초기 폐쇄, 세대별 중복·만료·취소, 교체 실패와 독립 복귀", async () => {
   assert.equal((await readRuntimeState(db)).phase, "SWITCHING");
@@ -145,23 +217,50 @@ async function shiftEnd(secondsAgo: number) {
       from races order by round_number desc limit 1) x where id=rid`, [secondsAgo]);
 }
 
-async function lockRound() {
-  await oracle.query(`update races set created_at=now()-interval '61 seconds', betting_ends_at=now()-interval '1 second'
+// Exercise the DB boundary independently of physics and HTTP. Shift the private
+// completion timestamp with the round so the saved result predates closure.
+async function lockRound(job: Preparation | null, order?: string[]) {
+  assert.ok(job?.token);
+  const data = verifiedFixture(job, order);
+  const store = createRaceStore(second.db);
+  assert.equal(await advance(), null);
+  assert.equal(await store.complete(job, data), true);
+  assert.equal(await store.complete(job, data), false);
+  assert.equal(await advance(), null);
+  const { rows } = await oracle.query("select status, revision, prepared_result, replay_url from races where id=$1", [job.raceId]);
+  assert.deepEqual(rows, [{ status: "BETTING", revision: 1, prepared_result: null, replay_url: null }]);
+  await oracle.query(`update race_preparations set completed_at=now()-interval '2 seconds';
+    update races set created_at=now()-interval '61 seconds', betting_ends_at=now()-interval '1 second'
     where status='BETTING'`);
-  const lease = await advance();
-  assert.ok(lease);
+  const claims = (await Promise.all([advance(), store.advance()])).filter(Boolean);
+  assert.equal(claims.length, 1);
+  const [lease] = claims;
+  assert.ok(lease?.verified);
+  assert.deepEqual(lease.verified.result, data.result);
+  assert.equal(await store.advance(), null);
   return lease;
 }
 
-async function publish(lease: Awaited<ReturnType<typeof lockRound>>, order: string[]) {
-  assert.equal(await createRaceStore(second.db).publish(lease, {
-    replayUrl: "/replay.gz", fallsUrl: "/falls.json",
-    result: {
-      ...raceTiming(1200, 2), racerIds: lease.input.entrants.map(e => e.id), track: lease.trackConfig,
-      eliminations: [], falls: [], rankings: order.map((racerId, i) =>
-        ({ racerId, rank: i + 1, progressMeters: order.length - i, eliminatedAtTick: null })),
-    },
-  }), true);
+async function publish(lease: Awaited<ReturnType<typeof lockRound>>) {
+  const store = createRaceStore(second.db);
+  const response = { replayUrl: "/replay.gz", fallsUrl: "/falls.json", result: lease.verified!.result };
+  assert.equal(await store.publish(lease, response), true);
+  assert.equal(await store.publish(lease, response), false);
+  assert.equal((await oracle.query("select * from race_preparations")).rowCount, 0);
+  const { rows } = await oracle.query(`
+    select fixed_start and race_starts_at - betting_ends_at = interval '4 seconds' as countdown,
+      race_ends_at - race_starts_at = interval '20 seconds' as duration
+    from races where id = $1`, [lease.raceId]);
+  assert.deepEqual(rows, [{ countdown: true, duration: true }]);
+  await assert.rejects(oracle.query("update races set fixed_start=false where id=$1", [lease.raceId]),
+    /Race start policy is fixed at scheduling/);
+  await assert.rejects(oracle.query("update races set race_starts_at=published_at + interval '3.5 seconds' where id=$1",
+    [lease.raceId]), { code: "23514", constraint: "races_publication_check" });
+  for (const delta of [-1, 1]) {
+    await assert.rejects(oracle.query(`
+      update races set race_starts_at = race_starts_at + $2 * interval '1 millisecond'
+      where id = $1`, [lease.raceId, delta]), { code: "23514", constraint: "races_publication_check" });
+  }
 }
 
 async function player(id: string, raceId: string, racerId: string, amount: 5 | 10) {
@@ -254,7 +353,7 @@ test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복�
   await competing;
   assert.equal(await raceCount(), 0);
   await oracle.query("update runtime_deployment set deadline_at=now() where generation=5");
-  await Promise.all([advance(), createRaceStore(second.db).advance()]);
+  const firstJobs = await Promise.all([advance(), createRaceStore(second.db).advance()]);
   assert.equal((await readRuntimeState(db)).deployment?.status, "EXPIRED");
   assert.equal(await raceCount(), 1);
   const race = await latest();
@@ -270,10 +369,10 @@ test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복�
   const a = await player("A", race.id, order[0], 5);
   const b = await player("B", race.id, order[4], 10);
   assert.deepEqual((await latest()).betting_ends_at, race.betting_ends_at);
-  const lease = await lockRound();
+  const lease = await lockRound(firstJobs[0] ?? firstJobs[1], order);
   await cancel(6);
   await drain(7, "LOCKED");
-  await publish(lease, order);
+  await publish(lease);
   await shiftEnd(-18);
   await advance();
   await cancel(7);
@@ -292,12 +391,12 @@ test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복�
   const resume = { kind: "activate", ...identity(8), version: "v8", instances: await signal(8, "v8") } as const;
   assert.deepEqual((await Promise.all([change(resume), transitionRuntime(second.db, resume)]))
     .map(r => r.outcome).sort(), ["applied", "replay"]);
-  await Promise.all([advance(), createRaceStore(second.db).advance()]);
+  const nextJobs = await Promise.all([advance(), createRaceStore(second.db).advance()]);
   assert.equal(await raceCount(), 2);
   assert.equal((await oracle.query("select sum(total_wins)::int as wins from racers")).rows[0].wins, 1);
 
   const next = await latest();
-  await publish(await lockRound(), next.lanes);
+  await publish(await lockRound(nextJobs[0] ?? nextJobs[1], next.lanes));
   await shiftEnd(1);
   await advance();
   assert.equal((await latest()).status, "FINISHED");
@@ -315,7 +414,10 @@ test("편성 경합, 경기별 보류, 지연 종료·지급·취소 환급 복�
   const c = await player("C", cancelled.id, cancelled.lanes[0], 10);
   await change(request(10, "v8"));
   const store = createRaceStore(second.db);
-  const retry = await store.fail(await lockRound());
+  const original = await lockRound(await advance());
+  const retry = await store.fail(original);
+  assert.deepEqual(retry?.expiresAt, original.expiresAt);
+  assert.equal(await store.fail(original), null);
   assert.ok(retry && retry.attempt === 2);
   await store.fail(retry);
   assert.equal((await latest()).status, "CANCELLED");
@@ -412,7 +514,7 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   assert.deepEqual(applied.map(r => r.outcome).sort(), ["applied", "replay"]);
   assert.deepEqual((await oracle.query(`select status,reason,completed_at is not null as done
     from runtime_deployment where generation=10`)).rows, [{ status: "SUCCEEDED", reason: "UNKNOWN_RESULT", done: true }]);
-  await Promise.all([db, second.db].map(peer => createRaceStore(peer, undefined, runner).advance()));
+  const jobs = await Promise.all([db, second.db].map(peer => createRaceStore(peer, undefined, runner).advance()));
   assert.equal(await raceCount(), 4);
 
   await oracle.query(`insert into marquee_order(user_id,request_id,nickname,message,price,status,accepted_at)
@@ -468,7 +570,7 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   await beat();
   await change(request(12, "v10"));
   const raceStore = createRaceStore(second.db);
-  const retry = await raceStore.fail(await lockRound());
+  const retry = await raceStore.fail(await lockRound(jobs[0] ?? jobs[1]));
   assert.ok(retry);
   await raceStore.fail(retry);
   await oracle.query("update races set cancelled_at=now()-interval '16 seconds' where status='CANCELLED'");

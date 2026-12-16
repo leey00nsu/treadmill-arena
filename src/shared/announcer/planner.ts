@@ -38,6 +38,7 @@ export type AnnouncerPlan = AnnouncerSchedule & {
 
 type Out = { racerId: string; tick: number };
 type PublishedRace = {
+  fixedStart?: boolean;
   publishedAt: number;
   raceStartsAt: number;
   endTick: number;
@@ -86,8 +87,9 @@ function phrase(...clips: AnnouncerClip[]) {
   return { parts, duration };
 }
 
-function segment(cueIndex: number) {
-  const { offset, duration } = countdownSegments[cueIndex];
+function segment(cueIndex: number, availableMs = Infinity) {
+  const { offset, duration: full } = countdownSegments[cueIndex];
+  const duration = Math.min(full, availableMs / 1000);
   return { cueIndex, duration, parts: [{ clipId: lines.countdown[0].id, offset, duration, delay: 0 }] };
 }
 
@@ -125,9 +127,20 @@ export function planBetting(
   const warning = bettingEndsAt - 10_000;
   single("bettingOpen", opensAt, warning);
   if (warning >= opensAt) single("tenSecondsLeft", warning, bettingEndsAt);
-  // Publication can only move GO later than this earliest possible start.
+  // Publication may replace this provisional call with the countdown.
   add("bettingClosed", bettingEndsAt, bettingEndsAt + 3000, phrase(lines.bettingClosed[0]));
   return plan;
+}
+
+// Use the same key and clip before and after publication. Only THREE is
+// authorized by the close time alone, even if the file check takes two seconds.
+export function appendThree(cues: AnnouncerCue[], raceId: string, at: number) {
+  const close = cues.at(-1);
+  if (close?.kind === "bettingClosed" && close.at + durationMs(close) > at) cues.pop();
+  cues.push({
+    kind: "countdown", key: `${raceId}:countdown:${at}`, priority: announcementPriority.countdown,
+    at, deadline: at + 1000, ...segment(0),
+  });
 }
 
 const quietMs = 8000;
@@ -146,17 +159,14 @@ export function planRace(previous: AnnouncerPlan, race: PublishedRace): Announce
     return next ? atTick(next.last.tick) : end;
   };
 
-  const countdown = start - race.publishedAt >= 3000;
-  if (countdown) {
-    // At an immediate publication, THREE supersedes the simultaneous fixed close call.
-    const close = cues.at(-1);
-    if (close?.kind === "bettingClosed" && close.at + durationMs(close) > start - 3000) cues.pop();
-    for (let index = 0; index < 3; index++) {
+  if (race.fixedStart || start - race.publishedAt >= 3000) {
+    appendThree(cues, plan.raceId, start - 3000);
+    for (let index = 1; index < 3; index++) {
       const at = start - (3 - index) * 1000;
       add("countdown", at, at + 1000, segment(index));
     }
-    const go = segment(3);
-    if (start + durationMs(go) <= milestone(0)) add("raceStart", start, milestone(0), go, 0);
+    // Truncate GO only at the official end, never for an early impact or KO.
+    add("raceStart", start, end, segment(3, end - start), 0);
   } else {
     single("raceStart", start, milestone(0), 0);
   }

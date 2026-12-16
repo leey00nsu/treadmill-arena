@@ -30,6 +30,7 @@ export type RenderedFrame = {
   sample: ArenaFrame | null;
   delayed: boolean;
   recovered: boolean;
+  replayOnly?: boolean;
   rear: { bounds: ReturnType<typeof landingBounds>; labels: RenderedFrame["labels"] } | null;
   view: ArenaView;
   /** 장면과 같은 시점의 이름표 앵커. 왼쪽 위 기준 백분율, 화면 밖은 null. */
@@ -283,6 +284,9 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       const remaining = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) - now : null;
       const replay = playback.status === "ready" ? playback.sample(at) : null;
       const { poses, approach, hide, recovered } = entrance(now, remaining, replay?.poses, reduced, interrupted || race.status === "RESULT");
+      // A replay buffer becoming available is not a new spectator session.
+      const replayOnly = hide !== delayed && !interrupted &&
+        (hide || (playback.status === "ready" && playback.readyBeforeStart));
       if (hide !== delayed) interrupt();
       delayed = hide;
       const first = interrupted;
@@ -335,7 +339,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       if (rear) blocked.push(rear.bounds);
       const projectSeat = spectators.project(camera, width, height, blocked);
       const beltHalfWidth = view.mode === "top" ? width * race.track.widthMeters / (4 * cameras.top.right) : undefined;
-      onFrame({ at, sample, delayed, recovered, view, labels, rear, projectSeat, width, height, beltHalfWidth }, first);
+      onFrame({ at, sample, delayed, recovered, replayOnly, view, labels, rear, projectSeat, width, height, beltHalfWidth }, first);
       if (changed) cache.warm();
     }
 

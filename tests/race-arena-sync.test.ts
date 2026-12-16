@@ -80,6 +80,9 @@ test("마감과 게시 및 종료 경계를 구분하고 공식 결과까지 기
   assert.equal(raceStatus(betting, 59_999), "베팅 마감까지 1초");
   assert.equal(raceStatus(betting, 60_000), "베팅 마감 · 경기 준비 중");
   assert.equal(raceStatus(locked, 62_500), "베팅 마감 · 경기 준비 중");
+  const countdown = { ...ready, serverTime: iso(60_000), raceStartsAt: iso(63_500), raceEndsAt: iso(133_500) };
+  assert.equal(raceStatus(countdown, 60_499), "베팅 마감 · 경기 준비 중");
+  assert.equal(raceStatus(countdown, 60_500), "출발까지 3초");
   assert.equal(raceStatus(ready, 62_001), "출발까지 1초");
   assert.equal(raceStatus(ready, 63_000), "출발 확인 중");
   assert.equal(raceStatus(racing, 128_000), "경기 진행 중 · 65초");

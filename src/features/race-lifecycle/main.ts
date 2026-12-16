@@ -157,8 +157,7 @@ async function main() {
       probe: (web, signal) => probeReplay(publisher.volume!, RACE_INTERNAL_ORIGIN!, web, signal),
     })
     : runBatch(connectionString, shutdown.signal, "전광판", log.recorder, "local");
-  // Two preparation attempts take at most 14s. Stop advertising readiness when
-  // the race loop cannot make progress, even if the separate probe still works.
+  // Private workers keep checking their lease. Even legacy attempts return within 14s.
   const watchdog = setInterval(() => {
     if (performance.now() - lastAdvance > 30_000) {
       console.error("경주 실행기가 응답하지 않습니다.");
@@ -178,7 +177,7 @@ async function main() {
       try {
         await client.connect();
         const store = createRaceStore(drizzle(client, { schema }), undefined, runner ?? "local");
-        await runRaceLoop(store, publisher.prepare, shutdown.signal, undefined, log.recorder, () => {
+        await runRaceLoop(store, publisher, shutdown.signal, undefined, log.recorder, () => {
           lastAdvance = performance.now();
           advancing = true;
         });

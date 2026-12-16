@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261216004247JYVNN3-race-start-countdown`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261216004247JYVNN3-race-start-countdown/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — GO 경계와 검증 기록 보강
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 798ddce77a1ff4b82015698963a9f85f4e594ba0
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 6324e8f3fac341d84fe5e39c8ae147a3b931485c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,55 @@
 
 ---
 
+- [DONE][PRD-RACE-CYCLE] T-261216004247JYVNN3-race-start-countdown-01 게시 3.5초 후 출발 예약과 3·2·1·GO 화면 및 중계 동기화
+  - Date: 2026-12-16
+  - Acceptance:
+    - AC-1~4에 따라 기존 예약을 보존하며 신규 출발·구호·취소·복귀를 검증한다.
+  - Checklist:
+    - [x] DB 호환 마이그레이션과 예약 경계, 중계표, 공용 문서를 동기화한다.
+    - [x] 두 창 화면·소리·지연 및 재시작·환불과 전체 지정 검사를 확인한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261216004247JYVNN3-race-start-countdown-02 베팅 중 비공개 사전 계산과 마감 후 검증 결과 재사용 및 복구
+  - Date: 2026-12-16
+  - Acceptance:
+    - 신규 경기의 계산·검증·저장을 베팅 60초 안에 완료하고 마감 후 공개만 최대 2초 허용한다. 성공하면 마감 후 3.5~5.5초에 출발한다.
+  - Checklist:
+    - [x] 비공개 사전 계산, 제한된 재시도, 검증 완료 자료 복구와 폐기 및 이전 실행기 호환을 확인한다.
+    - [x] 마감 전 비노출, 준비 T와 T+1ms, 공개 T+2000ms와 T+2001ms, 재시작·재시도 시 기한 불변과 마감 후 계산 0회, 취소·환불 1회 및 카운트다운을 검증한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-RACE-CYCLE] T-261216004247JYVNN3-race-start-countdown-03 베팅 마감 기준 1초 뒤 카운트다운과 4초 뒤 고정 출발
+  - Date: 2026-12-16
+  - Acceptance:
+    - 신규 경기에서 마감 후 1·2·3초에 3·2·1을 안내하고 4초에 GO와 레이스를 시작한다.
+  - Checklist:
+    - [x] 서버 출발식과 DB 제약, 기존 예약 호환 및 공용 문서를 갱신한다.
+    - [x] 61초 확인 중 3을 한 번 표시·재생하고 62초 정각 성공과 1ms 초과 실패에서 남은 구호·환불을 구분한다.
+    - [x] 공개 지연·취소·재접속 및 두 창의 음성·화면·첫 움직임 일치를 검증한다.
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +138,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+2026-12-16 사용자가 A로 bca80f5까지의 비공개 사전 준비, 마감 기준 고정 출발과 카운트다운 구현을 승인했다. main 스쿼시 병합은 별도 승인 대상이다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +151,20 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm install --frozen-lockfile` | 2026-12-16 | 통과 |
+| `pnpm build:race` | 2026-12-16 | 통과 |
+| `pnpm exec tsx --test tests/race-lifecycle.test.ts tests/race-stream.test.ts tests/race-announcer.test.ts` | 2026-12-16 | 73개 통과 |
+| `pnpm db:migrate` | 2026-12-16 | PG17의 초기 DB, 기존 이력 DB와 강제 실패 롤백 확인 |
+| `pnpm test:betting:db` | 2026-12-16 | 25개 통과 |
+| `pnpm exec tsx --conditions=react-server --test tests/runtime-db.test.ts` | 2026-12-16 | 5개 통과 |
+| `pnpm exec tsx --test tests/race-arena-events.test.ts tests/race-announcer.test.ts` | 2026-12-16 | 검토 보강 후 42개 통과 |
+| `pnpm lint` | 2026-12-16 | 통과 |
+| `pnpm typecheck` | 2026-12-16 | 통과 |
+| `pnpm test:race` | 2026-12-16 | 368+9개 통과 (게시 시험 최초 시간 초과 후 전체 재실행) |
+| `pnpm build:init` | 2026-12-16 | 통과 |
+| `pnpm build` | 2026-12-16 | 통과 |
+| `git diff --check` | 2026-12-16 | 통과 |
+| 임시 Playwright aligned.sh | 2026-12-16 | Chromium 44/44, 1280·390, 음성 중첩 0ms |
 
-완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+[전후 흐름과 관전 화면](artifacts/change-report.html) · [검증 근거](decisions.md)
+<!-- lee-spec-kit:workflow-sync sha256:4db0ad68d9e16253cf1aae1ee6549e0cbfcbca6428d7c6087e8f44782634c932 -->

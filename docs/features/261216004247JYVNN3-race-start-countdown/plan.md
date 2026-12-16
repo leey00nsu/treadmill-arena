@@ -1,152 +1,136 @@
-# Implementation Plan: race-start-countdown
-
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
+# Implementation Plan: 경기 출발 동기화
 
 ## 개요
 
 - **기능 ID**: 261216004247JYVNN3
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-16
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261216004247JYVNN3-race-start-countdown/decisions.md
+- **Plan 검수 Decision**: 결정: changes_requested — 마감 즉시 취소와 버전별 인수 검사 보강
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: a7c29d0d58f291dd2ff95647c0d716d3ba7ef69359777a2ec34aaa7fbff7ffae
+- **Plan 검수 Plan Hash**: 5e4d57a0ec275a35d77467728291b639993eb9660d80a6939191310d5393d20a
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 실행기·저장 | TypeScript, Drizzle, PostgreSQL 17 | DB 기준으로 게시와 출발을 한 번에 확정한다. |
+| 관전 | 기존 SSE와 Web Audio, Three.js | 저장된 공통 시각 및 start-2 분할 음원을 재사용한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
+신규 편성은 마감 T까지 비공개 준비를 확정한다. P는 공개 파일 검증과 DB 잠금 뒤 읽은 채택 시각을 밀리초로 올린 값이다. T ≤ P ≤ T+2000ms일 때만 S=T+4000ms를 저장한다. T 이후 물리 계산을 금지하며 기존 편성은 구 기한을 보존한다.
 
----
+0024 마이그레이션에서 신규 고정 출발 표시를 추가한다. 이전 행과 구 실행기의 기본값은 해제다. 새 편성만 활성화하고 비공개 준비를 필수로 한다. 신규 예약은 T+4초만 허용한다. 구 정책은 기존 greatest(T+3초,P+1초) 또는 P+3.5초에 정확히 일치하는 경우만 허용한다. 다른 무결성 조건은 유지한다. 구버전도 계속 쓰고 읽을 수 있어야 한다. 새 실행기는 신규 채택 시 항상 새 식만 쓴다. 롤백 시 호환 제약을 유지하며 신규 행을 이전 식으로 되돌리지 않는다.
+
+D003. 신규 편성의 공개 전 LOCKED에서 서버는 마감 시각만으로 정한 첫 구호를 제공한다. 파일 주소·결과·확정 출발 필드를 조기 노출하지 않는다. 3의 음성과 화면은 공개 전에도 가능하고 2·1·GO는 공개 확정 이벤트 수신 뒤에만 허용한다. 지연 또는 취소된 창은 추측으로 다음 숫자를 재생하지 않는다. 확정 중계표와 첫 구호의 경기·시각·번호 키를 통일해 중복을 차단하고 취소 시 예약과 표시를 제거한다. 기존 게시 후 3초 이상 조건은 이전 정책에서만 적용한다. SSE 공개 직후 파일을 받고 T+1000/2000/3000/4000ms에 3·2·1·GO를 맞춘다. 화면과 음성은 서버 시각을 사용한다. 별도 로컬 카운터를 시작하지 않는다. 마감 음성이 겹치면 기존 중계표 우선순위로 취소하고 이미 재생 중인 마감 음성도 구호와 겹치지 않게 한다. 조기 탈락·충돌이 GO를 누락시키는 경로를 점검한다. 기존 예약의 짧은 준비 구간에서는 종전 중계표를 따른다. 중간 합류·복귀 시 과거 구호와 중복 재생을 막는다.
+
+### 사전 준비와 복구
+
+- D002. 신규 schedule 트랜잭션에서만 신규 정책 표시와 경기별 비공개 작업 행을 함께 생성한다. 기존 행과 이전 실행기의 기본값은 구 정책이다. 입력 순서·시드·트랙·스탯·콜라이더와 포맷 버전의 해시를 저장한다. 경기 DB의 독립 테이블에 크기 제한된 결과와 압축 파일 원본, 체크섬, 완료 시각을 원자적으로 보관한다. 공개 경로, SSE revision, 공개 경기 필드에는 사전 준비를 기록하지 않는다.
+- 편성 직후 작업 권한을 잠금으로 한 번만 발급한다. DB 시계로 첫 시도는 최대 30초, 재시도는 한 번만 T까지 허용한다. 루프의 상태 확인과 종료 신호 처리를 유지하며 물리 워커·검증은 트랜잭션 밖에서 수행한다. 권한 만료·종료·마감에 중단하고 토큰, 입력, 상태, 잠금 후 DB 시각으로 늦은 쓰기를 거부한다. 재시작 시 만료된 권한만 회수한다.
+- T부터 LOCKED에서 저장 자료를 재검사한다. 미완료·손상은 즉시 취소한다. 정상 자료만 새 난수 경로로 게시하고 모든 파일의 공개 GET을 비교한다. 첫 게시와 재게시의 절대 상한은 둘 다 T+2초다. 명시적 실패에만 남은 시간으로 재게시한다. DB 채택과 취소를 직렬화하고 같은 트랜잭션에서 비공개 자료를 삭제한다. 유실된 게시 파일은 기존 보존 정책을 점검한다.
+- 0023 마이그레이션에서 정책별 attempt 제약을 분리한다. 기존 예약은 변경하지 않고 신규 정책에서 4/14초 쓰기를 거부한다. 버전 교체는 기존 배포의 경기 종료 후 소유권 인계 경로를 사용한다. 구 실행기로 미확정 신규 경기를 강제 인수하지 않는다. 중단 시 신 실행기로 복구하고 종료 후 복귀한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
+- 고정 출발 변경은 drizzle/0024_* 및 meta, schema.ts, store.ts, transition.ts, snapshot.ts와 필요한 공유 타입·조회 경로, planner.ts, arena-playback과 연결 화면의 시각·음성 경로를 다룬다. 0022·0023은 수정하지 않는다.
 
----
+- 추가 작업은 src/features/race-lifecycle/{main,loop,store,transition,publication}.ts 및 인접 준비 모듈, src/shared/db/schema.ts와 drizzle/0023_* 및 meta를 사용한다. 기존 공개 스냅샷·저장소·정산 경로는 노출 방지와 호환에 필요한 부분만 변경한다.
+
+- src/features/race-lifecycle/transition.ts 및 store.ts, src/shared/db/schema.ts, drizzle/0022_* 및 meta. 신규 식과 DB 제약을 동시 변경한다.
+- src/shared/announcer/planner.ts, src/features/race-lifecycle/snapshot.ts, src/features/arena-playback의 announcer.ts, events.ts, playback.ts 및 관련 오디오 처리. 기존 동작을 우선 재사용하며 AC-2·3 위반 경로만 수정한다.
+- 기존 tests/race-lifecycle.test.ts, race-stream.test.ts, race-announcer.test.ts 및 관련 기존 경기장·DB 테스트. 신규 영구 테스트 파일은 만들지 않는다.
+- docs/prd/treadmill-arena-prd.md와 docs/prd/race-lifecycle-overview.md에서 기존 시간표·준비·음성 기준을 함께 갱신한다.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: D003에서 신규 고정 시각과 첫 구호 허용 범위를 정한다. D002에서 비공개 저장과 기한을 분리한다. D001에서 구·신 예약식을 허용하는 호환 제약과 채택 기준의 단일 시각을 결정한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: LOCKED 길이와 출발 계약이 바뀐다. 기존 저장 및 SSE 구조, 배포 방식과 개발 진입점은 그대로이며 그 외 알려진 불일치는 없다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:prd/race-lifecycle-overview.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: NONE
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: BUG_FIX
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 신규 예약은 마감 4초 후 출발하며 관전자별로 동일한 카운트다운을 제공한다.
+- **전제조건**: 게시 성공, 음성 재생 허용 및 제시간에 중계표를 받은 활성 창. 서버 일정은 클라이언트 준비 상태와 무관하다.
+- **성공 후 보장**: 새 예약과 기존 예약이 공존한다. 종료·정산은 원래 관전 길이에 따라 각각 한 번이다.
+- **중요한 실패 후 보장**: 공개 확인 중 3 이후 실패하면 남은 안내와 출발을 막고 기존 취소·환불을 유지한다.
+- **의도적으로 지원하지 않는 사례**: 모든 환경에서 500ms 내 파일 수신 보장, 자동 재생 제한 우회, 과거 구호 재생.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-1 FR-1 | UPDATE | 단위·통합 | 기한 연장·조기 출발 | 마감 대비 P=0/200/1000/1500/2000ms 모두 S=4000ms. 2001ms 거부 |
+| AC-2 FR-2 | UPDATE | 통합·브라우저 | 숫자 누락·마감 안내 중첩 | 제때 상태를 받은 두 창에서 마감 후 1000/2000/3000/4000ms에 4구간 각 1회 |
+| AC-3 FR-3 | UPDATE | 통합 | 지연 시 지난 멘트 재생, 취소 후 GO | 첫 구호 전 취소 시 0건, 확인 중 3만 1회 후 취소 시 나머지 0건 및 15초 후 전환, 환불 원장 1건, 복귀 전 구호 재생 0건 |
+| AC-4 FR-3 | UPDATE | 통합 | 마이그레이션 손상·재예약 | 기존 행의 예약·종료·중계표 전후 동일, 구·신 쓰기 및 잘못된 시각 거부, 재시작 후 단일 확정 |
+| AC-5 FR-4 | UPDATE | 루프·DB | 중복 계산 및 베팅 차단 | 준비 중 두 사용자 접수·집계 성공, 동일 입력 해시, 마감 후 계산 호출 0 |
+| AC-6 FR-4 | UPDATE | API·SSE | 조기 노출 | 준비 상태별 동일 공개 필드, 공개 PUT·다운로드 주소 0건 |
+| AC-7 FR-5 | UPDATE | 저장·게시 | 복구 시 재계산 | 재시작·첫 GET 실패 후 계산 1회, 게시 경로 교체, 동일 바이트 |
+| AC-8 FR-6 | UPDATE | DB·정산 | 늦은 응답 채택 | T 정각 준비 허용, +1ms 거부, 취소 후 원장 1건·잔여 자료 0 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+실서비스 장애 주입과 신규 물리 밸런스 측정을 제외한다. 합성 테스트만으로 실제 스피커 출력 지연을 주장하지 않는다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
+- **구현 중**: pnpm install --frozen-lockfile, pnpm build:race, pnpm exec tsx --test tests/race-lifecycle.test.ts tests/race-stream.test.ts tests/race-announcer.test.ts. 기존 짧은 중계표와 신규 P 즉시·마감 안내 길이 1180ms의 중첩 경계·정규·연장·재시도·늦은 응답을 비교한다.
+- **태스크 완료 전**: pnpm lint, pnpm typecheck, pnpm test:race, pnpm build:init, pnpm build, git diff --check. 격리 PG17의 빈 DB와 0021까지 적용한 기존 예약 DB 각각에 마이그레이션을 실행한다. 강제 실패 후 제약·적용 이력 롤백과 재실행을 확인한다. 이전 규칙 행, 신규 행, 두 식 모두에 맞지 않는 ±1ms 변이, 게시 전 거부·기한 정각·중복 응답·재시작을 실제 DB에서 대조한다. pnpm test:betting:db 및 pnpm exec tsx --conditions=react-server --test tests/runtime-db.test.ts를 개별 격리 DB에서 실행하고 마감 후 접수 거부, 무효·정상·준비 취소, 중복 정산 방지를 확인한다.
+- **Feature 완료 전**: 주 에이전트가 지정된 local verify와 승인 후 병합 검사를 수행한다. 운영 배포는 범위 밖이다.
+- **수동/UI 검증**: 임시 Playwright로 1280·390 두 창에서 실제 클라이언트와 같은 서버 중계표를 사용한다. 화면 숫자·GO, Web Audio 재생 요청의 분할 위치·횟수, 출발 전 정지와 첫 경주 프레임을 서버 시간에 대조한다. 재접속, 중간 입장, 지연 파일, 숨김 복귀, 음소거, 동작 줄이기, 취소, 홈 무음을 대조한다. 실측과 제어 시계 검증을 구분한다.
+- 시간 보정은 출발 전 숫자 경계를 앞으로 한 구간 건너뛰고 뒤로 이미 소비한 숫자까지 이동한 뒤 다시 출발하도록 각각 검증한다. 건너뛴 숫자 몰아 재생 0건, 소비한 숫자 반복 0건, 제때 맞은 GO 1건을 확인한다.
+- 구버전 복귀는 기존 956b324 실행기의 실제 저장소·중계 조회·정산 코드를 임시 경로에서 사용한다. 확장된 동일 DB의 구·신 예약에 대해 재시작 전후 출발·종료·중계표의 동등성과 신규 행 인수, 종료와 반복 정산 후 원장 한 번을 검증한다.
+- 마감 음성이 먼저 재생 중인 즉시 게시, 1180ms 마감 멘트와 3 구간 경계, 출발 직후 탈락을 포함한다. Web Audio의 시작 예약·길이·중단·취소 시각을 수집하여 실제 유효 재생 구간을 대조한다. 금지된 발화 겹침 0ms, 일반 출발 멘트 0회, 정상 출발 GO 1회를 확인한다.
+- **전체 테스트 필요 여부**: Yes — 경주 수명주기와 DB 제약 변경으로 전체 지정 검사를 수행한다.
 
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
+## 추가 범위 검토
 
----
+SC-03에 따라 신규 편성의 계산 기한은 T, 게시·재시도의 공통 기한은 T+2초다. 기존 4초·14초는 이전 편성 호환용이다. 위 전체 명령과 기존 테스트 파일을 사용한다. 격리 PG17에서 0022→0023 강제 실패·롤백·재적용과 기존 BETTING, LOCKED, 게시 완료 행을 검증한다. b1d2055 실행기와 교대로 편성·인수하고 정책별 잘못된 기한 쓰기 거부를 확인한다.
+- 제어 시계와 독립 DB 연결 두 개로 동일 경기 경쟁, 마감 직전 베팅, T 정각·직후 완료 및 잠금 대기 중 기한 초과를 재현한다. 준비 중·완료·실패 시 동일 시각 스냅샷과 SSE, 저장소 호출 기록, 공개 URL 접근 결과를 대조한다.
+- 실제 로컬 볼륨과 모의 S3에서 준비 뒤 프로세스 재생성, 체크섬·입력·버전·부분 파일 변조, 첫 공개 GET 불일치, 재게시 성공·타임아웃·늦은 콜백을 주입한다. T+2000/2001ms와 취소 후 15초 전환, 중복 정산 및 전원 탈락 반환, 비공개 행 삭제, 정상 경기 원장과 중계 시각을 비교한다.
+
+- AC-6은 준비 중·성공·실패마다 API와 SSE 원문을 독립적인 공개 필드 허용 목록으로 검사한다. 결과·시드·길이·파일 주소·탈락·충돌·주행 중계표·준비 상태 각각의 키와 식별 가능한 시험값이 없는지 검사한다. 홈·경기장 브라우저 네트워크 기록에서 마감 전 해당 경기 파일 다운로드 0건을 확인한다.
+- AC-7은 게시 전 DB에 시도 번호를 원자적으로 기록한다. 연속 실패 및 첫째·둘째 게시 도중 재시작 각각에서 경기별 고유 게시 작업이 최대 2건, 세 번째 경로 생성과 쓰기 0건인지 저장소 호출로 확인한다.
+
+### 고정 출발 검증
+
+- 위 검사에 더해 격리 PG17의 0023→0024 실패 롤백·재실행과 78d9f02의 기존 BETTING·LOCKED·게시 완료 경기 인수를 검사한다. 구버전 쓰기와 기존 두 출발식을 유지하고 신규 행에 P+3500ms가 T+4000ms와 다른 경우 및 고정값 ±1ms 쓰기를 거부한다. 공개 시각에 따라 종료 시각과 정산 횟수가 변하지 않아야 한다.
+- 실제 서버 스냅샷으로 두 창에 미확정 LOCKED→확정, 중복·역순 SSE, 재접속, 취소, 파일 지연을 전달한다. 0·200·1000·1500·2000ms 공개와 2001ms 거부를 분리한다. 2초 정각 성공은 서버 중계표와 제어 시계상 제때 받은 창에서 2가 한 번이다. 소식이 늦은 창은 지난 숫자를 건너뛰고 4초에 출발하거나 파일 수신 후 서버 시각으로 따라잡는다. 미확정 창에서 2·1·GO와 공개 전 파일 요청은 0회다.
+- 3 이전 취소, 3 재생 중 취소, 시간 초과 및 늦은 성공을 각각 검사한다. 취소 수신 시 남은 화면·음성 예약과 첫 움직임 0건, 15초 표시, 전액 반환 한 건을 확인한다.
+
+- 비공개 준비 실패 시 T−1ms에 BETTING 유지·취소와 환불 0건, T 첫 전이에 즉시 취소·공개 시도 0건·환불 1건을 DB와 호출 기록으로 대조한다.
+- 신 실행기는 기존 정책의 미확정·확정 행 모두 인수한다. 구 실행기의 신규 행 인수 검증은 게시 확정된 예약에만 적용해 저장 시각·중계·종료·정산 보존을 본다. 미확정 신규 경기에서 구 실행기 전환은 경기 종료까지 보류하고 신 실행기 재시작 복구와 전환 대기를 확인한다. 강제 구버전 교체는 제외한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [Spec](spec.md) · [Tasks](tasks.md) · [결정 기록](decisions.md)

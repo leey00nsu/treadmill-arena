@@ -100,28 +100,29 @@ test("경기 마감과 출발은 예약 시각과 분리하고 재시도 시 최
   let now = start;
   const store = createRaceStore(app.db, { now: () => now, draw: () => 0 });
   await store.advance();
+  const privateJob = await store.advance();
+  assert.ok(privateJob?.token);
+  const racerIds = privateJob.input.entrants.map(r => r.id);
+  const result = {
+    ...raceTiming(600, 2), racerIds, track: privateJob.trackConfig, eliminations: [], falls: [],
+    rankings: racerIds.map((racerId, i) => ({ racerId, rank: i + 1, progressMeters: 8 - i, eliminatedAtTick: null })),
+  };
+  assert.ok(await store.complete(privateJob, { result, replay: Buffer.from("verified"), falls: Buffer.from("{}") }));
   now += 60500;
   const first = await store.advance();
   assert.ok(first);
   now += 500;
   const retry = await store.fail(first);
   assert.ok(retry);
-  const racerIds = retry.input.entrants.map(r => r.id);
-  assert.ok(await store.publish(retry, {
-    replayUrl: "/replay", fallsUrl: "/falls",
-    result: {
-      ...raceTiming(600, 2), racerIds, track: retry.trackConfig, eliminations: [], falls: [],
-      rankings: racerIds.map((racerId, i) => ({ racerId, rank: i + 1, progressMeters: 8 - i, eliminatedAtTick: null })),
-    },
-  }));
+  assert.ok(await store.publish(retry, { replayUrl: "/replay", fallsUrl: "/falls", result }));
   const times = async () => (await oracle.query(`
     select betting_ends_at, betting_closed_at, race_starts_at, started_at from races where id=$1`, [first.raceId])).rows[0];
   const expected = {
     betting_ends_at: new Date(start + 60000), betting_closed_at: new Date(start + 60500),
-    race_starts_at: new Date(start + 63000), started_at: null,
+    race_starts_at: new Date(start + 64500), started_at: null,
   };
   assert.deepEqual(await times(), expected);
-  now = start + 64000;
+  now = start + 65000;
   await store.advance();
   assert.deepEqual(await times(), { ...expected, started_at: new Date(now) });
   now += 10000;

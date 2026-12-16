@@ -10,6 +10,7 @@ import { test, type TestContext } from "node:test";
 import { GET } from "../src/app/api/replays/[id]/[file]/route";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { runRaceLoop } from "../src/features/race-lifecycle/loop";
+import { inputHash, packRace, unpackRace } from "../src/features/race-lifecycle/preparation";
 import { createPublisher } from "../src/features/race-lifecycle/publication";
 import { pruneReplayVolume } from "../src/features/race-lifecycle/replay-retention";
 import type { Preparation, Publication } from "../src/features/race-lifecycle/store";
@@ -97,7 +98,7 @@ async function storage(t: TestContext, fault?: (request: string, res: ServerResp
     t.after(instance.close);
     return instance.prepare;
   }
-  return { publisher, requests, files };
+  return { publisher, requests, files, env };
 }
 
 test.before(async () => {
@@ -615,4 +616,75 @@ test("편성 시점의 설정만 워커에 전달하고 미등록 조합은 계�
   assert.equal(calls, 1);
   assert.deepEqual(result.track, previous);
   assert.equal(result.endTick, 2131);
+});
+
+test("베팅 중 한 번 검증한 원본만 복구하여 첫 GET 불일치 뒤 새 경로로 재게시한다", async t => {
+  let executions = 0;
+  let mismatch = true;
+  const { env, requests, files } = await storage(t, (request, res) => {
+    if (!mismatch || !request.startsWith("GET") || !request.endsWith("/falls.json")) return false;
+    mismatch = false;
+    res.end("wrong");
+    return true;
+  });
+  const job = { ...first, token: randomUUID(), monotonicDeadline: 30000 };
+  const execute = async () => { executions++; return withRows(18000); };
+  const worker = createPublisher(env, execute);
+  const signal = AbortSignal.timeout(10000);
+  const hash = inputHash(job.raceId, job.input);
+  const saved = packRace(hash, await worker.compute(job, 30000, signal));
+  await assert.rejects(worker.prepare(job, 30000, signal));
+  worker.close();
+  assert.deepEqual(requests, []);
+  assert.equal(unpackRace(hash, saved.payload.slice(1), saved.checksum), undefined);
+  assert.equal(unpackRace(hash, saved.payload, "bad"), undefined);
+  assert.equal(unpackRace(inputHash("other", input), saved.payload, saved.checksum), undefined);
+  assert.equal(unpackRace(inputHash(job.raceId, { ...input, seed: 1 }), saved.payload, saved.checksum), undefined);
+  const restored = unpackRace(hash, saved.payload, saved.checksum);
+  assert.ok(restored?.external);
+  const incomplete = packRace(hash, { ...restored, external: undefined });
+  assert.equal(unpackRace(hash, incomplete.payload, incomplete.checksum), undefined);
+  const retry = { ...first, verified: restored, monotonicDeadline: 2000, expiresAt: new Date(2000) };
+  const publisher = createPublisher(env, execute);
+  t.after(publisher.close);
+  const loop = observer(retry, { ...retry, attempt: 2 });
+  await loop.run(publisher);
+  assert.equal(executions, 1);
+  assert.deepEqual(loop.failed, [1]);
+  assert.equal(loop.published.length, 1);
+  assert.equal(new Set([...files.keys()].map(k => k.split("/")[1])).size, 2);
+  assert.equal(files.size, 6);
+  for (const [path, bytes] of files) {
+    const expected: Uint8Array = path.endsWith("replay.gz") ? Buffer.from(original.replayGzip)
+      : path.endsWith("falls.json") ? restored.falls : restored.external;
+    assert.deepEqual(bytes, expected);
+  }
+});
+
+test("종료 신호나 작업 권한 상실 시 응답하지 않는 비공개 워커를 중단한다", async () => {
+  for (const shutdown of [false, true]) {
+    const stop = new AbortController();
+    let calls = 0;
+    let aborted = false;
+    await runRaceLoop({
+      async advance() {
+        if (++calls === 1) return { ...first, token: "private" };
+        stop.abort();
+        return null;
+      },
+      async active() { return false; },
+      async complete() { throw new Error("Unexpected completion"); },
+      async fail() { throw new Error("Unexpected retry"); },
+      async publish() { throw new Error("Unexpected publication"); },
+    }, {
+      async compute(_, budget, signal) {
+        assert.equal(budget, 4000);
+        signal.addEventListener("abort", () => { aborted = true; });
+        if (shutdown) stop.abort();
+        return new Promise(() => {});
+      },
+      async prepare() { throw new Error("Unexpected PUT"); },
+    }, stop.signal, () => 0);
+    assert.equal(aborted, true);
+  }
 });

@@ -268,6 +268,8 @@ export const races = pgTable(
     bettingEndsAt: raceTime("betting_ends_at").notNull(),
     bettingClosedAt: raceTime("betting_closed_at"),
     startedAt: raceTime("started_at"),
+    privatePreparation: boolean("private_preparation").default(false).notNull(),
+    fixedStart: boolean("fixed_start").default(false).notNull(),
     attempt: integer("attempt").default(0).notNull(),
     attemptExpiresAt: raceTime("attempt_expires_at"),
     publishedAt: raceTime("published_at"),
@@ -300,8 +302,10 @@ export const races = pgTable(
       (${t.attempt} = 0 and ${t.attemptExpiresAt} is null and ${t.status} in ('BETTING', 'CANCELLED'))
       or (${t.attempt} in (1, 2) and ${t.status} <> 'BETTING' and ${t.attemptExpiresAt} is not null
         and ${t.attemptExpiresAt} = ${t.bettingEndsAt} +
-          case when ${t.attempt} = 1 then interval '4 seconds' else interval '14 seconds' end)
+          case when ${t.privatePreparation} then interval '2 seconds'
+            when ${t.attempt} = 1 then interval '4 seconds' else interval '14 seconds' end)
     `),
+    check("races_fixed_start_check", sql`not ${t.fixedStart} or ${t.privatePreparation}`),
     check("races_publication_check", sql`
       case when ${t.publishedAt} is null then
         ${t.status} in ('BETTING', 'LOCKED', 'CANCELLED') and ${t.raceStartsAt} is null
@@ -309,7 +313,10 @@ export const races = pgTable(
       else
         ${t.status} in ('LOCKED', 'RACING', 'FINISHED') and ${t.publishedAt} between ${t.bettingEndsAt} and ${t.attemptExpiresAt}
         and ${t.raceStartsAt} is not null and ${t.raceEndsAt} is not null
-        and ${t.raceStartsAt} = greatest(${t.bettingEndsAt} + interval '3 seconds', ${t.publishedAt} + interval '1 second')
+        and case when ${t.fixedStart} then ${t.raceStartsAt} = ${t.bettingEndsAt} + interval '4 seconds'
+          else ${t.raceStartsAt} = ${t.publishedAt} + interval '3500 milliseconds'
+            or ${t.raceStartsAt} = greatest(${t.bettingEndsAt} + interval '3 seconds', ${t.publishedAt} + interval '1 second')
+        end
         and ${t.raceEndsAt} > ${t.raceStartsAt} and ${t.raceEndsAt} <= ${t.raceStartsAt} +
           case when ${t.trackConfig}->>'version' = '3' then interval '120 seconds' else interval '70 seconds' end
         and ${t.replayUrl} is not null and ${t.fallsUrl} is not null and ${t.preparedResult} is not null
@@ -334,6 +341,29 @@ export const races = pgTable(
     `),
   ],
 );
+
+// Never joined by public race reads. Only the current unpublished round needs a row.
+export const racePreparations = pgTable("race_preparations", {
+  raceId: uuid("race_id").primaryKey().references(() => races.id, { onDelete: "cascade" }),
+  inputHash: text("input_hash").notNull(),
+  attempt: integer("attempt").default(0).notNull(),
+  token: uuid("token"),
+  expiresAt: raceTime("expires_at"),
+  payload: text("payload"),
+  checksum: text("checksum"),
+  completedAt: raceTime("completed_at"),
+}, t => [
+  check("race_preparations_attempt_check", sql`
+    ${t.attempt} between 0 and 2 and (${t.token} is null or
+      (${t.attempt} > 0 and ${t.expiresAt} is not null and ${t.completedAt} is null))
+  `),
+  check("race_preparations_payload_check", sql`
+    (${t.completedAt} is null) = (${t.payload} is null)
+    and (${t.completedAt} is null) = (${t.checksum} is null)
+    and octet_length(${t.payload}) between 1 and 33554432
+    and (${t.completedAt} is null or (${t.expiresAt} is not null and ${t.completedAt} <= ${t.expiresAt}))
+  `),
+]);
 
 type RacerRow = typeof racers.$inferSelect;
 type EntrySnapshot = {

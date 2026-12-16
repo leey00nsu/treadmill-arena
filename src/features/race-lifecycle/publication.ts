@@ -12,6 +12,7 @@ import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import { runRace, type RaceOutput } from "../race-simulation/server";
 import { validateResults } from "../race-simulation/validate-results";
 import { checkVolume, replayFiles, replayVolume, type ReplayFile } from "./replay-volume";
+import type { VerifiedRace } from "./preparation";
 import type { Preparation, Publication } from "./store";
 
 function baseUrl(value: string) {
@@ -173,7 +174,7 @@ function createStorage(env: Record<string, string | undefined>) {
 
 export function createPublisher(env: Record<string, string | undefined>, execute = runRace) {
   const storage = createStorage(env);
-  async function prepare(job: Preparation, timeoutMs: number, signal: AbortSignal): Promise<Publication> {
+  async function compute(job: Preparation, timeoutMs: number, signal: AbortSignal): Promise<VerifiedRace> {
     const trackConfig = resolveTrackSettings(job.input.track, job.trackConfig);
     if (job.input.trackConfig !== undefined && !isDeepStrictEqual(job.input.trackConfig, trackConfig)) {
       throw new Error("Track settings changed.");
@@ -182,8 +183,17 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     signal.throwIfAborted();
     const { prepared, falls, external, strongCollisions, impactTicks } = await verifyOutput(job, output);
     signal.throwIfAborted();
+    return { result: prepared, replay: output.replayGzip, falls, external, strongCollisions, impactTicks };
+  }
+
+  async function prepare(job: Preparation, timeoutMs: number, signal: AbortSignal): Promise<Publication> {
+    if (job.token) throw new Error("Private preparation cannot be published.");
+    // Only legacy rounds combine simulation and publication.
+    const { result, replay, falls, external, strongCollisions, impactTicks } =
+      job.verified ?? await compute(job, timeoutMs, signal);
+    signal.throwIfAborted();
     const files: FileData[] = [
-      { name: "replay.gz", body: output.replayGzip },
+      { name: "replay.gz", body: replay },
       { name: "falls.json", body: falls },
     ];
     if (external) files.push({ name: "collisions.json", body: external });
@@ -192,8 +202,8 @@ export function createPublisher(env: Record<string, string | undefined>, execute
     await Promise.all(files.map(({ name, body }) =>
       verifyPublicFile(new URL(prefix + name, verifyBase).href, body, signal)));
     signal.throwIfAborted();
-    return { replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json", result: prepared, strongCollisions, impactTicks };
+    return { replayUrl: prefix + "replay.gz", fallsUrl: prefix + "falls.json", result, strongCollisions, impactTicks };
   }
 
-  return { prepare, close: storage.close, volume: storage.root };
+  return { compute, prepare, close: storage.close, volume: storage.root };
 }

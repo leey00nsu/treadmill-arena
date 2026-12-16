@@ -66,39 +66,132 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[983라운드 변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 재시도 기한과 출발 상한
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 게시 후 3.5초를 보장할 때 준비 재시도 기한과 출발 상한을 어떻게 조정할까?
+- **Options**: 기존 14초 재시도 기한과 최대 17.5초 출발을 유지하거나, 준비 기한을 11.5초로 줄여 기존 출발 상한 15초를 유지한다.
+- **Recommendation**: 기존에 성공할 준비 요청을 추가로 취소하지 않도록 14초 기한을 유지한다.
+- **Answer**: 기존 재시도 기한 유지 · 늦어도 17.5초에 출발 (추천, 준비 실패로 인한 취소 최소화)
+- **Decision**: 마감 후 첫 4초와 재시도 14초의 채택 기한은 그대로 두고 출발 예약은 게시 후 3.5초에 고정한다.
+- **Spec Refs**: FR-1, FR-3, AC-1, AC-3
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 베팅 중 계산과 결과 공개 분리
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: RESOLVED
+- **Question**: 마감 후 재계산 지연을 줄이기 위해 60초 베팅 중 어느 단계까지 처리할까?
+- **Options**: 마감 이후의 재시도만 최적화하거나, 편성 직후부터 비공개 계산·검증을 하고 마감 후 공개한다.
+- **Recommendation**: 사전 계산과 복구로 계산 여유를 확보하고 마감 후 공개 검사와 재시도 기한은 유지한다.
+- **Answer**: 사용자가 제안한 베팅 중 비공개 준비와 마감 후 공개·복구 방식을 현재 Feature의 추가 태스크로 구현하도록 승인했다.
+- **Decision**: 검증된 원본을 같은 경기에서 재사용하고 마감 전은 비공개로 유지한다. 준비 실패 및 전원 탈락 환불 기준은 바꾸지 않는다.
+- **Spec Refs**: FR-4, FR-5, FR-6, AC-5, AC-6, AC-7, AC-8
 
----
+## SC-03: 신규 편성의 준비 기한과 공개 확인 한도
 
-## D001: race-start-countdown 결정 (2026-12-16)
+- **Status**: RESOLVED
+- **Question**: 베팅 중 사전 계산을 도입해도 마감 후 계산에 14초를 더 허용할까?
+- **Options**: 마감 후 기존 복구 시간을 유지하거나 물리 계산은 베팅 60초 안에 끝내고 마감 후 공개에만 최대 2초를 허용한다.
+- **Recommendation**: 마감 후 재계산을 없애고 공개 확인에만 최대 2초를 할당해 출발 상한을 5.5초로 제한한다.
+- **Answer**: 사용자가 14초 추가 대기의 필요성을 재검토하고 제안한 60초 내 준비, 마감 후 공개 최대 2초 및 준비 미완료 시 취소·전액 반환으로 스펙 수정을 요청했다.
+- **Decision**: SC-01 및 SC-02의 마감 후 기한은 신규 경기에서 이 결정으로 대체한다. 공개 재시도도 같은 2초 안에서만 허용한다. 공개 확정 뒤 3.5초 출발과 전원 탈락 반환은 유지한다. 기존 14초 시험 기록은 이전 작업의 근거다.
+- **Spec Refs**: AC-1, AC-3~8, FR-1, FR-3~6
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+## SC-04: 고정 출발과 첫 숫자 시점의 미확정 게시
+
+- **Status**: RESOLVED
+- **Question**: 베팅 마감 1초 후에도 공개 확인 중이면 첫 구호를 어떻게 처리할까?
+- **Options**: 먼저 카운트다운을 시작하거나, 확인 후 남은 숫자만 안내하거나, 1초에 미확정 경기를 취소한다.
+- **Recommendation**: 공개 확인에 기존 2초를 허용하고 마감 1초 뒤 3을 안내한다. 취소 시 남은 구호를 중단한다.
+- **Answer**: 61초에 ‘3!’ 시작, 62초까지 공개 확인 유지. 최종 실패 시 카운트다운 중단 후 전액 반환.
+- **Decision**: 신규 편성은 SC-03의 게시 기준 출발식을 마감 기준 4초 고정으로 대체한다. 확인 중에도 3을 안내한다. 마감 후 2초 정각 성공까지 인정하고 성공한 경우만 2·1·GO를 진행한다. 실패 시 남은 구호를 취소하고 한 번만 전액 반환한다.
+- **Spec Refs**: AC-1~4, FR-1~3, FR-5
+
+## D001: 채택 기준 출발과 기존 예약 호환 (2026-12-16)
+
+- **Context**: 기존 예약은 게시 후 3초가 확보되지 않아 숫자 안내가 생략됐다.
+- **Constraints**: 기존 경기의 출발·종료와 구버전 쓰기를 보존하며 준비 권한, 정산 및 시간 상한은 승인된 계약을 따른다.
+- **Decision**: 신규 실행기는 게시 확정 P에 3500ms를 더한다. DB는 기존 예약식과 신규 예약식만 허용한다.
+- **Rationale**: 마감 기준 대기는 준비 지연을 반영하지 못한다. 기존 예약 수정이나 버전별 이중 중계 기능 없이 공통 시각으로 맞출 수 있다.
+- **Trace**: FR-1~3, AC-1~4 및 출발 예약·중계 통합 작업
+- **Evidence**: 983라운드의 마감 후 3720ms 출발과 숫자 없는 SSE를 확인했다. transition.ts와 schema.ts에 기존 식이 중복되어 있고 planner.ts는 최소 3000ms를 요구한다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27c51-3eba-7670-824c-8f7eedcde7a4 (Hooke the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: 336e0bf3ebe88e1c8f73383de37d4a484918cf761c3f2ec8b6dfa20275012c85
+- Reviewed Plan Hash: 49e4ffd459aa7def14f1a145fafb407f8ee499be6cda16216d2b29a34bb4e147
+- Evidence: spec.md 41·43·53·57행과 plan.md 27·29·82~84·93·95행을 대조한 결과 시간 보정, 구버전 실행기 복귀, 음원 실제 중단 검증이 부족했다. 두 검토 해시 일치 확인.
+- Remediation: 위 세 가지 검증을 계획에 반영했다. 검수 상한 1회로 수정된 계획의 재검토는 없으며 실제 호환 및 오디오 결과는 구현 후 확인한다.
+- **Implementation Evidence**: AC-1~4. PostgreSQL 17.12 빈 DB와 기존 행에 대한 0022 적용·강제 실패 롤백·재실행, 956b324와 신규 실행기의 예약 인수, ±1ms 거부와 정산 1회 확인. 14000ms에서 출발 17500ms, 14001ms에는 취소·5P 반환 한 건을 확인했다. 이는 통제한 경계 시험이며 운영 환불 기록이 아니다.
+- **UI Evidence**: [두 창 화면 비교](artifacts/change-report.html). 로컬 프로덕션 클라이언트와 통제한 스냅샷으로 Chromium 20개 시나리오 검증. 1280·390 두 창의 제어 시계에서 마감 후 3220/4220/5220/6220ms에 숫자와 GO 및 오디오 요청 일치, 마감 중첩 0ms. 모바일 경과 시계에서는 3226/4243/5236/6228ms에 표시됐다. 기기별 실제 스피커 지연과 운영 반영은 검증 범위 밖이다.
+- **Checks**: 대상 67개, 경주 366개, 베팅 DB 25개, 런타임 DB 4개, lint·typecheck·build:race·build:init·build·diff 검사 통과.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Reviewer: 독립 Codex subagent 01a27c5d-2034-7470-87be-ed51b725d142 (Epicurus the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Decision: changes_requested
+- Base SHA: 956b324aa58072d8586aeb5cfe77fc0258ebeb7b
+- Pre-PR Reviewed Head: 798ddce77a1ff4b82015698963a9f85f4e594ba0
+- Pre-PR Reviewed Tree: 6324e8f3fac341d84fe5e39c8ae147a3b931485c
+- Evidence: scene.ts 283–290, events.ts 62–109의 복구가 출발 경계를 넘으면 GO 누락(3499ms 준비·3505ms 표시). planner.ts 149–160의 900ms 미만 합성 경기 GO 누락(30·53틱). tasks.md 112–121 검사 명령과 상세 근거 보강 필요. 검토자 독립 검사 97개 및 diff 확인 통과.
+
+- Remediation: 리플레이 준비 시각과 화면 재개 원인을 분리했다. 실제 재입장에는 지난 구호를 주지 않고 파일 준비가 출발 이전이면 다음 프레임에 GO를 허용한다. 첫 렌더링은 화면 반영을 확인한 후 발화한다. 30·53·54·55틱 합성 경기의 GO 길이는 500·884·900·900ms로 제한해 결과 우선순위를 지킨다.
+- PostgreSQL: 0021에 기존 예약을 넣고 0022 제약 교체 직후 강제 실패시켜 제약과 이력 롤백을 확인했다. 다시 두 번 실행해 이력 22→23, 기존 행·스냅샷 유지 확인. 956b324 실행기가 신규 예약을 읽고 새 실행기가 구 예약을 읽어 각 15P 지급 한 건을 확인했다. 14초 재시도 성공 경기의 5P 반환은 전원 탈락이며 14.001초 지연 사례는 준비 실패 취소다.
+- UI 검증 보완: 독립 타이머가 모의 서버 시각보다 약 10ms 먼저 스냅샷을 보내 경과 시계 검증에서 두 실패가 있었다. 발송 예정 시각 이전에는 보내지 않게 임시 도구를 수정했다. 추가 경계 실험에서 GO 노출에 앞선 음성 요청도 검출해 첫 프레임의 화면 반영을 기다리도록 보완했다.
+- 최종 회귀: 제어 시계와 경과 기반 Chromium 20개 모두 통과. 6219ms 파일 준비·6225ms 화면 복구에서 1280·390 모두 GO 1회, 지연 파일·재접속·숨김 복귀·중간 입장 시 지난 음성 반복 0건. 시계 3220→5230→3300→4220→5220→6220에서 3·1·GO만 각 1회. AudioBufferSourceNode 시작·중단·연결 해제에 따른 마감 음성과 구호의 유효 구간 중첩 최대 0ms. lint, typecheck, 경주 368개, 초기화·제품 빌드와 diff 검사 통과. 잔여 지적 없음. 검토 상한으로 변경 후 대상은 별도 재검토하지 않았다. 운영 및 물리 스피커 검증은 제외했다.
+
+## D002: 베팅 중 비공개 자료와 공개 기한 분리 (2026-12-16)
+
+- **Context**: 기존 준비 함수가 계산과 게시를 함께 수행하므로 베팅 중 직접 호출하면 미리 파일이 공개된다.
+- **Constraints**: 베팅 60초 보장, 재시작 복구, 마감 후 계산 금지, 게시 2초, 호환 예약 유지.
+- **Decision**: PostgreSQL에 경기별 비공개 작업과 검증 원본을 일시 보관한다. 신규 편성 정책과 게시 권한을 구분하고 DB 시각을 기준으로 판정한다.
+- **Rationale**: 메모리 유실과 공개 볼륨 접근 위험을 피하며 단일 경기의 제한된 저장 비용을 감수한다.
+- **Trace**: FR-1·3~6, AC-1·3~8, 추가 작업 02
+- **Evidence**: loop.ts의 prepare 호출과 publication.ts의 원본 대조, schema.ts races_attempt_check의 기존 4/14초 제약을 확인했다. 아래 구현 검증으로 확인했다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27c75-6a57-7b62-8669-386f8447249c (Poincare the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: e640dcf76e813ef0db8df273810efddc0b94057d8e4c8f6cfa921a8a4bdd4f53
+- Reviewed Plan Hash: 4bb82eecc16e69c683633903e2e373b5362dca2a15c39dcb595d00da158ff678
+- Evidence: spec.md 57행과 plan.md 35·95~96·117~118행 대조. 동일 응답 간 공통 누출과 재시작 시 세 번째 게시 위험이 검증에서 빠져 있었다. 두 해시 일치.
+- Remediation: 각 금지 필드와 시험값 부재, 브라우저 요청 0건, 재시작 포함 최대 두 번의 게시 검사를 추가했다. 검수 상한 1회로 수정 후 계획은 재검수하지 않았다. 실제 동작은 구현 후 검증한다.
+
+### 추가 작업 구현 검증
+
+- Trace: preparation.ts와 store.ts에서 작업 권한·입력 해시·체크섬·비공개 저장을 처리한다. loop.ts와 publication.ts에서 계산과 공개를 분리했고 0023이 신규 편성 기한을 제한한다.
+- Evidence: 경주·워커 372건, 격리 PG17 46건, 경계·복구 시나리오 23건, 모의 S3 재시작 5건 통과. 마감 후 신규 계산과 세 번째 게시 0건. 0023 롤백·재적용, 구 실행기 호환 확인. lint·typecheck·빌드·diff 통과. 기존 Edge Runtime 경고 7건 유지.
+- Chromium 20건 통과. 제어 시계에서 390·1280 창 모두 마감 후 200ms에 다운로드, 700/1700/2700/3700ms에 숫자와 GO 음성 요청, 3700ms 첫 움직임, 중첩 0ms를 확인했다. 물리 스피커와 운영 S3·운영 환불률은 미측정이다.
+
+## D003: 고정 출발과 공개 전 첫 구호 (2026-12-16)
+
+- **Context**: 게시 후 3.5초 식은 공개 지연만큼 출발을 미루며 현재 중계표는 게시 후 3초 미만이면 숫자를 생략한다.
+- **Constraints**: 마감 후 공개 2초, 출발 4초, 공개 확인 중에도 3만 허용한다.
+- **Decision**: 신규 편성만 DB 정책으로 분기해 마감 기준 출발을 강제한다. 공개 전에는 마감 기준 첫 구호만 제공하고 성공 뒤 이어진 동일 구호는 중복 소비하지 않는다.
+- **Rationale**: 첫 구호를 파일 다운로드와 분리하고 취소될 경기의 후속 안내와 구 예약 변경을 방지한다.
+- **Trace**: 추가 작업 03, FR-1~3·5 및 AC-1~4
+- **Evidence**: transition.ts의 publishedAt + 3500과 planner.ts의 3000ms 검사, snapshot.ts의 미게시 LOCKED 중계표를 확인했다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27c90-f20a-7c13-95e9-f4d26a33f471 (Newton the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: a7c29d0d58f291dd2ff95647c0d716d3ba7ef69359777a2ec34aaa7fbff7ffae
+- Reviewed Plan Hash: 5e4d57a0ec275a35d77467728291b639993eb9660d80a6939191310d5393d20a
+- Evidence: plan.md 94~99·119~129행과 36·112·127행 대조. 마감 즉시 취소 및 미확정·확정 경기의 인수 기준을 보강하도록 요청했다. 두 해시 일치.
+- Remediation: T−1ms와 T의 상태·원장·게시 횟수 및 버전별 복구 경계를 계획에 반영했다. 검수 상한 1회로 변경 후 계획은 재검수하지 않았다.
+
+### 고정 출발 구현 검증
+
+- **Trace**: 신규 편성의 fixedStart, 0024_fixed_start.sql, transition.ts의 마감 기준 4000ms, snapshot.ts와 planner.ts의 공개 전후 공통 3 키, 경기장 음성·이벤트·동기화 처리를 확인했다.
+- **Evidence**: 집중 73건, 경주 377건, PG17.12 수명주기 26건과 마이그레이션 9건, SQL 제약 364건, 런타임·베팅 DB 30건 통과. 공개 2000ms 성공, 2001ms 거부·후속 안내 및 이동 0건·전액 반환 1회·취소 15초 확인. 구 예약 두 식을 유지했다.
+- 브라우저 44건 통과. 390·1280 두 창에서 제어 시계 1000/2000/3000/4000ms에 숫자·GO와 Web Audio 요청, 4000ms 첫 움직임, 중계 겹침 0ms를 확인했다. 경과 시계 GO는 4010~4055ms이고 실제 스피커 지연은 미측정이다.
+- lint, typecheck, 빌드, diff 통과. 게시 테스트 1건 최초 시간 초과 후 전체 재실행에서 통과했다. 기존 Edge Runtime 경고 7건과 실행 환경에 따른 시간 편차가 남는다.

@@ -1,5 +1,5 @@
 import { announcerLines as lines, racerCalls, type AnnouncerClip } from "../../shared/announcer/catalog";
-import { ANNOUNCER_VERSION, announcementPriority, matchesGroupSize, type AnnouncerCue, type AnnouncerSchedule } from "../../shared/announcer/planner";
+import { ANNOUNCER_VERSION, announcementPriority, appendThree, matchesGroupSize, type AnnouncerCue, type AnnouncerSchedule } from "../../shared/announcer/planner";
 import type { raceEntries, races } from "../../shared/db/schema";
 import type { Elimination } from "../../shared/replay/result";
 import { raceTiming } from "../../shared/replay/timing";
@@ -16,6 +16,7 @@ export type CurrentRace = Pick<typeof races.$inferSelect,
   "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
 > & {
+  fixedStart?: boolean;
   resultReason?: "ALL_OUT" | null;
   announcerPlan?: AnnouncerSchedule | null;
   participantCount: number;
@@ -83,19 +84,20 @@ function allowedParts({ kind, parts, tick, cueIndex }: AnnouncerCue, race: Curre
   }
 }
 
-function announcements(race: CurrentRace, phase: "betting" | "running" | "result"): { announcerSchedule?: AnnouncerSchedule } {
+function announcements(race: CurrentRace, phase: "betting" | "locked" | "running" | "result"): { announcerSchedule?: AnnouncerSchedule } {
   const plan = race.announcerPlan;
   if (plan?.version !== ANNOUNCER_VERSION || plan.raceId !== race.id || !Array.isArray(plan.cues)) return {};
+  const beforePublication = phase === "betting" || phase === "locked";
   const cues: AnnouncerCue[] = [];
   for (const cue of plan.cues) {
     if (typeof cue?.kind !== "string" || !Object.hasOwn(announcementPriority, cue.kind)) return {};
     const { kind, at, deadline, tick, cueIndex, duration } = cue;
-    if (phase === "betting" && !["bettingOpen", "tenSecondsLeft", "bettingClosed"].includes(kind)) continue;
+    if (beforePublication && !["bettingOpen", "tenSecondsLeft", "bettingClosed"].includes(kind)) continue;
     if (kind === "winner" && (phase !== "result" || race.resultReason === "ALL_OUT")) continue;
     if ((kind === "allOut" || kind === "refund") && (phase !== "result" || race.resultReason !== "ALL_OUT")) continue;
     if (!Number.isSafeInteger(at) || !Number.isSafeInteger(deadline) || deadline <= at ||
       !Number.isFinite(duration) || duration <= 0 ||
-      (tick !== undefined && (phase === "betting" || !Number.isSafeInteger(tick) || tick < 0 || tick > (race.endTick ?? 0))) ||
+      (tick !== undefined && (beforePublication || !Number.isSafeInteger(tick) || tick < 0 || tick > (race.endTick ?? 0))) ||
       (cueIndex !== undefined && kind !== "countdown" && kind !== "raceStart") ||
       !allowedParts(cue, race)) return {};
     cues.push({
@@ -104,6 +106,7 @@ function announcements(race: CurrentRace, phase: "betting" | "running" | "result
       parts: cue.parts.map(({ clipId, offset, duration, delay }) => ({ clipId, offset, duration, delay })),
     });
   }
+  if (phase === "locked" && race.fixedStart) appendThree(cues, race.id, race.bettingEndsAt.getTime() + 1000);
   return cues.length ? { announcerSchedule: { version: ANNOUNCER_VERSION, raceId: race.id, cues } } : {};
 }
 
@@ -140,7 +143,7 @@ export function raceSnapshot(data: RaceRead) {
   const { publishedAt, raceStartsAt, raceEndsAt, endTick, replayUrl, fallsUrl, eliminations } = race;
   if (now < race.bettingEndsAt.getTime() || !publishedAt || now < publishedAt.getTime() ||
     !raceStartsAt || !raceEndsAt || !endTick || !replayUrl || !fallsUrl || !eliminations) {
-    return { ...base, ...announcements(race, "betting"), status: "LOCKED", sequence: 2 } as const;
+    return { ...base, ...announcements(race, "locked"), status: "LOCKED", sequence: 2 } as const;
   }
 
   const published = {

@@ -2,6 +2,7 @@ import { matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
 import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
 import { runtimeId } from "../race-lifecycle/runtime-config";
+import { pendingThree } from "./announcer";
 import { createPoolStore } from "./pool";
 
 export type ArenaSync = {
@@ -181,8 +182,12 @@ export function raceStatus(race: RaceSnapshot, now: number) {
       return race.bettingOpen && seconds > 0 ? `베팅 마감까지 ${seconds}초` : "베팅 마감 · 경기 준비 중";
     }
     case "LOCKED": {
-      if (race.sequence === 2) return "베팅 마감 · 경기 준비 중";
+      if (race.sequence === 2) {
+        const three = pendingThree(race);
+        return three && now >= three.at && now < three.deadline ? "출발까지 3초" : "베팅 마감 · 경기 준비 중";
+      }
       const seconds = Math.ceil((Date.parse(race.raceStartsAt) - now) / 1000);
+      if (seconds > 3) return "베팅 마감 · 경기 준비 중";
       return seconds > 0 ? `출발까지 ${seconds}초` : "출발 확인 중";
     }
     case "RACING":

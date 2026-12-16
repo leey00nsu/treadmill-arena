@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { countdownAt } from "../src/shared/ui/pixel/effect-timeline";
 import { test, type TestContext } from "node:test";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { ArenaAudio } from "../src/features/arena-playback/arena-audio";
@@ -163,7 +164,7 @@ function fixture(t: TestContext) {
         eliminations: racing.eliminations.filter(out => out.tick <= tick),
       },
       view: visible === "winner" ? { mode: "winner", lane: 3 } : { mode: "front" },
-      goVisible: visible === "go",
+      visibleCue: visible === "go" ? "GO!" : now < 0 ? countdownAt(0, -3000, now) : null,
     });
   }
   const golden = () => starts.filter(s => s.buffer.id.startsWith("crowd-golden-"));

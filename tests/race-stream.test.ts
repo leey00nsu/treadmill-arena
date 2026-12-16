@@ -1225,28 +1225,37 @@ test("이전 버전, 다른 경기, 알 수 없는 클립과 잘못된 우승 �
   }
 });
 
-test("같은 SSE 연결에서 마감 즉시 게시하면 카운트다운과 GO가 한 번씩 추가된다", async t => {
-  const feed = fixture(t);
-  const opening = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
-  const running = planRace(opening, {
-    publishedAt: 0, raceStartsAt: 3000, endTick: 5400, overtimePlaybackRate: 3, racerCount: 8, eliminations: [elimination], impactTicks: [],
+for (const [publishedAt, raceStartsAt, times] of [
+  [0, 3500, [500, 1500, 2500, 3500]],
+  [2720, 6220, [3220, 4220, 5220, 6220]],
+] as const) {
+  test(`SSE 게시 +${publishedAt}ms부터 다운로드와 3·2·1·GO를 함께 제공한다`, async t => {
+    const feed = fixture(t);
+    const opening = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+    const running = planRace(opening, {
+      publishedAt, raceStartsAt, endTick: 5400, overtimePlaybackRate: 3, racerCount: 8,
+      eliminations: [elimination], impactTicks: [],
+    });
+    feed.set(at(-1, { ...betting, announcerPlan: opening }));
+    const reader = (await feed.events(request())).body!.getReader();
+    const initial = await event(reader, "1.1");
+    const ready = { ...published, publishedAt: new Date(publishedAt), raceStartsAt: new Date(raceStartsAt),
+      raceEndsAt: new Date(raceStartsAt + 70000), announcerPlan: running };
+    await feed.poll(at(publishedAt, ready));
+    const locked = await event(reader, "1.3");
+    assert.equal(locked.bettingOpen, false);
+    assert.equal(locked.replayUrl, published.replayUrl);
+    assert.equal(locked.fallsUrl, published.fallsUrl);
+    const cues: AnnouncerCue[] = locked.announcerSchedule.cues;
+    assert.deepEqual(cues.slice(0, 2), initial.announcerSchedule.cues.slice(0, 2));
+    assert.deepEqual(cues.filter(c => c.kind === "countdown" || c.kind === "raceStart")
+      .map(c => [c.at, c.cueIndex, c.parts[0].clipId]), times.map((time, i) => [time, i, "start-2"]));
+    await feed.poll(at(raceStartsAt - 1, ready));
+    await feed.poll(at(raceStartsAt, ready));
+    assert.deepEqual((await event(reader, "1.4")).announcerSchedule, locked.announcerSchedule);
+    await reader.cancel();
   });
-  feed.set(at(-1, { ...betting, announcerPlan: opening }));
-  const reader = (await feed.events(request())).body!.getReader();
-  const initial = await event(reader, "1.1");
-  const ready = { ...published, publishedAt: new Date(0), announcerPlan: running };
-  await feed.poll(at(0, ready));
-  const locked = await event(reader, "1.3");
-  const cues: AnnouncerCue[] = locked.announcerSchedule.cues;
-  assert.deepEqual(cues.slice(0, 2), initial.announcerSchedule.cues.slice(0, 2));
-  assert.deepEqual(cues.filter(cue => cue.at >= 0 && cue.at <= 3000).map(cue => [cue.kind, cue.at, cue.cueIndex]), [
-    ["countdown", 0, 0], ["countdown", 1000, 1], ["countdown", 2000, 2], ["raceStart", 3000, 3],
-  ]);
-  await feed.poll(at(500, ready));
-  await feed.poll(at(3000, ready));
-  assert.deepEqual((await event(reader, "1.4")).announcerSchedule, locked.announcerSchedule);
-  await reader.cancel();
-});
+}
 
 test("세 명 묶음에 두 명 전용 음원이 들어간 표는 공개하지 않는다", () => {
   const eliminations = [120, 130, 140].map((tick, i) => ({ ...elimination, tick, racerId: entries[i].racerId }));
@@ -1298,4 +1307,68 @@ test("ALL OUT publishes no rank or winner and only confirms a refund after the o
   for (const invalid of [{ rankings: [] }, { winnerRacerId: "p1" }, { eliminations: result.eliminations.slice(1) }]) {
     assert.throws(() => createArenaSync().receive({ ...result, ...invalid }, 0));
   }
+});
+
+test("사전 준비 중·완료·실패의 HTTP와 SSE 원문에는 베팅 공개 필드만 있다", async t => {
+  const feed = fixture(t);
+  const plan = planBetting({ raceId: betting.id, opensAt: -60000, bettingEndsAt: 0 });
+  let baseline: string | undefined;
+  for (const state of ["running", "verified", "failed"]) {
+    const race = {
+      ...betting, announcerPlan: plan, privatePreparation: true, preparation: state + "-marker",
+      seed: "seed-marker", preparedResult: "result-marker", strongCollisions: "impact-marker",
+      replayUrl: "/replay-marker", fallsUrl: "/falls-marker", endTick: 10789, eliminations: [elimination],
+    };
+    feed.set(at(-1, race));
+    const http = await (await feed.current()).text();
+    const reader = (await feed.events(request())).body!.getReader();
+    const raw = await bytes(reader);
+    await reader.cancel();
+    for (const body of [http, raw]) {
+      assert.doesNotMatch(body, /marker|10789|"(?:seed|attempt|privatePreparation|prepar\w*|replay\w*|falls\w*|strongCollisions|collisions|eliminations|endTick|timing|countdown|raceStart|winner\w*|rankings)"/);
+    }
+    assert.equal(raw.split("data: ")[1].split("\n")[0], http);
+    const json = JSON.parse(http);
+    assert.deepEqual(Object.keys(json).sort(), [
+      "serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen", "bettingEndsAt",
+      "track", "totalBetPool", "entries", "announcerSchedule",
+    ].sort());
+    assert.deepEqual(json.announcerSchedule.cues.map((c: AnnouncerCue) => c.kind),
+      ["bettingOpen", "tenSecondsLeft", "bettingClosed"]);
+    baseline ??= http;
+    assert.equal(http, baseline);
+  }
+});
+
+test("공개 확인 중에는 3만 허용하고 게시 단계에서 같은 키로 이어 간다", async t => {
+  const feed = fixture(t);
+  const opening = planBetting({ raceId: betting.id, opensAt: -60_000, bettingEndsAt: 0 });
+  const row = { ...betting, fixedStart: true, announcerPlan: opening };
+  feed.set(at(-1, row));
+  const reader = (await feed.events(request())).body!.getReader();
+  const initial = await event(reader, "1.1");
+  assert.doesNotMatch(JSON.stringify(initial), /fixedStart|countdown|raceStart/);
+  await feed.poll(at(0, { ...row, status: "LOCKED" }));
+  const pending = await event(reader, "1.2");
+  assert.deepEqual(pending, await (await feed.current()).json());
+  assert.doesNotMatch(JSON.stringify(pending), /fixedStart|bettingClosed|raceStart|raceEndsAt|replayUrl|fallsUrl|timing|eliminations/);
+  const cues: AnnouncerCue[] = pending.announcerSchedule.cues;
+  assert.deepEqual(cues.map(c => [c.kind, c.at]), [["bettingOpen", -60_000], ["tenSecondsLeft", -10_000], ["countdown", 1000]]);
+  const running = planRace(opening, {
+    fixedStart: true, publishedAt: 2000, raceStartsAt: 4000, endTick: 5400, overtimePlaybackRate: 3,
+    racerCount: 8, eliminations: [elimination], impactTicks: [],
+  });
+  const ready = { ...published, fixedStart: true, publishedAt: new Date(2000), raceStartsAt: new Date(4000),
+    raceEndsAt: new Date(74_000), announcerPlan: running };
+  await feed.poll(at(2000, ready));
+  const confirmed = await event(reader, "1.3");
+  assert.deepEqual(confirmed.announcerSchedule.cues.slice(0, 3), cues);
+  assert.deepEqual(confirmed.announcerSchedule.cues.slice(2, 6).map((c: AnnouncerCue) => [c.cueIndex, c.at]),
+    [[0, 1000], [1, 2000], [2, 3000], [3, 4000]]);
+  const clock = createArenaSync();
+  assert.ok(clock.receive(pending, 0));
+  assert.ok(clock.receive(confirmed, 2000));
+  assert.equal(clock.receive(pending, 2010), null);
+  assert.equal(clock.receive(confirmed, 2011), null);
+  await reader.cancel();
 });

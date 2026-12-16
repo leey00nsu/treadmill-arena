@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
@@ -14,6 +15,7 @@ import type { CheerBoard } from "./cheer-board";
 import { CheerLayer, type BubbleLayer } from "./cheers";
 import { GoldenLayer, type GoldenDisplay } from "./golden-layer";
 import type { GoldenBoard } from "./golden-board";
+import { pendingThree } from "./announcer";
 import type { ArenaAudio } from "./arena-audio";
 import type { ArenaView } from "./camera";
 import type { ArenaEvents, BroadcastEffect } from "./events";
@@ -118,38 +120,48 @@ export function ArenaStage({
     if (frozen) resumed.current = true;
   }, [frozen]);
   useLayoutEffect(() => cheers.setReduced(reduced), [cheers, reduced]);
+  const three = race && pendingThree(race);
   function drawn(frame: RenderedFrame, first: boolean) {
     if (!race || frozen) return null;
+    const replayOnly = frame.replayOnly && !resumed.current;
     first ||= resumed.current;
     resumed.current = false;
     if (first) onStatus("ready");
     if (frame.view !== view) choose(frame.view);
     onFrame(frame);
     const now = serverTimeAt(sync, frame.at);
-    const startsAt = frame.sample && "raceStartsAt" in race ? Date.parse(race.raceStartsAt) : null;
+    const startsAt = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) : null;
     setMotor(startsAt !== null && now >= startsAt && !!frame.sample && !frame.sample.ended && race.status !== "RESULT");
     const change = events.read({
-      ...frame, round: race.roundNumber, now, first, startsAt,
+      ...frame, round: race.roundNumber, now, first, replayOnly,
+      pendingThreeAt: three?.at, receivedAt: serverTimeAt(sync, sync.receivedAt),
+      // The clock can count down while files arrive. GO needs a racing frame.
+      startsAt: frame.sample || (startsAt !== null && now < startsAt) ? startsAt : null,
       entries: race.entries, winner: "winnerRacerId" in race ? race.winnerRacerId : null,
     });
+    const current = change === undefined ? effect : change;
     if (change !== undefined) {
-      setEffect(change);
+      // Commit each cue in the same frame as the clock and belt. useScene
+      // already flushes the first frame when a lineup becomes visible.
+      if (!first && change?.frame.kind === "countdown") flushSync(() => setEffect(change));
+      else setEffect(change);
       if (change?.frame.kind === "winner") setPodium(true);
       if (change?.sound) sound(change.sound);
     }
     drawBanner(frame.sample, first);
-    // The overlay is committed by React after setEffect. Use the visible
-    // cue, not the one we just requested for a future paint.
+    // The first frame is wrapped by useScene's outer flushSync. Do not
+    // request countdown audio until that commit has made the overlay visible.
+    const painted = first ? effect : current;
     const podiumVisible = frame.view.mode !== "winner" || effect?.frame.kind === "winner";
     if (ready && !document.hidden && podiumVisible && banner?.phase === frame.sample?.allOut?.kind) {
       const resultSound = events.resultSound(frame.sample, now, refund);
       if (resultSound) sound(resultSound);
       audio.drawn(race, now, {
         sample: frame.sample, view: frame.view,
-        goVisible: effect?.frame.kind === "countdown" && effect.frame.cue === "GO!",
+        visibleCue: painted?.frame.kind === "countdown" ? painted.frame.cue : null,
       });
     }
-    return change === undefined ? effect : change;
+    return current;
   }
 
   const { host, overlay, visible, matches, delayed, failed, graphics, retry, previousLabel } = useScene(cache,

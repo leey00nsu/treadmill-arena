@@ -7,14 +7,14 @@ export { DISPLAY_MS };
 export type RaceState = Pick<typeof races.$inferSelect,
   "id" | "status" | "bettingEndsAt" | "attempt" | "attemptExpiresAt" |
   "raceStartsAt" | "raceEndsAt" | "finishedAt" | "cancelledAt"
->;
+> & { privatePreparation?: boolean; fixedStart?: boolean };
 
 export type Attempt = { raceId: string; attempt: 1 | 2; expiresAt: Date };
 
 type Transition =
   | { kind: "wait" | "schedule" | "start" }
   | { kind: "claim"; attempt: 1 | 2; expiresAt: Date }
-  | { kind: "publish"; startsAt: Date }
+  | { kind: "publish"; publishedAt: number; startsAt: Date }
   | { kind: "cancel"; reason: "PREPARATION_FAILED" | "PREPARATION_TIMEOUT" }
   | { kind: "finish"; scheduleNext: boolean };
 
@@ -32,7 +32,9 @@ export function nextTransition(
       now < race.bettingEndsAt.getTime() || now > response.expiresAt.getTime()) return wait;
 
     if (response.success) {
-      return { kind: "publish", startsAt: new Date(Math.max(race.bettingEndsAt.getTime() + 3000, Math.ceil(now) + 1000)) };
+      const publishedAt = Math.ceil(now);
+      const start = race.fixedStart ? race.bettingEndsAt.getTime() + 4000 : publishedAt + 3500;
+      return { kind: "publish", publishedAt, startsAt: new Date(start) };
     }
     if (response.attempt === 2) return { kind: "cancel", reason: "PREPARATION_FAILED" };
   }
@@ -49,6 +51,15 @@ export function nextTransition(
 
   const close = race.bettingEndsAt.getTime();
   if (now < close || (!response && race.attemptExpiresAt && now <= race.attemptExpiresAt.getTime())) return wait;
+  if (race.privatePreparation) {
+    const end = close + 2000;
+    // Both publication attempts share one deadline. A restart alone is not
+    // evidence that an outstanding PUT failed.
+    if (now < end && (race.attempt === 0 || (response && race.attempt === 1))) {
+      return { kind: "claim", attempt: race.attempt === 0 ? 1 : 2, expiresAt: new Date(end) };
+    }
+    return { kind: "cancel", reason: "PREPARATION_TIMEOUT" };
+  }
   if (race.attempt === 0 && now < close + 4000) {
     return { kind: "claim", attempt: 1, expiresAt: new Date(close + 4000) };
   }

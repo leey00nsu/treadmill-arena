@@ -28,7 +28,7 @@ export type ArenaFrame = ReturnType<typeof sampleReplay> & {
 export type ArenaPlayback =
   | { status: "idle" | "loading" }
   | { status: "error"; retry: () => void }
-  | { status: "ready"; sample: (monotonicMs: number) => ArenaFrame };
+  | { status: "ready"; readyBeforeStart: boolean; sample: (monotonicMs: number) => ArenaFrame };
 
 // Content-Length가 없는 CDN 응답도 디코딩 전에 읽기 크기를 제한한다.
 async function readFile(url: string, limit: number, signal: AbortSignal) {
@@ -123,14 +123,14 @@ function validate(race: PublishedRace, { replay, falls }: Files) {
   }
 }
 
-function ready(sync: ArenaSync, race: PublishedRace, files: Files): ArenaPlayback {
+function ready(sync: ArenaSync, race: PublishedRace, files: Files, readyBeforeStart: boolean): ArenaPlayback {
   validate(race, files);
   const start = Date.parse(race.raceStartsAt);
   const { replay, falls } = files;
   // The picture also works with muted, missing or unsupported commentary.
   const at = "resultReason" in race ? allOutTime(Date.parse(race.raceEndsAt), replay.endTick, falls) : undefined;
   return {
-    status: "ready",
+    status: "ready", readyBeforeStart,
     sample(monotonicMs) {
       const now = serverTimeAt(sync, monotonicMs);
       const seconds = (now - start) / 1000;
@@ -151,6 +151,7 @@ type Session = {
   race: PublishedRace;
   request: AbortController;
   files?: Files;
+  readyBeforeStart?: boolean;
   loading: boolean;
 };
 
@@ -168,7 +169,9 @@ export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPl
     let state: ArenaPlayback = { status: "loading" };
     if (files) {
       try {
-        state = ready(sync, race, files);
+        // Preserve the initial readiness across the LOCKED → RACING snapshot.
+        session.readyBeforeStart ??= serverTimeAt(sync, performance.now()) <= Date.parse(race.raceStartsAt);
+        state = ready(sync, race, files, session.readyBeforeStart);
       } catch {
         request.abort();
         session.files = undefined;

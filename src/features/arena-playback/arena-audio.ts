@@ -10,13 +10,13 @@ import { announcerLines as lines, arenaBgm, racerCalls } from "./audio-catalog";
 type Track = typeof arenaBgm.waiting | typeof arenaBgm.racing |
   (typeof arenaBgm.victory & { key: string; startTime: number });
 type Clip = { id: string; url: string };
-type Picture = Pick<AnnouncerInput, "sample" | "view" | "goVisible">;
+type Picture = Pick<AnnouncerInput, "sample" | "view" | "visibleCue">;
 type Music = { source: AudioBufferSourceNode; gain: GainNode };
 type Speech = { cue: AnnouncerCue; sources: AudioBufferSourceNode[]; end: number; restore: () => void };
 
 const fadeSeconds = 0.3;
 const victoryFadeSeconds = 0.6;
-const noFrame: Picture = { sample: null, view: { mode: "front" }, goVisible: false };
+const noFrame: Picture = { sample: null, view: { mode: "front" }, visibleCue: null };
 
 function resultMusic(race: Extract<RaceSnapshot, { status: "RESULT" }>, now: number,
   audioTime: number, finished?: string): Track | undefined {

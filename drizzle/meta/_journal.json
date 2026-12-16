@@ -155,6 +155,27 @@
       "when": 1797348076625,
       "tag": "0021_all_out_achievements",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797382232744,
+      "tag": "0022_race_start_countdown",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797384595191,
+      "tag": "0023_private_preparation",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797386402662,
+      "tag": "0024_fixed_start",
+      "breakpoints": true
     }
   ]
 }

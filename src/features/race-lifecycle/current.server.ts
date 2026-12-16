@@ -46,7 +46,7 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
       r.id, r.round_number::float8 as "roundNumber", r.status, r.track_config as "trackConfig",
       (select count(distinct b.user_id)::int from bets b where b.race_id = r.id) as "participantCount",
       r.total_bet_pool as "totalBetPool", r.betting_ends_at as "bettingEndsAt", r.published_at as "publishedAt",
-      r.race_starts_at as "raceStartsAt", r.race_ends_at as "raceEndsAt",
+      r.fixed_start as "fixedStart", r.race_starts_at as "raceStartsAt", r.race_ends_at as "raceEndsAt",
       r.replay_url as "replayUrl", r.falls_url as "fallsUrl",
       case when jsonb_typeof(r.announcer_plan) = 'object' then r.announcer_plan - 'rotation' end as "announcerPlan",
       (r.prepared_result ->> 'endTick')::integer as "endTick",

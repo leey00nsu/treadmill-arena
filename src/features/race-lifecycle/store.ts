@@ -4,10 +4,11 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { syncBaseRacers } from "../../entities/racer/seed";
 import { ANNOUNCER_VERSION, planBetting, planRace, planResult } from "../../shared/announcer/planner";
 import type { createDatabaseConnection } from "../../shared/db/connection";
-import { racers, raceEntries, races, runtimeSignal } from "../../shared/db/schema";
+import { racers, raceEntries, racePreparations, races, runtimeSignal } from "../../shared/db/schema";
 import { allOutTime, matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, overtimeRate, resolveTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
+import { inputHash, packRace, unpackRace, type VerifiedRace } from "./preparation";
 import { lockRuntime, publicPending, signalsReady, type RuntimeState } from "./runtime";
 import { ownsRace, type Runner } from "./runtime-owner";
 import { BETTING_MS, nextTransition, type Attempt } from "./transition";
@@ -17,7 +18,13 @@ type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Race = typeof races.$inferSelect;
 type TestOptions = { now: () => number; draw: (limit: number) => number };
 
-export type Preparation = Attempt & { input: RaceInput; trackConfig: TrackSettings; monotonicDeadline: number };
+export type Preparation = Attempt & {
+  input: RaceInput;
+  trackConfig: TrackSettings;
+  monotonicDeadline: number;
+  token?: string;
+  verified?: VerifiedRace;
+};
 export type Publication = {
   replayUrl: string;
   fallsUrl: string;
@@ -65,7 +72,8 @@ async function schedule(tx: Transaction, options?: TestOptions) {
   const now = Math.ceil(options?.now() ?? await databaseTime(tx));
   const raceId = randomUUID();
   await tx.insert(races).values({
-    id: raceId, announcerPlan: planBetting({ raceId, opensAt: now, bettingEndsAt: now + BETTING_MS }, rotation),
+    id: raceId, privatePreparation: true, fixedStart: true,
+    announcerPlan: planBetting({ raceId, opensAt: now, bettingEndsAt: now + BETTING_MS }, rotation),
     createdAt: new Date(now), bettingEndsAt: new Date(now + BETTING_MS),
     status: "BETTING", resultRule: "VOID_ALL_OUT", trackCondition: track, seed: draw(2 ** 32),
     trackConfig: getTrackSettings(track, version === "base" ? "legacy" : "current"),
@@ -83,21 +91,45 @@ async function schedule(tx: Transaction, options?: TestOptions) {
       snapshot: { name, archetype, glbUrl, thumbnailUrl, mass, friction, restitution, rollingScore, stabilityScore, tags },
     };
   }));
+  const input = await readInput(tx, raceId);
+  await tx.insert(racePreparations).values({ raceId, inputHash: inputHash(raceId, input) });
 }
 
-async function claim(
-  tx: Transaction, raceId: string, attempt: 1 | 2, expiresAt: Date, monotonicDeadline: number, bettingClosedAt?: Date,
-): Promise<Preparation> {
-  const [race] = await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt, bettingClosedAt })
-    .where(eq(races.id, raceId)).returning({ track: races.trackCondition, trackConfig: races.trackConfig, seed: races.seed });
+async function readInput(tx: Transaction, raceId: string) {
+  const [race] = await tx.select({ track: races.trackCondition, trackConfig: races.trackConfig, seed: races.seed })
+    .from(races).where(eq(races.id, raceId));
   const entries = await tx.select().from(raceEntries)
     .where(eq(raceEntries.raceId, raceId)).orderBy(asc(raceEntries.laneIndex));
   const entrants = entries.map(({ racerId: id, colliderData, snapshot: { mass, friction, restitution } }) =>
     ({ id, colliderData, mass, friction, restitution }));
-  return {
-    raceId, attempt, expiresAt, monotonicDeadline, trackConfig: race.trackConfig,
-    input: { entrants, track: race.track, trackConfig: race.trackConfig, seed: race.seed },
-  };
+  return { ...race, entrants };
+}
+
+async function claimPrivate(tx: Transaction, raceId: string, close: number, now: number, sampledAt: number) {
+  const [work] = await tx.select({
+    attempt: racePreparations.attempt, token: racePreparations.token, expiresAt: racePreparations.expiresAt,
+    completedAt: racePreparations.completedAt, inputHash: racePreparations.inputHash,
+  }).from(racePreparations).where(eq(racePreparations.raceId, raceId)).for("update");
+  if (!work || work.completedAt || work.attempt >= 2 ||
+    (work.token && work.expiresAt && now <= +work.expiresAt)) return null;
+  const input = await readInput(tx, raceId);
+  if (inputHash(raceId, input) !== work.inputHash) return null;
+  const attempt = work.attempt === 0 ? 1 : 2;
+  const token = randomUUID();
+  const expiresAt = new Date(attempt === 1 ? Math.min(Math.floor(now) + 30_000, close) : close);
+  await tx.update(racePreparations).set({ attempt, token, expiresAt }).where(eq(racePreparations.raceId, raceId));
+  return { raceId, attempt, token, expiresAt, input, trackConfig: input.trackConfig,
+    monotonicDeadline: sampledAt + (+expiresAt - now) } satisfies Preparation;
+}
+
+async function restore(tx: Transaction, raceId: string, close: number) {
+  const [work] = await tx.select().from(racePreparations).where(eq(racePreparations.raceId, raceId)).for("update");
+  if (!work?.completedAt || +work.completedAt > close || !work.payload || !work.checksum) return;
+  const input = await readInput(tx, raceId);
+  const hash = inputHash(raceId, input);
+  if (work.inputHash !== hash) return;
+  const verified = unpackRace(hash, work.payload, work.checksum);
+  if (verified) return { input, verified };
 }
 
 async function finish(tx: Transaction, raceId: string) {
@@ -155,7 +187,8 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       const runtime = await lockRuntime(tx);
       if (runner && !await ownsRace(tx, runner, runtime)) return null;
       const [race] = await tx.select({
-        id: races.id, status: races.status, bettingEndsAt: races.bettingEndsAt,
+        id: races.id, status: races.status, privatePreparation: races.privatePreparation,
+        fixedStart: races.fixedStart, bettingEndsAt: races.bettingEndsAt,
         attempt: races.attempt, attemptExpiresAt: races.attemptExpiresAt,
         raceStartsAt: races.raceStartsAt, raceEndsAt: races.raceEndsAt,
         finishedAt: races.finishedAt, cancelledAt: races.cancelledAt,
@@ -190,11 +223,35 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         }
       }
 
+      // Avoid fetching the payload on every betting poll. Recheck it both before
+      // granting a publication attempt and when accepting its response.
+      const close = race?.bettingEndsAt.getTime();
+      const privateRound = race?.privatePreparation && !race.raceStartsAt &&
+        (race.status === "BETTING" || race.status === "LOCKED");
+      if (privateRound && !response && race.status === "BETTING") {
+        const sample = performance.now();
+        const time = options?.now() ?? await databaseTime(tx);
+        if (time < close) return claimPrivate(tx, race.id, close, time, sample);
+      }
+      const restored = privateRound && (race.status === "BETTING" || response)
+        ? await restore(tx, race.id, close) : undefined;
+      if (privateRound && publication && restored) {
+        const { result, impactTicks, strongCollisions } = restored.verified;
+        if (!isDeepStrictEqual(publication.result, result) || !isDeepStrictEqual(publication.impactTicks, impactTicks)
+          || !isDeepStrictEqual(publication.strongCollisions, strongCollisions)) return null;
+      }
+
       // 잠금 대기와 검증을 마친 직후의 DB 시각으로 기한을 판정한다.
       // 잠금 획득 후 DB 시각을 읽는 순간부터 로컬 경과 시간을 센다.
       const sampledAt = performance.now();
       const now = options?.now() ?? await databaseTime(tx);
-      const action = nextTransition(race, now, response && { ...response.lease, success: !!publication });
+      let action = nextTransition(race, now, response && { ...response.lease, success: !!publication });
+      if (privateRound && !restored && (action.kind === "claim" || action.kind === "publish")) {
+        action = { kind: "cancel", reason: "PREPARATION_FAILED" };
+      }
+      if (privateRound && (action.kind === "publish" || action.kind === "cancel")) {
+        await tx.delete(racePreparations).where(eq(racePreparations.raceId, race.id));
+      }
       // Only the first transition out of BETTING can attest to closure, even on a late restart.
       const bettingClosedAt = (action.kind === "claim" || action.kind === "cancel") && race.status === "BETTING"
         ? new Date(Math.ceil(now)) : undefined;
@@ -204,18 +261,23 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         case "schedule":
           if (await maySchedule(tx, runtime, runner)) await schedule(tx, options);
           break;
-        case "claim":
-          return claim(tx, race.id, action.attempt, action.expiresAt,
-            sampledAt + (action.expiresAt.getTime() - now), bettingClosedAt);
+        case "claim": {
+          const { attempt, expiresAt } = action;
+          await tx.update(races).set({ status: "LOCKED", revision, attempt, attemptExpiresAt: expiresAt, bettingClosedAt })
+            .where(eq(races.id, race.id));
+          const input = restored?.input ?? await readInput(tx, race.id);
+          return { raceId: race.id, attempt, expiresAt, input, trackConfig: input.trackConfig,
+            verified: restored?.verified, monotonicDeadline: sampledAt + (+expiresAt - now) };
+        }
         case "publish": {
           if (!publication) throw new Error("Missing publication.");
           const { result, replayUrl, fallsUrl } = publication;
           const plan = storedPlan(race.id, race.announcerPlan ?? null);
-          const publishedAt = Math.ceil(now);
+          const { publishedAt } = action;
           await tx.update(races).set({
             revision, publishedAt: new Date(publishedAt), raceStartsAt: action.startsAt,
             announcerPlan: plan && planRace(plan, {
-              publishedAt, raceStartsAt: action.startsAt.getTime(), endTick: result.endTick,
+              publishedAt, fixedStart: race.fixedStart, raceStartsAt: action.startsAt.getTime(), endTick: result.endTick,
               overtimePlaybackRate: result.overtimePlaybackRate, racerCount: result.racerIds.length, eliminations: result.eliminations, impactTicks: publication.impactTicks ?? [],
             }),
             raceEndsAt: new Date(action.startsAt.getTime() + viewingMsAtTick(result.endTick, result.overtimePlaybackRate)),
@@ -246,6 +308,56 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
     });
   }
 
+  async function active(job: Preparation) {
+    const { token } = job;
+    if (!token) return false;
+    return db.transaction(async tx => {
+      if (runner && !await ownsRace(tx, runner)) return false;
+      const [row] = await tx.select({ close: races.bettingEndsAt, expires: racePreparations.expiresAt })
+        .from(racePreparations).innerJoin(races, eq(races.id, racePreparations.raceId))
+        .where(and(eq(races.id, job.raceId), eq(races.status, "BETTING"), eq(racePreparations.token, token)));
+      return !!row?.expires && (options?.now() ?? await databaseTime(tx)) <= Math.min(+row.close, +row.expires);
+    });
+  }
+
+  async function complete(job: Preparation, data: VerifiedRace | null) {
+    const { token } = job;
+    if (!token) return false;
+    const hash = inputHash(job.raceId, job.input);
+    const packed = data && packRace(hash, data);
+    const stale = new Error("Preparation no longer valid.");
+    try {
+      return await db.transaction(async tx => {
+        const runtime = await lockRuntime(tx);
+        if (runner && !await ownsRace(tx, runner, runtime)) return false;
+        // All runner transitions hold lockRuntime. Transfer the large payload
+        // before taking the race row lock shared with the betting endpoint.
+        const updated = await tx.update(racePreparations).set({
+          token: null, ...packed, completedAt: packed ? job.expiresAt : null,
+        }).where(and(eq(racePreparations.raceId, job.raceId), eq(racePreparations.token, token),
+          eq(racePreparations.attempt, job.attempt), eq(racePreparations.inputHash, hash),
+          eq(racePreparations.expiresAt, job.expiresAt)));
+        if (!updated.rowCount) return false;
+        const [race] = await tx.select({ close: races.bettingEndsAt }).from(races)
+          .where(and(eq(races.id, job.raceId), eq(races.status, "BETTING"), eq(races.privatePreparation, true)))
+          .for("update");
+        if (!race || inputHash(job.raceId, await readInput(tx, job.raceId)) !== hash) throw stale;
+        const deadline = Math.min(+race.close, +job.expiresAt);
+        const saved = options?.now() ?? await databaseTime(tx);
+        if (saved > deadline) throw stale;
+        if (packed) {
+          await tx.update(racePreparations).set({ completedAt: new Date(Math.ceil(saved)) })
+            .where(eq(racePreparations.raceId, job.raceId));
+          if ((options?.now() ?? await databaseTime(tx)) > deadline) throw stale;
+        }
+        return true;
+      });
+    } catch (error) {
+      if (error === stale) return false;
+      throw error;
+    }
+  }
+
   // 커밋된 시도 권한을 받은 호출자만 외부 작업을 시작한다.
   async function advanceOrRetry(lease?: Attempt) {
     const result = await step(lease && { lease });
@@ -253,6 +365,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
   }
 
   return {
+    active, complete,
     advance: () => advanceOrRetry(),
     fail: (lease: Attempt) => advanceOrRetry(lease),
     publish: async (lease: Attempt, publication: Publication) => await step({ lease, publication }) === true,

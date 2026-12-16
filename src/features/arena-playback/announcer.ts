@@ -1,6 +1,6 @@
 import { ANNOUNCER_VERSION, announcementPriority, matchesGroupSize, type AnnouncerCue } from "../../shared/announcer/planner";
 import { ALL_OUT_MS, DISPLAY_MS, tickCap, REGULATION_END_TICK, viewingSecondsAtTick } from "../../shared/replay/timing";
-import { motion } from "../../shared/ui/pixel/effect-timeline";
+import { motion, type Cue } from "../../shared/ui/pixel/effect-timeline";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import { announcerGaps, announcerLines as lines, countdownSegments, racerCalls, type AnnouncerClip } from "./audio-catalog";
 import type { ArenaView } from "./camera";
@@ -13,7 +13,7 @@ export type AnnouncerInput = {
   now: number;
   sample: Sample | null;
   view: ArenaView;
-  goVisible: boolean;
+  visibleCue: Cue | null;
   reset?: boolean;
   playing?: AnnouncerCue;
 };
@@ -34,13 +34,16 @@ const catalog = new Map([
 
 // Only accept local clips and their original normal-speed timing. A broken
 // schedule must not schedule arbitrary parts or invalidate the race itself.
-function validAudio({ parts, duration, kind, cueIndex }: AnnouncerCue) {
+function validAudio({ parts, duration, kind, cueIndex }: AnnouncerCue, race: RaceSnapshot) {
   if (!Array.isArray(parts) || !parts.length || parts.length > 3) return false;
   if (cueIndex !== undefined) {
     const segment = countdownSegments[cueIndex];
-    return Number.isInteger(cueIndex) && !!segment && (cueIndex === 3 ? kind === "raceStart" : kind === "countdown") &&
+    const length = cueIndex === 3 && "raceStartsAt" in race
+      ? Math.min(countdownSegments[3].duration, (Date.parse(race.raceEndsAt) - Date.parse(race.raceStartsAt)) / 1000)
+      : segment?.duration;
+    return Number.isInteger(cueIndex) && !!segment && length > 0 && (cueIndex === 3 ? kind === "raceStart" : kind === "countdown") &&
       parts.length === 1 && parts[0]?.clipId === lines.countdown[0].id && parts[0].delay === 0 &&
-      parts[0].offset === segment.offset && parts[0].duration === segment.duration && duration === segment.duration;
+      parts[0].offset === segment.offset && parts[0].duration === length && duration === length;
   }
   let elapsed = 0;
   for (const part of parts) {
@@ -62,7 +65,10 @@ function matchesEvent(race: Exclude<RaceSnapshot, { status: "WAITING" | "CANCELL
   if (kind === "bettingOpen") return at < close - 10_000 && single(lines.bettingOpen);
   if (kind === "tenSecondsLeft") return at === close - 10_000 && single(lines.tenSecondsLeft);
   if (kind === "bettingClosed") return at === close && single(lines.bettingClosed);
-  if (!("raceStartsAt" in race)) return false;
+  if (!("raceStartsAt" in race)) {
+    return race.sequence === 2 && kind === "countdown" && cueIndex === 0 && tick === undefined &&
+      at === close + 1000 && cue.deadline === close + 2000;
+  }
   const start = Date.parse(race.raceStartsAt);
   if (kind === "countdown") return cueIndex !== undefined && at === start - (3 - cueIndex) * 1000;
   if (kind === "raceStart") return at === start && (cueIndex === 3 || single(lines.raceStart));
@@ -103,7 +109,7 @@ function schedule(race: RaceSnapshot): readonly AnnouncerCue[] {
     if (typeof cue?.kind !== "string" || !Object.hasOwn(announcementPriority, cue.kind) ||
       cue.key !== `${race.raceId}:${cue.kind}:${cue.at}` || cue.priority !== announcementPriority[cue.kind] ||
       !Number.isSafeInteger(cue.at) || !Number.isSafeInteger(cue.deadline) || !Number.isFinite(cue.duration) ||
-      cue.at < end || !validAudio(cue) || !matchesEvent(race, cue)) return [];
+      cue.at < end || !validAudio(cue, race) || !matchesEvent(race, cue)) return [];
     end = cue.at + Math.round(cue.duration * 1e6) / 1000;
     if (end > cue.deadline) return [];
   }
@@ -113,19 +119,24 @@ function schedule(race: RaceSnapshot): readonly AnnouncerCue[] {
   return plan.cues;
 }
 
+// The pending stage authorizes one segment, never an inferred start time.
+export function pendingThree(race: RaceSnapshot) {
+  if (race.sequence === 2) return schedule(race).find(cue => cue.kind === "countdown");
+}
+
 // A sync without a picture can precede the corresponding draw. Wait for
 // that frame, including the first paint of GO and the official podium.
-function visible(cue: AnnouncerCue, { race, view, goVisible }: AnnouncerInput, sample: Sample | null) {
+function visible(cue: AnnouncerCue, { race, view, visibleCue }: AnnouncerInput, sample: Sample | null) {
   switch (cue.kind) {
     case "bettingOpen":
     case "tenSecondsLeft": return race.status === "BETTING" && race.bettingOpen;
-    case "bettingClosed":
-    case "countdown": return race.status === "LOCKED";
+    case "bettingClosed": return race.status === "LOCKED";
+    case "countdown": return race.status === "LOCKED" && cue.cueIndex !== undefined && visibleCue === 3 - cue.cueIndex;
     case "allOut":
     case "refund": return sample?.complete && sample.allOut?.kind === cue.kind && sample.allOut.at === cue.at;
     case "winner": return race.status === "RESULT" && "winnerRacerId" in race && sample?.complete && view.mode === "winner" &&
       race.entries[view.lane]?.racerId === race.winnerRacerId;
-    case "raceStart": return sample && !sample.ended && goVisible && !sample.eliminations.length;
+    case "raceStart": return sample && !sample.ended && visibleCue === "GO!" && (cue.cueIndex === 3 || !sample.eliminations.length);
     default:
       if (!sample || sample.ended || sample.tick < (cue.tick ?? 0)) return false;
       if (cue.kind === "impact" || cue.kind === "overtime" || cue.kind === "atmosphere") return true;
