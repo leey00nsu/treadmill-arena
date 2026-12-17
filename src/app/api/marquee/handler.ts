@@ -51,6 +51,11 @@ export async function personalMarquee(
     }
     if (size !== 3 || typeof message !== "string" || typeof expectedPrice !== "number" ||
         !Number.isSafeInteger(expectedPrice) || expectedPrice < 1) return invalid();
+    if (process.env.NODE_ENV === "development") {
+      const { faultScope, faults } = await import("@/features/local-dev-tools/faults.server");
+      const scope = faultScope(login.session.token);
+      if (scope && faults.read(scope).review) return json(503, { code: "REVIEW_UNAVAILABLE" });
+    }
     const result = await api.service().submit(login, { requestId: requestId.toLowerCase(), message, expectedPrice });
     if (result.code) {
       const status = { MESSAGE_REJECTED: 422, REVIEW_PENDING: 202, REVIEW_LIMIT: 429, REVIEW_UNAVAILABLE: 503 };

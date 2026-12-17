@@ -1,3 +1,4 @@
+import type { RaceClock } from "../../shared/local-dev/clock";
 import { announcerLines as lines, racerCalls, type AnnouncerClip } from "../../shared/announcer/catalog";
 import { ANNOUNCER_VERSION, announcementPriority, appendThree, matchesGroupSize, type AnnouncerCue, type AnnouncerSchedule } from "../../shared/announcer/planner";
 import type { EntrySnapshot, raceEntries, races } from "../../shared/db/schema";
@@ -28,6 +29,7 @@ export type CurrentRace = Pick<typeof races.$inferSelect,
 export type RaceMetrics = { raceId: string | null; viewerCount: number; participantCount: number };
 export type PublicRuntime = ReturnType<typeof publicRuntime>;
 export type RaceRead = {
+  clock?: RaceClock & { sampleMs: number };
   serverTime: Date; race: CurrentRace | null; runtime?: PublicRuntime; drainStartedAt?: Date;
 };
 
@@ -116,6 +118,7 @@ export function raceSnapshot(data: RaceRead) {
   const now = serverTime.getTime();
   const clock = {
     serverTime: serverTime.toISOString(), roundNumber: race?.roundNumber ?? 0,
+    ...(data.clock && { clock: data.clock }),
     ...(runtime && { runtime: { phase: runtime.phase, version: runtime.version } }),
   };
   const deadline = displayDeadline(data);

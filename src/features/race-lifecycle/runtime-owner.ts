@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import type { WalletTransaction } from "../../entities/wallet/ledger";
+import { assertClockOwner } from "../../shared/local-dev/clock-db";
 import { runtimeSignal } from "../../shared/db/schema";
 import { lockRuntime, type RuntimeState } from "./runtime";
 
@@ -18,7 +19,10 @@ export async function sessionHeld(tx: WalletTransaction, version: string, sessio
 
 export async function ownsRace(tx: WalletTransaction, runner: Runner, state?: RuntimeState) {
   const runtime = state ?? await lockRuntime(tx);
-  if (runner === "local") return !runtime.deployment;
+  if (runner === "local") {
+    await assertClockOwner(tx);
+    return !runtime.deployment;
+  }
   if (runtime.phase === "SWITCHING" || runtime.currentVersion !== runner.version) return false;
   const [row] = await tx.select().from(runtimeSignal).where(eq(runtimeSignal.role, "runner"));
   return row && row.version === runner.version && row.instanceId === runner.instanceId &&

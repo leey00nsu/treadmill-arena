@@ -1,6 +1,7 @@
 // Shared by the standalone race process and the web server.
 import { count, eq, sql } from "drizzle-orm";
 import { marqueeOrder as orders, marqueeState as state } from "../../shared/db/schema";
+import { readGameClock } from "../../shared/local-dev/clock-db";
 import { MARQUEE_DURATION_MS, type PublicMarquee } from "../../shared/marquee";
 import { recordAchievementActivity } from "../achievements/store.server";
 import { lockWallet, type WalletDatabase, type WalletTransaction } from "../wallet/ledger";
@@ -9,6 +10,8 @@ import { estimate, sampleClock, type Pulse } from "./clock";
 export type Order = typeof orders.$inferSelect;
 export type Board = {
   now: number;
+  realMs: number;
+  clock?: PublicMarquee["clock"];
   revision: number;
   paused: boolean;
   active: Order | null;
@@ -26,10 +29,17 @@ async function startNext(tx: WalletTransaction, at: number) {
 }
 
 async function advance(tx: WalletTransaction, board: Board, elapsed: number) {
-  if (board.active && board.remainingMs !== null) {
-    board.remainingMs -= elapsed;
-    if (board.remainingMs > 0) return;
-    // A healthy gap is at most 3s, so it can cross only one 30s boundary.
+  if (!board.active && !board.paused) {
+    board.active = await startNext(tx, board.now);
+    if (board.active) {
+      board.remainingMs = MARQUEE_DURATION_MS;
+      board.revision++;
+    }
+    return;
+  }
+  // Carry the overshoot through every completed slot in sequence order.
+  if (board.remainingMs !== null) board.remainingMs -= elapsed;
+  while (board.active && board.remainingMs !== null && board.remainingMs <= 0) {
     const boundary = board.now + board.remainingMs;
     const completedAt = new Date(boundary);
     const { userId, id } = board.active;
@@ -40,12 +50,6 @@ async function advance(tx: WalletTransaction, board: Board, elapsed: number) {
     board.active = await startNext(tx, boundary);
     board.remainingMs = board.active ? MARQUEE_DURATION_MS + board.remainingMs : null;
     board.revision++;
-  } else if (!board.paused) {
-    board.active = await startNext(tx, board.now);
-    if (board.active) {
-      board.remainingMs = MARQUEE_DURATION_MS;
-      board.revision++;
-    }
   }
 }
 
@@ -69,10 +73,12 @@ export function withMarquee<T>(
       const owners = new Set([options.owner, active?.userId ?? options.owner]);
       for (const id of [...owners].sort()) await lockWallet(tx, id);
     }
-    const sample = options.clock?.() ?? await databaseTime(tx);
-    const { now, workers, elapsed, paused, changed } = sampleClock(saved, sample, options.pulse);
+    const fixed = options.clock?.();
+    const { gameMs, realMs, clock } = fixed
+      ? { gameMs: +fixed, realMs: +fixed, clock: undefined } : await readGameClock(tx, { includeClock: true });
+    const { now, workers, elapsed, paused, changed } = sampleClock(saved, new Date(gameMs), options.pulse, realMs);
     const board: Board = {
-      now, paused, active: active ?? null, remainingMs: saved.remainingMs, revision: saved.revision + Number(changed),
+      now, realMs, clock, paused, active: active ?? null, remainingMs: saved.remainingMs, revision: saved.revision + Number(changed),
     };
     await advance(tx, board, elapsed);
     const result = await work(tx, board);
@@ -93,7 +99,7 @@ export async function publicSnapshot(tx: WalletTransaction, board: Board): Promi
   const { active, remainingMs, paused, revision, now } = board;
   const [{ waiting }] = await tx.select({ waiting: count() }).from(orders).where(eq(orders.status, "WAITING"));
   return {
-    revision, serverTimeMs: now, paused, waiting, next: estimate(now, paused, remainingMs, waiting),
+    revision, serverTimeMs: now, ...(board.clock && { clock: board.clock }), paused, waiting, next: estimate(now, paused, remainingMs, waiting),
     active: active && remainingMs !== null ? {
       nickname: active.nickname, title: active.title, message: active.message,
       remainingMs, endsAtMs: paused ? null : now + remainingMs,

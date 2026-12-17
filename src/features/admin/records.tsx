@@ -79,8 +79,11 @@ export function Totals({ totals }: { totals: AdminTotals }) {
       <span>환급 {points(refunds, true)}</span>
       <span>관리자 지급 {points(adminCredit, true)}</span>
       <span>관리자 차감 {points(-BigInt(adminDebit))}</span>
+      {byType.LOCAL_ADJUSTMENT != null && <span>개발 조정 순변동 {points(byType.LOCAL_ADJUSTMENT, true)}</span>}
+      {byType.UNKNOWN != null && <span>미등록 거래 순변동 {points(byType.UNKNOWN, true)}</span>}
       <b className={styles.gold}>잔액 총변동 {points(net, true)}</b>
     </div>
-    <p>정산 지급은 원금과 무승부를 포함합니다. 환급은 경기 취소·무효 {points(byType.REFUND)} · 전광판 {points(byType.MARQUEE_REFUND)}입니다.</p>
+    <p>정산 지급은 원금과 무승부를 포함합니다. 환급은 경기 취소·무효 {points(byType.REFUND)} · 전광판 {points(byType.MARQUEE_REFUND)}
+      {byType.LOCAL_GOLDEN_REFUND != null && <> · 황금 확성기 미송출 {points(byType.LOCAL_GOLDEN_REFUND)}</>}입니다.</p>
   </>;
 }

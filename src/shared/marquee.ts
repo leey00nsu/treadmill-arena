@@ -1,3 +1,5 @@
+import type { RaceClock } from "./local-dev/clock";
+
 export const MARQUEE_PRICE = 30;
 export const MARQUEE_DURATION_MS = 30_000;
 
@@ -11,6 +13,7 @@ export type MarqueeEstimate = {
 export type PublicMarquee = {
   revision: number;
   serverTimeMs: number;
+  clock?: Pick<RaceClock, "version" | "rate" | "raceMs">;
   paused: boolean;
   active: (MarqueeDisplay & { remainingMs: number; endsAtMs: number | null }) | null;
   waiting: number;
@@ -31,7 +34,7 @@ export type MarqueeReceipt = MarqueeDisplay & {
 };
 
 // The arena never needs account receipts or the queue estimate.
-export type MarqueeEvent = Pick<PublicMarquee, "revision" | "serverTimeMs" | "paused"> & {
+export type MarqueeEvent = Pick<PublicMarquee, "revision" | "serverTimeMs" | "paused" | "clock"> & {
   active: (NonNullable<PublicMarquee["active"]> & { startedAtMs?: number }) | null;
   hasNext?: boolean;
 };
@@ -39,5 +42,6 @@ export type MarqueeEvent = Pick<PublicMarquee, "revision" | "serverTimeMs" | "pa
 export function newerMarquee(previous: MarqueeEvent | undefined, next: MarqueeEvent) {
   return !previous || (next.serverTimeMs >= previous.serverTimeMs &&
     (next.revision > previous.revision ||
-      (next.revision === previous.revision && next.serverTimeMs > previous.serverTimeMs)));
+      (next.revision === previous.revision && (next.serverTimeMs > previous.serverTimeMs ||
+        (next.clock?.version ?? 0) > (previous.clock?.version ?? 0)))));
 }

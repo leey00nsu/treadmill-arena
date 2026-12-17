@@ -6,16 +6,17 @@ export type Pulse = { workerId: string; stopping?: boolean; interrupted?: boolea
 
 type Clock = Pick<typeof marqueeState.$inferSelect, "workers" | "observedAt" | "checkpointAt">;
 
-export function sampleClock(state: Clock, sample: Date, pulse?: Pulse) {
+export function sampleClock(state: Clock, sample: Date, pulse?: Pulse, realMs = +sample) {
   const now = Math.max(+sample, state.observedAt?.getTime() ?? 0);
   const previous = Object.entries(state.workers);
-  const workers = pulse?.interrupted ? {} : Object.fromEntries(previous.filter(([, at]) => now - at <= HEARTBEAT_LIMIT_MS));
+  // A game jump spends airtime but cannot expire a worker lease.
+  const workers = pulse?.interrupted ? {} : Object.fromEntries(previous.filter(([, at]) => realMs - at <= HEARTBEAT_LIMIT_MS));
   const continuous = Object.keys(workers).length > 0;
   // Web reads can project a live interval, but never move its persisted
   // checkpoint or renew a heartbeat. An expired interval resumes unchanged.
   const elapsed = continuous && state.checkpointAt ? now - +state.checkpointAt : 0;
   if (pulse?.stopping) delete workers[pulse.workerId];
-  else if (pulse) workers[pulse.workerId] = now;
+  else if (pulse) workers[pulse.workerId] = realMs;
   const paused = !Object.keys(workers).length;
   const interrupted = previous.length > 0 && !continuous;
   const wasPaused = previous.length === 0;

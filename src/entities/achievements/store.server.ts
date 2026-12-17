@@ -3,6 +3,8 @@ import {
   achievementActivity as activity, achievementCompletion as completion, achievementNotification,
   achievementFirstCompletion as first, achievementProgress, achievementTransition, collectionOwnership, pointLedger, user,
 } from "../../shared/db/schema";
+import { readGameClock } from "../../shared/local-dev/clock-db";
+import { toolsConfig } from "../../shared/local-dev/database";
 import { lockWallet, type WalletDatabase, type WalletTransaction } from "../wallet/ledger";
 import { ACHIEVEMENT_VERSION, hiddenGoalByItem, rewardById, type Achievement } from "./catalog.server";
 import { advanceAchievements, initialAchievementProgress, type AchievementActivity } from "./rules.server";
@@ -20,8 +22,15 @@ export async function recordAchievementActivity(
       eq(pointLedger.userId, collectionOwnership.userId), eq(pointLedger.type, "COLLECTION_PURCHASE"),
       eq(pointLedger.referenceId, collectionOwnership.itemId),
     )).where(eq(collectionOwnership.userId, userId));
+  if (toolsConfig()) {
+    const { rows } = await tx.execute<{ id: string }>(sql`
+      select p.item_id as id from devtools.prepared_items p join devtools.registered a using(user_id)
+      where p.user_id=${userId} and p.purchased and a.kind='operator'`);
+    purchased.push(...rows);
+  }
   const [inserted] = await tx.insert(activity).values({
-    userId, sourceId, kind: event.type, occurredAt, version: ACHIEVEMENT_VERSION,
+    userId, sourceId, kind: event.type, version: ACHIEVEMENT_VERSION,
+    occurredAt: occurredAt ?? new Date((await readGameClock(tx)).gameMs),
     payload: { event, owned: purchased.map(item => item.id) },
   }).onConflictDoNothing({ target: [activity.userId, activity.kind, activity.sourceId] })
     .returning({ id: activity.id });
@@ -81,7 +90,7 @@ export async function completeAchievements(
     if (granted.rowCount !== rewards.length) throw new Error("Incomplete achievement grant");
   }
   const alerts = await tx.insert(achievementNotification)
-    .values(fresh.map(({ achievementId }) => ({ userId, achievementId })));
+    .values(fresh.map(({ achievementId }) => ({ userId, achievementId, createdAt: occurredAt })));
   if (alerts.rowCount !== fresh.length) throw new Error("Incomplete achievement notifications");
 }
 

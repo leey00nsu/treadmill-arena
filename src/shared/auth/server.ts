@@ -2,6 +2,8 @@ import "server-only";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
+import { toolsConfig } from "@/shared/local-dev/database";
+import { guardLocalSession, validLocalSecret } from "@/shared/local-dev/session";
 import { createDatabaseConnection } from "@/shared/db/connection";
 import { ensureProfile } from "@/shared/nickname/profile.server";
 import { googleRoleSync } from "./google-role-sync";
@@ -16,7 +18,9 @@ function createAuth() {
     GOOGLE_CLIENT_ID: clientId,
     GOOGLE_CLIENT_SECRET: clientSecret,
   } = process.env;
-  if (!secret?.trim() || !baseURL || !databaseURL?.trim() || !clientId?.trim() || !clientSecret?.trim()) {
+  const local = toolsConfig();
+  if (!secret?.trim() || !baseURL || !databaseURL?.trim() ||
+      (local ? !validLocalSecret(secret) : !clientId?.trim() || !clientSecret?.trim())) {
     return null;
   }
 
@@ -31,7 +35,7 @@ function createAuth() {
 
   const { db } = createDatabaseConnection(databaseURL);
 
-  return configureAuth(db, { baseURL: url.origin, secret, clientId, clientSecret });
+  return configureAuth(db, { baseURL: url.origin, secret, clientId: clientId ?? "", clientSecret: clientSecret ?? "" });
 }
 
 export function configureAuth(db: ReturnType<typeof createDatabaseConnection>["db"],
@@ -40,11 +44,14 @@ export function configureAuth(db: ReturnType<typeof createDatabaseConnection>["d
   },
   random?: (limit: number) => number,
 ) {
+  const google = googleRoleSync(clientId, clientSecret, userId => ensureProfile(db, userId, random));
   return betterAuth({
     baseURL,
     secret,
     database: drizzleAdapter(db, { provider: "pg", transaction: true }),
-    ...googleRoleSync(clientId, clientSecret, userId => ensureProfile(db, userId, random)),
+    ...google,
+    socialProviders: clientId.trim() && clientSecret.trim() ? google.socialProviders : {},
+    hooks: { before: guardLocalSession },
     plugins: [strictSignOut],
     account: {
       accountLinking: { enabled: false },

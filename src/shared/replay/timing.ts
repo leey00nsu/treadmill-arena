@@ -75,3 +75,7 @@ export function simulationTickAtViewingTime(viewingSeconds: number, endTick: num
   const nearest = Math.round(tick);
   return Math.abs(tick - nearest) < 1e-10 ? nearest : tick;
 }
+
+export function raceTime(clock: { realMs: number; raceMs: number; rate: number }, realMs: number) {
+  return clock.raceMs + Math.max(0, realMs - clock.realMs) * clock.rate;
+}

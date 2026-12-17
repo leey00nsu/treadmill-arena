@@ -6,6 +6,15 @@ export const minimumDecisions = 10;
 export type RankingCategory = typeof rankingCategories[number];
 export type RankingPeriod = typeof rankingPeriods[number];
 
+export function rankingPeriodEnd({ period, startsAt }: Pick<Rankings, "period" | "startsAt">) {
+  if (!startsAt || period === "all") return null;
+  const start = Date.parse(startsAt);
+  if (period === "week") return start + 7 * 86_400_000;
+  const offset = 9 * 3_600_000;
+  const kst = new Date(start + offset);
+  return Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + 1, 1) - offset;
+}
+
 type RankingRecord = {
   nickname: string;
   avatar: string;

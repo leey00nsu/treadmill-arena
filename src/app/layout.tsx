@@ -10,11 +10,14 @@ export const metadata: Metadata = {
   title: "Treadmill Arena",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const LocalDevEntry = process.env.NODE_ENV === "development" && process.env.ARENA_LOCAL_TOOLS === "1"
+    ? (await import("@/features/local-dev-tools/entry.server")).LocalDevEntry : null;
   return (
     <html lang="ko">
       <head><script dangerouslySetInnerHTML={{ __html: chunkRecovery }} /></head>
       <body>
+        {LocalDevEntry && <LocalDevEntry />}
         <AchievementNotifications>
           <PublicShell>{children}</PublicShell>
         </AchievementNotifications>

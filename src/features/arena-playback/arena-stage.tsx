@@ -133,7 +133,7 @@ export function ArenaStage({
     onFrame(frame);
     const now = serverTimeAt(sync, frame.at);
     const startsAt = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) : null;
-    setMotor(startsAt !== null && now >= startsAt && !!frame.sample && !frame.sample.ended && race.status !== "RESULT");
+    setMotor(race.clock?.rate !== 0 && startsAt !== null && now >= startsAt && !!frame.sample && !frame.sample.ended && race.status !== "RESULT");
     const change = events.read({
       ...frame, round: race.roundNumber, now, first, replayOnly,
       pendingThreeAt: three?.at, receivedAt: serverTimeAt(sync, sync.receivedAt),
@@ -148,7 +148,7 @@ export function ArenaStage({
       if (!first && change?.frame.kind === "countdown") flushSync(() => setEffect(change));
       else setEffect(change);
       if (change?.frame.kind === "winner") setPodium(true);
-      if (change?.sound) sound(change.sound);
+      if (change?.sound && race.clock?.rate !== 0) sound(change.sound);
     }
     drawBanner(frame.sample, first);
     // The first frame is wrapped by useScene's outer flushSync. Do not
@@ -157,7 +157,7 @@ export function ArenaStage({
     const podiumVisible = frame.view.mode !== "winner" || effect?.frame.kind === "winner";
     if (ready && !document.hidden && podiumVisible && banner?.phase === frame.sample?.allOut?.kind) {
       const resultSound = events.resultSound(frame.sample, now, refund);
-      if (resultSound) sound(resultSound);
+      if (resultSound && race.clock?.rate !== 0) sound(resultSound);
       audio.drawn(race, now, {
         sample: frame.sample, view: frame.view,
         visibleCue: painted?.frame.kind === "countdown" ? painted.frame.cue : null,

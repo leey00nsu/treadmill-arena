@@ -9,7 +9,7 @@ import { publicCatalog } from "../collection/catalog";
 import { during, eventPage } from "./events.server";
 import { encodeCursor, type AdminQuery, type userQuery } from "./query";
 import {
-  eventNames, pointTypes, type AdminLog, type AdminLogs, type AdminPoints, type AdminPointType,
+  eventNames, pointTypes, standardPointTypes, type AdminLog, type AdminLogs, type AdminPoints, type AdminPointType,
   type AdminRetention, type AdminTotals, type AdminTransaction, type AdminUser, type AdminUsers,
 } from "./types";
 
@@ -81,13 +81,25 @@ export async function readAdminUsers(db: Reader, { q, userId }: NonNullable<Retu
   };
 }
 
-function logItem(row: Omit<AdminLog, "summary">): AdminLog {
-  const { detail, kind } = row;
-  let summary: string = eventNames[kind];
-  if (kind === "POINTS") {
-    const type = detail.pointType;
-    if (!type || !Object.hasOwn(pointTypes, type)) throw new Error("Unclassified ledger entry");
+function classifyPointType(type: string): AdminPointType {
+  return Object.hasOwn(pointTypes, type) ? type as AdminPointType : "UNKNOWN";
+}
+
+type EventRow = Omit<AdminLog, "summary" | "detail"> & {
+  detail: Omit<AdminLog["detail"], "pointType"> & { pointType?: string };
+};
+
+function logItem({ detail: { pointType, ...fields }, ...row }: EventRow): AdminLog {
+  const detail: AdminLog["detail"] = fields;
+  let summary: string = eventNames[row.kind];
+  if (row.kind === "POINTS") {
+    const type = classifyPointType(pointType ?? "");
+    detail.pointType = type;
     summary = pointTypes[type];
+    // Only display short symbolic codes, never arbitrary ledger text.
+    if (type === "UNKNOWN" && pointType && /^[A-Z][A-Z0-9_]{0,39}$/.test(pointType)) {
+      summary += ` (${pointType})`;
+    }
   }
   if (detail.itemId) {
     const item = publicCatalog.find(item => item.source === "shop" && item.id === detail.itemId);
@@ -97,12 +109,12 @@ function logItem(row: Omit<AdminLog, "summary">): AdminLog {
   if (detail.achievementId) detail.achievementName = achievementById.get(detail.achievementId)?.name;
   if (detail.scheduledAt) detail.scheduledAt = new Date(detail.scheduledAt).toISOString();
   if (detail.action) detail.action.occurredAt = new Date(detail.action.occurredAt).toISOString();
-  return { ...row, summary, nickname: isPublicNickname(row.nickname) ? row.nickname : null };
+  return { ...row, detail, summary, nickname: isPublicNickname(row.nickname) ? row.nickname : null };
 }
 
 async function page(db: Reader, query: AdminQuery) {
   const { asOf, startsAt, endsBefore, limit } = query;
-  const { rows } = await db.execute<Omit<AdminLog, "summary">>(eventPage(query));
+  const { rows } = await db.execute<EventRow>(eventPage(query));
   const items = rows.slice(0, limit).map(logItem);
   return { asOf, startsAt, endsBefore, items, nextCursor: rows.length > limit ? encodeCursor(query, items[limit - 1]) : null };
 }
@@ -113,7 +125,7 @@ export function readAdminLogs(db: Database, query: AdminQuery): Promise<AdminLog
       select started_at as started from operation_collection where id`);
     return {
       ...await page(tx, query), collectionStartedAt: new Date(collection.started).toISOString(),
-      retentionCutoff: query.retentionCutoff,
+      retentionCutoff: query.retentionCutoff, real: query.real,
     };
   }, snapshot);
 }
@@ -122,28 +134,32 @@ export class LedgerChanged extends Error {}
 
 async function totals(db: Reader, query: AdminQuery) {
   // Keep the independent grand total in the same MVCC snapshot and range as the detail page.
-  const { rows } = await db.execute<{ type: AdminPointType | null; amount: string; count: string }>(sql`
+  const { rows } = await db.execute<{ type: string | null; amount: string; count: string }>(sql`
     select type, count(*)::text as count, coalesce(sum(amount),0)::text as amount from point_ledger
     where ${during(sql`created_at`, query)} group by grouping sets ((type),())`);
   // The ledger is append-only. Even a late commit with zero net effect changes this count.
   const ledgerCount = rows.find(row => row.type === null)!.count;
   if (query.ledgerCount !== undefined && query.ledgerCount !== ledgerCount) throw new LedgerChanged();
-  const byType = Object.fromEntries(Object.keys(pointTypes).map(type => [type, "0"])) as AdminTotals["byType"];
+  const byType = Object.fromEntries(Object.keys(standardPointTypes).map(type => [type, "0"])) as AdminTotals["byType"];
+  const value = (type: AdminPointType) => BigInt(byType[type] ?? "0");
   let net = "0";
   for (const { type, amount } of rows) {
     if (type === null) net = amount;
-    else if (Object.hasOwn(pointTypes, type)) byType[type] = amount;
-    else throw new Error("Unclassified ledger entry");
+    else {
+      const bucket = classifyPointType(type);
+      byType[bucket] = String(value(bucket) + BigInt(amount));
+    }
   }
-  const value = (type: AdminPointType) => BigInt(byType[type]);
   const issued = value("DAILY") + value("RELIEF");
   const spent = -(value("COLLECTION_PURCHASE") + value("GOLDEN_CHEER") + value("MARQUEE_PURCHASE"));
-  const bets = -value("BET"), payouts = value("PAYOUT"), refunds = value("REFUND") + value("MARQUEE_REFUND");
+  const bets = -value("BET"), payouts = value("PAYOUT");
+  const refunds = value("REFUND") + value("MARQUEE_REFUND") + value("LOCAL_GOLDEN_REFUND");
+  const adjustments = value("LOCAL_ADJUSTMENT"), unknown = value("UNKNOWN");
   const adminCredit = value("ADMIN_CREDIT"), adminDebit = -value("ADMIN_DEBIT");
-  if (issued - spent - bets + payouts + refunds + adminCredit - adminDebit !== BigInt(net)) {
+  if (issued - spent - bets + payouts + refunds + adminCredit - adminDebit + adjustments + unknown !== BigInt(net)) {
     throw new Error("Ledger totals disagree");
   }
-  for (const type of Object.keys(pointTypes) as AdminPointType[]) {
+  for (const type of Object.keys(standardPointTypes) as AdminPointType[]) {
     if (value(type) < 0) byType[type] = String(-value(type));
   }
   const totals: AdminTotals = {

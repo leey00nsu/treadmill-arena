@@ -74,3 +74,8 @@ export function announceSession() {
   sender.postMessage("refresh");
   if (sender !== channel) sender.close();
 }
+
+export function refreshSession() {
+  check();
+  announceSession();
+}

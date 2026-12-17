@@ -28,7 +28,7 @@ type Connection<T> = {
   login?: CheerLogin;
   retry?: AudienceLogin;
   identifying?: ReturnType<AudienceLogin>;
-  arenaClockOffset?: number;
+  arenaClockOffset?: number; arenaRate?: number;
   validUntil: number;
   refreshAt: number;
   lookupRevision?: number;
@@ -107,25 +107,34 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
     }
   }
 
-  function join(listener: T, identify?: AudienceLogin, arenaOpenedAt?: number) {
+  function updateClock(proof: string, time: number, rate: number) {
+    const member = connections.get(proof);
+    if (member) {
+      member.arenaRate = rate;
+      member.arenaClockOffset = time - now() * rate;
+    }
+  }
+
+  function join(listener: T, identify?: AudienceLogin | CheerLogin, arenaOpenedAt?: number) {
     const proof = randomBytes(32).toString("base64url");
     const arenaClockOffset = arenaOpenedAt === undefined ? undefined : arenaOpenedAt - now();
     const connection: Connection<T> = { listener, arenaClockOffset, validUntil: Infinity, refreshAt: 0 };
     connections.set(proof, connection);
-    if (identify) void identifyConnection(proof, connection, identify);
+    if (typeof identify === "function") void identifyConnection(proof, connection, identify);
+    else if (identify) connection.login = identify;
     else admit(connection);
     return { proof, get key() { return connection.spectator?.member.key; } };
   }
 
-  function leave(proof: string) {
+  function leave(proof: string, keepalive = true) {
     const connection = connections.get(proof);
     if (!connection) return;
     const { arenaClockOffset, validUntil } = connection;
     const owner = connection.login ?? connection.identifying;
     const at = now();
-    if (arenaClockOffset !== undefined && owner && !connection.suspended && at < validUntil) {
+    if (keepalive && arenaClockOffset !== undefined && owner && !connection.suspended && at < validUntil) {
       departed.set(proof, {
-        owner, closedAt: Math.floor(at + arenaClockOffset),
+        owner, closedAt: Math.floor(at * (connection.arenaRate ?? 1) + arenaClockOffset),
         until: Math.min(at + VIEW_KEEPALIVE_MS, validUntil),
       });
       setTimeout(() => departed.delete(proof), VIEW_KEEPALIVE_MS).unref();
@@ -191,8 +200,10 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
     }
   }
 
+  const members = () => Array.from(roster.values(), s => s.member);
+
   function snapshot(channel: Channel = "audience") {
-    const event: AudienceEvent = { type: "snapshot", sequence, members: Array.from(roster.values(), s => s.member) };
+    const event: AudienceEvent = { type: "snapshot", sequence, members: members() };
     return `event: ${channel}\ndata: ${JSON.stringify(event)}\n\n`;
   }
 
@@ -243,7 +254,7 @@ export function createAudience<T>(now: () => number, read?: ReadAudience) {
   }
 
   return {
-    connections, join, leave, refresh, snapshot, changesAfter, nickname, audienceKey, viewProof,
+    connections, updateClock, join, leave, refresh, members, snapshot, changesAfter, nickname, audienceKey, viewProof,
     get sequence() { return sequence; },
     get count() { return roster.size; },
   };

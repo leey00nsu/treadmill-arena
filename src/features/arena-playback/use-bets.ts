@@ -9,7 +9,7 @@ import { GoldenSender } from "./golden-send";
 import type { GoldenBoard } from "./golden-board";
 import { useGolden } from "./use-golden";
 import { acceptedAmount, canSendTicket, clearTicket, hasTicket, restoreTicket, saveTicket, type Ticket } from "./bet-ticket";
-import { serverTimeAt, type ArenaSync } from "./sync";
+import { raceDelay, realTimeAt, serverTimeAt, type ArenaSync } from "./sync";
 
 type Snapshot = Awaited<ReturnType<typeof readBets>> & { scope: string; expiresAt: string };
 type Account = Snapshot & HistoryPage & { walletRead?: { scope: string } };
@@ -273,7 +273,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
   }, [account, sender]);
   useEffect(() => {
     if (!account) return;
-    const remaining = Date.parse(account.expiresAt) - (sync ? performance.now() + sync.offsetMs : Date.now());
+    const remaining = Date.parse(account.expiresAt) - (sync ? realTimeAt(sync, performance.now()) : Date.now());
     const timer = window.setTimeout(revalidate, Math.min(2_147_483_647, Math.max(1000, remaining)));
     return () => window.clearTimeout(timer);
   }, [account, sync, revalidate]);
@@ -371,11 +371,12 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     };
   }, [toCheck, scope, race?.raceId, race?.status, session, read, publish]);
 
-  const [expired, setExpired] = useState<string>();
+  const [expired, setExpired] = useState<ArenaSync>();
   useEffect(() => {
     if (!sync || !pending || race?.status !== "BETTING" || race.raceId !== pending.body.raceId) return;
-    const delay = Date.parse(race.bettingEndsAt) - serverTimeAt(sync, performance.now());
-    const timer = window.setTimeout(() => setExpired(race.raceId), Math.max(0, Math.ceil(delay)));
+    const delay = raceDelay(sync, Date.parse(race.bettingEndsAt) - serverTimeAt(sync, performance.now()));
+    if (!Number.isFinite(delay)) return;
+    const timer = window.setTimeout(() => setExpired(sync), delay);
     return () => window.clearTimeout(timer);
   }, [pending, sync, race]);
 
@@ -403,7 +404,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     if (account.scope !== ticket.scope || active !== (pending ? submission : undefined)) return;
     if (active && lookup.current?.signal.aborted !== false) return;
     if (!canSendTicket(ticket, last.current ?? undefined, current.snapshot,
-      serverTimeAt(current, performance.now()), active)) return;
+      serverTimeAt(current, performance.now()), active, realTimeAt(current, performance.now()))) return;
     if (!saveTicket(ticket, account.expiresAt)) {
       const message = "요청을 저장할 수 없습니다. 브라우저 저장을 허용한 뒤 다시 시도하세요.";
       publish(active ? { ...active, message } : { ticket, status: "rejected", message });
@@ -450,8 +451,8 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     ...view, logout, golden,
     account: account && golden.state.scope === account.scope && golden.state.pointsOverride !== undefined
       ? { ...account, points: golden.state.pointsOverride } : account,
-    canRetry: !!(pending && submission && sync && race?.raceId !== expired &&
-      canSendTicket(pending, account, race, serverTimeAt(sync, sync.receivedAt), submission)),
+    canRetry: !!(pending && submission && sync && sync !== expired &&
+      canSendTicket(pending, account, race, serverTimeAt(sync, sync.receivedAt), submission, realTimeAt(sync, sync.receivedAt))),
     submission: account && submission?.ticket.scope === account.scope ? submission : undefined,
     refresh, move: (cursors: string[]) => void read(cursors), send,
   };

@@ -5,6 +5,10 @@ import { syncBaseRacers } from "../../entities/racer/seed";
 import { ANNOUNCER_VERSION, planBetting, planRace, planResult } from "../../shared/announcer/planner";
 import type { createDatabaseConnection } from "../../shared/db/connection";
 import { type EntrySnapshot, racers, raceEntries, racePreparations, races, runtimeSignal } from "../../shared/db/schema";
+import { assertClockOwner, raceTimestamp } from "../../shared/local-dev/clock-db";
+import { fieldSize, orderedField, type Reservation } from "../../shared/local-dev/lineup";
+import { toolsConfig } from "../../shared/local-dev/database";
+import { advanceClock, completeMove, publicationBudget } from "./local-clock";
 import { allOutTime, matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
 import { getTrackSettings, overtimeRate, resolveTrackSettings, trackPresets, type TrackSettings } from "../../shared/replay/track";
 import type { RaceInput } from "../race-simulation/types";
@@ -35,8 +39,8 @@ export type Publication = {
 
 const revision = sql`${races.revision} + 1`;
 
-async function databaseTime(tx: Transaction) {
-  const { rows } = await tx.execute<{ ms: string }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
+async function databaseTime(tx: Transaction, real = false) {
+  const { rows } = await tx.execute<{ ms: string }>(sql`select extract(epoch from ${real ? sql`clock_timestamp()` : raceTimestamp()}) * 1000 as ms`);
   return Number(rows[0].ms);
 }
 
@@ -54,29 +58,55 @@ function storedPlan(raceId: string, plan: Race["announcerPlan"]) {
   return plan;
 }
 
-async function schedule(tx: Transaction, options?: TestOptions) {
+export async function schedule(tx: Transaction, options?: TestOptions, move?: { earliestMs: number }) {
   // 실행기 소유권과 편성 허가를 확인한 같은 잠금에서만 새 세대의 출전을 만든다.
   const { version } = await syncBaseRacers(tx, "schedule");
   const candidates = await tx.select().from(racers)
     .where(and(isNull(racers.creatorId), eq(racers.status, "READY"))).orderBy(asc(racers.id));
   if (candidates.length < 8) return;
 
-  const draw = options?.draw ?? randomInt;
-  const track = trackPresets[draw(trackPresets.length)];
-  const size = track === "BRAWL" ? Math.min(10, candidates.length) : 8;
-  const selected = Array.from({ length: size }, () => candidates.splice(draw(candidates.length), 1)[0]);
   // Read after finish: a late restart can finish and schedule in the same transaction.
-  const [previous] = await tx.select({ id: races.id, plan: races.announcerPlan })
+  const [previous] = await tx.select({ id: races.id, round: races.roundNumber, plan: races.announcerPlan })
     .from(races).orderBy(desc(races.roundNumber)).limit(1);
-  const rotation = previous && storedPlan(previous.id, previous.plan)?.rotation;
-  const now = Math.ceil(options?.now() ?? await databaseTime(tx));
   const raceId = randomUUID();
+  const revision = version === "base" ? "legacy" : "current";
+  const draw = options?.draw ?? randomInt;
+  let override;
+  if (toolsConfig()) {
+    // advanceClock already locked this launch. Rollback must also restore the reservation.
+    const { rows: [{ pending }] } = await tx.execute<{ pending: Reservation | null }>(
+      sql`select next_race as pending from devtools.clock where id=1`);
+    if (pending && previous?.id === pending.raceId) {
+      const { lineup, trackVersion } = pending;
+      const field = orderedField(lineup, candidates);
+      if (field && (getTrackSettings(lineup.track, revision).version ?? 1) === trackVersion) {
+        override = { ...lineup, field };
+      }
+    }
+    const scenario = override && override.scenario !== "normal" ? override.scenario : null;
+    await tx.execute(sql`update devtools.clock set next_race=null,
+      scenario_race=${scenario ? raceId : null},scenario=${scenario} where id=1`);
+  }
+  const track = override?.track ?? trackPresets[draw(trackPresets.length)];
+  const selected = override?.field ?? Array.from({ length: fieldSize(track, candidates.length) },
+    () => candidates.splice(draw(candidates.length), 1)[0]);
+  const rotation = previous && storedPlan(previous.id, previous.plan)?.rotation;
+  const now = move
+    ? await completeMove(tx, previous.id, raceId, move.earliestMs)
+    : Math.ceil(options?.now() ?? await databaseTime(tx));
+  // nextval survives rollback. A retried move must reuse the number reserved
+  // under the runtime lock, even if the prior insert died before COMMIT.
+  const roundNumber = move ? previous.round + 1 : undefined;
+  if (roundNumber !== undefined) {
+    await tx.execute(sql`select nextval('public.races_round_number_seq')
+      from public.races_round_number_seq where last_value < ${roundNumber}`);
+  }
   await tx.insert(races).values({
-    id: raceId, privatePreparation: true, fixedStart: true,
+    id: raceId, roundNumber, privatePreparation: true, fixedStart: true,
     announcerPlan: planBetting({ raceId, opensAt: now, bettingEndsAt: now + BETTING_MS }, rotation),
     createdAt: new Date(now), bettingEndsAt: new Date(now + BETTING_MS),
-    status: "BETTING", resultRule: "VOID_ALL_OUT", trackCondition: track, seed: draw(2 ** 32),
-    trackConfig: getTrackSettings(track, version === "base" ? "legacy" : "current"),
+    status: "BETTING", resultRule: "VOID_ALL_OUT", trackCondition: track, seed: override?.seed ?? draw(2 ** 32),
+    trackConfig: getTrackSettings(track, revision),
   });
 
   await tx.insert(raceEntries).values(selected.map((racer, laneIndex) => {
@@ -95,7 +125,7 @@ async function schedule(tx: Transaction, options?: TestOptions) {
   await tx.insert(racePreparations).values({ raceId, inputHash: inputHash(raceId, input) });
 }
 
-async function readInput(tx: Transaction, raceId: string) {
+async function readInput(tx: Transaction, raceId: string): Promise<RaceInput & { trackConfig: TrackSettings }> {
   const [race] = await tx.select({ track: races.trackCondition, trackConfig: races.trackConfig, seed: races.seed })
     .from(races).where(eq(races.id, raceId));
   // The detail FK prevents a compacted entry in any open race.
@@ -109,6 +139,11 @@ async function readInput(tx: Transaction, raceId: string) {
     const { mass, friction, restitution } = snapshot;
     return { id, colliderData, mass, friction, restitution };
   });
+  if (toolsConfig()) {
+    const { rows: [forced] } = await tx.execute<{ scenario: "cancel" | "allOut" }>(
+      sql`select scenario from devtools.clock where scenario_race=${raceId} and scenario is not null`);
+    if (forced) return { ...race, entrants, localScenario: forced.scenario };
+  }
   return { ...race, entrants };
 }
 
@@ -182,11 +217,13 @@ async function maySchedule(tx: Transaction, state: RuntimeState, runner?: Runner
   const signals = await tx.select().from(runtimeSignal);
   const web = signals.find(s => s.role === "web");
   return web && signalsReady(signals, { web: web.instanceId, runner: runner.instanceId },
-    state.generation, runner.version, new Date(0), new Date(await databaseTime(tx)));
+    state.generation, runner.version, new Date(0), new Date(await databaseTime(tx, true)));
 }
 
 export function createRaceStore(db: Pick<Database, "transaction">, options?: TestOptions, runner?: Runner) {
   if (options && process.env.NODE_ENV !== "test") throw new Error("Race overrides require a test environment.");
+
+  const tools = toolsConfig();
 
   // 첫 편성에는 잠글 행이 없으므로 트랜잭션 잠금으로 편성부터 직렬화한다.
   function step(response?: Response) {
@@ -204,6 +241,14 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
         }),
       }).from(races).orderBy(desc(races.roundNumber)).limit(1).for("update");
 
+      if (tools) {
+        const next = await advanceClock(tx, tools, race);
+        if (next === "wait") return null;
+        if (next) {
+          if (await maySchedule(tx, runtime, runner)) await schedule(tx, options, next);
+          return null;
+        }
+      }
       const publication = response?.publication;
       if (publication && race?.id === response.lease.raceId && race.status === "LOCKED" &&
         !race.raceStartsAt && race.attempt === response.lease.attempt) {
@@ -238,7 +283,12 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       if (privateRound && !response && race.status === "BETTING") {
         const sample = performance.now();
         const time = options?.now() ?? await databaseTime(tx);
-        if (time < close) return claimPrivate(tx, race.id, close, time, sample);
+        if (time < close) {
+          if (!tools) return claimPrivate(tx, race.id, close, time, sample);
+          // I/O leases expire in wall time, even when the betting clock is stopped.
+          const real = await databaseTime(tx, true);
+          return claimPrivate(tx, race.id, Math.floor(real) + 30_000, real, sample);
+        }
       }
       const restored = privateRound && (race.status === "BETTING" || response)
         ? await restore(tx, race.id, close) : undefined;
@@ -253,7 +303,15 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       const sampledAt = performance.now();
       const now = options?.now() ?? await databaseTime(tx);
       let action = nextTransition(race, now, response && { ...response.lease, success: !!publication });
-      if (privateRound && !restored && (action.kind === "claim" || action.kind === "publish")) {
+      let budget = action.kind === "claim" ? +action.expiresAt - now : 0;
+      if (tools && privateRound && (action.kind === "claim" || race.status === "LOCKED")) {
+        const first = race.status === "BETTING";
+        budget = await publicationBudget(tx, first, first ? budget : +race.attemptExpiresAt! - now);
+        if (budget <= 0) action = { kind: "cancel", reason: "PREPARATION_TIMEOUT" };
+      }
+      // A local cancellation takes the existing preparation-failure path at close.
+      if (privateRound && (!restored || restored.input.localScenario === "cancel") &&
+        (action.kind === "claim" || action.kind === "publish")) {
         action = { kind: "cancel", reason: "PREPARATION_FAILED" };
       }
       if (privateRound && (action.kind === "publish" || action.kind === "cancel")) {
@@ -274,7 +332,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
             .where(eq(races.id, race.id));
           const input = restored?.input ?? await readInput(tx, race.id);
           return { raceId: race.id, attempt, expiresAt, input, trackConfig: input.trackConfig,
-            verified: restored?.verified, monotonicDeadline: sampledAt + (+expiresAt - now) };
+            verified: restored?.verified, monotonicDeadline: sampledAt + budget };
         }
         case "publish": {
           if (!publication) throw new Error("Missing publication.");
@@ -302,7 +360,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           break;
         case "finish":
           await finish(tx, race.id);
-          if (action.scheduleNext && await maySchedule(tx, runtime, runner)) {
+          if (!tools && action.scheduleNext && await maySchedule(tx, runtime, runner)) {
             // 늦은 복구에서 다음 편성이 실패해도 이미 끝난 경기의 전적은 확정한다.
             // 편성 저장점만 되돌리면 다음 순회에서 일반 편성 경로로 재시도한다.
             await tx.transaction(next => schedule(next, options)).catch(() => {
@@ -323,7 +381,9 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       const [row] = await tx.select({ close: races.bettingEndsAt, expires: racePreparations.expiresAt })
         .from(racePreparations).innerJoin(races, eq(races.id, racePreparations.raceId))
         .where(and(eq(races.id, job.raceId), eq(races.status, "BETTING"), eq(racePreparations.token, token)));
-      return !!row?.expires && (options?.now() ?? await databaseTime(tx)) <= Math.min(+row.close, +row.expires);
+      if (!row?.expires) return false;
+      if (tools && await databaseTime(tx, true) > +row.expires) return false;
+      return (options?.now() ?? await databaseTime(tx)) <= (tools ? +row.close : Math.min(+row.close, +row.expires));
     });
   }
 
@@ -337,6 +397,7 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
       return await db.transaction(async tx => {
         const runtime = await lockRuntime(tx);
         if (runner && !await ownsRace(tx, runner, runtime)) return false;
+        if (tools && !runner) await assertClockOwner(tx);
         // All runner transitions hold lockRuntime. Transfer the large payload
         // before taking the race row lock shared with the betting endpoint.
         const updated = await tx.update(racePreparations).set({
@@ -349,11 +410,11 @@ export function createRaceStore(db: Pick<Database, "transaction">, options?: Tes
           .where(and(eq(races.id, job.raceId), eq(races.status, "BETTING"), eq(races.privatePreparation, true)))
           .for("update");
         if (!race || inputHash(job.raceId, await readInput(tx, job.raceId)) !== hash) throw stale;
-        const deadline = Math.min(+race.close, +job.expiresAt);
+        const deadline = tools ? +race.close : Math.min(+race.close, +job.expiresAt);
         const saved = options?.now() ?? await databaseTime(tx);
-        if (saved > deadline) throw stale;
+        if (saved > deadline || (tools && await databaseTime(tx, true) > +job.expiresAt)) throw stale;
         if (packed) {
-          await tx.update(racePreparations).set({ completedAt: new Date(Math.ceil(saved)) })
+          await tx.update(racePreparations).set({ completedAt: new Date(Math.ceil(saved)), ...(tools && { expiresAt: race.close }) })
             .where(eq(racePreparations.raceId, job.raceId));
           if ((options?.now() ?? await databaseTime(tx)) > deadline) throw stale;
         }

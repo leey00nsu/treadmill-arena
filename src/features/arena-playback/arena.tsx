@@ -155,7 +155,7 @@ function StandbyMarquee({ board, sync, sound }: { board: MarqueeBoard; sync: Are
   useEffect(() => {
     function sample() {
       const at = performance.now();
-      setAd(board.current(serverTimeAt(sync, at), at));
+      setAd(board.current(serverTimeAt(sync, at), at, sync.snapshot.clock));
     }
     const first = requestAnimationFrame(sample);
     const timer = window.setInterval(sample, 100);
@@ -167,7 +167,7 @@ function StandbyMarquee({ board, sync, sound }: { board: MarqueeBoard; sync: Are
   useLayoutEffect(() => {
     if (!ad) return;
     const at = performance.now();
-    if (ad === board.current(serverTimeAt(sync, at), at) && board.consumeStart(ad, !document.hidden)) {
+    if (ad === board.current(serverTimeAt(sync, at), at, sync.snapshot.clock) && board.consumeStart(ad, !document.hidden)) {
       sound("marquee-c2");
     }
   }, [ad, board, sync, sound]);

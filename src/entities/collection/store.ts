@@ -6,6 +6,7 @@ import {
   changePoints, lockWallet, type WalletDatabase, type WalletSession, type WalletTransaction,
 } from "@/entities/wallet/ledger";
 import { achievementFirstCompletion, collectionEquipment, collectionOwnership, session, user } from "@/shared/db/schema";
+import { readGameClock } from "@/shared/local-dev/clock-db";
 import { hiddenGoalByItem } from "../achievements/catalog.server";
 import { recordAchievementActivity } from "../achievements/store.server";
 import { extraRewards, inventoryCatalog, onSale } from "./catalog";
@@ -24,7 +25,7 @@ function sessionFilter(login: Login) {
 }
 
 // Balance, ownership, appearance and login must belong to one database snapshot.
-async function snapshot(db: WalletDatabase | WalletTransaction, login: Login) {
+export async function readCollection(db: WalletDatabase | WalletTransaction, login: Login) {
   const [row] = await db.select({
     points: user.points,
     owned: sql<string[]>`array(select item_id from ${collectionOwnership} where user_id = ${login.user.id})`,
@@ -54,11 +55,7 @@ async function snapshot(db: WalletDatabase | WalletTransaction, login: Login) {
       title: items.find(item => item.kind === "title" && item.id === row.title)?.id ?? null,
     },
   };
-  return { state, now: row.now };
-}
-
-export async function readCollection(db: WalletDatabase | WalletTransaction, login: Login) {
-  return (await snapshot(db, login)).state;
+  return state;
 }
 
 export async function updateCollection(
@@ -67,8 +64,9 @@ export async function updateCollection(
   const userId = login.user.id;
   return db.transaction(async tx => {
     await lockWallet(tx, userId);
-    const { state: current, now } = await snapshot(tx, login);
-    let purchase: { itemId: string; grade: Grade; at: Date } | undefined;
+    const current = await readCollection(tx, login);
+    const now = saleClock?.() ?? new Date((await readGameClock(tx)).gameMs);
+    let purchase: { itemId: string; grade: Grade } | undefined;
     let change: { avatar: string } | { title: string | null };
     if (action.action === "clearTitle") {
       change = { title: null };
@@ -82,15 +80,15 @@ export async function updateCollection(
         if (item.source !== "shop") throw new CollectionError("NOT_FOR_SALE");
         // A retry must not undo a later equip, even when the price or sale window changed.
         if (owned) return { ...current, purchased: false };
-        if (!onSale(item, saleClock?.() ?? now)) throw new CollectionError("NOT_FOR_SALE");
+        if (!onSale(item, now)) throw new CollectionError("NOT_FOR_SALE");
         if (item.price !== action.expectedPrice) throw new CollectionError("PRICE_CHANGED");
         const debit = await changePoints(tx, {
-          userId, type: "COLLECTION_PURCHASE", referenceId: item.id, direction: "debit", amount: item.price,
+          userId, type: "COLLECTION_PURCHASE", referenceId: item.id, direction: "debit", amount: item.price, createdAt: now,
           description: (item.kind === "avatar" ? "아바타" : "칭호") + " 구매 · " + item.name,
         });
         if (!debit.applied) throw new Error("Purchase ledger entry without ownership");
-        await tx.insert(collectionOwnership).values({ userId, itemId: item.id });
-        purchase = { itemId: item.id, grade: item.grade, at: new Date(debit.entry.createdAt) };
+        await tx.insert(collectionOwnership).values({ userId, itemId: item.id, acquiredAt: now });
+        purchase = { itemId: item.id, grade: item.grade };
       } else if (!owned) {
         throw new CollectionError("NOT_OWNED");
       }
@@ -108,9 +106,9 @@ export async function updateCollection(
     if (purchase) {
       await recordAchievementActivity(tx, userId, purchase.itemId, {
         type: "purchase", grade: purchase.grade, balanceAfter: state.points,
-      }, purchase.at);
+      }, now);
     } else if (current.equipped.avatar !== state.equipped.avatar || current.equipped.title !== state.equipped.title) {
-      await recordAchievementActivity(tx, userId, randomUUID(), { type: "equipment", equipped: state.equipped });
+      await recordAchievementActivity(tx, userId, randomUUID(), { type: "equipment", equipped: state.equipped }, now);
     }
     return { ...state, purchased: action.action === "buy" };
   });

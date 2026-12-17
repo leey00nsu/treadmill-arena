@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { deadlineDelay, useGameClockVersion } from "@/shared/game-deadline";
 import { newerMarquee, type MarqueeEvent } from "@/shared/marquee";
 import { pointsChanged } from "../point-wallet/updates";
 import { AccountChanged, confirmedPurchase, readShop, resolveAction, type Action, type Purchase, type ReviewLimit } from "./shop";
@@ -27,6 +28,7 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<Action["kind"]>();
   const [version, setVersion] = useState(0);
+  const clockVersion = useGameClockVersion();
   const [now, setNow] = useState(0);
   const latest = useRef<MarqueeEvent>(undefined);
   const writing = useRef<AbortController | null>(null);
@@ -87,9 +89,11 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
             pointsChanged("bet");
             onBalanceChange?.();
           }
-          setNow(board.serverTimeMs + received - sampledAt);
+          const rate = board.clock?.rate ?? 1;
+          const at = board.serverTimeMs + (received - sampledAt) * rate;
+          setNow(at);
           if (board.active?.endsAtMs != null) {
-            delay = Math.max(150, Math.min(delay, board.active.remainingMs - (received - sampledAt) + 50));
+            delay = Math.max(150, Math.min(delay, deadlineDelay(board.active.endsAtMs, at, rate) + 50));
           }
         }
       } catch (error) {
@@ -101,12 +105,14 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
     }
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [scope, cursor, busy, version, refresh, visible, uncertain, onBalanceChange]);
+  }, [scope, cursor, busy, version, clockVersion, refresh, visible, uncertain, onBalanceChange]);
 
   useEffect(() => {
     if (!visible || !snapshot?.marquee.active || snapshot.marquee.paused) return;
+    const { marquee, sampledAt } = snapshot;
+    if (marquee.clock?.rate === 0) return;
     const timer = window.setInterval(() => {
-      setNow(snapshot.marquee.serverTimeMs + performance.now() - snapshot.sampledAt);
+      setNow(marquee.serverTimeMs + (performance.now() - sampledAt) * (marquee.clock?.rate ?? 1));
     }, 250);
     return () => window.clearInterval(timer);
   }, [snapshot, visible]);

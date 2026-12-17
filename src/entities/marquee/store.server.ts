@@ -94,7 +94,7 @@ async function transfer(tx: WalletTransaction, order: Order, refund: boolean, at
   return change.points;
 }
 
-export function createMarqueeStore(db: WalletDatabase, clock?: () => Date) {
+export function createMarqueeStore(db: Pick<WalletDatabase, "transaction">, clock?: () => Date) {
   function personal<T>(login: MarqueeLogin, work: (tx: WalletTransaction, board: Board, points: number) => Promise<T>) {
     const owner = login.user.id;
     return withMarquee(db, { owner, clock }, async (tx, board) => {
@@ -151,7 +151,7 @@ export function createMarqueeStore(db: WalletDatabase, clock?: () => Date) {
         if (bound && bound.id !== approval.callId) throw new MarqueeError("KEY_CONFLICT");
         const [approved] = await tx.select({ id: review.callId }).from(review).where(and(
           eq(review.userId, userId), eq(review.fingerprint, marqueeFingerprint(message)), eq(review.model, approval.model),
-          eq(review.policy, approval.policy), eq(review.callId, approval.callId), gt(review.approvedUntil, new Date(board.now)),
+          eq(review.policy, approval.policy), eq(review.callId, approval.callId), gt(review.approvedUntil, new Date(board.realMs)),
         )).for("share");
         if (!approved) throw new MarqueeError("APPROVAL_REQUIRED");
         const acceptedAt = new Date(board.now);

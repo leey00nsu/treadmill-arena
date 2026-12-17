@@ -22,4 +22,6 @@ export type RaceInput = {
   trackConfig?: TrackSettings;
   /** 기본 배치의 출발 속도와 동률 판정에 쓰는 부호 없는 32비트 시드다. */
   seed: number;
+  /** 검증된 로컬 실행기가 해당 경기의 준비 해시에만 포함한다. */
+  localScenario?: "cancel" | "allOut";
 };

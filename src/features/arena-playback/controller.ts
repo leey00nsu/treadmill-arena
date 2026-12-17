@@ -1,3 +1,4 @@
+import { reportPlayback } from "../../shared/local-dev/telemetry";
 import { setBroadcastWaiting } from "../../shared/broadcast-wait";
 import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ReactionKind } from "../../shared/cheers";
@@ -72,7 +73,7 @@ export function watchArena(publish: (state: ArenaState) => void, crowd: (kind: R
     live(state, pool) {
       if (current && (current.snapshot.raceId !== state.sync.snapshot.raceId ||
           state.sync.snapshot.status !== "RACING")) clearCheers();
-      golden.sync(state.sync.snapshot);
+      golden.sync(state.sync.snapshot, state.sync);
       cheers.reconcile(state.sync);
       current = state.sync;
       frame = { ...state, pool, cheers, marquee };
@@ -117,6 +118,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   let displayUntil = 0;
   let resultVisible: (() => void) | undefined;
   const playback = createArenaPlayback((sync, playback) => {
+    if (process.env.NODE_ENV === "development") reportPlayback("offset", sync.offsetMs - performance.timeOrigin);
     const race = sync.snapshot;
     draining = race.runtime?.phase === "DRAINING";
     if (race.runtime && (race.status === "RESULT" || race.status === "CANCELLED") && displayedRound !== race.roundNumber) {
@@ -163,6 +165,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
   function disconnect() {
     generation++;
     clearLive();
+    if (process.env.NODE_ENV === "development" && source) reportPlayback("disconnect");
     source?.close();
     source = undefined;
     window.clearTimeout(retryTimer);
@@ -219,6 +222,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
 
     function retry() {
       if (session !== generation) return;
+      if (process.env.NODE_ENV === "development") reportPlayback("retry");
       disconnect();
       const retryGeneration = generation;
       function retryNow() {
@@ -353,6 +357,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
 
     function open() {
       try {
+        if (process.env.NODE_ENV === "development") reportPlayback("connect");
         source = new EventSource("/api/races/events");
         watchStream();
         source.addEventListener("handoff", event => {
@@ -369,12 +374,16 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
           if (stale()) return;
           try {
             const snapshot = readEnvelope(JSON.parse(event.data));
+            if (process.env.NODE_ENV === "development") reportPlayback("receive");
             const runtime = snapshot.runtime;
             if (runtime?.phase === "SWITCHING") return handoff();
             if (waitingSince === undefined && version && runtime?.version !== version) {
               waitingSince = performance.now();
               return connect(true);
             }
+            // Returning from an accelerated local round can move server time
+            // backwards. A future subscription floor would hide new reactions.
+            if (snapshot.clock) openedAt = Math.min(openedAt, Date.parse(snapshot.serverTime));
             if (!streaming) {
               openedAt = Date.parse(snapshot.serverTime);
               if (waitingSince === undefined) baseline(runtime);
@@ -469,6 +478,11 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
     connect();
   }
 
+  function reloadMedia() {
+    playback.clear();
+    restart();
+  }
+
   function hide() {
     pageHidden = true;
     restart();
@@ -480,6 +494,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
     connect();
   }
 
+  if (process.env.NODE_ENV === "development") window.addEventListener("arena-reload-media", reloadMedia);
   window.addEventListener("pagehide", hide);
   window.addEventListener("pageshow", show);
   window.addEventListener("offline", restart);
@@ -493,6 +508,7 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
     disconnect();
     unsubscribe?.();
     setBroadcastWaiting(false);
+    if (process.env.NODE_ENV === "development") window.removeEventListener("arena-reload-media", reloadMedia);
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);
     window.removeEventListener("offline", restart);

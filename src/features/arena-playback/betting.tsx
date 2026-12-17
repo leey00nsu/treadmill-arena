@@ -6,7 +6,7 @@ import { PixelButton } from "@/shared/ui/pixel/pixel-ui";
 import { HistoryPages } from "../point-wallet/history-pages";
 import { LoginDialog } from "../sign-in/auth-entry";
 import type { ArenaRace } from "./scene";
-import { serverTimeAt, type ArenaSync } from "./sync";
+import { raceDelay, serverTimeAt, type ArenaSync } from "./sync";
 import type { Bet, BetBook, Stake } from "./use-bets";
 import styles from "./betting.module.css";
 
@@ -156,13 +156,16 @@ function isOpen(race: ArenaRace, sync: ArenaSync) {
 }
 
 export function useBettingOpen(race: ArenaRace, sync: ArenaSync) {
-  const [closed, close] = useState(() => !isOpen(race, sync));
+  const version = race.clock?.version ?? 0;
+  const [closedAt, close] = useState(() => isOpen(race, sync) ? null : version);
+  const closed = closedAt === version;
   useEffect(() => {
     if (closed) return;
-    const delay = Date.parse(race.bettingEndsAt) - serverTimeAt(sync, performance.now());
-    const timer = window.setTimeout(() => close(true), Math.max(0, Math.ceil(delay)));
+    const delay = raceDelay(sync, Date.parse(race.bettingEndsAt) - serverTimeAt(sync, performance.now()));
+    if (!Number.isFinite(delay)) return;
+    const timer = window.setTimeout(() => close(version), delay);
     return () => window.clearTimeout(timer);
-  }, [closed, sync, race.bettingEndsAt]);
+  }, [closed, sync, race.bettingEndsAt, version]);
 
   return !closed && race.bettingOpen;
 }

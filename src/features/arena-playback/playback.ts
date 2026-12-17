@@ -1,3 +1,4 @@
+import { reportPlayback } from "../../shared/local-dev/telemetry";
 import { MathUtils, Quaternion, Vector3 } from "three";
 import { decodeReplayGzip } from "@/shared/replay/decode-replay";
 import { decodeExternalCollisions, MAX_COLLISION_BYTES, type Collision } from "@/shared/replay/collisions";
@@ -31,9 +32,9 @@ export type ArenaPlayback =
   | { status: "ready"; readyBeforeStart: boolean; sample: (monotonicMs: number) => ArenaFrame };
 
 // Content-Length가 없는 CDN 응답도 디코딩 전에 읽기 크기를 제한한다.
-async function readFile(url: string, limit: number, signal: AbortSignal) {
+async function readFile(url: string, limit: number, signal: AbortSignal, local = false) {
   if (typeof url !== "string" || !url.trim()) throw new Error("중계 파일 주소가 없습니다.");
-  const response = await fetch(url, { signal, cache: "no-store", credentials: "omit", redirect: "error" });
+  const response = await fetch(url, { signal, cache: "no-store", credentials: local ? "same-origin" : "omit", redirect: "error" });
   if (response.status !== 200 || !response.body) {
     await response.body?.cancel();
     throw new Error("중계 파일을 받을 수 없습니다.");
@@ -68,8 +69,10 @@ async function readJson(url: string, limit: number, signal: AbortSignal): Promis
 }
 
 async function download(race: PublishedRace, signal: AbortSignal): Promise<Files> {
+  // Only a local volume replay can opt into per-login failure injection.
+  const local = process.env.NODE_ENV === "development" && !!race.clock && race.replayUrl.startsWith("/api/replays/");
   const [replay, json] = await Promise.all([
-    readFile(race.replayUrl, MAX_REPLAY_BYTES + 1024, signal).then(decodeReplayGzip),
+    readFile(race.replayUrl, MAX_REPLAY_BYTES + 1024, signal, local).then(decodeReplayGzip),
     // 최대 10명 × 101개 표본과 ID를 포함한 낙하 JSON.
     readJson(race.fallsUrl, MAX_FALL_BYTES, signal),
   ]);
@@ -153,6 +156,7 @@ type Session = {
   files?: Files;
   readyBeforeStart?: boolean;
   loading: boolean;
+  reported?: ArenaPlayback["status"];
 };
 
 export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPlayback) => void) {
@@ -181,6 +185,10 @@ export function createArenaPlayback(publish: (sync: ArenaSync, playback: ArenaPl
       state = { status: "error", retry() {
         if (active === session) start(session.sync, session.race);
       } };
+    }
+    if (process.env.NODE_ENV === "development" && state.status !== "idle" && state.status !== session.reported) {
+      session.reported = state.status;
+      reportPlayback(state.status);
     }
     publish(sync, state);
   }

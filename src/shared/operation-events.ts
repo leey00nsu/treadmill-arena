@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { localPoolOptions } from "./local-dev/database";
 import type { createDatabaseConnection } from "./db/connection";
 import { operationEvent } from "./db/schema";
 
@@ -107,7 +108,7 @@ export async function monitorBatch(
 
 export function openOperationLog(connectionString: string, process: Process) {
   const pool = new Pool({
-    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
+    ...localPoolOptions(), connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, allowExitOnIdle: true,
   });
   pool.on("error", () => console.error("운영 기록 DB 연결이 끊어졌습니다."));

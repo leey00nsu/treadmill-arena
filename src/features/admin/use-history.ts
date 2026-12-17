@@ -1,11 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AdminLogs, AdminPoints } from "@/entities/admin/types";
+import { pollHistory } from "./history-poll";
 import { AdminAccess, AdminError, request } from "./client";
 
 type Page = AdminLogs | AdminPoints;
 type Query = { path: string; period: string; revision: string };
 type Read = Query & { cursor?: string; asOf?: string; ledgerCount?: string; restarted?: boolean };
-type Result = { read: Read; page?: Page; latest?: AdminLogs; failed?: boolean };
+type Result = { read: Read; page?: Page; latest?: Page; extended?: boolean; failed?: boolean; pollFailed?: boolean };
 
 function visibleRow(box: HTMLDivElement | null) {
   if (!box || box.scrollTop === 0) return;
@@ -25,7 +26,7 @@ function append(page: Page, next: Page): Page {
   throw new Error("Unexpected history page");
 }
 
-export function useHistory(query: Query) {
+export function useHistory(query: Query, automatic: boolean) {
   const access = useContext(AdminAccess);
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<ReturnType<typeof visibleRow>>(undefined);
@@ -56,13 +57,13 @@ export function useHistory(query: Query) {
         const saved = cursor ? undefined : visibleRow(box.current);
         anchor.current = saved;
         setResult(old => {
-          if (old?.page && cursor) return { read, page: append(old.page, next), latest: old.latest };
-          // Never chase a missing/expired log through unbounded pages. Keep the
+          if (old?.page && cursor) return { read, page: append(old.page, next), latest: old.latest, extended: true };
+          // Never chase a missing/expired row through unbounded pages. Keep the
           // reader's snapshot and offer an explicit jump when the page won't fit.
-          if (old?.page && saved && "collectionStartedAt" in next) {
+          if (old?.page && saved) {
             const index = next.items.findIndex(item => item.key === saved.key);
             if (index < 0 || (next.nextCursor && next.items.length - index < 16)) {
-              return { read, page: old.page, latest: next };
+              return { read, page: old.page, latest: next, extended: old.extended };
             }
           }
           return { read, page: next };
@@ -80,6 +81,28 @@ export function useHistory(query: Query) {
     void load();
     return () => controller.abort();
   }, [read, access]);
+
+  useEffect(() => {
+    if (!automatic || pending || !read.path || result?.failed) return;
+    return pollHistory(async signal => {
+      try {
+        // Poll a fresh first page. Never append it to a cursor's older snapshot.
+        const next = await request<Page>(access, read.path, signal);
+        if (signal.aborted) return;
+        const root = box.current;
+        const reading = root && (root.scrollTop > 0 || root.querySelector("details[open]"));
+        setResult(old => {
+          if (old?.read !== read) return old;
+          if (old.page && (reading || old.extended || old.latest)) {
+            return { ...old, latest: next, pollFailed: false };
+          }
+          return { read, page: next };
+        });
+      } catch {
+        if (!signal.aborted) setResult(old => old?.read === read ? { ...old, pollFailed: true } : old);
+      }
+    });
+  }, [automatic, pending, read, access, result?.failed]);
 
   useLayoutEffect(() => {
     const root = box.current;
@@ -100,6 +123,7 @@ export function useHistory(query: Query) {
 
   return {
     box, page, pending, restarted: read.restarted, failed: !pending && result?.failed, retry: () => setRead({ ...read }),
+    pollFailed: !pending && result?.pollFailed,
     jump: !pending && result?.latest ? jump : undefined,
     more: () => { if (!pending && page?.nextCursor) setRead({ ...query, cursor: page.nextCursor }); },
   };

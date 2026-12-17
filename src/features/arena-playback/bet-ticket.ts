@@ -103,10 +103,10 @@ type BettingWindow = {
 // A missing receipt alone says nothing about a different key in another tab.
 // A retry must also be the exact ticket held by this tab, never a rebuilt wager.
 export function canSendTicket(ticket: Ticket, account: BetAccount | undefined, race: BettingWindow | undefined,
-  now: number, pending?: { ticket: Ticket; openRaceId?: string }) {
+  now: number, pending?: { ticket: Ticket; openRaceId?: string }, realNow = now) {
   const { raceId, expectedBet } = ticket.body;
   return expectedBet === 0 && account?.scope === ticket.scope && account.currentRaceId === raceId &&
-    account.currentBet === null && now < Date.parse(account.expiresAt) &&
+    account.currentBet === null && realNow < Date.parse(account.expiresAt) &&
     race?.raceId === raceId && race.status === "BETTING" && race.bettingOpen === true &&
     !!race.bettingEndsAt && now < Date.parse(race.bettingEndsAt) &&
     (!pending || (pending.ticket === ticket && pending.openRaceId === raceId));

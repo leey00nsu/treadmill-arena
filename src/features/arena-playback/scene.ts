@@ -1,3 +1,4 @@
+import { reportPlayback } from "../../shared/local-dev/telemetry";
 import * as THREE from "three";
 import { disposeMeshes, type loadRacer } from "../../entities/racer/model";
 import type { PixelSound } from "../../shared/ui/pixel/effect-audio";
@@ -248,7 +249,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       held = !!frozen;
       const at = performance.now();
       const now = serverTimeAt(sync, at);
-      const ad = held ? null : marquee?.current(now, at) ?? null;
+      const ad = held ? null : marquee?.current(now, at, sync.snapshot.clock) ?? null;
       // Only a displayed lineup needs the handoff from waiting to replay.
       // A direct join during a race keeps the last public picture until ready.
       const waitForReplay = playback.status === "loading" &&
@@ -270,6 +271,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
           occupied: audience.getPlacement()?.seats ?? [], reduced });
         spectators.update(camera, height, crowd, audience);
         renderer.render(camera, width, height, !standby && last.close, standby || last.front ? sign : undefined);
+        if (process.env.NODE_ENV === "development") reportPlayback("frame", performance.now());
         if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
         return;
       }
@@ -323,6 +325,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
         occupied: audience.getPlacement()?.seats ?? [], reduced });
       spectators.update(camera, height, crowd, audience, cheers);
       renderer.render(camera, width, height, close, view.mode === "front" ? sign : undefined);
+      if (process.env.NODE_ENV === "development") reportPlayback("frame", performance.now());
       if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
       let rear: RenderedFrame["rear"] = null;
       if (view.mode === "front" && sample?.eliminations.length) {

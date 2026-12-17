@@ -1,7 +1,8 @@
 import "server-only";
 
 import { ensureProfile, profileFields as fields } from "@/shared/nickname/profile.server";
-import { and, DrizzleQueryError, eq, sql } from "drizzle-orm";
+import { readGameClock } from "@/shared/local-dev/clock-db";
+import { and, DrizzleQueryError, eq } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
 import { operationEvent, playerProfile, session } from "@/shared/db/schema";
 import { nicknameChange } from "./policy";
@@ -64,15 +65,14 @@ export async function saveNickname(db: Database, owner: Owner, nickname: string,
       // A valid scope can also come from the wallet before the first profile GET.
       if (!current) {
         const [created] = await tx.insert(playerProfile)
-          .values({ userId, nickname, changedAt: sql`clock_timestamp()` })
+          .values({ userId, nickname, changedAt: new Date((await readGameClock(tx)).gameMs) })
           .onConflictDoNothing({ target: playerProfile.userId }).returning(fields);
         if (created) return saved(created);
         [current] = await lock();
       }
-      const [{ now }] = await tx.select({
-        now: sql`clock_timestamp()`.mapWith(playerProfile.changedAt),
-      }).from(playerProfile).where(ownRow);
-      if (now >= login.expiresAt) return { status: "expired" } as const;
+      const { realMs, gameMs } = await readGameClock(tx);
+      if (realMs >= login.expiresAt.getTime()) return { status: "expired" } as const;
+      const now = new Date(gameMs);
       const change = nicknameChange(current, nickname, now);
       if (change !== "allowed") return { status: change, profile: current } as const;
       const [profile] = await tx.update(playerProfile).set({ nickname, changedAt: now })

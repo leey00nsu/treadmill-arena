@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useGameDeadline } from "@/shared/game-deadline";
 import type { Equipment } from "@/entities/collection/types";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPoints } from "@/shared/ui/pixel/pixel-ui";
@@ -22,17 +23,12 @@ export function Nickname({ initial, points, signal, refresh, catalog, equipped }
   const [profile, setProfile] = useState(initial);
   const [mode, setMode] = useState<"idle" | "edit" | "saving" | "saved" | "unknown">("idle");
   const [error, setError] = useState("");
-  const [locked, setLocked] = useState(() => !!initial.nextChangeAt && Date.parse(initial.nextChangeAt) > Date.now());
   const input = useRef<HTMLInputElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const { nextChangeAt } = profile;
 
-  useEffect(() => {
-    if (!nextChangeAt || !locked) return;
-    const timer = window.setTimeout(() => setLocked(false), Date.parse(nextChangeAt) - Date.now());
-    return () => window.clearTimeout(timer);
-  }, [nextChangeAt, locked]);
+  const elapsed = useGameDeadline(nextChangeAt);
 
   useEffect(() => {
     if (mode === "edit") input.current?.focus();
@@ -56,7 +52,6 @@ export function Nickname({ initial, points, signal, refresh, catalog, equipped }
       const result = await saveNickname(profile, nickname, signal, refresh);
       if (!result || signal.aborted) return;
       setProfile(result);
-      setLocked(true);
       setMode("saved");
     } catch (error) {
       if (error instanceof NicknameRejected) {
@@ -103,7 +98,7 @@ export function Nickname({ initial, points, signal, refresh, catalog, equipped }
           {mode === "saved" && <p ref={notice} tabIndex={-1} className={styles.saved} role="status">
             <PixelIcon name="check" size={20} />닉네임을 저장했습니다.
           </p>}
-          {locked && nextChangeAt ? (
+          {!elapsed && nextChangeAt ? (
             <p className={styles.deadline}>다음 무료 변경 (한국 시간) <time dateTime={nextChangeAt}>{deadline.format(new Date(nextChangeAt))}</time></p>
           ) : (
             <PixelButton ref={edit} onClick={() => setMode("edit")}>

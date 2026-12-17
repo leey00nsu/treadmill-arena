@@ -42,8 +42,8 @@ export function userQuery(params: URLSearchParams) {
 
 // Keep the full timestamp (including PostgreSQL microseconds) for keyset pagination.
 type Position = { key: string; occurredAt: string };
-export function encodeCursor({ scope, asOf, ledgerCount }: AdminQuery, { key, occurredAt }: Position) {
-  return Buffer.from(JSON.stringify({ scope, asOf, key, occurredAt, ledgerCount })).toString("base64url");
+export function encodeCursor({ scope, asOf, real, ledgerCount }: AdminQuery, { key, occurredAt }: Position) {
+  return Buffer.from(JSON.stringify({ scope, asOf, realAsOf: real.asOf, key, occurredAt, ledgerCount })).toString("base64url");
 }
 
 function validInstant(value: unknown, now: number): value is string {
@@ -52,22 +52,23 @@ function validInstant(value: unknown, now: number): value is string {
   return ms >= 0 && ms <= now && new Date(ms).toISOString() === value;
 }
 
-function position(raw: string, scope: string, now: number) {
+function position(raw: string, scope: string, now: number, realNow: number) {
   if (raw.length > 1024 || !/^[\w-]+$/.test(raw)) return;
   try {
     const value = JSON.parse(Buffer.from(raw, "base64url").toString());
-    if (value.scope !== scope || typeof value.key !== "string" || !value.key || value.key.includes("\0") ||
+    const realAsOf = value.realAsOf ?? value.asOf;
+    if (!validInstant(realAsOf, realNow) || value.scope !== scope || typeof value.key !== "string" || !value.key || value.key.includes("\0") ||
         !validInstant(value.asOf, now) || typeof value.occurredAt !== "string" ||
         !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(value.occurredAt)) return;
     if (new Date(value.occurredAt).toISOString() !== value.occurredAt.slice(0, 23) + "Z" ||
-        Date.parse(value.occurredAt) > Date.parse(value.asOf)) return;
-    return { ledgerCount: value.ledgerCount as unknown, asOf: value.asOf as string, key: value.key as string, occurredAt: value.occurredAt as string };
+        Date.parse(value.occurredAt) > Math.max(Date.parse(value.asOf), Date.parse(realAsOf))) return;
+    return { realAsOf, ledgerCount: value.ledgerCount as unknown, asOf: value.asOf as string, key: value.key as string, occurredAt: value.occurredAt as string };
   } catch {
     return;
   }
 }
 
-export function adminQuery(view: "points" | "logs", params: URLSearchParams, now: number) {
+export function adminQuery(view: "points" | "logs", params: URLSearchParams, now: number, realNow = now) {
   const allowed = ["period", "start", "end", "userId", "round", "pointType", "limit", "cursor", "asOf"];
   if (view === "logs") allowed.push("category");
   else allowed.push("ledgerCount");
@@ -87,7 +88,7 @@ export function adminQuery(view: "points" | "logs", params: URLSearchParams, now
     view, period, start, end, category, pointType, userId, round,
   ])).digest("base64url");
   const raw = params.get("cursor");
-  const cursor = raw ? position(raw, scope, now) : undefined;
+  const cursor = raw ? position(raw, scope, now, realNow) : undefined;
   if (raw && !cursor) return;
   const ledgerCount = cursor ? cursor.ledgerCount : params.get("ledgerCount") ?? undefined;
   if (cursor && params.has("ledgerCount")) return;
@@ -98,10 +99,15 @@ export function adminQuery(view: "points" | "logs", params: URLSearchParams, now
   const asOf = params.get("asOf") ?? cursor?.asOf ?? new Date(now).toISOString();
   if (!validInstant(asOf, now) || (cursor && cursor.asOf !== asOf)) return;
   const dates = range(period, start, end, Date.parse(asOf));
-  if (!dates) return;
+  // Login, signup and infrastructure events keep their own KST day and upper
+  // bound, even when a paused game clock falls behind the wall clock.
+  const realAsOf = cursor?.realAsOf ?? new Date(params.has("asOf") ? Math.min(realNow, Date.parse(asOf)) : realNow).toISOString();
+  const realDates = range(period, start, end, Date.parse(realAsOf));
+  if (!dates || !realDates) return;
   return {
     ...dates, ledgerCount, asOf, scope, cursor, limit: Number(size), userId, round, category, pointType,
-    retentionCutoff: new Date(now - 30 * day).toISOString(),
+    real: { ...realDates, asOf: realAsOf },
+    retentionCutoff: new Date(realNow - 30 * day).toISOString(),
   };
 }
 export type AdminQuery = NonNullable<ReturnType<typeof adminQuery>>;

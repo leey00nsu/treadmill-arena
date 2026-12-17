@@ -1,6 +1,7 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { createDatabaseConnection } from "../../shared/db/connection";
 import { pointLedger, user } from "../../shared/db/schema";
+import { readGameClock } from "../../shared/local-dev/clock-db";
 import { MAX_POINTS } from "./limits";
 
 export type WalletSession = { user: { id: string } };
@@ -81,7 +82,8 @@ export async function changePoints(tx: WalletTransaction, change: PointChange) {
   if (!updated) throw new WalletError(amount < 0 ? "INSUFFICIENT_POINTS" : "BALANCE_LIMIT");
 
   const [entry] = await tx.insert(pointLedger).values({
-    userId, type, referenceId, description, amount, balanceAfter: updated.points, createdAt,
+    userId, type, referenceId, description, amount, balanceAfter: updated.points,
+    createdAt: createdAt ?? new Date((await readGameClock(tx)).gameMs),
   }).returning(entryFields);
   return { applied: true, points: updated.points, entry: serializeEntry(entry) };
 }

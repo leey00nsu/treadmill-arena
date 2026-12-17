@@ -3,7 +3,7 @@ import { CHEER_LIFETIME_MS, isPhrase, reactionKind, type CheerEvent } from "../.
 import type { AudienceState } from "./audience";
 import type { ArenaView } from "./camera";
 import type { SeatProjection } from "./spectators";
-import { serverTimeAt, type ArenaSync } from "./sync";
+import { raceDelay, serverTimeAt, type ArenaSync } from "./sync";
 
 const STEP_MS = 125;
 const JUMP_MS = 4 * STEP_MS;
@@ -114,6 +114,7 @@ export class CheerBoard {
   private reduced = false;
   private suppressedThrough = 0;
   private motionAt = -Infinity;
+  private sync?: ArenaSync;
   private listeners = new Set<() => void>();
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -132,7 +133,7 @@ export class CheerBoard {
     for (const bubble of next) this.bySender.set(bubble.senderKey, bubble);
     if (next.length) {
       const until = next.reduce((min, item) => Math.min(min, item.until), Infinity);
-      this.timer = setTimeout(() => this.update(this.live()), Math.ceil(until - this.now()));
+      if (Number.isFinite(until)) this.timer = setTimeout(() => this.update(this.live()), Math.ceil(until - this.now()));
     }
     for (const listener of this.listeners) listener();
   }
@@ -159,7 +160,8 @@ export class CheerBoard {
     this.motionAt = Math.max(this.motionAt, at);
     const item = this.bySender.get(key);
     if (this.reduced || !item || item.sequence <= this.suppressedThrough || this.motionAt >= item.until) return;
-    const age = this.motionAt - item.started;
+    const age = this.sync?.snapshot.clock
+      ? serverTimeAt(this.sync, this.motionAt) - Date.parse(item.serverTime) : this.motionAt - item.started;
     if (age < 0 || age >= 2 * JUMP_MS) return;
     const burst = Math.floor((age % JUMP_MS) / STEP_MS);
     const t = burst / 4;
@@ -186,7 +188,8 @@ export class CheerBoard {
     this.sequence = event.sequence;
     if (this.reduced) this.suppressedThrough = this.sequence;
     const started = now - age;
-    const until = Math.min(started + CHEER_LIFETIME_MS, now + ends - serverNow);
+    this.sync = sync;
+    const until = now + raceDelay(sync, Math.min(CHEER_LIFETIME_MS - age, ends - serverNow));
     this.update([...this.live(), { ...event, name: entry.name, started, until }]);
     return reactionKind(event.phrase);
   }
@@ -196,7 +199,12 @@ export class CheerBoard {
     const now = this.now();
     const serverNow = serverTimeAt(sync, now);
     const ends = Date.parse(sync.snapshot.raceEndsAt);
+    this.sync = sync;
     const corrected = this.bubbles.map(item => {
+      if (sync.snapshot.clock) {
+        const end = Math.min(Date.parse(item.serverTime) + CHEER_LIFETIME_MS, ends);
+        return { ...item, until: now + raceDelay(sync, end - serverNow) };
+      }
       const started = Math.min(item.started, now - Math.max(0, serverNow - Date.parse(item.serverTime)));
       const until = Math.min(item.until, started + CHEER_LIFETIME_MS, now + ends - serverNow);
       return { ...item, started, until };
@@ -207,6 +215,7 @@ export class CheerBoard {
   clear() {
     this.sequence = this.suppressedThrough = 0;
     this.motionAt = -Infinity;
+    this.sync = undefined;
     if (this.bubbles.length) this.update([]);
   }
 }

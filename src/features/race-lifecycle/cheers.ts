@@ -16,6 +16,7 @@ export type CheerState = Pick<CurrentRace, "raceStartsAt" | "raceEndsAt" | "endT
   entered: boolean;
   nickname: string | null;
   expiresAt: Date | null;
+  realTime?: Date; clock?: { rate: number };
   serverTime: Date;
   sampledAt: number;
 };
@@ -108,14 +109,14 @@ function accepted(time: number): CheerDecision {
 export function createCheerReceiver(
   store: Read | CheerStore,
   audienceKey: (login: CheerLogin, proof: string) => string | undefined,
-  broadcast: (event: CheerEvent, onSent?: (at: Date) => void) => void,
+  broadcast: (event: CheerEvent, onSent?: (at: Date) => void, onDiscard?: () => void) => void,
   monotonic = () => performance.now(),
 ) {
   // Compatibility for in-process feeds with only a snapshot reader.
   const accounts = new Map<string, { until: number; requests: Map<string, Receipt> }>();
   let sequence = 0;
 
-  return async function cheer(login: CheerLogin, body: unknown) {
+  return async function cheer(login: CheerLogin, body: unknown, onDiscard?: () => void) {
     const input = parseCheer(body);
     if (!input) return { status: 400, body: { code: "INVALID_REQUEST" } };
     try {
@@ -131,7 +132,9 @@ export function createCheerReceiver(
       if (!senderKey && !input.golden) return { status: 403, body: { code: "INVALID_AUDIENCE" } };
 
       const decide = (state: CheerState, previous?: Receipt, until = 0): CheerDecision => {
-        const time = state.serverTime.getTime() + Math.floor(monotonic() - state.sampledAt);
+        const elapsed = Math.floor(monotonic() - state.sampledAt);
+        const time = (state.realTime ?? state.serverTime).getTime() + elapsed;
+        const raceTime = state.serverTime.getTime() + elapsed * (state.clock?.rate ?? 1);
         if (!state.expiresAt || time >= state.expiresAt.getTime()) {
           return { status: 401, body: { code: "LOGIN_REQUIRED" } };
         }
@@ -141,23 +144,23 @@ export function createCheerReceiver(
         }
         const { raceStartsAt, raceEndsAt, endTick, eliminations, nickname } = state;
         if (state.raceId !== raceId || state.status !== "RACING" || !raceStartsAt || !raceEndsAt ||
-            time < raceStartsAt.getTime() || time >= raceEndsAt.getTime()) {
+            raceTime < raceStartsAt.getTime() || raceTime >= raceEndsAt.getTime()) {
           return { status: 409, body: { code: "CHEERING_CLOSED" } };
         }
         if (!endTick || !eliminations || !state.overtimePlaybackRate) throw new Error("경기 재생 정보가 없습니다.");
-        const viewingMs = time - raceStartsAt.getTime();
+        const viewingMs = raceTime - raceStartsAt.getTime();
         const tick = simulationTickAtViewingTime(viewingMs / 1000, endTick, state.overtimePlaybackRate);
         if (!state.entered || eliminations.some(e => e.racerId === racerId && e.tick <= tick)) {
           return { status: 409, body: { code: "RACER_UNAVAILABLE" } };
         }
         if (!isPublicNickname(nickname)) return { status: 503, body: { code: "CHEER_UNAVAILABLE" } };
-        if (until > time) {
-          return { status: 429, body: { code: "CHEER_COOLDOWN", retryAfterMs: until - time, retryAtMs: until } };
+        if (until > raceTime) {
+          return { status: 429, body: { code: "CHEER_COOLDOWN", retryAfterMs: until - raceTime, retryAtMs: until } };
         }
         return {
-          ...accepted(time),
+          ...accepted(raceTime),
           fresh: {
-            raceId, racerId, nickname, kind, viewingMs, acceptedAt: new Date(time),
+            raceId, racerId, nickname, kind, viewingMs, acceptedAt: new Date(raceTime),
             golden: !!input.golden, phrase: input.golden ? input.phrase : null,
           },
         };
@@ -187,7 +190,7 @@ export function createCheerReceiver(
             const { userId } = login;
             broadcast({ ...base, phrase: input.phrase, golden: true, publicId,
               avatar: appearance?.avatar ?? "default", title: appearance?.title ?? null },
-            record ? at => void confirmBroadcast(record, userId, requestId, at) : undefined);
+            record ? at => void confirmBroadcast(record, userId, requestId, at) : undefined, onDiscard);
           } else broadcast({ ...base, phrase });
         } catch {
           console.error("수락한 관중 반응을 방송하지 못했습니다.");

@@ -1,3 +1,4 @@
+import { reportPlayback } from "../../shared/local-dev/telemetry";
 import type { AnnouncerCue } from "../../shared/announcer/planner";
 import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ArenaMixer } from "../../shared/ui/pixel/effect-audio";
@@ -29,7 +30,7 @@ function resultMusic(race: Extract<RaceSnapshot, { status: "RESULT" }>, now: num
   const elapsed = now - Date.parse(race.raceEndsAt);
   if (key === finished || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= DISPLAY_MS) return;
   // Anchor the result to Web Audio time so a late decode skips the elapsed bars.
-  return { ...arenaBgm.victory, key, startTime: audioTime - elapsed / 1000 };
+  return { ...arenaBgm.victory, key, startTime: audioTime - elapsed / 1000 / (race.clock?.rate ?? 1) };
 }
 
 function prepare(race: RaceSnapshot, music: Track | undefined, voice: boolean) {
@@ -104,7 +105,8 @@ export class ArenaAudio {
 
   // Includes WAITING and CANCELLED, where there is no mounted stage.
   sync(mixer: ArenaMixer | undefined, race: RaceSnapshot, now: number) {
-    if (mixer !== this.mixer) this.pause();
+    if (race.clock?.rate === 0) return this.pause();
+    if (mixer !== this.mixer || this.race?.clock?.version !== race.clock?.version) this.pause();
     if (!mixer) return;
     this.mixer = mixer;
     const previous = this.race;
@@ -167,13 +169,17 @@ export class ArenaAudio {
   private async load(clip: Clip, context: AudioContext, signal: AbortSignal) {
     try {
       const response = await fetch(clip.url, { signal, redirect: "error" });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (process.env.NODE_ENV === "development" && !signal.aborted) reportPlayback("audioError");
+        return;
+      }
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       if (signal.aborted) return;
       this.buffers.set(clip.id, buffer);
       // Music follows the current stage. A missed voice cue stays missed.
       if (this.target?.id === clip.id) this.startMusic(this.target, buffer);
     } catch {
+      if (process.env.NODE_ENV === "development" && !signal.aborted) reportPlayback("audioError");
       // Retry a missing clip on a later stage or activation.
     } finally {
       if (!signal.aborted) {
@@ -197,6 +203,7 @@ export class ArenaAudio {
 
   private speak(mixer: ArenaMixer, cue: AnnouncerCue) {
     if (!cue.parts.every(part => this.buffers.has(part.clipId))) return;
+    const rate = this.race?.clock?.rate ?? 1;
     const sources: AudioBufferSourceNode[] = [];
     const { context } = mixer;
     try {
@@ -204,16 +211,17 @@ export class ArenaAudio {
         const source = context.createBufferSource();
         sources.push(source);
         source.buffer = this.buffers.get(clipId)!;
-        source.playbackRate.value = 1;
+        source.playbackRate.value = rate;
         source.connect(mixer.inputs.announcer);
       }
       const start = context.currentTime;
       cue.parts.forEach(({ delay, offset, duration }, index) => {
-        sources[index].start(start + delay, offset, duration);
+        sources[index].start(start + delay / rate, offset, duration);
       });
       const restore = mixer.duck();
       if (restore) {
-        this.speech = { cue, sources, end: start + cue.duration, restore };
+        if (process.env.NODE_ENV === "development") reportPlayback("speech");
+        this.speech = { cue, sources, end: start + cue.duration / rate, restore };
         sources.at(-1)!.onended = () => {
           if (this.speech?.sources === sources) this.stopSpeech();
         };
@@ -274,6 +282,8 @@ export class ArenaAudio {
       source = context.createBufferSource();
       gain = context.createGain();
       source.buffer = buffer;
+      const rate = this.race?.clock?.rate ?? 1;
+      if (rate !== 1) source.playbackRate.value = rate;
       source.connect(gain);
       gain.connect(inputs.bgm);
       const now = context.currentTime;
@@ -288,8 +298,8 @@ export class ArenaAudio {
       } else {
         source.loop = false;
         const { key, startTime } = track;
-        const offset = now - startTime;
-        const remaining = Math.min(DISPLAY_MS / 1000, buffer.duration, track.duration) - offset;
+        const offset = (now - startTime) * rate;
+        const remaining = (Math.min(DISPLAY_MS / 1000, buffer.duration, track.duration) - offset) / rate;
         if (offset < 0 || remaining <= 0) return this.releaseMusic(playing);
         // Joining during the final fade must never bring the music back to full volume.
         const attack = Math.min(fadeSeconds, remaining / 2);
@@ -305,10 +315,12 @@ export class ArenaAudio {
           this.finishedVictory = key;
           this.releaseMusic(playing);
         };
-        source.start(now, offset, remaining);
+        source.start(now, offset, remaining * rate);
       }
       this.playing = playing;
+      if (process.env.NODE_ENV === "development") reportPlayback("music");
     } catch {
+      if (process.env.NODE_ENV === "development") reportPlayback("audioError");
       if (source) release(source);
       gain?.disconnect();
     }
@@ -320,6 +332,7 @@ export class ArenaAudio {
   }
 
   private stopMusic() {
+    if (process.env.NODE_ENV === "development" && this.playing) reportPlayback("mute");
     if (this.playing) this.releaseMusic(this.playing);
     if (this.fading) this.releaseMusic(this.fading);
     this.playing = this.fading = undefined;

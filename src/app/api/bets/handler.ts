@@ -31,7 +31,8 @@ function parseBet(body: unknown): BetRequest | undefined {
 
 export async function betsRequest(request: Request, api = { session: pointSession, database }) {
   try {
-    const access = pointContext(request, await api.session(request.headers));
+    const login = await api.session(request.headers);
+    const access = pointContext(request, login);
     if (access instanceof Response) return access;
     const { owner, context, post, cursor } = access;
     if ((post || cursor !== undefined) && !request.headers.has("x-wallet-scope")) return invalid();
@@ -39,6 +40,15 @@ export async function betsRequest(request: Request, api = { session: pointSessio
       const bet = parseBet(await jsonBody(request));
       if (!bet) return invalid();
       const receipt = await api.database().transaction(tx => placeBet(tx, owner, bet));
+      // Suppress only the committed response. The original request ID and
+      // receipt remain available to the normal recovery and retry paths.
+      if (process.env.NODE_ENV === "development" && login) {
+        const { faultScope, faults } = await import("@/features/local-dev-tools/faults.server");
+        const scope = faultScope(login.session.token);
+        if (scope && faults.loseReceipt(scope)) {
+          return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
+        }
+      }
       return json(200, { ...context, receipt });
     }
     return json(200, { ...context, ...await readBets(api.database(), owner, cursor) });

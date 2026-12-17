@@ -3,6 +3,9 @@ import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type Client, type PoolClient } from "pg";
+import { raceTimestamp } from "../../shared/local-dev/clock-db";
+import type { RaceClock } from "../../shared/local-dev/clock";
+import { localPoolOptions, toolsConfig } from "../../shared/local-dev/database";
 import { readMarqueeBroadcast } from "../../entities/marquee/timeline";
 import { recordAchievementActivity } from "../../entities/achievements/store.server";
 import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../../entities/wallet/ledger";
@@ -27,20 +30,30 @@ function getPool() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("경기 DB 설정이 없습니다.");
   pool = new Pool({
-    ...webWriteOptions(), connectionString, max: 2, connectionTimeoutMillis: 2000, statement_timeout: 2000,
+    ...localPoolOptions(), ...webWriteOptions(), connectionString, max: 2, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idleTimeoutMillis: 5000, allowExitOnIdle: true,
   });
   pool.on("error", () => console.error("경기 조회 연결이 끊어졌습니다."));
   return pool;
 }
 
+// Both timestamps and the clock version belong to the race statement snapshot.
+function clockFields() {
+  return toolsConfig() ? `
+    devtools.race_time(statement_timestamp()) as "serverTime",
+    (select json_build_object('version',version,'rate',rate,'speed',speed,
+      'realMs',real_ms,'raceMs',race_ms,'advancing',advancing,'resetting',resetting,
+      'sampleMs',floor(extract(epoch from statement_timestamp())*1000)) from devtools.clock where id=1) as clock`
+    : 'statement_timestamp() as "serverTime"';
+}
+
 // 단일 문장의 스냅샷으로 경기, 베팅 참여 계정 수와 금액, 확정 순위를 함께 읽는다. 미편성에도 DB 시각을 반환한다.
 export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): Promise<RaceRead> {
   type Pointer = Pick<Deployment, "completedAt" | "targetVersion" | "previousVersion" | "requestedAt">;
   const { rows } = await client.query<CurrentRace & Pointer & {
-    serverTime: Date; deploymentStatus: Deployment["status"] | null;
+    serverTime: Date; clock?: RaceClock & { sampleMs: number }; deploymentStatus: Deployment["status"] | null;
   }>(`
-    select statement_timestamp() as "serverTime",
+    select ${clockFields()},
       d.status as "deploymentStatus", d.completed_at as "completedAt", d.requested_at as "requestedAt",
       d.previous_version as "previousVersion", d.target_version as "targetVersion",
       r.id, r.round_number::float8 as "roundNumber", r.status, r.track_config as "trackConfig",
@@ -62,10 +75,10 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
     left join runtime_deployment d on d.request_id = s.request_id
     left join (select * from races order by round_number desc limit 1) r on true
   `);
-  const { serverTime, deploymentStatus: status, completedAt, requestedAt, previousVersion, targetVersion, ...row } = rows[0];
+  const { serverTime, clock, deploymentStatus: status, completedAt, requestedAt, previousVersion, targetVersion, ...row } = rows[0];
   const race = row.id ? row : null;
   // An unbound installation is closed. Local spectators have no deployment lifecycle.
-  if (!runtimeId(process.env.RUNTIME_VERSION)) return { serverTime, race };
+  if (!runtimeId(process.env.RUNTIME_VERSION)) return { serverTime, race, ...(clock && { clock }) };
   const runtime = publicRuntime(status && { status, completedAt, previousVersion, targetVersion });
   return { serverTime, race, runtime, drainStartedAt: status === "DRAINING" ? requestedAt : undefined };
 }
@@ -74,7 +87,7 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
 async function cheerSnapshot(client: Client | PoolClient, login: CheerLogin, racerId: string): Promise<CheerState> {
   const sampledAt = performance.now();
   const { rows } = await client.query<Omit<CheerState, "sampledAt">>(`
-    select statement_timestamp() as "serverTime",
+    select ${clockFields()}, statement_timestamp() as "realTime",
       s.expires_at at time zone 'UTC' as "expiresAt", p.nickname,
       r.id as "raceId", r.status, r.race_starts_at as "raceStartsAt", r.race_ends_at as "raceEndsAt",
       (r.prepared_result ->> 'endTick')::integer as "endTick",
@@ -91,7 +104,7 @@ async function cheerSnapshot(client: Client | PoolClient, login: CheerLogin, rac
 
 export async function readCheerState(client: Client | PoolClient, login: CheerLogin, racerId: string): Promise<CheerState> {
   let state = await cheerSnapshot(client, login, racerId);
-  if (!state.expiresAt || state.expiresAt <= state.serverTime) return state;
+  if (!state.expiresAt || state.expiresAt <= (state.realTime ?? state.serverTime)) return state;
   if (state.nickname === null) {
     // Recheck the race and session after any wait for profile creation.
     await readProfile(drizzle(client), { user: { id: login.userId } });
@@ -146,10 +159,10 @@ export function createCheerStore(pool: () => Pool): CheerStore {
   const { achievementReaction: reactions, races } = schema;
   return {
     async recordBroadcast(userId, requestId, at) {
-      await pool().query(`
-        update achievement_reaction set broadcast_at = $3
-        where user_id = $1 and request_id = $2 and golden and broadcast_at is null
-      `, [userId, requestId, at]);
+      await drizzle(pool()).update(reactions).set({
+        broadcastAt: toolsConfig() ? sql`greatest(${reactions.acceptedAt}, ${raceTimestamp()})` : at,
+      }).where(and(eq(reactions.userId, userId), eq(reactions.requestId, requestId),
+        eq(reactions.golden, true), sql`${reactions.broadcastAt} is null`));
     },
     async transact(login, input, decide) {
       const { userId } = login;
@@ -259,7 +272,7 @@ let signPool: Pool | undefined;
 function readSign() {
   if (!signPool) {
     signPool = new Pool({
-      connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 2000,
+      ...localPoolOptions(), connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 2000,
       statement_timeout: 2000, query_timeout: 3000, idleTimeoutMillis: 5000, allowExitOnIdle: true,
     });
     signPool.on("error", () => console.error("전광판 조회 연결이 끊어졌습니다."));

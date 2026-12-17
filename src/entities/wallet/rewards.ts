@@ -1,14 +1,14 @@
 import "server-only";
 
-import { eq, sql } from "drizzle-orm";
+import { readGameClock } from "@/shared/local-dev/clock-db";
+import { eq } from "drizzle-orm";
 import { races, user } from "@/shared/db/schema";
 import { recordAchievementActivity } from "../achievements/store.server";
 import { dailyStatus } from "./day";
 import { changePoints, lockWallet, type WalletSession, type WalletTransaction } from "./store";
 
 async function databaseClock(tx: WalletTransaction) {
-  const { rows } = await tx.execute<{ ms: string }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
-  return new Date(Number(rows[0].ms));
+  return new Date((await readGameClock(tx)).gameMs);
 }
 
 // The caller owns the transaction. Only the displayed date comes from the request.

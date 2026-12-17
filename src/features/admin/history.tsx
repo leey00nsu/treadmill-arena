@@ -9,17 +9,21 @@ import { labels, RecordRow, Totals } from "./records";
 import { useHistory } from "./use-history";
 import styles from "./dashboard.module.css";
 
-function dates(page: AdminPage<unknown>) {
+function dates(page: Pick<AdminPage<unknown>, "startsAt" | "endsBefore">) {
   if (!page.startsAt || !page.endsBefore) return "전체 기간";
   const from = kst(page.startsAt).slice(0, 10);
   const to = kst(Date.parse(page.endsBefore) - 1).slice(0, 10);
   return from === to ? from : from + " ~ " + to;
 }
 
+const filterTypes = (Object.keys(pointTypes) as AdminPointType[]).filter(
+  type => process.env.NODE_ENV === "development" || !type.startsWith("LOCAL_"),
+);
+
 function TypeButtons({ type, change }: { type: string; change: (type: AdminPointType | "") => void }) {
   return <div className={styles.group} role="group" aria-label="거래 유형">
     <button className={styles.choice} aria-pressed={!type} onClick={() => change("")}>전체</button>
-    {(Object.keys(pointTypes) as AdminPointType[]).map(key =>
+    {filterTypes.map(key =>
       <button className={styles.choice} key={key} aria-pressed={key === type}
         onClick={() => change(key)}>{pointTypes[key]}</button>)}
   </div>;
@@ -33,6 +37,7 @@ export function History({ view, version }: { view: "points" | "logs"; version: n
   const [type, setType] = useState<AdminPointType | "">("");
   const [user, setUser] = useState<AdminUser>();
   const [round, setRound] = useState("");
+  const [automatic, setAutomatic] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const params = new URLSearchParams(period);
   const range = params.toString();
@@ -41,9 +46,9 @@ export function History({ view, version }: { view: "points" | "logs"; version: n
   if (user) params.set("userId", user.userId);
   const invalid = !!round && (!/^[1-9]\d*$/.test(round) || !Number.isSafeInteger(Number(round)));
   if (round && !invalid) params.set("round", round);
-  const { page, failed, pending, retry, more, box, jump, restarted } = useHistory({
+  const { page, failed, pollFailed, pending, retry, more, box, jump, restarted } = useHistory({
     path: invalid ? "" : view + "?" + params, period: range, revision: version + "-" + refresh,
-  });
+  }, automatic);
   const filters = <TypeButtons type={type} change={setType} />;
   const rows = !invalid && page && <>
     <div ref={box} role="region" aria-label={ledger ? "거래 목록" : "서버 로그 목록"} tabIndex={0}
@@ -66,9 +71,16 @@ export function History({ view, version }: { view: "points" | "logs"; version: n
       </div>
       <div className={styles.line}>
         <small>{page && dates(page) + " · " + kst(page.asOf) + " 기준 (KST)"}</small>
-        <button className={styles.choice} disabled={pending || invalid} onClick={() => setRefresh(v => v + 1)}>
-          {ledger ? "내역 새로고침" : "최신 로그 확인"}
-        </button>
+        <div className={styles.group}>
+          {jump && <button className={styles.choice} onClick={jump}>최신 목록으로 이동</button>}
+          <button className={styles.choice} aria-pressed={automatic} aria-label={name + " 자동 갱신"}
+            onClick={() => setAutomatic(value => !value)}>
+            자동 갱신 {automatic ? "ON" : "OFF"} · 5초
+          </button>
+          <button className={styles.choice} disabled={pending || invalid} onClick={() => setRefresh(v => v + 1)}>
+            {ledger ? "내역 새로고침" : "최신 로그 확인"}
+          </button>
+        </div>
       </div>
       {ledger && restarted && page && <small role="status">늦게 반영된 거래가 있어 합계와 첫 페이지를 다시 불러왔습니다.</small>}
       {!ledger && <>
@@ -86,17 +98,15 @@ export function History({ view, version }: { view: "points" | "logs"; version: n
         {invalid && <p role="alert">라운드 번호는 1 이상의 정수로 입력하세요.</p>}
         <p>로그인·시스템 로그는 30일 보관합니다. 원장·경기·업적·관리자 조치 이력은 유지합니다.</p>
         {page && "collectionStartedAt" in page && <small>
+          {page.real.asOf !== page.asOf && <>가입·로그인·시스템은 실제 시각 {kst(page.real.asOf)} 기준 (KST) · {dates(page.real)}<br /></>}
           {kst(page.collectionStartedAt)} (KST) 수집 시작 · 수집 전 로그인·시스템 기록은 없습니다.
-          {page.endsBefore && Date.parse(page.endsBefore) <= Date.parse(page.collectionStartedAt)
+          {page.real.endsBefore && Date.parse(page.real.endsBefore) <= Date.parse(page.collectionStartedAt)
             ? " 선택 기간은 수집 전입니다."
-            : page.endsBefore && Date.parse(page.endsBefore) <= Date.parse(page.retentionCutoff)
+            : page.real.endsBefore && Date.parse(page.real.endsBefore) <= Date.parse(page.retentionCutoff)
               ? " 선택 기간의 로그인·시스템 기록은 보관 기간이 지났습니다." : ""}
         </small>}
       </>}
-      {jump && <div className={styles.group} role="status">
-        읽던 위치를 유지했습니다.
-        <button className={styles.choice} onClick={jump}>최신 목록으로 이동</button>
-      </div>}
+      {pollFailed && <small role="alert">자동 갱신에 실패했습니다. {automatic ? "5초 후 다시 시도합니다." : "수동으로 새로고침하세요."}</small>}
       {pending && <small role="status">{name} 조회 중…</small>}
       {failed && <Retry retry={retry}>{name + " 조회에 실패했습니다."}</Retry>}
       {ledger ? <>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useGameDeadline } from "@/shared/game-deadline";
 import type { CollectionItem, CollectionState } from "@/entities/collection/types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
@@ -17,20 +18,7 @@ export function Purchase({ catalog, item, state, busy, onBuy }: {
   onBuy: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [expired, setExpired] = useState(false);
-  const deadline = item.endsAt;
-  useEffect(() => {
-    if (!deadline) return;
-    const end = Date.parse(deadline);
-    let timer: number;
-    function check() {
-      const remaining = end - Date.now();
-      if (remaining <= 0) setExpired(true);
-      else timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
-    }
-    timer = window.setTimeout(check, 0);
-    return () => window.clearTimeout(timer);
-  }, [deadline]);
+  const expired = useGameDeadline(item.endsAt);
 
   const other = item.kind === "avatar" ? "title" : "avatar";
   const keep = outfit(catalog, state.equipped)[other];

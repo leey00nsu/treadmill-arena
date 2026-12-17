@@ -2,7 +2,7 @@ import type { ViewReport } from "../../shared/cheers";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import type { AudienceStore } from "./audience";
 
-type Round = Pick<RaceSnapshot, "raceId" | "status" | "sequence"> & {
+type Round = Pick<RaceSnapshot, "raceId" | "status" | "sequence" | "clock"> & {
   raceStartsAt?: string;
   raceEndsAt?: string;
 };
@@ -73,7 +73,8 @@ export function createViewReporter(send = post, visible = () => !document.hidden
     };
 
     // Playback starts on the published schedule, possibly before the next SSE poll.
-    const delay = countdown ? Math.ceil(start - now()) : 0;
+    const rate = race.clock?.rate ?? 1;
+    const delay = countdown && rate ? Math.ceil((start - now()) / rate) : 0;
     const timer = delay > 0 ? setTimeout(check, delay) : undefined;
     if (!timer) check();
     return () => {

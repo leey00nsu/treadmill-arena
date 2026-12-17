@@ -18,7 +18,7 @@ export function readMotion(body: RigidBody, position = body.translation()) {
 }
 
 type Motion = ReturnType<typeof readMotion>;
-export type ExitState = Motion & { entrant: RaceEntrant; startTick: number };
+export type ExitState = Motion & { entrant: RaceEntrant; startTick: number; unsupported?: boolean };
 
 function exitPlanes(position: Position, track: TrackSettings, forward: Position) {
   const planes = [];
@@ -108,7 +108,8 @@ export function simulateFall(exit: ExitState, track: TrackSettings): RacerFall {
       track.lengthMeters / 2 - radius, radius,
     ).setRotation(axes.rotation).setTranslation(0, center * axes.up.y, center * axes.up.z)
       .setFriction(track.beltFriction));
-    let supported = true;
+    let supported = !exit.unsupported;
+    if (!supported) world.removeCollider(edge, false);
     let previous = { pose, linear, angular };
     const samples = [{ tick: 0, ...pose }];
     for (let tick = 1; tick <= FALL_TICK_CAP; tick++) {

@@ -5,11 +5,16 @@ export const adminCategories = ["race", "user", "points", "achievement", "usage"
 export type AdminCategory = typeof adminCategories[number];
 export type AdminPeriod = "today" | "week" | "custom" | "all";
 
-export const pointTypes = {
+export const standardPointTypes = {
   DAILY: "일일 출석 보상", RELIEF: "파산 구제", COLLECTION_PURCHASE: "상점 구매",
   GOLDEN_CHEER: "황금 확성기", MARQUEE_PURCHASE: "전광판 신청", BET: "경기 베팅",
   PAYOUT: "경기 정산 지급", REFUND: "베팅 환급", MARQUEE_REFUND: "전광판 환급",
   ADMIN_CREDIT: "관리자 지급", ADMIN_DEBIT: "관리자 차감",
+} as const;
+export const pointTypes = {
+  ...standardPointTypes,
+  LOCAL_ADJUSTMENT: "개발 포인트 조정", LOCAL_GOLDEN_REFUND: "황금 확성기 미송출 환급",
+  UNKNOWN: "미등록 거래",
 } as const;
 export type AdminPointType = keyof typeof pointTypes;
 export const eventNames = {
@@ -75,11 +80,16 @@ export type AdminPage<T> = {
   asOf: string; startsAt: string | null; endsBefore: string | null;
   items: T[]; nextCursor: string | null;
 };
-export type AdminLogs = AdminPage<AdminLog> & { collectionStartedAt: string; retentionCutoff: string };
-// Decimal strings preserve wide integer sums. Only net is signed.
+export type AdminLogs = AdminPage<AdminLog> & {
+  collectionStartedAt: string; retentionCutoff: string;
+  real: Pick<AdminPage<never>, "asOf" | "startsAt" | "endsBefore">;
+};
+// Decimal strings preserve wide integer sums. Development adjustments and
+// unclassified entries are signed like net. Extra buckets appear only when used.
 export type AdminTotals = {
   issued: string; spent: string; bets: string; payouts: string; refunds: string;
-  adminCredit: string; adminDebit: string; net: string; byType: Record<AdminPointType, string>;
+  adminCredit: string; adminDebit: string; net: string;
+  byType: Record<keyof typeof standardPointTypes, string> & Partial<Record<AdminPointType, string>>;
 };
 export type AdminPoints = AdminPage<AdminTransaction> & { ledgerCount: string; totals: AdminTotals };
 

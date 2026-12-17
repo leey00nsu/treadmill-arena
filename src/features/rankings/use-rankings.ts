@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Rankings } from "@/shared/rankings";
+import { watchGameDeadline } from "@/shared/game-deadline";
+import { rankingPeriodEnd, type Rankings } from "@/shared/rankings";
 import { request, SessionChanged, useAccountPage, type Profile } from "../player-profile/use-account-page";
 import type { AccountProfile } from "../sign-in/account-menu";
 
@@ -66,5 +67,14 @@ export function useRankings() {
 
   // A changed filter or login must hide the previous result on the very first render.
   const data = result?.query === query && result.view === view ? result.data : undefined;
+  useEffect(() => {
+    if (!data) return;
+    const end = rankingPeriodEnd(data);
+    if (end === null) return;
+    return watchGameDeadline(end, () => {
+      setQuery(current => current === query
+        ? { category: query.category, period: query.period, page: 1, changed: true } : current);
+    }, Date.parse(data.asOf));
+  }, [data, query]);
   return { query, setQuery, data, view, refresh, logout };
 }

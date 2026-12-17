@@ -7,6 +7,8 @@ function valid(value: unknown): value is MarqueeEvent {
   const event = value as MarqueeEvent;
   if (!event || !Number.isSafeInteger(event.revision) || event.revision < 0 ||
       !Number.isSafeInteger(event.serverTimeMs) || typeof event.paused !== "boolean") return false;
+  if (event.clock && (!Number.isSafeInteger(event.clock.version) || !Number.isSafeInteger(event.clock.raceMs) ||
+      ![0, 1, 2].includes(event.clock.rate))) return false;
   const ad = event.active;
   if (ad === null) return true;
   return !!ad && typeof ad.nickname === "string" && !!ad.nickname && ad.nickname.length <= 64 &&
@@ -28,7 +30,11 @@ export class MarqueeBoard {
   private pendingStart = false;
 
   receive(value: unknown, at: number, visible = true) {
-    if (!valid(value) || !newerMarquee(this.latest, value)) return;
+    if (!valid(value)) return;
+    // A reconnect while frozen receives exactly the same revision and timestamp.
+    const baseline = !this.connected && value.revision === this.latest?.revision &&
+      value.serverTimeMs === this.latest.serverTimeMs && value.clock?.version === this.latest.clock?.version;
+    if (!baseline && !newerMarquee(this.latest, value)) return;
     const start = value.active?.startedAtMs;
     if (start === undefined || !Number.isSafeInteger(start) || start < 0 || start > value.serverTimeMs) {
       // A later update that fills in a missing start must not replay an ad already on screen.
@@ -37,7 +43,7 @@ export class MarqueeBoard {
     } else {
       // The first frame is a silent baseline. Queue revisions can arrive before the first draw.
       if (start > this.lastStart) this.pendingStart = this.connected;
-      if (!visible || value.paused || start < this.lastStart) this.pendingStart = false;
+      if (!visible || value.paused || start < this.lastStart || (value.clock && start < value.clock.raceMs)) this.pendingStart = false;
       this.lastStart = Math.max(this.lastStart, start);
     }
     this.latest = value;
@@ -58,10 +64,21 @@ export class MarqueeBoard {
     return visible && ad.endsAtMs !== null && this.through < ad.endsAtMs;
   }
 
-  current(serverTime: number, at: number) {
+  current(serverTime: number, at: number, clock?: MarqueeEvent["clock"]) {
     const frame = this.latest;
     if (!this.connected || !frame) return null;
-    this.through = Math.max(this.through, serverTime, frame.serverTimeMs + at - this.receivedAt);
+    // Race and sign polls run independently. Never extrapolate a new pause
+    // with an older running clock, or let wall time consume frozen airtime.
+    if (frame.clock) {
+      const newer = clock && clock.version >= frame.clock.version;
+      this.through = Math.max(frame.serverTimeMs, newer ? serverTime
+        : frame.serverTimeMs + (at - this.receivedAt) * frame.clock.rate);
+      if (newer && frame.active?.startedAtMs !== undefined && frame.active.startedAtMs < clock.raceMs) {
+        this.pendingStart = false;
+      }
+    } else {
+      this.through = Math.max(this.through, serverTime, frame.serverTimeMs + at - this.receivedAt);
+    }
     if (frame.paused || frame.active?.endsAtMs == null) return null;
     // Allow two 200ms polls plus transport jitter to swap directly to the next sign.
     // Never prolong the final sign or retain anything on disconnect.

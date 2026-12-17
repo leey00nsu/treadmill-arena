@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
+import { allowRealTimeRunner } from "../../shared/local-dev/clock-db";
+import { checkDatabase, localPoolOptions, toolsConfig } from "../../shared/local-dev/database";
 import { processPendingAchievements } from "../../entities/achievements/store.server";
 import { settlePending } from "../../entities/betting/settlement";
 import { tickMarquee } from "../../entities/marquee/timeline";
@@ -11,7 +13,6 @@ import { recordRetention, removeOwnedReplay, runRetentionCycle } from "./data-re
 import { runRaceLoop } from "./loop";
 import { createPublisher, probeReplay } from "./publication";
 import { pruneReplayVolume, replayReferences } from "./replay-retention";
-import { lockRuntime } from "./runtime";
 import { localRunner, runtimeId } from "./runtime-config";
 import { ownsRace, type Runner } from "./runtime-owner";
 import { monitorRuntime, runtimeConnection } from "./runtime-monitor";
@@ -41,7 +42,7 @@ const jobs = { "정산": "SETTLEMENT", "업적": "ACHIEVEMENTS", "전광판": "M
 
 async function runBatch(connectionString: string, signal: AbortSignal, job: keyof typeof jobs, log: OperationRecorder, owner: Runner) {
   const pool = new Pool({
-    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
+    ...localPoolOptions(), connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000,
     query_timeout: 3000, idle_in_transaction_session_timeout: 3000,
   });
   pool.on("error", () => console.error(job + " DB 연결이 끊어졌습니다."));
@@ -57,7 +58,7 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
   };
   const workerId = randomUUID();
   const localMarquee = (stopping = false) => db.transaction(async tx => {
-    if (!(await lockRuntime(tx)).deployment) await tickMarquee(tx, { workerId, stopping });
+    if (await ownsRace(tx, owner)) await tickMarquee(tx, { workerId, stopping });
   });
   try {
     while (!signal.aborted) {
@@ -108,7 +109,7 @@ async function runBatch(connectionString: string, signal: AbortSignal, job: keyo
 
 async function maintainRaces(connectionString: string, signal: AbortSignal, owner: Runner) {
   const pool = new Pool({
-    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 5000,
+    ...localPoolOptions(), connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 5000,
     query_timeout: 6000, lock_timeout: 40, idle_in_transaction_session_timeout: 3000,
   });
   pool.on("error", () => console.error("경기 정리 DB 연결이 끊어졌습니다."));
@@ -134,7 +135,7 @@ async function maintainRaces(connectionString: string, signal: AbortSignal, owne
 
 async function maintainReplays(connectionString: string, root: string, signal: AbortSignal, owner: Runner) {
   const pool = new Pool({
-    connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
+    ...localPoolOptions(), connectionString, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000,
     lock_timeout: 40, idle_in_transaction_session_timeout: 2000,
   });
   pool.on("error", () => console.error("재생 파일 정리 DB 연결이 끊어졌습니다."));
@@ -168,6 +169,10 @@ async function maintainReplays(connectionString: string, root: string, signal: A
 async function main() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("Missing database configuration.");
+  const tools = toolsConfig();
+  if (process.env.NODE_ENV === "development" && process.env.ARENA_LOCAL_TOOLS === "1" && !tools) {
+    throw new Error("Missing local configuration");
+  }
   const publisher = createPublisher(process.env);
   const local = localRunner(process.env);
   const { RUNTIME_VERSION, RACE_INTERNAL_ORIGIN } = process.env;
@@ -176,6 +181,25 @@ async function main() {
     session: Number(process.env.RUNTIME_SESSION),
   } : null;
   if (!local && (!runner || !runner.instanceId || !runner.session || !process.env.RUNTIME_WEB || !publisher.volume || !RACE_INTERNAL_ORIGIN)) throw new Error("Missing managed configuration.");
+  let modeLock: Client | undefined;
+  if (local && !tools && ["127.0.0.1", "localhost", "[::1]"].includes(URL.parse(connectionString)?.hostname ?? "")) {
+    modeLock = new Client({ connectionString, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
+    modeLock.on("error", () => {
+      console.error("로컬 실행 모드 잠금이 끊어져 경주 실행기를 중단합니다.");
+      process.exit(1);
+    });
+    try {
+      await modeLock.connect();
+      if (!await allowRealTimeRunner(modeLock)) {
+        console.error("개발 도구가 실행 중이거나 게임 시차가 남아 있습니다. pnpm dev:tools로 이어가세요. 일반 실행은 별도 DB 또는 전체 초기화 후 사용하세요.");
+        throw new Error("Local clock in use");
+      }
+    } catch (error) {
+      await modeLock.end();
+      publisher.close();
+      throw error;
+    }
+  }
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   process.on("SIGINT", stop);
@@ -212,6 +236,7 @@ async function main() {
       client.on("error", () => console.error("경주 DB 연결이 끊어졌습니다."));
       try {
         await client.connect();
+        if (tools) await checkDatabase(client, tools);
         const store = createRaceStore(drizzle(client, { schema }), undefined, runner ?? "local");
         await runRaceLoop(store, publisher, shutdown.signal, undefined, log.recorder, () => {
           lastAdvance = performance.now();
@@ -235,6 +260,7 @@ async function main() {
     await Promise.all([settlements, achievements, marquee, maintenance, retention, replays]);
     await log.recorder.flush();
     await log.close();
+    await modeLock?.end();
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

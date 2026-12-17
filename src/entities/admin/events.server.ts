@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql, type SQL } from "drizzle-orm";
 import type { AdminQuery } from "./query";
+import { pointTypes } from "./types";
 
 // Every branch projects a fact, never a source row. Only the ledger branch carries
 // amounts. Other facts reference its ID, including settlement and order outcomes.
@@ -18,16 +19,16 @@ const points = sql`
   left join admin_action a on a.ledger_id=l.id and a.target_id=l.user_id
   left join bet_receipts br on l.type='BET' and br.user_id=l.user_id and br.request_id::text=l.reference_id
   left join bets b on l.type in ('PAYOUT','REFUND') and b.user_id=l.user_id and b.id::text=l.reference_id
-  left join races r on l.type in ('RELIEF','GOLDEN_CHEER') and r.id::text=l.reference_id`;
+  left join races r on l.type in ('RELIEF','GOLDEN_CHEER','LOCAL_GOLDEN_REFUND') and r.id::text=l.reference_id`;
 
-const races = sql`
+const raceEvents = (asOf: string) => sql`
   select 'race:' || r.id || ':' || e.kind, e.at, 'race', e.kind, null::text, r.id, e.result, null::text,
     jsonb_strip_nulls(jsonb_build_object('scheduledAt',e.scheduled,'winnerRacerId',e.winner))
   from races r cross join lateral (values
     ('BETTING_OPENED',r.created_at,'SUCCESS',null::timestamptz,null::text),
     ('BETTING_CLOSED',r.betting_closed_at,'SUCCESS',r.betting_ends_at,null),
     ('RACE_STARTED',r.started_at,'SUCCESS',r.race_starts_at,null),
-    ('RACE_FINISHED',case when r.status='FINISHED' and r.finished_at <= statement_timestamp()
+    ('RACE_FINISHED',case when r.status='FINISHED' and r.finished_at <= ${asOf}::timestamptz
       then r.finished_at end,'SUCCESS',null,r.winner_racer_id),
     ('RACE_CANCELLED',r.cancelled_at,r.cancel_reason,null,null)
   ) e(kind,at,result,scheduled,winner) where e.at is not null
@@ -37,7 +38,7 @@ const races = sql`
   from bets b join races r on r.id=b.race_id
   left join point_ledger l on l.user_id=b.user_id and l.reference_id=b.id::text
     and l.type=case when b.status='REFUNDED' then 'REFUND' else 'PAYOUT' end
-  where b.settled_at is not null and coalesce(r.finished_at,r.cancelled_at) <= statement_timestamp()`;
+  where b.settled_at is not null and coalesce(r.finished_at,r.cancelled_at) <= ${asOf}::timestamptz`;
 
 const signups = sql`
   select 'signup:' || id, created_at at time zone 'UTC', 'user', 'SIGNUP', id,
@@ -78,30 +79,37 @@ const usage = sql`
     and l.type=case when e.kind='MARQUEE_CANCELLED' then 'MARQUEE_REFUND' else 'MARQUEE_PURCHASE' end
   where e.at is not null`;
 
-function sources({ category, pointType, retentionCutoff }: AdminQuery) {
+function sources({ category, pointType, retentionCutoff, asOf }: AdminQuery) {
   const operations = sql`
     select 'operation:' || source_id, occurred_at, case when user_id is null then 'system' else 'user' end,
       kind, user_id, race_id, code, null::text, jsonb_build_object('count',count)
     from operation_event where kind='NICKNAME_CHANGED' or occurred_at > ${retentionCutoff}::timestamptz`;
   if (pointType || category === "points") return points;
+  const races = raceEvents(asOf);
   const byCategory = { race: races, user: signups, achievement: achievements, usage, system: operations };
   const parts = category === "user" ? [signups, operations] : category ? [byCategory[category]]
     : [points, races, signups, achievements, usage, operations];
   return sql.join(parts, sql` union all `);
 }
 
-export function during(column: SQL, { startsAt, endsBefore, asOf }: AdminQuery) {
+export function during(column: SQL, { startsAt, endsBefore, asOf }: AdminQuery["real"]) {
   return sql`${column} >= ${startsAt ?? "-infinity"}::timestamptz
     and ${column} < ${endsBefore ?? "infinity"}::timestamptz and ${column} <= ${asOf}::timestamptz`;
 }
 
 export function eventPage(query: AdminQuery) {
   const { category, userId, round, pointType, cursor, limit } = query;
-  const conditions = [during(sql`e.occurred_at`, query)];
+  const game = during(sql`e.occurred_at`, query);
+  const real = during(sql`e.occurred_at`, query.real);
+  const conditions = [query.asOf === query.real.asOf || pointType || category === "points" ? game
+    : sql`case when e.category='system' or e.kind in ('LOGIN','SIGNUP') then ${real} else ${game} end`];
   if (category) conditions.push(sql`e.category=${category}`);
   if (userId) conditions.push(sql`e.user_id=${userId}`);
   if (round) conditions.push(sql`r.round_number=${round}::bigint`);
-  if (pointType) conditions.push(sql`e.detail->>'pointType'=${pointType}`);
+  if (pointType === "UNKNOWN") {
+    const known = Object.keys(pointTypes).filter(type => type !== "UNKNOWN");
+    conditions.push(sql`e.detail->>'pointType' not in ${known}`);
+  } else if (pointType) conditions.push(sql`e.detail->>'pointType'=${pointType}`);
   if (cursor) conditions.push(sql`(e.occurred_at,e.key collate "C") <
     (${cursor.occurredAt}::timestamptz,${cursor.key}::text)`);
 
@@ -110,7 +118,7 @@ export function eventPage(query: AdminQuery) {
     select e.key, to_char(e.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "occurredAt",
       e.category,e.kind,e.user_id as "userId",p.nickname,r.round_number::float8 as "roundNumber",
       e.result,e.ledger_id as "ledgerId",
-      e.detail || case when r.result_reason='ALL_OUT' and r.finished_at <= statement_timestamp()
+      e.detail || case when r.result_reason='ALL_OUT' and r.finished_at <= ${query.asOf}::timestamptz
         and (e.kind in ('RACE_FINISHED','SETTLEMENT') or e.detail->>'pointType'='REFUND')
         then jsonb_build_object('resultReason',r.result_reason) else '{}'::jsonb end as detail
     from events e left join player_profile p on p.user_id=e.user_id left join races r on r.id=e.race_id

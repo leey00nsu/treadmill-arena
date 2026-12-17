@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { syncGameTime, watchGameDeadline } from "@/shared/game-deadline";
 import { watchSession } from "../sign-in/session-events";
 import { pointsChanged, walletSession, watchPoints } from "./updates";
 import type { HistoryPage } from "./history-pages";
@@ -176,10 +177,16 @@ export function useWallet() {
   const wallet = state.wallet;
   useEffect(() => {
     if (!wallet) return;
-    const end = Math.min(Date.parse(wallet.nextMidnight), Date.parse(wallet.expiresAt));
-    const timer = window.setTimeout(() => void run({ kind: "read" }),
-      Math.max(0, end - Date.parse(wallet.serverNow)));
-    return () => window.clearTimeout(timer);
+    const refresh = () => void run({ kind: "read" });
+    const gameMs = Date.parse(wallet.serverNow);
+    if (wallet.clock) syncGameTime(gameMs, wallet.clock);
+    const stop = watchGameDeadline(Date.parse(wallet.nextMidnight), refresh, gameMs);
+    const realMs = wallet.clock?.sampleMs ?? gameMs;
+    const timer = window.setTimeout(refresh, Math.min(2_147_483_647, Date.parse(wallet.expiresAt) - realMs));
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
   }, [run, wallet]);
 
   return {

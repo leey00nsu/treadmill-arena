@@ -1,5 +1,6 @@
 import "server-only";
 
+import { raceTimestamp, readGameClock } from "../../shared/local-dev/clock-db";
 import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { betReceipts, bets, collectionEquipment, collectionOwnership, raceEntries, races, user } from "@/shared/db/schema";
 import { readRuntimeState } from "@/features/race-lifecycle/runtime";
@@ -44,7 +45,7 @@ export function readReceipt(db: WalletDatabase, session: WalletSession, requestI
     if (receipt) return { requestId, receipt, openRaceId: null };
     const [latest] = await tx.select({
       openRaceId: sql<string | null>`case when ${races.status} = 'BETTING'
-        and ${races.bettingEndsAt} > clock_timestamp()
+        and ${races.bettingEndsAt} > ${raceTimestamp()}
         and ${bets.id} is null then ${races.id} end`,
     }).from(races).leftJoin(bets, and(eq(bets.userId, userId), eq(bets.raceId, races.id)))
       .orderBy(desc(races.roundNumber)).limit(1);
@@ -84,7 +85,7 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   }
 
   const [race] = await tx.select({
-    open: sql<boolean>`${races.status} = 'BETTING' and ${races.bettingEndsAt} > clock_timestamp()`,
+    open: sql<boolean>`${races.status} = 'BETTING' and ${races.bettingEndsAt} > ${raceTimestamp()}`,
     bettingEndsAt: races.bettingEndsAt, totalBetPool: races.totalBetPool,
   }).from(races).where(eq(races.id, raceId)).for("update");
   if (!race?.open) throw new BetConflict("BETTING_CLOSED");
@@ -107,9 +108,7 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   if (!canReserveBet(account, pools, amount)) throw new BetConflict("BET_LIMIT");
 
   // Sample after all row locks. Both stored timestamps have millisecond precision.
-  const [{ acceptedAt }] = await tx.select({
-    acceptedAt: sql`date_trunc('milliseconds', clock_timestamp())`.mapWith(betReceipts.acceptedAt),
-  }).from(races).where(eq(races.id, raceId));
+  const acceptedAt = new Date((await readGameClock(tx)).gameMs);
   if (acceptedAt >= race.bettingEndsAt) throw new BetConflict("BETTING_CLOSED");
 
   await tx.insert(bets).values({
@@ -134,9 +133,9 @@ function historyQuery(tx: WalletTransaction, userId: string, filter?: SQL) {
     raceId: bets.raceId, roundNumber: races.roundNumber, racerId: raceEntries.racerId,
     name: sql<string>`${raceEntries.snapshot}->>'name'`,
     amount: bets.amount, status: bets.status, payout: bets.payout, settledAt: bets.settledAt,
-    resultReason: sql<"ALL_OUT" | null>`case when ${races.status} = 'FINISHED' and ${races.finishedAt} <= now()
+    resultReason: sql<"ALL_OUT" | null>`case when ${races.status} = 'FINISHED' and ${races.finishedAt} <= ${raceTimestamp("now()")}
       then ${races.resultReason} end`,
-    finalRank: sql<number | null>`case when ${races.status} = 'FINISHED' and ${races.resultReason} is null and ${races.finishedAt} <= now()
+    finalRank: sql<number | null>`case when ${races.status} = 'FINISHED' and ${races.resultReason} is null and ${races.finishedAt} <= ${raceTimestamp("now()")}
       then ${raceEntries.finalRank} end`,
   }).from(bets).innerJoin(races, eq(races.id, bets.raceId))
     .innerJoin(raceEntries, eq(raceEntries.id, bets.entryId))
@@ -166,7 +165,7 @@ export async function readBets(db: WalletDatabase, session: WalletSession, curso
     const [latest] = await tx.select({
       id: races.id,
       visible: sql<boolean>`coalesce(${races.cancelledAt}, ${races.raceEndsAt}, 'infinity'::timestamptz)
-        + ${DISPLAY_MS} * interval '1 millisecond' > now()`,
+        + ${DISPLAY_MS} * interval '1 millisecond' > ${raceTimestamp("now()")}`,
       participantCount: tx.$count(bets, eq(bets.raceId, races.id)),
     }).from(races).orderBy(desc(races.roundNumber)).limit(1);
     const currentRaceId = latest?.visible ? latest.id : null;

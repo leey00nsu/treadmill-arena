@@ -1,3 +1,5 @@
+import { toolsConfig } from "../../shared/local-dev/database";
+import { raceTimestamp, readGameClock } from "../../shared/local-dev/clock-db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { betReceipts, bets, raceEntries, races, user } from "../../shared/db/schema";
 import { overtimeRate } from "../../shared/replay/track";
@@ -5,17 +7,23 @@ import { recordAchievementActivity } from "../achievements/store.server";
 import { changePoints, lockWallet, type WalletDatabase, type WalletTransaction } from "../wallet/ledger";
 import { maximumPayout, nextBetRecord, settleBet } from "./rules";
 
-const confirmed = sql<boolean>`(
-  (${races.status} = 'FINISHED' and ${races.finishedAt} <= clock_timestamp()) or
-  (${races.status} = 'CANCELLED' and ${races.cancelledAt} <= clock_timestamp())
+// The owner checks this again under the same runtime lock as clock changes.
+// A manual next-round step explicitly drains the finished round while paused.
+const confirmed = (at = raceTimestamp("statement_timestamp()")) => sql<boolean>`${toolsConfig()
+  ? sql`(select rate>0 or advancing from devtools.clock where id=1) and`
+  : sql``} (
+  (${races.status} = 'FINISHED' and ${races.finishedAt} <= ${at}) or
+  (${races.status} = 'CANCELLED' and ${races.cancelledAt} <= ${at})
 )`;
 
 // Always re-read after acquiring the same account lock as acceptance and relief.
 // Never skip an older pending bet, even if a later result is already available.
 async function settleOldest(tx: WalletTransaction, userId: string) {
   const account = await lockWallet(tx, userId);
+  const settledAt = new Date((await readGameClock(tx)).gameMs);
   const [bet] = await tx.select({
-    id: bets.id, amount: bets.amount, raceStatus: races.status, resultReason: races.resultReason, confirmed,
+    id: bets.id, amount: bets.amount, raceStatus: races.status, resultReason: races.resultReason,
+    confirmed: confirmed(sql`${settledAt.toISOString()}::timestamptz`),
     raceId: bets.raceId, entryId: bets.entryId, firstEquipment: bets.firstEquipment,
     track: races.trackCondition, trackConfig: races.trackConfig, strongCollisions: races.strongCollisions,
     endTick: sql<number | null>`(${races.preparedResult}->>'endTick')::integer`,
@@ -31,7 +39,7 @@ async function settleOldest(tx: WalletTransaction, userId: string) {
   const result = bet.raceStatus === "CANCELLED" ? "CANCELLED" : bet.resultReason ?? bet.rank;
   if (result === null) throw new Error("Missing final rank");
   const { status, payout } = settleBet(bet.amount, result);
-  const [settled] = await tx.update(bets).set({ status, payout, firstEquipment: null, settledAt: sql`clock_timestamp()` })
+  const [settled] = await tx.update(bets).set({ status, payout, firstEquipment: null, settledAt })
     .where(and(eq(bets.id, bet.id), eq(bets.status, "PENDING"))).returning({ at: bets.settledAt });
   if (!settled?.at) throw new Error("Missing settlement");
 
@@ -91,7 +99,7 @@ async function settleOldest(tx: WalletTransaction, userId: string) {
 export async function settlePending(db: Pick<WalletDatabase, "selectDistinct" | "transaction">, stop?: AbortSignal) {
   const accounts = await db.selectDistinct({ userId: bets.userId }).from(bets)
     .innerJoin(races, eq(bets.raceId, races.id))
-    .where(and(eq(bets.status, "PENDING"), confirmed));
+    .where(and(eq(bets.status, "PENDING"), confirmed()));
   let failed = 0;
   for (const { userId } of accounts) {
     if (stop?.aborted) break;

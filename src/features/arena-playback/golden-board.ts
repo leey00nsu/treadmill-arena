@@ -7,6 +7,7 @@ import { goldenPlacements, goldenPointer, type GoldenSize, type GoldenTarget } f
 import type { GoldenAttempt } from "./golden-send";
 import type { Rect } from "./labels";
 import type { RenderedFrame } from "./scene";
+import { serverTimeAt, type ArenaSync } from "./sync";
 import type { SeatProjection } from "./spectators";
 
 export const GOLDEN_LIFETIME_MS = 4000;
@@ -15,7 +16,7 @@ type Identity = Pick<GoldenCheerEvent, "publicId" | "senderKey">;
 export type GoldenBubble = Pick<GoldenCheerEvent, "racerId" | "phrase"> & Identity & Appearance & {
   id: string; name: string; self: boolean; section: AudienceSeat["section"];
 };
-type Entry = { item: GoldenBubble; remainingMs: number; arrival: number; started: number };
+type Entry = { item: GoldenBubble; remainingMs: number; arrival: number; started: number; acceptedAt: number };
 type Frame = Pick<RenderedFrame, "width" | "height" | "projectSeat" | "at"> & {
   blocked: readonly Rect[];
   allowDock?: boolean;
@@ -40,6 +41,8 @@ function isGolden(value: unknown): value is GoldenCheerEvent {
 // Only the head of each section needs a DOM node for measurement.
 export class GoldenBoard {
   private race?: RaceSnapshot;
+  private clock?: ArenaSync;
+  private pendingAnchor?: number;
   private seen = new Set<string>();
   private sectionFor?: SeatedAudience["getSection"];
   private queues = new Map<GoldenBubble["section"], Entry[]>();
@@ -69,7 +72,9 @@ export class GoldenBoard {
     for (const listener of this.listeners) listener();
   }
 
-  sync(race: RaceSnapshot) {
+  sync(race: RaceSnapshot, sync?: ArenaSync) {
+    if (race.clock?.version !== this.race?.clock?.version) this.pendingAnchor = race.clock?.raceMs;
+    this.clock = race.clock ? sync : undefined;
     const changed = this.race?.raceId !== race.raceId;
     this.race = race;
     if (changed) this.seen.clear();
@@ -84,11 +89,12 @@ export class GoldenBoard {
     this.queues.clear();
     this.startOrder = 0;
     this.lastAt = -Infinity;
+    this.pendingAnchor = undefined;
     this.publish();
     return stopped;
   }
 
-  private enqueue(input: Identity & Appearance & Pick<GoldenCheerEvent, "phrase" | "racerId">, self: boolean) {
+  private enqueue(input: Identity & Appearance & Pick<GoldenCheerEvent, "phrase" | "racerId">, self: boolean, acceptedAt = -Infinity) {
     const id = key(input);
     const race = this.race;
     if (!race || !("entries" in race) || this.seen.has(id)) return false;
@@ -98,7 +104,7 @@ export class GoldenBoard {
     // Freeze the logical section now. Later camera and roster changes affect only the pointer.
     const section = this.sectionFor?.(senderKey) ?? "front";
     const item = { id, section, senderKey, publicId, nickname, avatar, title, racerId, phrase, self, name: target.name };
-    const entry = { item, remainingMs: GOLDEN_LIFETIME_MS, arrival: this.seen.size, started: 0 };
+    const entry = { item, acceptedAt, remainingMs: GOLDEN_LIFETIME_MS, arrival: this.seen.size, started: 0 };
     const queue = this.queues.get(section) ?? [];
     this.seen.add(id);
     if (self) queue.unshift(entry);
@@ -129,7 +135,11 @@ export class GoldenBoard {
       }
       return false;
     }
-    return this.enqueue(value, false);
+    if (race.clock && at < race.clock.raceMs) {
+      if (at + GOLDEN_LIFETIME_MS <= race.clock.raceMs) return false;
+      this.pendingAnchor = race.clock.raceMs;
+    }
+    return this.enqueue(value, false, at);
   }
 
   private remove(entry: Entry) {
@@ -151,17 +161,37 @@ export class GoldenBoard {
     return id;
   }
 
-  // Charge only the interval painted by the preceding frame. Never spend
-  // leftover time on the next batch, even if the renderer missed a deadline.
+  // Normal rendering charges only visible heads. A game jump may cross
+  // several slots in that section. Skip past starts without emitting cues.
   private advance(at: number) {
-    const now = Math.max(this.lastAt, at);
-    for (const e of this.visible) e.remainingMs -= now - this.lastAt;
-    this.lastAt = now;
-    const expired = this.visible.filter(e => e.remainingMs <= 0);
-    if (expired.length) {
-      for (const entry of expired) this.remove(entry);
-      this.publish();
+    const now = Math.max(this.lastAt, this.clock ? serverTimeAt(this.clock, at) : at);
+    let changed = false;
+    const anchor = this.pendingAnchor;
+    this.pendingAnchor = undefined;
+    // A jump may also arrive between the SSE delivery and the first paint.
+    const missed = anchor === undefined ? [] : this.heads.filter(e =>
+      !e.started && Number.isFinite(e.acceptedAt) && e.acceptedAt < anchor);
+    for (const entry of missed.length ? [...this.visible, ...missed] : this.visible) {
+      let head: Entry | undefined = entry;
+      let from = entry.started ? this.lastAt : entry.acceptedAt;
+      while (head) {
+        const start = this.clock ? Math.max(from, head.acceptedAt) : from;
+        head.remainingMs -= Math.max(0, now - start);
+        if (head.remainingMs > 0) {
+          if (start < now && !head.started) head.started = ++this.startOrder;
+          break;
+        }
+        from = now + head.remainingMs;
+        const queue = this.queues.get(head.item.section);
+        const jumped = anchor !== undefined && anchor > from;
+        const next: Entry | undefined = jumped && queue?.[0] === head ? queue[1] : undefined;
+        this.remove(head);
+        changed = true;
+        head = next;
+      }
     }
+    this.lastAt = now;
+    if (changed) this.publish();
   }
 
   pause(at: number) {

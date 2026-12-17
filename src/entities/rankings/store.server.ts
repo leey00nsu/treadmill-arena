@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql, type SQL } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
+import { toolsConfig } from "@/shared/local-dev/database";
 import { minimumDecisions, rankingPageSize, type Rankings } from "@/shared/rankings";
 import { hitRate } from "../betting/rules";
 import { audienceItemId } from "../collection/catalog";
@@ -25,7 +26,11 @@ function scores({ category, startsAt, asOf }: RankingQuery) {
     select user_id, count(*) as score, null::int as wins, null::int as losses
     from achievement_completion where ${during(sql`completed_at`)} group by user_id`;
 
-  const decisions = sql`
+  // The local view interleaves marked preparation rows after the last real
+  // decision at edit time, including while the race clock is frozen.
+  const local = toolsConfig();
+  const order = local ? sql`b.round_number, b.ordinal` : sql`b.settled_at, r.round_number`;
+  const decisions = local ? sql`from devtools.decisions b where ${during(sql`b.settled_at`)}` : sql`
     from bets b join races r on r.id = b.race_id
     where b.status in ('WON','LOST') and r.status <> 'CANCELLED' and r.result_reason is null and ${during(sql`b.settled_at`)}`;
   // 30 decimal places separate distinct ratios even at the integer counter limit.
@@ -43,7 +48,7 @@ function scores({ category, startsAt, asOf }: RankingQuery) {
       select user_id, count(*) filter (where status = 'WON') as run_length
       from (
         select b.user_id, b.status, count(*) filter (where b.status = 'LOST') over (
-          partition by b.user_id order by b.settled_at, r.round_number
+          partition by b.user_id order by ${order}
         ) as segment
         ${decisions}
       ) runs group by user_id, segment

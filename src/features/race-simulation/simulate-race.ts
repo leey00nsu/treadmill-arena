@@ -113,7 +113,7 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
     world.step();
     recordContacts(world, tick, entrants, indices, recorder);
 
-    const progress = entrants.map((entrant, index) => {
+    const progress = entrants.map(entrant => {
       if (entrant.exitPose) return null;
 
       const position: Position = entrant.body.translation();
@@ -126,11 +126,20 @@ function runRace(world: World, input: RaceInput, track: TrackSettings): RaceSimu
         return distance;
       }
 
-      const motion = readMotion(entrant.body, position);
-      entrant.exitPose = motion.pose;
-      exits.push({ entrant: input.entrants[index], startTick: tick, ...motion });
-      world.removeRigidBody(entrant.body);
       return null;
+    });
+
+    // Drop all remaining entrants together. The normal standings, fall samples,
+    // replay checks and settlement still use the resulting elimination events.
+    const forced = input.localScenario === "allOut" &&
+      (tick === 2 * PHYSICS_TICKS_PER_SECOND || progress.filter(value => value !== null).length <= 1);
+    if (forced) progress.fill(null);
+    entrants.forEach((entrant, index) => {
+      if (entrant.exitPose || progress[index] !== null) return;
+      const motion = readMotion(entrant.body);
+      entrant.exitPose = motion.pose;
+      exits.push({ entrant: input.entrants[index], startTick: tick, ...motion, unsupported: forced });
+      world.removeRigidBody(entrant.body);
     });
 
     recorder.endTick(tick, progress);

@@ -2,6 +2,8 @@ import "server-only";
 
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { pointLedger, user } from "@/shared/db/schema";
+import { raceTimestamp } from "@/shared/local-dev/clock-db";
+import { toolsConfig } from "@/shared/local-dev/database";
 import { dailyStatus } from "./day";
 import { entryFields, serializeEntry, WalletError, type WalletDatabase, type WalletSession } from "./ledger";
 
@@ -24,7 +26,10 @@ export async function readWallet(db: WalletDatabase, session: WalletSession, cur
   const before = cursor === undefined ? undefined : parseWalletCursor(cursor);
   const rows = await db.select({
     // The uncorrelated subquery samples the DB clock once for the whole page.
-    now: sql`(select clock_timestamp())`.mapWith(pointLedger.createdAt),
+    now: sql`(select ${raceTimestamp("statement_timestamp()")})`.mapWith(pointLedger.createdAt),
+    clock: toolsConfig() ? sql<{ sampleMs: number; rate: number }>`(select json_build_object(
+      'sampleMs', floor(extract(epoch from statement_timestamp()) * 1000), 'rate', rate
+    ) from devtools.clock where id=1)` : sql<null>`null`,
     points: user.points, lastDailyClaimAt: user.lastDailyClaimAt, entry: entryFields,
   }).from(user).leftJoin(pointLedger, and(
     eq(pointLedger.userId, user.id), before === undefined ? undefined : lt(pointLedger.id, before),
@@ -34,6 +39,7 @@ export async function readWallet(db: WalletDatabase, session: WalletSession, cur
   const entries = rows.slice(0, HISTORY_PAGE_SIZE).flatMap(({ entry }) => entry ? [serializeEntry(entry)] : []);
   return {
     ...dailyStatus(rows[0].now, rows[0].lastDailyClaimAt),
+    ...(rows[0].clock && { clock: rows[0].clock }),
     points: rows[0].points,
     lastDailyClaimAt: rows[0].lastDailyClaimAt,
     entries,

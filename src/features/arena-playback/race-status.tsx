@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { pendingThree } from "./announcer";
-import { raceStatus, serverTimeAt, type ArenaSync } from "./sync";
+import { raceStatus, raceDelay, serverTimeAt, type ArenaSync } from "./sync";
 
 export function RaceStatus({ sync }: { sync: ArenaSync }) {
   const { snapshot: race } = sync;
@@ -23,7 +23,8 @@ export function RaceStatus({ sync }: { sync: ArenaSync }) {
         const start = Date.parse(race.raceStartsAt);
         delay = Math.min(Date.parse(race.raceEndsAt) - now, 1000 - (now - start) % 1000);
       }
-      if (delay > 0) timer = window.setTimeout(update, Math.ceil(delay));
+      const wait = raceDelay(sync, delay);
+      if (wait > 0 && Number.isFinite(wait)) timer = window.setTimeout(update, wait);
     }
     update();
     return () => window.clearTimeout(timer);

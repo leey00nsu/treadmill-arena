@@ -1,4 +1,4 @@
-import { matchesRaceTiming, viewingMsAtTick } from "../../shared/replay/timing";
+import { matchesRaceTiming, raceTime, viewingMsAtTick } from "../../shared/replay/timing";
 import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
 import { runtimeId } from "../race-lifecycle/runtime-config";
@@ -13,7 +13,18 @@ export type ArenaSync = {
 };
 
 export function serverTimeAt(sync: ArenaSync, monotonicMs: number) {
-  return Math.max(sync.floorMs, monotonicMs + sync.offsetMs);
+  const real = realTimeAt(sync, monotonicMs);
+  const { clock } = sync.snapshot;
+  return Math.max(sync.floorMs, clock ? raceTime(clock, real) : real);
+}
+
+export function realTimeAt(sync: ArenaSync, monotonicMs: number) {
+  return monotonicMs + sync.offsetMs;
+}
+
+export function raceDelay(sync: ArenaSync, ms: number) {
+  const rate = sync.snapshot.clock?.rate ?? 1;
+  return ms <= 0 ? 0 : rate ? Math.ceil(ms / rate) : Infinity;
 }
 
 // 지표는 HUD에만 알린다. 같은 단계의 서버 시각 표본으로 사용하지 않는다.
@@ -38,7 +49,16 @@ export type MetricsStore = Pick<ReturnType<typeof createMetricsStore>, "subscrib
 
 // A stage may arrive by either transport. Only replace the race data on a
 // forward transition so clock corrections don't restart downloads or effects.
-export function createArenaSync() {
+export function createArenaSync(timeOrigin = performance.timeOrigin) {
+  function measuredOffset(sample: RaceSnapshot, sent: number, received: number) {
+    const wall = sample.clock?.sampleMs ?? Date.parse(sample.serverTime);
+    // The loopback browser and DB normally share the same epoch. Prefer the
+    // monotonic origin only when the DB sample confirms it lies inside this
+    // round trip. A busy rendering thread can delay JSON delivery by frames.
+    if (sample.clock && wall >= timeOrigin + sent && wall <= timeOrigin + received) return timeOrigin;
+    return wall - (sent + received) / 2;
+  }
+
   const pool = createPoolStore();
   const metrics = createMetricsStore();
   let current: ArenaSync | null = null;
@@ -51,29 +71,32 @@ export function createArenaSync() {
     const sameRound = previous?.roundNumber === next.roundNumber;
     const sameStage = sameRound && previous.sequence === next.sequence;
     const sample = Date.parse(next.serverTime);
+    const wall = next.clock?.sampleMs ?? sample;
+    const clockChanged = previous?.clock?.version !== next.clock?.version;
+    if (sameRound && previous.clock && next.clock && next.clock.version < previous.clock.version) return null;
     if (previous && (next.roundNumber < previous.roundNumber ||
       (sameRound && next.sequence < previous.sequence) ||
       (sameRound && next.raceId !== null && next.raceId !== previous.raceId) ||
-      (sameStage && (next.status !== previous.status || sample < latestSample)))) return null;
+      (sameStage && (next.status !== previous.status || (!clockChanged && sample < latestSample))))) return null;
 
-    if (!sameStage) validateDetails(next);
+    if (!sameStage || clockChanged) validateDetails(next);
     const runtimeChanged = sameStage && (previous.runtime?.phase !== next.runtime?.phase ||
       previous.runtime?.version !== next.runtime?.version);
     // At equal DB timestamps prefer the ordered stream over an in-flight GET.
     if (runtimeChanged && sample === latestSample && sentAt !== undefined) return null;
-    const snapshot = !sameStage ? next : runtimeChanged ? { ...previous, runtime: next.runtime } : previous;
+    const snapshot = !sameStage || clockChanged ? next : runtimeChanged ? { ...previous, runtime: next.runtime } : previous;
     if (previous?.raceId !== snapshot.raceId) metrics.set(null);
     pool.receive(snapshot, next);
-    if (sameStage && !runtimeChanged && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
+    if (sameStage && !clockChanged && !runtimeChanged && sample === latestSample && sentAt === undefined && pausedAt === null) return null;
 
-    const floorMs = current && sameRound
+    const floorMs = current && sameRound && !clockChanged
       ? pausedAt ?? serverTimeAt(current, receivedAt)
       : -Infinity;
     // SSE has no measured outbound leg. Treat its timestamp as a lower bound
     // until a GET midpoint is available, and never add SSE transit time twice.
     const offsetMs = sentAt === undefined
-      ? Math.max(sample - receivedAt, pausedAt === null && current ? current.offsetMs : -Infinity)
-      : sample - (sentAt + receivedAt) / 2;
+      ? Math.max(wall - receivedAt, pausedAt === null && current ? current.offsetMs : -Infinity)
+      : measuredOffset(next, sentAt, receivedAt);
     current = {
       snapshot,
       receivedAt, offsetMs, floorMs: Math.max(floorMs, sample),
@@ -90,9 +113,9 @@ export function createArenaSync() {
     calibrate(sample: RaceSnapshot, receivedAt: number, sentAt: number) {
       const race = current?.snapshot;
       if (!current || !race || race.raceId !== sample.raceId || race.roundNumber !== sample.roundNumber ||
-          race.sequence !== sample.sequence || race.status !== sample.status || race.runtime?.version !== sample.runtime?.version ||
+          race.sequence !== sample.sequence || race.status !== sample.status || race.clock?.version !== sample.clock?.version || race.runtime?.version !== sample.runtime?.version ||
           pausedAt !== null || !Number.isFinite(Date.parse(sample.serverTime))) throw new Error("중계 시각 불일치");
-      current = { ...current, offsetMs: Date.parse(sample.serverTime) - (receivedAt + sentAt) / 2 };
+      current = { ...current, offsetMs: measuredOffset(sample, sentAt, receivedAt) };
       return current;
     },
     receiveMetrics(value: unknown) {
@@ -127,6 +150,10 @@ export function readEnvelope(value: unknown) {
   if (!race || typeof race.status !== "string" || !Number.isSafeInteger(race.roundNumber) || race.roundNumber < 0 ||
     !Number.isFinite(Date.parse(race.serverTime)) || !Object.hasOwn(sequences, race.status) ||
     !sequences[race.status].includes(race.sequence)) throw new Error("잘못된 중계 상태");
+  const c = race.clock;
+  if (c !== undefined && (!c || ![c.realMs, c.raceMs, c.sampleMs, c.version].every(Number.isSafeInteger) ||
+    ![1, 2].includes(c.speed) || (c.rate !== 0 && c.rate !== c.speed) ||
+    typeof c.advancing !== "boolean" || typeof c.resetting !== "boolean")) throw new Error("잘못된 경기 시계");
   const runtime = race.runtime;
   if (runtime !== undefined && (!runtime || !["ACTIVE", "DRAINING", "SWITCHING"].includes(runtime.phase) ||
     (!runtimeId(runtime.version) && !(runtime.phase === "SWITCHING" && runtime.version === null)))) {

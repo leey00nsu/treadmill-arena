@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { localPoolOptions } from "../local-dev/database";
 import * as schema from "./schema";
 
 // Only business pools identify themselves as a web writer. The supervisor,
@@ -16,7 +17,7 @@ export function createDatabaseConnection(connectionString = process.env.DATABASE
     throw new Error("DATABASE_URL is required.");
   }
 
-  const pool = new Pool({ ...webWriteOptions(), connectionString, connectionTimeoutMillis: 3000 });
+  const pool = new Pool({ ...localPoolOptions(), ...webWriteOptions(), connectionString, connectionTimeoutMillis: 3000 });
   pool.on("error", () => {
     console.error("An idle PostgreSQL connection failed.");
   });

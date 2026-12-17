@@ -4,7 +4,12 @@ import { arenaObserver, audienceLogin } from "./observer";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  if (process.env.NODE_ENV === "development") {
+    const { mediaFault } = await import("@/features/local-dev-tools/faults.server");
+    const failure = await mediaFault(request, "stream");
+    if (failure) return failure;
+  }
   return raceFeed.events(request, arenaObserver(request), audienceLogin(request));
 }
 

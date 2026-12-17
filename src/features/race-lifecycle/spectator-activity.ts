@@ -1,3 +1,4 @@
+import { raceTimestamp, readGameClock } from "../../shared/local-dev/clock-db";
 import { and, eq, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ALL_OUT_AWARD_VERSION } from "../../entities/achievements/catalog.server";
@@ -25,12 +26,12 @@ export async function recordViewReport(
     if (!race?.start || !race.end || (race.status !== "RACING" && race.status !== "LOCKED")) return 409;
     const [loginRow] = await tx.select({ expiresAt: session.expiresAt }).from(session)
       .where(and(eq(session.userId, userId), eq(session.token, token))).for("share");
-    const { rows: [clock] } = await tx.execute<{ now: number }>(sql`select floor(extract(epoch from clock_timestamp()) * 1000)::float8 as now`);
-    if (!loginRow || loginRow.expiresAt.getTime() <= clock.now) return 401;
+    const { gameMs, realMs } = await readGameClock(tx);
+    if (!loginRow || loginRow.expiresAt.getTime() <= realMs) return 401;
     const start = race.start.getTime();
-    if (clock.now < start || clock.now >= race.end.getTime() ||
+    if (gameMs < start || gameMs >= race.end.getTime() ||
         (proof.closedAt !== undefined && proof.closedAt < start)) return 409;
-    await recordAchievementActivity(tx, userId, race.id, { type: "view" }, new Date(clock.now));
+    await recordAchievementActivity(tx, userId, race.id, { type: "view" }, new Date(gameMs));
     return 200;
   });
 }
@@ -64,7 +65,7 @@ async function resolveReactions(tx: WalletTransaction, { userId, raceId, finishe
 async function pendingAllOutResults(db: Database) {
   const recorded = alias(activity, "recorded");
   const confirmed = and(eq(races.status, "FINISHED"), eq(races.resultReason, "ALL_OUT"),
-    lte(races.finishedAt, sql`statement_timestamp()`));
+    lte(races.finishedAt, raceTimestamp("statement_timestamp()")));
   const sameSource = (kind: "all-out-view" | "all-out-refund") => and(
     eq(recorded.userId, activity.userId), eq(recorded.kind, kind), eq(recorded.sourceId, activity.sourceId),
   );

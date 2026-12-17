@@ -8,6 +8,7 @@
     "pnpm": "10.x"
   },
   "scripts": {
+    "dev:tools": "pnpm build:race && tsx scripts/local-dev-tools.ts",
     "dev": "pnpm build:race && next dev",
     "build": "pnpm build:race && next build",
     "build:init": "tsc --module Node16 --target ES2022 --resolveJsonModule --skipLibCheck --strict --outDir out/init next.config.ts scripts/runtime/init.ts scripts/runtime/supervisor.ts",

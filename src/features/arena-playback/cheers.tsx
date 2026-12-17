@@ -13,7 +13,7 @@ import { bubblePosition, type CheerBoard } from "./cheer-board";
 import type { Rect } from "./labels";
 import { seatPosition, type SeatedAudience } from "./seating";
 import type { ArenaRace, RenderedFrame } from "./scene";
-import { serverTimeAt, type ArenaSync } from "./sync";
+import { raceDelay, serverTimeAt, type ArenaSync } from "./sync";
 import { nextCheerChoice, type CheerSelection } from "./cheer-selection";
 import type { Bet, BetBook } from "./use-bets";
 import styles from "./cheers.module.css";
@@ -163,7 +163,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   const deadline = live?.until;
   const golden = book.golden.state;
   const pending = !!golden.pending;
-  const remaining = Math.min(CHEER_COOLDOWN_MS, Math.max(0, until - at, golden.retryAtMs - now));
+  const remaining = Math.min(CHEER_COOLDOWN_MS, Math.max(0, until - now, golden.retryAtMs - now));
   const guest = book.phase === "guest";
   const scope = book.account?.scope;
   const owner = guest ? null : scope;
@@ -178,11 +178,12 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   // Wake at the elimination tick, independently of the landing animation.
   useEffect(() => {
     if (deadline === undefined && !remaining) return;
-    const delay = deadline === undefined ? Infinity : deadline - serverTimeAt(sync, performance.now());
-    const timer = window.setTimeout(() => setAt(performance.now()),
-      Math.max(0, Math.ceil(Math.min(delay, remaining ? Math.min(100, remaining) : Infinity))));
+    const wake = Math.min(deadline ?? Infinity, remaining ? now + Math.min(100, remaining) : Infinity);
+    const delay = raceDelay(sync, wake - serverTimeAt(sync, performance.now()));
+    if (!Number.isFinite(delay)) return;
+    const timer = window.setTimeout(() => setAt(performance.now()), delay);
     return () => window.clearTimeout(timer);
-  }, [deadline, remaining, sync, at]);
+  }, [deadline, remaining, sync, now]);
 
   useEffect(() => {
     function reset() {
@@ -205,7 +206,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
     const serverNow = serverTimeAt(sync, time);
     const current = targets(race, serverNow);
     const latest = book.golden.sender.getSnapshot();
-    if (!scope || !selected || request.current || latest.pending || time < until ||
+    if (!scope || !selected || request.current || latest.pending || serverNow < until ||
         serverNow < latest.retryAtMs || !current || current.out.has(selected)) return;
     return serverNow;
   }
@@ -235,11 +236,8 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
       if (attempt.signal.aborted) return;
       if (response.status < 500 && result.code !== "INVALID_AUDIENCE") retry.current = null;
       if (((response.ok && result.accepted) || response.status === 429) && Number.isFinite(result.retryAtMs)) {
-        const received = performance.now();
-        setAt(received);
-        // 응답이 이동한 시간만큼 제한을 연장하지 않는다.
-        const left = result.retryAtMs - serverTimeAt(sync, received);
-        setUntil(received + Math.max(0, Math.min(CHEER_COOLDOWN_MS, left)));
+        setAt(performance.now());
+        setUntil(result.retryAtMs);
       } else if (response.status === 401 || result.code === "SESSION_CHANGED") {
         book.refresh();
       } else if (result.code === "INVALID_AUDIENCE") {

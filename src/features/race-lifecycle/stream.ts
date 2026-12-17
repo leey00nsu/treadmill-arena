@@ -2,6 +2,7 @@ import type { AudiencePending, AudienceSelf, AudienceTransition } from "../../sh
 import type { MarqueeEvent } from "../../shared/marquee";
 import { CHEER_LIFETIME_MS, type CheerEvent } from "../../shared/cheers";
 import { createAudience, type AudienceLogin, type ReadAudience, type ReadAudienceName } from "./audience";
+import type { CheerLogin } from "./cheers";
 import { handoffFrame } from "./handoff";
 import { displayDeadline, raceSnapshot, type RaceMetrics, type RaceRead, type RaceSnapshot } from "./snapshot";
 
@@ -32,8 +33,18 @@ export type BettingObserver = (
 ) => Promise<void>;
 
 type FeedState = { snapshot: RaceSnapshot; participantCount: number };
-type PendingCheer = { chunk: string; until: number; raceId: string; golden: boolean; onSent?: (at: Date) => void };
-type Sign = { revision: number; frame: Uint8Array };
+type PendingCheer = {
+  chunk: string; stallAt: number; expiresAt: number; raceId: string; golden: boolean; onSent?: (at: Date) => void;
+  unsent?: { references: number; discard: () => void };
+};
+
+// A buffered event can still reach another stream. Only the last discard
+// before the first enqueue proves that no broadcast took place.
+function releaseCheer(item: PendingCheer) {
+  if (item.unsent && --item.unsent.references === 0) item.unsent.discard();
+}
+
+type Sign = { revision: number; version: number; frame: Uint8Array };
 type FeedUpdate = FeedState | PendingCheer | Sign | null;
 type Listener = (state: FeedUpdate) => void;
 
@@ -46,6 +57,24 @@ export function createRaceFeed(
 ) {
   const audience = createAudience<Listener>(monotonic, readAudience);
   const { connections } = audience;
+  let internal = 0;
+  const streamCount = () => connections.size - internal;
+
+  // Internal viewers use the same session lookup and roster, without an HTTP
+  // stream or a delivery acknowledgement for paid reactions.
+  function subscribeSpectator(login: CheerLogin, openedAt: number) {
+    const member = audience.join(() => {}, login, openedAt);
+    internal++;
+    return {
+      member,
+      close() {
+        if (!connections.has(member.proof)) return;
+        audience.leave(member.proof, false);
+        internal--;
+      },
+    };
+  }
+
   let timer: ReturnType<typeof setInterval> | undefined;
   let pending: Promise<FeedState | null> | undefined;
 
@@ -58,7 +87,7 @@ export function createRaceFeed(
     // 조회 중 마감 등을 지났을 가능성이 있으면 DB 시각으로 다시 판정한다.
     const boundaries = [race?.bettingEndsAt.getTime(), race?.raceStartsAt?.getTime(),
       race?.raceEndsAt?.getTime(), displayDeadline(data)];
-    if (elapsed > 250 || boundaries.some((at) => at != null && now < at && at <= now + elapsed)) return null;
+    if (elapsed > 250 || boundaries.some((at) => at != null && now < at && at <= now + elapsed * (data.clock?.rate ?? 1))) return null;
     const snapshot = raceSnapshot(data);
     return { snapshot, participantCount: race && snapshot.raceId !== null ? race.participantCount : 0 };
   }
@@ -78,28 +107,28 @@ export function createRaceFeed(
   let newestRevision = -1;
   let boundary: ReturnType<typeof setTimeout> | undefined;
   async function pollSign() {
-    if (!readMarquee || readingSign || !connections.size) return;
+    if (!readMarquee || readingSign || !streamCount()) return;
     readingSign = true;
     try {
       const start = monotonic();
-      const { revision, serverTimeMs, paused, active, waiting = 0 } = await readMarquee();
-      if (!connections.size || revision < newestRevision) return;
+      const { revision, serverTimeMs, clock, paused, active, waiting = 0 } = await readMarquee();
+      if (!streamCount() || revision < newestRevision) return;
       newestRevision = revision;
       clearTimeout(boundary);
-      if (active?.endsAtMs != null) {
-        const left = active.endsAtMs - serverTimeMs - (monotonic() - start);
+      if (active?.endsAtMs != null && clock?.rate !== 0) {
+        const left = (active.endsAtMs - serverTimeMs) / (clock?.rate ?? 1) - (monotonic() - start);
         if (left < POLL_MS) boundary = setTimeout(pollSign, Math.max(1, Math.ceil(left)));
         if (left <= 0) return;
       }
       const value: MarqueeEvent = {
-        revision, serverTimeMs, paused,
+        revision, serverTimeMs, ...(clock && { clock }), paused,
         ...(active && waiting > 0 && !paused ? { hasNext: true } : {}),
         active: active && {
           nickname: active.nickname, title: active.title, message: active.message,
           startedAtMs: active.startedAtMs, remainingMs: active.remainingMs, endsAtMs: active.endsAtMs,
         },
       };
-      const sign = { revision, frame: encoder.encode(`event: marquee\ndata: ${JSON.stringify(value)}\n\n`) };
+      const sign = { revision, version: clock?.version ?? 0, frame: encoder.encode(`event: marquee\ndata: ${JSON.stringify(value)}\n\n`) };
       for (const { listener } of connections.values()) listener(sign);
     } catch {
       // The next shared poll retries. Clients expire the last interval independently.
@@ -114,27 +143,31 @@ export function createRaceFeed(
     if (polling) return;
     polling = true;
     void audience.refresh();
-    const state = await latest(() => connections.size > 0).catch(() => null);
+    const state = await latest(() => streamCount() > 0).catch(() => null);
     polling = false;
     for (const { listener } of connections.values()) listener(state);
   }
 
   function broadcastCheer(event: CheerEvent): void;
-  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void): void;
-  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void) {
+  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void, onDiscard?: () => void): void;
+  function broadcastCheer(event: CheerEvent, onSent?: (at: Date) => void, onDiscard?: () => void) {
     const chunk = `event: cheer\ndata: ${JSON.stringify(event)}\n\n`;
     // One shared acknowledgement per reaction, never serialized into the public event.
     const pending: PendingCheer = {
-      chunk, until: monotonic() + CHEER_LIFETIME_MS, raceId: event.raceId, golden: !!event.golden,
+      chunk, stallAt: monotonic() + CHEER_LIFETIME_MS, expiresAt: Date.parse(event.serverTime) + CHEER_LIFETIME_MS,
+      raceId: event.raceId, golden: !!event.golden,
       onSent: event.golden && typeof onSent === "function" ? onSent : undefined,
+      unsent: event.golden && typeof onDiscard === "function" ? { references: 1, discard: onDiscard } : undefined,
     };
     for (const { listener } of connections.values()) listener(pending);
+    releaseCheer(pending);
   }
 
   async function overview(seatCapacity: number) {
     const { snapshot, participantCount } = await latest(() => true);
     return {
-      asOf: snapshot.serverTime, status: snapshot.status, viewerCount: connections.size,
+      ...(snapshot.clock && { clock: snapshot.clock, raceId: snapshot.raceId }),
+      asOf: snapshot.serverTime, status: snapshot.status, viewerCount: streamCount(),
       seatCount: Math.min(audience.count, seatCapacity), seatCapacity,
       roundNumber: snapshot.raceId ? snapshot.roundNumber : null,
       participantCount: snapshot.raceId ? participantCount : null,
@@ -197,12 +230,14 @@ export function createRaceFeed(
         let opening = true;
         let pendingState: FeedState | undefined;
         let previous = initial.snapshot;
+        let sampledAt = lastSent;
         let participantCount = initial.participantCount;
         let viewerCount = 0;
         let cursor = 0;
         let lastKey: string | undefined;
         let firstKey: string | undefined;
         let signRevision = -1;
+        let signVersion = -1;
         let pendingSign: Sign | undefined;
         let signBuffered = false;
 
@@ -252,19 +287,30 @@ export function createRaceFeed(
         function drain() {
           if (!cheers.length || previous.status === "LOCKED" || previous.status === "BETTING") return [];
           const now = monotonic();
+          const gameMs = previous.clock && Date.parse(previous.serverTime) + (now - sampledAt) * previous.clock.rate;
           // A last-tick commit may reach the listener after the RESULT frame.
-          const live = cheers.filter(item => item.raceId === previous.raceId && (item.golden
-            ? previous.status === "RACING" || previous.status === "RESULT"
-            : previous.status === "RACING" && now < item.until));
+          const live = cheers.filter(item => {
+            const eligible = item.raceId === previous.raceId && (item.golden
+              ? previous.status === "RACING" || previous.status === "RESULT"
+              : previous.status === "RACING" && (gameMs === undefined ? now < item.stallAt : gameMs < item.expiresAt));
+            if (!eligible) releaseCheer(item);
+            return eligible;
+          });
           cheers.length = 0;
           return live;
         }
 
         function enqueue(prefix: string, live: PendingCheer[], suffix = "") {
           const chunk = prefix + live.map(item => item.chunk).join("") + suffix;
-          controller.enqueue(encoder.encode(chunk || ": keep-alive\n\n"));
+          try {
+            controller.enqueue(encoder.encode(chunk || ": keep-alive\n\n"));
+          } catch (error) {
+            live.forEach(releaseCheer);
+            throw error;
+          }
           const at = new Date();
           for (const item of live) {
+            item.unsent = undefined;
             const record = item.onSent;
             if (!record) continue;
             item.onSent = undefined;
@@ -296,7 +342,8 @@ export function createRaceFeed(
           try {
             if (state && "revision" in state) {
               // Hold only the newest frame while the initial race chunk drains.
-              if (state.revision > signRevision) {
+              if (state.revision > signRevision || state.version > signVersion) {
+                signVersion = state.version;
                 signRevision = state.revision;
                 pendingSign = state;
                 flush();
@@ -304,8 +351,9 @@ export function createRaceFeed(
               return;
             }
             // Bound stalled subscriptions by elapsed time, not by burst size.
-            if (cheers.length && cheers[0].until <= monotonic() && (controller.desiredSize ?? 0) <= 0) return close();
+            if (cheers.length && cheers[0].stallAt <= monotonic() && (controller.desiredSize ?? 0) <= 0) return close();
             if (state && "chunk" in state) {
+              if (state.unsent) state.unsent.references++;
               cheers.push(state);
               flush();
               return;
@@ -333,6 +381,7 @@ export function createRaceFeed(
               pendingState = state;
               return;
             }
+            const clockChanged = next.clock?.version !== previous.clock?.version;
             const changed = changedAfter(previous, next);
             const sameRace = next.raceId === previous.raceId;
             const runtimeChanged = next.roundNumber === previous.roundNumber && next.sequence === previous.sequence &&
@@ -342,18 +391,21 @@ export function createRaceFeed(
             const newRace = changed && !sameRace;
             const moreBettors = sameRace && state.participantCount > participantCount;
             const updateMetrics = viewerCount !== audience.count || newRace || moreBettors;
-            if (!changed && !runtimeChanged && !increased && !updateMetrics && cursor === audience.sequence && lastKey === self.key &&
+            if (!changed && !clockChanged && !runtimeChanged && !increased && !updateMetrics && cursor === audience.sequence && lastKey === self.key &&
                 monotonic() - lastSent < KEEPALIVE_MS) return;
             // 느린 소비자는 이전 상태를 쌓지 않고 새 연결에서 현재 상태를 받는다.
             // Never let a sign chunk consume the one slot reserved for race updates.
             if ((controller.desiredSize ?? 0) <= 0 && !signBuffered) return close();
             signBuffered = false;
             let chunk = "";
-            if (changed || runtimeChanged) {
+            if (changed || runtimeChanged || clockChanged) {
               previous = next;
+              sampledAt = monotonic();
+              if (next.clock && onBetting) audience.updateClock(self.proof, Date.parse(next.serverTime), next.clock.rate);
               chunk = frame(next);
             } else if (increased) {
               previous = next;
+              sampledAt = monotonic();
               const pool = {
                 ...(next.status === "LOCKED" ? { status: "LOCKED" } : {}),
                 raceId: next.raceId, totalBetPool: next.totalBetPool,
@@ -372,13 +424,17 @@ export function createRaceFeed(
         }
 
         const self = audience.join(receive, identify, onBetting ? Date.parse(initial.snapshot.serverTime) : undefined);
+        if (initial.snapshot.clock && onBetting) {
+          audience.updateClock(self.proof, Date.parse(initial.snapshot.serverTime), initial.snapshot.clock.rate);
+        }
         unsubscribe = () => {
           // 연결이 끝날 때까지 원본 요청을 유지해 중단 신호를 받는다.
           request.signal.removeEventListener("abort", close);
           pendingState = undefined;
+          cheers.forEach(releaseCheer);
           cheers.length = 0;
           audience.leave(self.proof);
-          if (!connections.size) {
+          if (!streamCount()) {
             clearTimeout(boundary);
             clearInterval(timer);
             timer = undefined;
@@ -397,5 +453,8 @@ export function createRaceFeed(
     return new Response(stream, { headers });
   }
 
-  return { current, overview, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof };
+  return {
+    current, overview, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof,
+    audienceMembers: audience.members, subscribeSpectator, refreshAudience: audience.refresh, get audienceCount() { return audience.count; },
+  };
 }
