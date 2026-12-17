@@ -67,3 +67,16 @@
 .result > div:last-child { color: var(--pixel-muted); margin-top: 4px; }
 .result > div:last-child span { white-space: nowrap; }
 .box li + li { margin-top: 6px; }
+.box:focus-visible { outline: 2px solid var(--pixel-focus); outline-offset: 2px; }
+.box .rule { color: var(--pixel-ink); }
+.balance:empty { display: none; }
+.balance:has(.done) {
+  background: var(--pixel-raised);
+  border-left: 3px solid var(--pixel-success);
+  padding: 6px 8px;
+}
+.done, .observed { display: flex; align-items: center; gap: 4px; }
+.done { color: var(--pixel-success); white-space: nowrap; }
+.balance b[data-confirmed="true"] { font-size: 16px; overflow-wrap: anywhere; }
+.balance b span { white-space: nowrap; }
+.balance strong { margin-left: auto; }

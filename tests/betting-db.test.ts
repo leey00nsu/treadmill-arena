@@ -10,11 +10,13 @@ import type { CheerEvent } from "../src/shared/cheers";
 import { arenaObserver, audienceLogin } from "../src/app/api/races/events/observer";
 import { settlePending } from "../src/entities/betting/settlement";
 import { placeBet, readBets, readReceipt, type BetRequest } from "../src/entities/betting/store";
+import { readRankings } from "../src/entities/rankings/store.server";
 import { claimDaily } from "../src/entities/wallet/rewards";
 import { createCheerReceiver } from "../src/features/race-lifecycle/cheers";
 import { readAudienceName, readCheerState, readCurrentRace } from "../src/features/race-lifecycle/current.server";
 import { createRaceFeed } from "../src/features/race-lifecycle/stream";
 import { createDatabaseConnection } from "../src/shared/db/connection";
+import { seedLegacyReceipt } from "./legacy-bet-fixture";
 
 const url = URL.parse(process.env.BETTING_TEST_DATABASE_URL ?? "");
 if (!url || !["postgres:", "postgresql:"].includes(url.protocol) ||
@@ -46,13 +48,13 @@ async function account(points = 10) {
   return { user: { id } };
 }
 
-async function race(t: TestContext, size = 2) {
+async function race(t: TestContext, size = 2, allOut = false) {
   const raceId = randomUUID();
   const racers = Array.from({ length: size }, () => randomUUID());
   await oracle.query(`
-    insert into races(id, status, track_condition, track_config, seed, created_at, betting_ends_at)
-    values ($1, 'BETTING', 'STANDARD', '{}', 1, now(), now() + interval '60 seconds')
-  `, [raceId]);
+    insert into races(id, status, track_condition, track_config, seed, created_at, betting_ends_at, result_rule)
+    values ($1, 'BETTING', 'STANDARD', '{}', 1, now(), now() + interval '60 seconds', $2)
+  `, [raceId, allOut ? "VOID_ALL_OUT" : "RANKED"]);
   async function close() {
     await oracle.query(`update races set status='CANCELLED', cancelled_at=now(), cancel_reason='PREPARATION_FAILED'
       where id=$1 and status='BETTING'`, [raceId]);
@@ -69,7 +71,7 @@ async function race(t: TestContext, size = 2) {
   function request(amount: 1 | 5 | 10 = 5, lane = 0): BetRequest {
     return { raceId, racerId: racers[lane], requestId: randomUUID(), allIn: false, amount };
   }
-  return { raceId, racers, request, close };
+  return { raceId, racers, request, close, allOut };
 }
 
 type Owner = Awaited<ReturnType<typeof account>>;
@@ -102,6 +104,7 @@ async function assertSingle(owner: Owner, bet: BetRequest, initial = 10) {
   assert.equal(row.bets.length, 1);
   assert.equal(row.bets[0].amount, bet.amount);
   assert.equal(row.bets[0].status, "PENDING");
+  assert.deepEqual(row.bets[0].first_equipment, { avatar: "default", title: null });
   assert.equal(row.ledger.length, 1);
   assert.equal(row.ledger[0].type, "BET");
   assert.equal(row.ledger[0].amount, -bet.amount);
@@ -110,6 +113,8 @@ async function assertSingle(owner: Owner, bet: BetRequest, initial = 10) {
   assert.equal(row.receipts.length, 1);
   assert.equal(row.receipts[0].request_id, bet.requestId);
   assert.equal(row.receipts[0].racer_id, bet.racerId);
+  assert.equal(row.receipts[0].amount, bet.amount);
+  assert.equal(row.receipts[0].all_in, bet.allIn);
   const { rows } = await oracle.query(`
     select racer_id, user_bet_pool from race_entries where race_id=$1 and user_bet_pool>0
   `, [bet.raceId]);
@@ -195,18 +200,30 @@ test("receipt lookup waits for an uncommitted debit instead of reporting a missi
   await assertSingle(owner, bet);
 });
 
-test("only one target wins contention, additions share a participant and keys are per account", async t => {
+for (const lane of [0, 1]) {
+  test(`different keys racing for the ${lane ? "other" : "same"} target debit only the winning amount`, async t => {
+    const owner = await account(20);
+    const round = await race(t);
+    const attempts = [round.request(5), round.request(10, lane)];
+    const results = await blocked(owner, attempts);
+    const winner = results.findIndex(result => result.status === "fulfilled");
+    assert.ok(winner >= 0);
+    const loser = results[1 - winner];
+    assert.equal(loser.status, "rejected");
+    assert.equal(loser.reason.code, lane ? "TARGET_LOCKED" : "BET_CHANGED");
+    await assertSingle(owner, attempts[winner], 20);
+    const requestId = attempts[1 - winner].requestId;
+    assert.deepEqual(await readReceipt(db, owner, requestId), { requestId, receipt: null, openRaceId: null });
+  });
+}
+
+test("participation counts a single stake per account and resets next round", async t => {
   const owner = await account();
   const other = await account();
   const round = await race(t);
-  const bets = [round.request(), round.request(5, 1)];
-  const results = await blocked(owner, bets);
-  const winner = results.findIndex(result => result.status === "fulfilled");
-  assert.ok(winner >= 0);
-  const loser = results[1 - winner];
-  assert.equal(loser.status, "rejected");
-  assert.equal(loser.reason.code, "TARGET_LOCKED");
-  await assertSingle(owner, bets[winner]);
+  const bet = round.request();
+  await place(owner, bet);
+  await assertSingle(owner, bet);
   async function checkMetrics(participantCount: number, raceId = round.raceId) {
     const response = await feed.events(new Request(arenaOrigin + "/api/races/events"));
     const reader = response.body!.getReader();
@@ -219,15 +236,14 @@ test("only one target wins contention, additions share a participant and keys ar
     }
   }
   await checkMetrics(1);
-  await place(owner, round.request(1, winner));
-  await checkMetrics(1);
   const before = await state(owner, round.raceId);
-  await place(owner, bets[winner]);
-  await assert.rejects(place(owner, round.request(1, 1 - winner)), { code: "TARGET_LOCKED" });
+  await place(owner, bet);
+  await assert.rejects(place(owner, round.request(1)), { code: "BET_CHANGED" });
+  await assert.rejects(place(owner, round.request(1, 1)), { code: "TARGET_LOCKED" });
   assert.deepEqual(await state(owner, round.raceId), before);
   await checkMetrics(1);
   const first = await readBets(db, owner);
-  assert.equal(first.currentBet?.amount, 6);
+  assert.equal(first.currentBet?.amount, 5);
   assert.equal(first.participantCount, 1);
   assert.deepEqual(first.history, [first.currentBet]);
   assert.equal(first.currentBet?.net, null);
@@ -239,22 +255,28 @@ test("only one target wins contention, additions share a participant and keys ar
   assert.equal(empty.currentBet, null);
   assert.equal(empty.points, 10);
   assert.equal(empty.pending, false);
-  await place(other, bets[winner]);
+  await place(other, bet);
   const row = await state(owner, round.raceId);
-  assert.equal(row.points, 4);
-  assert.equal(row.reserved_payout, 18);
+  assert.equal(row.points, 5);
+  assert.equal(row.reserved_payout, 15);
   assert.equal(row.participants, 2);
-  assert.equal(row.total_bet_pool, 11);
-  assert.deepEqual(row.pools, winner ? [0, 11] : [11, 0]);
+  assert.equal(row.total_bet_pool, 10);
+  assert.deepEqual(row.pools, [10, 0]);
   assert.equal((await readBets(db, owner)).participantCount, 2);
   assert.equal((await readBets(db, other)).history[0].amount, 5);
   await checkMetrics(2);
   await round.close();
-  await checkMetrics(0, (await race(t)).raceId);
+  const next = await race(t);
+  await checkMetrics(0, next.raceId);
+  const nextBet = next.request();
+  assert.equal((await readReceipt(db, owner, nextBet.requestId)).openRaceId, next.raceId);
+  await place(owner, nextBet);
+  await checkMetrics(1, next.raceId);
+  assert.equal((await readBets(db, owner)).points, 0);
 });
 
 test("wrong race or racer, insufficient points and stale ALL-IN leave no changes", async t => {
-  const owner = await account();
+  const owner = await account(9);
   const old = await race(t);
   await old.close();
   const round = await race(t);
@@ -263,20 +285,13 @@ test("wrong race or racer, insufficient points and stale ALL-IN leave no changes
   await assert.rejects(place(owner, { ...round.request(), racerId: old.request().racerId }), { code: "NOT_ENTERED" });
   assert.deepEqual(await state(owner, round.raceId), before);
   const stale = { ...round.request(10), allIn: true as const };
-  await place(owner, round.request(1));
-  const after = await state(owner, round.raceId);
   await assert.rejects(place(owner, round.request(10)), { code: "INSUFFICIENT_POINTS" });
   await assert.rejects(place(owner, stale), { code: "BALANCE_CHANGED" });
-  assert.deepEqual(await state(owner, round.raceId), after);
+  assert.deepEqual(await state(owner, round.raceId), before);
   const all = { ...round.request(), allIn: true as const, amount: 9 };
   const receipt = await place(owner, all);
   assert.deepEqual(await place(owner, all), receipt);
-  const row = await state(owner, round.raceId);
-  assert.equal(row.points, 0);
-  assert.equal(row.reserved_payout, 30);
-  assert.equal(row.total_bet_pool, 10);
-  assert.deepEqual(row.pools, [10, 0]);
-  assert.equal(row.bets[0].amount, 10);
+  await assertSingle(owner, all, 9);
 });
 
 test("payout headroom protects later deposits and refuses both pool overflows", async t => {
@@ -286,7 +301,10 @@ test("payout headroom protects later deposits and refuses both pool overflows", 
   await place(owner, bet);
   await assertSingle(owner, bet, 2_147_483_637);
   const before = await state(owner, round.raceId);
-  await assert.rejects(place(owner, round.request(1)), { code: "BET_LIMIT" });
+  const overflow = await account(2_147_483_646);
+  const unchanged = await state(overflow, round.raceId);
+  await assert.rejects(place(overflow, round.request(1)), { code: "BET_LIMIT" });
+  assert.deepEqual(await state(overflow, round.raceId), unchanged);
   await assert.rejects(db.transaction(tx =>
     claimDaily(tx, owner, "2026-12-12", async () => new Date("2026-12-12T00:00Z"))), { code: "BALANCE_LIMIT" });
   assert.deepEqual(await state(owner, round.raceId), before);
@@ -363,7 +381,7 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
     if (previous === undefined) delete process.env.BETTER_AUTH_URL;
     else process.env.BETTER_AUTH_URL = previous;
   });
-  const owner = await account();
+  const owner = await account(20);
   const other = await account();
   const round = await race(t);
   const { raceId, racerId, requestId, amount } = round.request();
@@ -446,33 +464,45 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
     { amount: 0 }, { amount: 2 }, { amount: "5" }, { amount: "ALL-IN" }, { displayedPoints: 10 },
     { amount: "ALL-IN", displayedPoints: 1.5 },
   ]) await request(400, { ...body, ...invalid }, scoped);
-  assert.equal((await state(owner, raceId)).ledger, null);
+  const before = await state(owner, raceId);
+  assert.equal(before.ledger, null);
+  assert.equal((await request(409, { ...body, expectedBet: 5 }, scoped)).code, "BET_CHANGED");
+  const all = { ...body, amount: "ALL-IN", requestId: randomUUID() };
+  assert.equal((await request(409, { ...all, displayedPoints: 10 }, scoped)).code, "BALANCE_CHANGED");
+  assert.deepEqual(await state(owner, raceId), before);
+
   const { receipt } = await request(200, { ...body, expectedBet: 0 }, scoped);
   assert.equal(receipt.amount, 5);
   assert.equal(receipt.requestId, requestId);
-  assert.deepEqual((await lookup(200)).receipt, receipt);
-  const otherScope = (await request(200, undefined, { cookie: "session-b" })).scope;
-  assert.equal((await lookup(200, requestId, { cookie: "session-b", "x-wallet-scope": otherScope })).receipt, null);
-  assert.equal((await lookup(200, randomUUID())).receipt, null);
-  assert.deepEqual((await request(200, { ...body, expectedBet: 0 }, scoped)).receipt, receipt);
-  const stale = { ...body, requestId: randomUUID(), expectedBet: 0 };
-  assert.equal((await request(409, stale, scoped)).code, "BET_CHANGED");
-  assert.equal((await request(200, undefined, scoped)).points, 5);
-  assert.equal((await request(409, { ...body, amount: 1 }, scoped)).code, "KEY_CONFLICT");
-  const all = { ...body, amount: "ALL-IN", requestId: randomUUID() };
-  assert.equal((await request(409, { ...all, displayedPoints: 10 }, scoped)).code, "BALANCE_CHANGED");
-  const replay = { ...all, expectedBet: 5, displayedPoints: 5 };
-  const accepted = await request(200, replay, scoped);
-  await round.close();
-  assert.deepEqual((await lookup(200, all.requestId)).receipt, accepted.receipt);
-  assert.equal((await lookup(200, randomUUID())).openRaceId, null);
-  assert.deepEqual((await request(200, replay, scoped)).receipt, accepted.receipt);
+  await assertSingle(owner, { ...body, allIn: false, amount: 5 }, 20);
   const confirmed = await state(owner, raceId);
-  assert.deepEqual(confirmed.ledger.map((row: { reference_id: string }) => row.reference_id), [requestId, all.requestId]);
-  assert.equal(confirmed.receipts.length, 2);
+  const found = await lookup(200);
+  assert.deepEqual(found.receipt, receipt);
+  assert.equal(found.openRaceId, null);
+  const otherScope = (await request(200, undefined, { cookie: "session-b" })).scope;
+  const otherHeaders = { cookie: "session-b", "x-wallet-scope": otherScope };
+  const otherLookup = await lookup(200, requestId, otherHeaders);
+  assert.equal(otherLookup.receipt, null);
+  assert.equal(otherLookup.openRaceId, raceId);
+  const unaccepted = await lookup(200, randomUUID());
+  assert.equal(unaccepted.receipt, null);
+  assert.equal(unaccepted.openRaceId, null);
+  for (const expectedBet of [undefined, 0, 5]) {
+    assert.deepEqual((await request(200, { ...body, expectedBet }, scoped)).receipt, receipt);
+    const fresh = { ...body, requestId: randomUUID(), expectedBet };
+    assert.equal((await request(409, fresh, scoped)).code, "BET_CHANGED");
+    assert.equal((await request(409, { ...fresh, racerId: round.racers[1] }, scoped)).code, "TARGET_LOCKED");
+  }
+  assert.equal((await request(409, { ...all, expectedBet: 5, displayedPoints: 15 }, scoped)).code, "BET_CHANGED");
+  for (const change of [{ amount: 1 }, { racerId: round.racers[1] }, { raceId: randomUUID() },
+    { amount: "ALL-IN", displayedPoints: 5 }]) {
+    assert.equal((await request(409, { ...body, ...change }, scoped)).code, "KEY_CONFLICT");
+  }
+  assert.deepEqual(await state(owner, raceId), confirmed);
   const page = await request(200, undefined, scoped);
-  assert.equal(page.points, 0);
-  assert.equal(page.currentBet.amount, 10);
+  assert.equal(page.points, 15);
+  assert.equal(page.currentBet.amount, 5);
+  assert.equal(page.currentBet.racerId, racerId);
   assert.equal(page.pending, true);
   assert.deepEqual(page.history, [page.currentBet]);
   assert.equal(page.participantCount, 1);
@@ -481,6 +511,14 @@ test("private request scope, strict JSON, conflict responses and owner-only hist
   assert.equal(empty.points, 10);
   assert.equal(empty.pending, false);
   assert.deepEqual(empty.history, []);
+  const replay = { ...all, displayedPoints: 10 };
+  const accepted = await request(200, replay, otherHeaders);
+  await round.close();
+  assert.deepEqual((await lookup(200, all.requestId, otherHeaders)).receipt, accepted.receipt);
+  assert.equal((await lookup(200, randomUUID(), otherHeaders)).openRaceId, null);
+  assert.deepEqual((await request(200, replay, otherHeaders)).receipt, accepted.receipt);
+  assert.deepEqual((await request(200, body, scoped)).receipt, receipt);
+  assert.equal((await request(409, { ...body, requestId: randomUUID() }, scoped)).code, "BETTING_CLOSED");
 });
 
 test("history pages use exclusive round cursors while retaining the current bet", async t => {
@@ -521,10 +559,11 @@ type Round = Awaited<ReturnType<typeof race>>;
 async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
   const elapsed = { LOCKED: 1, RACING: 5, FINISHED: 14 }[status];
   const prepared = {
-    endTick: 600, overtimePlaybackRate: 3, eliminations: [], secret: "hidden-result",
+    endTick: 600, overtimePlaybackRate: 3, secret: "hidden-result", racerIds: round.racers,
+    eliminations: round.allOut ? round.racers.map(racerId => ({ racerId, tick: 600 })) : [],
     rankings: round.racers.map((racerId, i) => ({ racerId, rank: i + 1 })),
   };
-  if (status === "FINISHED") {
+  if (status === "FINISHED" && !round.allOut) {
     await oracle.query("update race_entries set final_rank=lane_index+1 where race_id=$1", [round.raceId]);
   }
   await oracle.query(`
@@ -533,9 +572,10 @@ async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
       race_starts_at=t+interval '3 seconds', race_ends_at=t+interval '13 seconds',
       replay_url='/replay.gz', falls_url='/falls.json', prepared_result=$3,
       finished_at=case when $2='FINISHED' then t+interval '13 seconds' end,
-      winner_racer_id=case when $2='FINISHED' then $4::text end
+      result_reason=case when $2='FINISHED' and $6 then 'ALL_OUT' end,
+      winner_racer_id=case when $2='FINISHED' and not $6 then $4::text end
     from (select now()-$5*interval '1 second' as t) timing where id=$1
-  `, [round.raceId, status, prepared, round.racers[0], elapsed]);
+  `, [round.raceId, status, prepared, round.racers[0], elapsed, round.allOut]);
 }
 
 const arenaOrigin = "http://127.0.0.1:3432";
@@ -549,13 +589,18 @@ async function personal(owner: Owner) {
   return response.json();
 }
 
-test("combined 1P requests pay 3P once for third, single 1P and 4th place draws have no hit rate", async t => {
+test("legacy combined 1P requests pay 3P once for third, single 1P and 4th place draws have no hit rate", async t => {
   const round = await race(t, 8);
   const owner = await account();
   const draw = await account();
   const fourth = await account();
-  await place(owner, round.request(1, 2));
-  await place(owner, round.request(1, 2));
+  const first = round.request(1, 2);
+  await place(owner, first);
+  const secondId = await seedLegacyReceipt(oracle, owner, round.raceId, 1);
+  const before = await state(owner, round.raceId);
+  assert.equal(before.receipts.length, 2);
+  await assert.rejects(place(owner, { ...round.request(1, 2), expectedBet: 2 }), { code: "BET_CHANGED" });
+  assert.deepEqual(await state(owner, round.raceId), before);
   await place(draw, round.request(1, 2));
   await place(fourth, round.request(5, 3));
   await publish(round, "FINISHED");
@@ -574,6 +619,15 @@ test("combined 1P requests pay 3P once for third, single 1P and 4th place draws 
   assert.deepEqual(row.ledger.map((e: { amount: number }) => e.amount), [-1, -1, 3]);
   assert.equal(row.ledger[2].reference_id, row.bets[0].id);
   assert.equal((await personal(owner)).currentBet.net, 1);
+  assert.deepEqual(row.receipts, before.receipts);
+  for (const requestId of [first.requestId, secondId]) {
+    const replay = await place(owner, { ...first, requestId, expectedBet: 1 });
+    assert.equal(replay.amount, 1);
+    assert.equal(replay.requestId, requestId);
+    assert.deepEqual((await readReceipt(db, owner, requestId)).receipt, replay);
+  }
+  assert.equal(await settlePending(db), 0);
+  assert.deepEqual(await state(owner, round.raceId), row);
   for (const player of [draw, fourth]) {
     const page = await personal(player);
     assert.equal(page.currentBet.status, "DRAW");
@@ -581,6 +635,84 @@ test("combined 1P requests pay 3P once for third, single 1P and 4th place draws 
     assert.equal(page.points, 10);
     assert.equal(page.record.hitRate, null);
   }
+});
+
+test("preparation cancellation refunds a legacy 5P + 10P stake once and keeps both receipts", async t => {
+  const owner = await account(20);
+  const round = await race(t);
+  await oracle.query('update "user" set bet_wins=5, bet_losses=4, current_streak=-2, max_win_streak=3 where id=$1',
+    [owner.user.id]);
+  await place(owner, round.request(5));
+  await seedLegacyReceipt(oracle, owner, round.raceId, 10);
+  const before = await state(owner, round.raceId);
+  assert.deepEqual([before.points, before.reserved_payout, before.total_bet_pool, before.participants], [5, 45, 15, 1]);
+  assert.equal(before.receipts.length, 2);
+  await round.close();
+  assert.equal(await settlePending(db), 0);
+  const row = await state(owner, round.raceId);
+  assert.deepEqual([row.points, row.reserved_payout], [20, 0]);
+  assert.deepEqual([row.bet_wins, row.bet_losses, row.current_streak, row.max_win_streak], [5, 4, -2, 3]);
+  assert.deepEqual([row.bets[0].status, row.bets[0].payout], ["REFUNDED", 15]);
+  assert.deepEqual(row.receipts, before.receipts);
+  assert.deepEqual(row.ledger.map((e: { type: string; amount: number }) => [e.type, e.amount]),
+    [["BET", -5], ["BET", -10], ["REFUND", 15]]);
+  assert.equal(row.ledger[2].reference_id, row.bets[0].id);
+  assert.equal(await settlePending(db), 0);
+  assert.deepEqual(await state(owner, round.raceId), row);
+});
+
+test("all-time hit rate counts one legacy win, excluding cancellation and ALL OUT refunds", async t => {
+  const owner = await account(20);
+  const peer = await account(20);
+  const names = [owner, peer].map(actor => "P" + actor.user.id.slice(0, 8));
+  await oracle.query("insert into player_profile(user_id,nickname,rankings_public) values ($1,$2,true),($3,$4,true)",
+    [owner.user.id, names[0], peer.user.id, names[1]]);
+  const history = ["WON", "LOST", "WON", "LOST", "WON", "LOST", "WON", "LOST", "WON"];
+  for (const status of history) {
+    const round = await race(t, 5);
+    for (const actor of [owner, peer]) await place(actor, round.request(1, status === "WON" ? 1 : 4));
+    await publish(round, "FINISHED");
+  }
+  const cancelled = await race(t);
+  await place(owner, cancelled.request(1));
+  await cancelled.close();
+  const voided = await race(t, 2, true);
+  await place(owner, voided.request(1));
+  await publish(voided, "FINISHED");
+  assert.equal(await settlePending(db), 0);
+  const prior = await readBets(db, owner);
+  assert.deepEqual([prior.record.betWins, prior.record.betLosses], [5, 4]);
+  assert.deepEqual(prior.history.slice(0, 2).map(bet => bet.status), ["REFUNDED", "REFUNDED"]);
+  assert.equal(prior.history[0].resultReason, "ALL_OUT");
+
+  const final = await race(t, 5);
+  await place(owner, final.request(1, 2));
+  await seedLegacyReceipt(oracle, owner, final.raceId, 1);
+  await place(peer, final.request(1, 4));
+  await publish(final, "FINISHED");
+  assert.equal(await settlePending(db), 0);
+  const { rows: [{ cutoff }] } = await oracle.query("select clock_timestamp() + interval '1 millisecond' as cutoff");
+  const query = { category: "hitRate", period: "all", page: 1, startsAt: null, asOf: cutoff.toISOString() } as const;
+  const ranks = await readRankings(db, query, null);
+  assert.ok(ranks !== "changed");
+  const [winner, control] = names.map(name => ranks.items.find(item => item.nickname === name));
+  assert.ok(winner && control && winner.rank < control.rank);
+  for (const [actor, entry, last] of [[owner, winner, "WON"], [peer, control, "LOST"]] as const) {
+    const expected = [...history, last];
+    const wins = expected.filter(status => status === "WON").length;
+    const losses = expected.length - wins;
+    const { rows } = await oracle.query(`
+      select b.status from bets b join races r on r.id=b.race_id
+      where b.user_id=$1 and b.status in ('WON','LOST') order by r.round_number
+    `, [actor.user.id]);
+    assert.deepEqual(rows.map(row => row.status), expected);
+    assert.deepEqual([entry.wins, entry.losses, entry.score], [wins, losses, wins / expected.length]);
+  }
+  const record = await state(owner, final.raceId);
+  assert.deepEqual([record.bet_wins, record.bet_losses], [6, 4]);
+  assert.equal(await settlePending(db), 0);
+  assert.deepEqual(await state(owner, final.raceId), record);
+  assert.deepEqual(await readRankings(db, query, null), ranks);
 });
 
 test("failed credit rolls back the oldest bet, peers recover, competing workers and restart settle once in order", async t => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { betStatusLabel, maximumPayout, PAYOUT_MULTIPLIERS, settleBet } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { MAX_POINTS } from "@/entities/wallet/limits";
@@ -22,7 +22,7 @@ function Payouts({ total }: { total?: number }) {
     <table className={styles.payouts} aria-live="polite">
       <caption>
         {total ? (
-          <><strong>합계 {points(total)} 예상 지급</strong> · 원금 포함 · 합산 후 소수점 버림</>
+          <strong>{points(total)} 예상 지급</strong>
         ) : "베팅 테이블"}
       </caption>
       {vertical ? (
@@ -87,6 +87,14 @@ function Result({ bet }: { bet: Bet }) {
   );
 }
 
+// A wallet refresh (including a bet in another tab) can remove a focused control.
+function keepPanelFocus(button: HTMLButtonElement | null) {
+  if (!button) return;
+  return () => {
+    if (button === document.activeElement) button.closest("section")?.focus({ preventScroll: true });
+  };
+}
+
 function AccountStatus({ book, raceId }: { book: BetBook; raceId?: string }) {
   if (book.phase === "guest") return (
     <LoginDialog trigger={<PixelButton variant="default">로그인하고 베팅하기</PixelButton>} />
@@ -95,20 +103,21 @@ function AccountStatus({ book, raceId }: { book: BetBook; raceId?: string }) {
   if (book.phase === "error") return (
     <>
       <p role="alert">내 베팅을 불러오지 못했습니다.</p>
-      <PixelButton onClick={book.refresh}>다시 조회</PixelButton>
+      <PixelButton ref={raceId ? keepPanelFocus : undefined} onClick={book.refresh}>다시 조회</PixelButton>
     </>
   );
   const { submission } = book;
   if (!submission) return null;
   const { status, ticket, message } = submission;
+  if (raceId && status === "accepted" && book.account?.currentBet?.raceId === raceId) return null;
   if (raceId && ticket.body.raceId !== raceId && (status === "accepted" || status === "rejected")) return null;
   return (
     <>
       <p role={status === "unknown" || status === "rejected" ? "alert" : "status"} data-state={status}>
-        #{ticket.round} {ticket.name} · {message}
+        #{ticket.round} {status === "rejected" ? "" : ticket.name + " · "}{message}
       </p>
       {status === "unknown" && book.canRetry &&
-        <PixelButton onClick={() => book.send(ticket)}>
+        <PixelButton ref={raceId ? keepPanelFocus : undefined} onClick={() => book.send(ticket)}>
           {points(ticket.body.displayedPoints ?? Number(ticket.body.amount))} 같은 요청 재시도
         </PixelButton>}
     </>
@@ -158,7 +167,7 @@ export function useBettingOpen(race: ArenaRace, sync: ArenaSync) {
   return !closed && race.bettingOpen;
 }
 
-export function Betting({ race, sync, book, bet, target, observed, open, blocked, amounts }: {
+type BettingProps = {
   race: ArenaRace;
   sync: ArenaSync;
   book: BetBook;
@@ -166,53 +175,40 @@ export function Betting({ race, sync, book, bet, target, observed, open, blocked
   target?: Entry;
   observed?: Entry;
   open: boolean;
-  blocked: boolean;
+  editable: boolean;
   amounts: RefObject<HTMLDivElement | null>;
-}) {
-  const { account, submission } = book;
-  const current = account?.currentRaceId === race.raceId ? account : null;
+};
+
+function StakeControls({ race, sync, book, current, target, amounts }: Pick<BettingProps,
+  "race" | "sync" | "book" | "target" | "amounts"> & { current: NonNullable<BetBook["account"]> }) {
+  const rule = useId();
   const confirm = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => keepPanelFocus(confirm.current), []);
   const [choice, setChoice] = useState<{ stake: Stake; amount: number } | "changed">();
-  const busy = submission?.status === "sending";
-  const enabled = open && !blocked && !!target;
-  if (choice && !enabled) setChoice(undefined);
-  else if (choice && choice !== "changed" &&
-    (choice.amount > (current?.points ?? 0) || (choice.stake === "ALL-IN" && choice.amount !== current?.points))) {
+  if (choice && choice !== "changed" &&
+    (choice.amount > current.points || (choice.stake === "ALL-IN" && choice.amount !== current.points))) {
     setChoice("changed");
   }
   const { stake, amount } = choice && choice !== "changed" ? choice : {};
-  const total = (bet?.amount ?? 0) + (amount ?? 0);
-  const exceedsLimit = !!amount && maximumPayout(total) > MAX_POINTS;
-  const valid = enabled && current && target && amount && amount <= current.points && !exceedsLimit;
+  const exceedsLimit = !!amount && maximumPayout(amount) > MAX_POINTS;
+  const valid = target && amount && amount <= current.points && !exceedsLimit;
   function submit() {
     if (!valid || !stake || !isOpen(race, sync)) return;
     void book.send({
       scope: current.scope, round: race.roundNumber, name: target.name,
       body: {
-        raceId: race.raceId, racerId: target.racerId, amount: stake, expectedBet: bet?.amount ?? 0, requestId: crypto.randomUUID(),
+        raceId: race.raceId, racerId: target.racerId, amount: stake, expectedBet: 0, requestId: crypto.randomUUID(),
         ...(stake === "ALL-IN" ? { displayedPoints: current.points } : {}),
       },
     });
   }
 
   return (
-    <section className={styles.box} aria-label="경기 베팅">
-      <div className={styles.balance}>
-        {open && <span>
-          {bet ? "내 베팅" : "베팅 대상"} <b data-confirmed={!!bet}>{target?.name ?? "카드를 선택하세요"}</b>
-          {bet && " · 누적 " + points(bet.amount)}
-        </span>}
-        {current && <strong role="status"><PixelArt name="coin" size={20} />잔액 {points(current.points)}</strong>}
-      </div>
-      {open && observed && <>
-        {observed !== target && <div className={styles.observed}>{observed.name} 능력치</div>}
-        <Stats entry={observed} />
-      </>}
-      {!open && bet && <div role="status"><Result bet={bet} /></div>}
-      {current && <div ref={amounts} role="group" aria-label="베팅 금액" className={styles.amounts}>
+    <>
+      <div ref={amounts} role="group" aria-label="베팅 금액" className={styles.amounts}>
         {([1, 5, 10, "ALL-IN"] as const).map(value => (
-          <PixelButton key={value} size="sm" aria-pressed={stake === value}
-            disabled={!enabled || current.points < (value === "ALL-IN" ? 1 : value)}
+          <PixelButton key={value} ref={keepPanelFocus} size="sm" aria-pressed={stake === value}
+            disabled={!target || current.points < (value === "ALL-IN" ? 1 : value)}
             onClick={() => {
               setChoice({ stake: value, amount: value === "ALL-IN" ? current.points : value });
               requestAnimationFrame(() => confirm.current?.scrollIntoView({ block: "nearest" }));
@@ -220,18 +216,46 @@ export function Betting({ race, sync, book, bet, target, observed, open, blocked
             {value === "ALL-IN" ? value : points(value)}
           </PixelButton>
         ))}
-      </div>}
-      <Payouts total={valid ? total : undefined} />
-      {current && <>
-        <PixelButton ref={confirm} size="sm" variant="default" disabled={!valid} busy={busy} onClick={submit}>
-          {busy ? "접수 중…" : !open ? "베팅 마감" : !target ? "베팅 대상을 선택하세요" :
-            !amount ? "금액을 선택하세요" :
-              target.name + " · " + points(amount) + (bet ? " 추가 베팅 확정" : " 베팅 확정")}
-        </PixelButton>
-        {exceedsLimit && <p role="alert">베팅 한도를 초과했습니다.</p>}
-        {open && choice === "changed" && <p role="alert">잔액이 바뀌었습니다. 금액을 다시 선택하세요.</p>}
-        {open && !current.points && <p>잔액이 부족합니다. 출석 보상을 확인하세요.</p>}
+      </div>
+      <Payouts total={valid ? amount : undefined} />
+      <p id={rule} className={styles.rule}>경기당 1회 베팅 가능 (변경 불가)</p>
+      <PixelButton ref={confirm} size="sm" variant="default" disabled={!valid} aria-describedby={rule} onClick={submit}>
+        {!target ? "베팅 대상을 선택하세요" : !amount ? "금액을 선택하세요" :
+          target.name + " · " + points(amount) + " 베팅 확정"}
+      </PixelButton>
+      {exceedsLimit && <p role="alert">베팅 한도를 초과했습니다.</p>}
+      {choice === "changed" && <p role="alert">잔액이 바뀌었습니다. 금액을 다시 선택하세요.</p>}
+      {!current.points && <p>잔액이 부족합니다. 출석 보상을 확인하세요.</p>}
+    </>
+  );
+}
+
+export function Betting({ race, sync, book, bet, target, observed, open, editable, amounts }: BettingProps) {
+  const current = book.account?.currentRaceId === race.raceId ? book.account : null;
+  const confirmed = open ? bet : null;
+
+  return (
+    <section className={styles.box} aria-label="경기 베팅" tabIndex={-1}>
+      <div className={styles.balance} role="status" aria-atomic="true">
+        {confirmed ? <>
+          <span className={styles.done}><PixelIcon name="check" size={18} />베팅 완료</span>
+          <b data-confirmed="true">{confirmed.name} <span>{points(confirmed.amount)}</span></b>
+        </> : editable && <span>베팅 대상 <b>{target?.name ?? "카드를 선택하세요"}</b></span>}
+        {current && <strong><PixelArt name="coin" size={20} />잔액 {points(current.points)}</strong>}
+      </div>
+      {open && observed && !confirmed && <>
+        {!target && <div className={styles.observed}>{observed.name} 능력치</div>}
+        <Stats entry={observed} />
       </>}
+      {!open && bet && <div role="status"><Result bet={bet} /></div>}
+      {editable && current ? <StakeControls key={JSON.stringify([current.scope, target?.racerId])}
+        race={race} sync={sync} book={book} current={current} target={target} amounts={amounts} />
+        : <Payouts total={confirmed?.amount} />}
+      {confirmed && observed && <>
+        <div className={styles.observed}><PixelIcon name="eye" size={16} />{observed.name} 능력치</div>
+        <Stats entry={observed} />
+      </>}
+      {!open && current && <p>베팅 마감</p>}
       <AccountStatus book={book} raceId={race.raceId} />
     </section>
   );

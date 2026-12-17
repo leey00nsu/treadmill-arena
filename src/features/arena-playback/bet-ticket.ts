@@ -85,3 +85,29 @@ export function acceptedAmount(ticket: Ticket, data: {
       receipt.amount !== (displayedPoints ?? amount)) throw new Error("Unexpected bet receipt");
   return receipt.amount;
 }
+
+type BetAccount = {
+  scope: string;
+  expiresAt: string;
+  currentRaceId: string | null;
+  currentBet: { raceId: string } | null;
+};
+
+type BettingWindow = {
+  raceId: string | null;
+  bettingOpen?: boolean;
+  bettingEndsAt?: string;
+  status: string;
+};
+
+// A missing receipt alone says nothing about a different key in another tab.
+// A retry must also be the exact ticket held by this tab, never a rebuilt wager.
+export function canSendTicket(ticket: Ticket, account: BetAccount | undefined, race: BettingWindow | undefined,
+  now: number, pending?: { ticket: Ticket; openRaceId?: string }) {
+  const { raceId, expectedBet } = ticket.body;
+  return expectedBet === 0 && account?.scope === ticket.scope && account.currentRaceId === raceId &&
+    account.currentBet === null && now < Date.parse(account.expiresAt) &&
+    race?.raceId === raceId && race.status === "BETTING" && race.bettingOpen === true &&
+    !!race.bettingEndsAt && now < Date.parse(race.bettingEndsAt) &&
+    (!pending || (pending.ticket === ticket && pending.openRaceId === raceId));
+}

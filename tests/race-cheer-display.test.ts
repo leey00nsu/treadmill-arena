@@ -29,12 +29,19 @@ function cheer(sequence: number, senderKey = String(sequence), accepted = 0) {
   return { raceId: "race", sequence, racerId: "수박", phrase: "WIN", senderKey, serverTime: new Date(accepted).toISOString() };
 }
 
-test("이번 경기 내 접수만 기본 선택하고 늦은 조회와 추가 접수보다 직접 선택을 우선한다", () => {
+test("이번 경기 내 베팅을 응원하고 조회가 늦어도 직접 고른 응원 대상을 유지한다", () => {
   const alive = new Set<string>();
   assert.equal(nextCheerChoice(null, "race", "A", undefined, alive), null);
   assert.equal(nextCheerChoice(null, "race", null, "수박", alive), null);
-  assert.deepEqual(nextCheerChoice(null, "race", "A", "수박", alive),
-    { raceId: "race", scope: "A", kind: "bet", racerId: "수박" });
+  const initial = nextCheerChoice(null, "race", "A", "수박", alive);
+  assert.deepEqual(initial, { raceId: "race", scope: "A", kind: "bet", racerId: "수박" });
+  // 관찰 중인 러버덕의 탈락과 재조회는 실제 베팅으로 정한 응원 대상을 바꾸지 않는다.
+  const observedOut = new Set(["러버덕"]);
+  const refreshing = nextCheerChoice(initial, "race", undefined, undefined, observedOut);
+  assert.deepEqual(nextCheerChoice(refreshing, "race", "A", "수박", observedOut), initial);
+  assert.deepEqual(nextCheerChoice(initial, "race", "B", "미니카", alive),
+    { raceId: "race", scope: "B", kind: "bet", racerId: "미니카" });
+  assert.equal(nextCheerChoice(initial, "next", "A", undefined, alive), null);
 
   const manual: CheerChoice = { raceId: "race", scope: undefined, kind: "manual", racerId: "러버덕" };
   const confirmed = nextCheerChoice(manual, "race", "A", "수박", alive);

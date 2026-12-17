@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261216072545CYAYGQ-single-bet-per-race`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261216072545CYAYGQ-single-bet-per-race/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 장기 영수증 장애와 확정 거절 복구
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 1e93507ea060bae3f2a2557aaf796a152b207716
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: f40317377cd423cff798e985fe957b2b3b8ec503
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,75 @@
 
 ---
 
+- [DONE][PRD-POINT-BETTING] T-261216072545CYAYGQ-single-bet-per-race-01 계정별 경기 첫 접수 고정과 기존 정산 호환
+  - Date: 2026-12-16
+  - Acceptance:
+    - 동시·직접·구버전 요청에서도 한 번만 차감하고 기존 영수증과 누적 내역은 보존한다.
+  - Checklist:
+    - [x] 지갑·경기 잠금과 기존 영수증 재사용을 유지하며 추가 갱신 제거, 유효한 새 요청은 기확정 시 409 거절
+    - [x] 영수증 미발견 시 현재 경기의 본인 베팅 유무를 구분하고 복구 응답을 검증
+    - [x] 격리 PostgreSQL에서 베팅·업적 전체 DB 테스트와 과거 복수 영수증 지급·반환 및 실패 롤백 검증
+    - [x] 상품 규칙·API·경기 참여 지표와 업적 문서 동기화
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Verification: 격리 PostgreSQL 17 베팅 29/29, 업적 27/27. 20P 중 5P 접수 후 잔액·예약 15P, 차감·참여 각 1건. 과거 1+1P의 3위 3P, 취소 15P 환불 1건, 6승 4패 60% 순위 확인. lint·typecheck(환경파일 제외 복사본)·diff·문서 감사 통과.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261216072545CYAYGQ-single-bet-per-race-02 다중 탭과 응답 유실 시 확정 상태 복구
+  - Date: 2026-12-16
+  - Acceptance:
+    - 미확인 요청은 잠그고 동일 요청만 복구하며 다른 창의 기확정은 실제 베팅 정보로 갱신한다.
+  - Checklist:
+    - [x] 직접 요청·재전송 경로 공통 차단과 스코프·경기별 상태 동기화, 기존 충돌 코드 안내 수정
+    - [x] 영수증 미발견·조회 실패·지연 성공·탭 선점·다음 경기·계정 교체를 분리하고 원 요청의 수동 재시도 조건 검증
+    - [x] 격리 계정과 모의 네트워크로 복구·재시도·중복 차단을 확인하고 티켓 관련 테스트 실행
+  - Verification: Chrome 복구 12건, 200·409 직후 각 GET 503 두 차례에도 추가 POST 0건. 복원 후 러버덕 5P·잔액 13,736P, 달걀 10P·잔액 13,731P 확인. 계정별 차감·영수증·베팅 각 1건, 공개 풀과 DB 55P 일치. 경기 전환은 SSE·조회 모의. test:betting 6개와 lint·typecheck·diff 통과.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261216072545CYAYGQ-single-bet-per-race-03 경기당 1회 안내와 베팅 완료 패널
+  - Date: 2026-12-16
+  - Acceptance:
+    - 확정 후 금액과 확정 조작은 사라지고 기존 확정액과 예상 지급표는 다른 레이서를 관찰해도 유지된다.
+  - Checklist:
+    - [x] 확정 전 변경 불가 안내, 확정 후 대상·금액·잔액과 지급표 고정, 마감·결과·비로그인 표시 유지
+    - [x] 카드 선택과 관찰·추적을 구분하고 불필요한 자동 스크롤 차단, 응원 기본 대상과 내역 확인
+    - [x] 데스크톱·모바일·키보드·재접속 검증, PRD와 디자인 규칙 및 공통 토큰·디자인 예시 영향 확인
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:designs/design-system.md
+  - Verification: 1440·390·320px에서 수박 5P 확정 후 러버덕 관찰 시 잔액 15P 및 15/10/7/5/0P 유지, 입력과 자동 이동 없음. GET 장애, 전액 잔액 변경, 키보드, 네트워크 복귀, 계정 교체, 마감·정산·다음 경기 확인. 기존 능력치·배수·소수점 안내 유지. 공통 토큰·디자인 예시 영향 없음. 응원 테스트 31건, 전체 자동 검사와 별도 DB 검사, 문서 감사·diff 통과.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261216072545CYAYGQ-single-bet-per-race-04 예상 지급 제목과 경기당 베팅 횟수 안내 문구 수정
+  - Date: 2026-12-17
+  - Acceptance:
+    - 선택·확정 후 제목은 금액과 예상 지급만 표시하고 확정 전에는 경기당 1회 베팅 가능 (변경 불가)로 안내한다.
+  - Checklist:
+    - [x] 금액 미선택 시 베팅 테이블 유지, 5P 선택 및 완료 시 5P 예상 지급, 나머지 금액도 동적 표시
+    - [x] 확정 전 안내와 디자인 문서 문구 동기화, 지급 계산은 그대로 유지
+    - [x] 로컬 Chrome 데스크톱 및 320px에서 잘림과 완료 전후 텍스트 확인, lint·typecheck·test:betting·diff·문서 감사
+  - Docs:
+    - docs:designs/design-system.md
+  - Verification: Chrome 1440·320px에서 선택 전 베팅 테이블, 금액별 제목과 확정 후 5P 예상 지급, 1회 안내 및 가로 넘침 0px 확인. 320px 확정 전 캡처만 고정 경기 사용. lint·typecheck·베팅 6건·문서 감사·diff 통과. 계산 변경 없음.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +158,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +169,20 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-17 | PASS  |
+| `pnpm typecheck` | 2026-12-17 | PASS  |
+| `pnpm build` | 2026-12-16 | PASS  |
+| `pnpm test:auth` | 2026-12-16 | PASS 7 |
+| `pnpm test:props` | 2026-12-16 | PASS 33 |
+| `pnpm test:race` | 2026-12-16 | PASS 370 + 9 |
+| `pnpm test:wallet` | 2026-12-16 | PASS 41 |
+| `pnpm test:betting` | 2026-12-17 | PASS 6 |
+| `pnpm test:betting:db` | 2026-12-16 | PASS 29 |
+| `pnpm test:achievements:db` | 2026-12-16 | PASS 27 |
+| `pnpm exec tsx --test tests/race-cheer-display.test.ts` | 2026-12-16 | PASS 31 (부분 재검사) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+[실제 패널과 변경 전후 비교](artifacts/change-report.html#verified) · 로컬 격리 계정과 PostgreSQL 17. 실제 Google 인증과 운영 거래는 제외했다.
+
+2026-12-17 사용자가 A로 e19d543까지의 경기당 베팅 1회 제한과 안내 문구 수정 결과를 승인했다. main 스쿼시 병합은 별도 승인 대상이다.

@@ -66,39 +66,66 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+## SC-01: 경기당 확정 횟수와 확정 후 동작
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+- **Status**: RESOLVED
+- **Question**: 같은 레이서에 여러 번 추가할 수 있는 기존 방식을 유지할지, 계정당 경기별 최초 한 번만 확정할지?
+- **Options**: 기존 방식은 추가 금액을 나눠 걸 수 있으나 관찰 대상과 혼동하기 쉽다. 한 번만 확정하면 실수로 증액할 수 없고 확정 뒤 금액 변경도 불가능하다.
+- **Recommendation**: 1회로 제한하고 입력을 완료 정보로 교체한다. 카드 관찰과 카메라 추적은 유지한다.
+- **Answer**: 사용자가 “추천한대로 경기당 베팅 1회로 제한”을 요청했다.
+- **Decision**: 최초 성공 후 동일 대상 추가와 다른 대상 접수를 서버에서 모두 차단한다. 복구·영수증 재조회는 기존처럼 허용한다. 확정 후에는 다른 카드를 눌러도 관찰만 변경한다.
+- **Spec Refs**: US-1, US-2, FR-1~3, AC-1~6, [화면 및 흐름 비교](artifacts/change-report.html)
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
-
-```markdown
-## SC-01: {제품 또는 범위 선택}
-
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+현행 근거는 src/entities/betting/store.ts의 기존 금액 갱신, src/shared/db/schema.ts의 계정·경기 고유 키, src/features/arena-playback/roster.tsx와 betting.tsx의 관찰/추가 접수 분리다. 변경 전 격리 PostgreSQL 17에서 tests/betting-db.test.ts의 only one target wins contention 테스트가 통과했다. 다른 대상은 차단되고 같은 대상 5P와 1P는 6P로 합산됐다.
 
 ---
 
-## D001: single-bet-per-race 결정 (2026-12-16)
+## D001: 원 영수증을 먼저 확인하고 기존 베팅의 증액을 차단 (2026-12-16)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 지갑과 경기 잠금이 있어도 기존 베팅의 금액을 갱신하는 분기가 추가 차감을 허용한다.
+- **Constraints**: 기존 복수 영수증 기반 업적과 정산, 구버전 요청 및 응답 유실 복구 보존.
+- **Options**: 클라이언트만 잠그면 직접 호출이 가능하다. 영수증에 경기별 고유 키를 추가하면 기존 복수 영수증과 충돌한다. 계정 잠금 안에서 기존 베팅을 확인하면 두 문제를 피한다.
+- **Decision**: 원 요청은 기존 영수증으로 처리하고 새 키는 경기별 첫 삽입만 허용한다. 미발견 영수증의 재시도에는 현재 경기의 본인 미접수 확인도 요구한다.
+- **Rationale**: 기존 고유 키, 직렬화, 차감 트랜잭션과 원장 일관성을 유지하며 데이터 변환 없이 새 접수만 제한한다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 계획 기준 c55cf66, store.ts의 베팅 갱신과 use-bets.ts의 미발견 복구 경로를 대상으로 한다.
+  - **DONE 전 확정 시점**: 지갑 잠금 후 기존 영수증을 우선하고 기확정 신규 키를 거절했다. 미발견 후 본인 베팅과 서버의 열린 경기 여부를 확인한다. 금액 변경 및 스키마 수정 없이 처리했다.
+  - **머지 후 확인**: 로컬 통합 전.
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 기준 c55cf66, 서버 5074d61, 복구 a11d644, 이 기록과 함께 커밋하는 완료 패널.
+  - **PR**: 로컬 스쿼시 흐름.
+  - **Test/Log**: SC-01의 기존 재현과 [상태 비교](artifacts/change-report.html). 격리 PostgreSQL 17 재실행 29+27건 통과. 15개 계정·경기 조합 확인 시 베팅·영수증·차감 각 15건, 베팅액과 전체 풀 각 115P. 별도 브라우저 확인에서 성공과 충돌 후 503을 두 번씩 주입해 추가 POST 0건 확인. [실제 스크린샷](artifacts/change-report.html#verified).
+- **Consequences**: 구버전 UI에서 추가 버튼이 보이더라도 서버에서 거절한다. 기존 누적 내역은 한 경기의 베팅으로 남는다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27dc6-231c-7141-ae76-64211a12081b (Heisenberg the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: a0be7bd9ee618f530f95ba728beb882c8cdaeeb5f5326e12d467f3c3e45f6254
+- Reviewed Plan Hash: 9560f4b9e8d4395c2c99912e3de981bc8723f3f9390cd8f9c329a50bea349b18
+- Evidence: 두 해시 일치. plan.md 53~54행에 있는 성공·충돌 후 본인 조회 실패가 134행 검증에 빠졌다. spec.md 56행과 plan.md 116·133~135행을 대조해 과거 합산 베팅의 준비 취소와 랭킹 판정 근거가 부족함을 확인했다.
+- Remediation: 검증 실행 4~5에 성공 및 충돌 뒤 조회 실패와 복원, 과거 취소 환불과 10전 6승 랭킹 대조를 추가했다. 검수 한도 1회로 변경된 검증 절차는 추가 독립 검수 없이 구현 중 실행한다.
+
+
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a27de5-8e6e-74e1-a43c-c8d2dd836613 (Hypatia the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Base SHA: f092f90ade0c06251dd05b0805b1627783422f61
+- Pre-PR Reviewed Head: 1e93507ea060bae3f2a2557aaf796a152b207716
+- Pre-PR Reviewed Tree: f40317377cd423cff798e985fe957b2b3b8ec503
+- Evidence: use-bets.ts 259~267·332~346행과 roster.tsx 201~203행의 영수증 조회 실패 중 지갑 갱신 및 다음 경기 차단, use-bets.ts 102~104·162~170·321~324·407~418행의 거절 후 새로고침 시 이전 ALL-IN 재시도 가능성. 읽기 전용 검수에서 git diff --check 및 서버 잠금·기존 이력 호환 근거 확인. 런타임 재실행 제외.
+- Remediation: 영수증 확인 중에도 진행 중인 지갑 요청을 끊지 않고 독립적으로 지갑을 갱신한다. 현재 경기와 계정 응답이 일치할 때만 만료된 이전 경기의 잠금을 치운다. 조회 장애 중 이번 경기의 확정이 확인되면 실제 베팅을 표시하고 다른 대상·금액이면 기확정 안내를 제공한다. 확정 거절은 저장 티켓에서 즉시 제거하되 현재 화면은 계정 조회 성공까지 입력을 잠근다.
+- Verification: 로컬 프로덕션 빌드 Chrome 16라운드에서 영수증 장애 중 다음 경기 전환(경기·조회 응답 모의), 타 탭 10P 선점, ALL-IN 잔액 충돌 후 계정 조회 실패와 새로고침, 성공·동일 대상 충돌·다른 대상 충돌 직후 조회 장애를 확인했다. 6건 모두 원 창의 추가 POST 0건. 지연·선점·키 불일치·저장 차단·미접수·계정 변경 6건도 통과. lint·typecheck·build 및 전체 자동 검사 466개 재통과.
+- 잔여 위험: 독립 검수 한도 1회로 검수 대상 이후의 use-bets.ts 복구 변경은 주 작업자가 직접 검증했다. 미해결 지적 없음. 실기기와 외부 OAuth·운영 배포는 검증하지 않았다.
+
+
+
+### 문구 교정 (2026-12-17)
+
+사용자가 AC-1·2의 표기를 직접 지정했다. 금액 선택 및 확정 뒤 제목은 ‘5P 예상 지급’처럼 해당 금액만 붙이고, 확정 전 안내는 ‘경기당 1회 베팅 가능 (변경 불가)’로 표시한다. 계산과 동작에 변경이 없는 문구 수정으로 기존 검증 계약을 유지하며 두 화면 폭에서 문구와 지급표를 확인한다.
+
+<!-- lee-spec-kit:workflow-sync sha256:f3b7970b1c5148fe21b521b3d2d89a1f9831000867e30e0229ff542ffd2b70f5 -->

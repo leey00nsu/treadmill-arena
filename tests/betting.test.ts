@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acceptedAmount, type Ticket } from "../src/features/arena-playback/bet-ticket";
+import { acceptedAmount, canSendTicket, type Ticket } from "../src/features/arena-playback/bet-ticket";
 import { hitRate, nextBetRecord, settleBet } from "../src/entities/betting/rules";
 
 const empty = { betWins: 0, betLosses: 0, currentStreak: 0, maxWinStreak: 0 };
@@ -56,4 +56,47 @@ test("only the original ALL-IN receipt resolves the ticket", () => {
   for (const change of [{ raceId: "next" }, { racerId: "egg" }, { amount: 22 }, { allIn: false }, { requestId: "late" }]) {
     assert.throws(() => acceptedAmount(ticket, { scope: ticket.scope, receipt: { ...receipt, ...change } }));
   }
+});
+
+test("a first fixed stake needs its own receipt even when another tab bet the same amount", () => {
+  const ticket: Ticket = {
+    scope: "login", round: 42, name: "컵라면",
+    body: { raceId: "race", racerId: "cup", amount: 5, expectedBet: 0, requestId: "key" },
+  };
+  const receipt = { raceId: "race", racerId: "cup", amount: 5, allIn: false, requestId: "key" };
+  assert.equal(acceptedAmount(ticket, { scope: ticket.scope, receipt }), 5);
+  for (const change of [{ requestId: "other" }, { raceId: "other" }, { racerId: "egg" }, { amount: 10 }, { allIn: true }]) {
+    assert.throws(() => acceptedAmount(ticket, { scope: ticket.scope, receipt: { ...receipt, ...change } }));
+  }
+});
+
+test("send and retry both require a matching open race, login and unbet account", () => {
+  const ticket: Ticket = {
+    scope: "login", round: 42, name: "컵라면",
+    body: { raceId: "race", racerId: "cup", amount: 5, expectedBet: 0, requestId: "key" },
+  };
+  const race = { raceId: "race", status: "BETTING", bettingOpen: true, bettingEndsAt: new Date(5000).toISOString() };
+  const account = { scope: "login", currentRaceId: "race", currentBet: null, expiresAt: new Date(6000).toISOString() };
+  const missing = { ticket, openRaceId: "race" };
+  const legacy = { ...ticket, body: { ...ticket.body, expectedBet: 5 } };
+  for (const [label, owner, snapshot, now, allowed] of [
+    ["eligible", account, race, 4999, true],
+    ["loading", undefined, race, 4000, false],
+    ["session replaced", { ...account, scope: "other" }, race, 4000, false],
+    ["session expired", { ...account, expiresAt: new Date(4000).toISOString() }, race, 4000, false],
+    ["another tab won", { ...account, currentBet: { raceId: "race" } }, race, 4000, false],
+    ["stale account", { ...account, currentRaceId: "last" }, race, 4000, false],
+    ["no broadcast", account, undefined, 4000, false],
+    ["next race", account, { ...race, raceId: "next" }, 4000, false],
+    ["closed", account, { ...race, bettingOpen: false }, 4000, false],
+    ["racing", account, { ...race, status: "RACING" }, 4000, false],
+    ["at deadline", account, race, 5000, false],
+  ] as const) {
+    assert.equal(canSendTicket(ticket, owner, snapshot, now), allowed, label);
+    assert.equal(canSendTicket(ticket, owner, snapshot, now, missing), allowed, label);
+  }
+  assert.equal(canSendTicket(ticket, account, race, 4000, { ticket }), false);
+  assert.equal(canSendTicket(ticket, account, race, 4000, { ticket, openRaceId: "next" }), false);
+  assert.equal(canSendTicket({ ...ticket }, account, race, 4000, missing), false);
+  assert.equal(canSendTicket(legacy, account, race, 4000, { ...missing, ticket: legacy }), false);
 });

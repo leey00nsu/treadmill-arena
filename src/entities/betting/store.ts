@@ -44,8 +44,10 @@ export function readReceipt(db: WalletDatabase, session: WalletSession, requestI
     if (receipt) return { requestId, receipt, openRaceId: null };
     const [latest] = await tx.select({
       openRaceId: sql<string | null>`case when ${races.status} = 'BETTING'
-        and ${races.bettingEndsAt} > clock_timestamp() then ${races.id} end`,
-    }).from(races).orderBy(desc(races.roundNumber)).limit(1);
+        and ${races.bettingEndsAt} > clock_timestamp()
+        and ${bets.id} is null then ${races.id} end`,
+    }).from(races).leftJoin(bets, and(eq(bets.userId, userId), eq(bets.raceId, races.id)))
+      .orderBy(desc(races.roundNumber)).limit(1);
     return { requestId, receipt: null, openRaceId: latest?.openRaceId ?? null };
   });
 }
@@ -82,9 +84,10 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   }
 
   const [race] = await tx.select({
-    status: races.status, bettingEndsAt: races.bettingEndsAt, totalBetPool: races.totalBetPool,
+    open: sql<boolean>`${races.status} = 'BETTING' and ${races.bettingEndsAt} > clock_timestamp()`,
+    bettingEndsAt: races.bettingEndsAt, totalBetPool: races.totalBetPool,
   }).from(races).where(eq(races.id, raceId)).for("update");
-  if (race?.status !== "BETTING") throw new BetConflict("BETTING_CLOSED");
+  if (!race?.open) throw new BetConflict("BETTING_CLOSED");
   // The switch boundary takes this same race lock. Replays above remain idempotent.
   const runtime = await readRuntimeState(tx);
   if ((runtime.deployment && runtime.phase === "SWITCHING") ||
@@ -94,12 +97,10 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   const [entry] = await tx.select({ id: raceEntries.id, userBetPool: raceEntries.userBetPool })
     .from(raceEntries).where(and(eq(raceEntries.raceId, raceId), eq(raceEntries.racerId, racerId))).for("update");
   if (!entry) throw new BetConflict("NOT_ENTERED");
-  const [bet] = await tx.select({ id: bets.id, entryId: bets.entryId, amount: bets.amount })
+  const [bet] = await tx.select({ entryId: bets.entryId })
     .from(bets).where(and(eq(bets.userId, userId), eq(bets.raceId, raceId))).for("update");
-  if (bet && bet.entryId !== entry.id) throw new BetConflict("TARGET_LOCKED");
-  if (request.expectedBet !== undefined && request.expectedBet !== (bet?.amount ?? 0)) {
-    throw new BetConflict("BET_CHANGED");
-  }
+  if (bet) throw new BetConflict(bet.entryId === entry.id ? "BET_CHANGED" : "TARGET_LOCKED");
+  if (request.expectedBet !== undefined && request.expectedBet !== 0) throw new BetConflict("BET_CHANGED");
   if (allIn && account.points !== amount) throw new BetConflict("BALANCE_CHANGED");
   if (amount > account.points) throw new BetConflict("INSUFFICIENT_POINTS");
   const pools = { totalBetPool: race.totalBetPool, userBetPool: entry.userBetPool };
@@ -111,13 +112,9 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
   }).from(races).where(eq(races.id, raceId));
   if (acceptedAt >= race.bettingEndsAt) throw new BetConflict("BETTING_CLOSED");
 
-  if (bet) {
-    await tx.update(bets).set({ amount: bet.amount + amount }).where(eq(bets.id, bet.id));
-  } else {
-    await tx.insert(bets).values({
-      userId, raceId, entryId: entry.id, amount, firstEquipment: await firstEquipment(tx, userId),
-    });
-  }
+  await tx.insert(bets).values({
+    userId, raceId, entryId: entry.id, amount, firstEquipment: await firstEquipment(tx, userId),
+  });
   await tx.update(races).set({ totalBetPool: race.totalBetPool + amount }).where(eq(races.id, raceId));
   await tx.update(raceEntries).set({ userBetPool: entry.userBetPool + amount }).where(eq(raceEntries.id, entry.id));
   const debit = await changePoints(tx, {

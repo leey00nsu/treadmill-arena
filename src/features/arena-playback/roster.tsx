@@ -199,8 +199,10 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
   const [pick, setPick] = useState<{ id: string; scope?: string } | null>(null);
   if (pick && (!open || pick.scope !== scope)) setPick(null);
   const blocked = book.submission?.status === "sending" || book.submission?.status === "unknown";
-  const target = race.entries.find(entry => entry.racerId === (bet?.racerId ?? pick?.id));
-  const observed = race.entries.find(entry => entry.racerId === pick?.id) ?? target;
+  const current = book.account?.currentRaceId === race.raceId ? book.account : null;
+  const canPick = open && !blocked && current?.currentBet === null;
+  const observed = race.entries.find(entry => entry.racerId === (pick?.id ?? bet?.racerId));
+  const target = canPick ? observed : undefined;
   const amounts = useRef<HTMLDivElement>(null);
   const result = "rankings" in race;
   const allOut = "resultReason" in race;
@@ -232,7 +234,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
               {entries.map(({ name, racerId, thumbnailUrl, laneIndex }, i) => {
                 const selected = ready && (view.mode === "follow" || view.mode === "winner") && view.lane === laneIndex;
                 const mine = bet?.racerId === racerId;
-                const marker = mine ? "내 베팅" : open && target?.racerId === racerId ? "선택" : null;
+                const marker = mine ? "내 베팅" : target?.racerId === racerId ? "선택" : null;
                 const eliminated = ready && out.some(e => e.racerId === racerId);
                 const champion = result && i === 0;
                 const amount = bets?.amounts.get(racerId);
@@ -248,13 +250,13 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                         result ? (i + 1) + "위" : "", name, marker,
                         eliminated ? "탈락" : selected ? "추적 중" : "",
                         top && "최다 베팅", amount !== undefined && `${amount}P ${percent}`,
-                        open && !bet && !blocked ? "베팅 대상 선택" : "관찰",
+                        canPick ? "베팅 대상 선택" : "관찰",
                       ].filter(Boolean).join(" ")}
                       onClick={event => {
                         if (ready) choose(!open && selected ? { mode: "front" } : { mode: "follow", lane: laneIndex });
-                        if (!open || blocked) return;
+                        if (!open) return;
                         setPick({ id: racerId, scope });
-                        if (event.detail && window.matchMedia("(max-width: 760px)").matches) {
+                        if (canPick && current.points > 0 && event.detail && window.matchMedia("(max-width: 760px)").matches) {
                           requestAnimationFrame(() => amounts.current?.scrollIntoView({ block: "nearest" }));
                         }
                       }}
@@ -275,8 +277,7 @@ export function Roster({ audience, pool, selection, race, out, view, hidden, rea
                 );
               })}
             </ol>
-            <Betting key={JSON.stringify([scope, target?.racerId, bet?.amount])}
-              book={book} race={race} sync={sync} open={open} blocked={blocked}
+            <Betting book={book} race={race} sync={sync} open={open} editable={canPick}
               bet={bet} target={target} observed={observed} amounts={amounts} />
           </PixelPanel>
         </PixelTabContent>

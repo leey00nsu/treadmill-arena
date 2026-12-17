@@ -28,6 +28,7 @@ import { createRaceStore } from "../src/features/race-lifecycle/store";
 import { createDatabaseConnection } from "../src/shared/db/connection";
 import { raceTiming } from "../src/shared/replay/timing";
 import { getTrackSettings } from "../src/shared/replay/track";
+import { seedLegacyReceipt } from "./legacy-bet-fixture";
 
 const url = URL.parse(process.env.ACHIEVEMENTS_TEST_DATABASE_URL ?? "");
 if (!url || !["postgres:", "postgresql:"].includes(url.protocol) ||
@@ -460,7 +461,9 @@ test("only a confirmed outcome uses first owned equipment, final pools, receipts
   const receipt = await round.bet(a, 1, 5, key);
   assert.deepEqual(await round.bet(a, 1, 5, key), receipt);
   await updateCollection(first.db, a, { action: "equip", itemId: "avatar-cap" });
-  await round.bet(a, 1, 5);
+  await assert.rejects(round.bet(a, 1, 5), { code: "BET_CHANGED" });
+  assert.deepEqual((await originals(a)).bets[0].first_equipment, outfit);
+  await seedLegacyReceipt(oracle, a, round.raceId, 5);
   await round.bet(b, 1, 10);
   await round.allIn(await player(20), 2, 20);
   await round.publish({ "tennis-ball": 10, brick: 0 });
@@ -490,7 +493,7 @@ test("all-in is per receipt, 1P third and fourth draw, zero-credit losses requir
   const lost = await player(10);
   const round = await openRound();
   await round.bet(small, 2, 1);
-  await round.allIn(small, 2, 99);
+  await seedLegacyReceipt(oracle, small, round.raceId, 99, true);
   await round.allIn(big, 2, 100);
   await round.bet(third, 3, 1);
   await round.bet(fourth, 4, 5);
@@ -1440,9 +1443,9 @@ test("ALL OUT preserves results and retries the entire refund after failures at 
   const { raceId } = round;
   await oracle.query('update "user" set bet_wins=7,bet_losses=3,current_streak=2,max_win_streak=4 where id=$1', [owner.user.id]);
   await round.bet(owner, 1, 5);
-  await round.bet(owner, 1, 10);
+  await seedLegacyReceipt(oracle, owner, raceId, 10);
   await round.bet(peer, 5, 5);
-  await round.allIn(peer, 5, 10);
+  await seedLegacyReceipt(oracle, peer, round.raceId, 10, true);
   const before = await originals(owner);
   assert.equal(before.points, 35);
   assert.equal(before.reserved_payout, 45);
@@ -1516,7 +1519,7 @@ test("ALL OUT matches view keys in either order, keeps awards private and never 
   const round = await openRound(4680, 2, true);
   await round.bet(plain, 1, 10); // zero points without an ALL-IN receipt
   await round.bet(both, 5, 5);
-  await round.allIn(both, 5, 10);
+  await seedLegacyReceipt(oracle, both, round.raceId, 10, true);
   await round.publish();
   await atPosition(round.raceId, 1000);
   for (const owner of [viewer, both]) {
@@ -1589,7 +1592,7 @@ test("pending and consumed v5 returns recover from the same bet, credit and rece
   const pending = await player(15), processed = await player(10);
   const round = await openRound(600, 2, true);
   await round.bet(pending, 1, 5);
-  await round.allIn(pending, 1, 10);
+  await seedLegacyReceipt(oracle, pending, round.raceId, 10, true);
   await round.bet(processed, 2, 10);
   await round.publish();
   await round.finish();
