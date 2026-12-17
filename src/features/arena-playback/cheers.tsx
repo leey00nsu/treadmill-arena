@@ -46,10 +46,10 @@ export function CheerLayer({ items, titles, selfKey, ref, hidden }: {
     });
     const measured = live.map(item => ({ ...item, size: item.node.getBoundingClientRect() }));
     const { projectSeat, width, height, beltHalfWidth } = frame;
-    const self = selfKey && projectSeat(selfKey);
+    const self = frame.view.mode !== "seat" && selfKey && projectSeat(selfKey);
     const localSeat = self ? seatPosition(self, frame) : undefined;
     const position = ({ point, size }: typeof measured[number]) =>
-      bubblePosition(point, width, height, size.width, size.height, beltHalfWidth, localSeat, frame.view.mode);
+      bubblePosition(point, width, height, size.width, size.height, beltHalfWidth, localSeat, frame.view.mode, frame.seatBounds);
     // The aisle limit depends on the seat and line height, never the old width.
     const resized = measured.filter(item => {
       const { maxWidth } = position(item);

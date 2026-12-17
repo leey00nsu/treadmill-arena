@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261217084613XQAY3X-arena-seat-view`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261217084613XQAY3X-arena-seat-view/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 응원 배치·취소 간판·복구 검증 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: e92ef9a71d08db8b20c30f7add9471fc571597b8
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 824f00f4bf5304de4d9ad2086c4050b8c42fc2b2
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,75 @@
 
 ---
 
+- [DONE][PRD-LIVE-MARQUEE] T-261217084613XQAY3X-arena-seat-view-01 전광판 기존 주문 전환과 30P·10초 송출
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-1 · PRD-POINT-SPENDING, PRD-ACHIEVEMENTS · 구형 활성 주문은 경과를 보존해 한 번만 전환하고 대기·신규는 각 10초, 30P를 유지한다.
+  - Checklist:
+    - [x] 이전과 동시 요청·중단·재시작, 신청·취소·업적·게임 시계를 구현하고 문서 갱신
+    - [x] 계약에 따른 격리 DB·API·UI·정적 검사 및 회귀 실행
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/local-dev-tools.md
+    - docs:prd/runtime-deployment.md
+    - docs:prd/race-lifecycle-overview.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261217084613XQAY3X-arena-seat-view-02 실제 관중석 내 시점과 우승 후 복귀
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-2 · PRD-LIVE-AUDIENCE · 실제 좌석의 시야 보정과 본인 표시 숨김, 우승 후 복귀 또는 수동 선택 우선을 지원한다.
+  - Checklist:
+    - [x] 좌석 소유·시점 전이·카메라와 UI·응원 투영을 연결하고 문서 갱신
+    - [x] 전 좌석 단위 검사, 모바일·데스크톱 시야·복구·전환과 전체 회귀 실행
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261217084613XQAY3X-arena-seat-view-03 관중석 3열 69석과 내려다보는 내 시점
+  - Date: 2026-12-17
+  - Acceptance:
+    - 중앙 33석과 양쪽 각 18석에서 트랙을 내려다보고 만석에서도 본인 자리를 유지한다. 71명에서 오른쪽 3열 6번 복귀 확인.
+    - 정면과 내 시점에서 전광판, 계단, 조명과 관중이 자연스럽게 배치되고 레이서와 응원을 볼 수 있다. [검증 화면](artifacts/change-report.html#three)
+  - Checklist:
+    - [x] 세 구역의 배정, 3단 구조, 카메라와 가림 보정 및 문서 갱신
+    - [x] 69석 투영, 70명 초과, 모바일과 데스크톱 실경기 및 회귀 확인
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261217084613XQAY3X-arena-seat-view-04 정면 카메라 C안과 전광판 구도 적용
+  - Date: 2026-12-17
+  - Acceptance:
+    - 기본 트랙 정지 구도를 C안과 맞추고 3열 69석과 내 시점 유지
+    - 정면 광고와 HUD, 낙하와 복귀, 홈 배경을 데스크톱과 모바일에서 확인. [화면 기록](artifacts/change-report.html#camera-c)
+  - Checklist:
+    - [x] 비대칭 투영과 전광판 위치 적용 및 기존 카메라 검사 갱신
+    - [x] 두 크기의 투영 수치와 실제 경기 확인
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +158,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +169,17 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-17 | PASS  |
+| `pnpm typecheck` | 2026-12-17 | PASS  |
+| `pnpm build` | 2026-12-17 | PASS 오프라인 |
+| `pnpm test:auth` | 2026-12-17 | PASS 7 |
+| `pnpm test:props` | 2026-12-17 | PASS 33 |
+| `pnpm test:race` | 2026-12-17 | PASS 453 |
+| `pnpm test:wallet` | 2026-12-17 | PASS 41 |
+| `pnpm test:betting` | 2026-12-17 | PASS 6 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+세부 검증은 [결정 기록](decisions.md)과 [구현 화면](artifacts/change-report.html#actual)을 참조한다.
+
+2026-12-17 · 전광판 30P·10초, 내 시점, 3열 69석 및 정면 C안의 [적용 화면](artifacts/change-report.html#camera-c)과 검증 결과를 공유했고 사용자가 A로 구현을 승인했다. 로컬 병합은 별도 승인 대상이다.

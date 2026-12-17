@@ -538,14 +538,14 @@ test("미장착자도 이름만 표시하고 응원·야유 만료 후 최신 �
 
 test("황금 방송 수신 시 대기 좌우·미상 중앙을 고정하고 퇴장·착석·시점 변경 후에도 순서를 지킨다", () => {
   const audience = createSeatedAudience();
-  const roster = Array.from({ length: 48 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  const roster = Array.from({ length: 71 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
   assert.ok(audience.receiveSelf({ key: "1", proof: "proof" }));
   assert.ok(audience.receive({ type: "snapshot", sequence: 1, members: roster }));
   const free = new CheerBoard();
   const board = new GoldenBoard();
   board.setAudience(audience);
   board.sync(sync.snapshot);
-  const senders = ["1", "2", "3", "missing", "47", "48", "4", "6", "7"];
+  const senders = ["1", "2", "3", "missing", "70", "71", "4", "6", "7"];
   senders.forEach((sender, i) => {
     const event = { ...cheer(i + 1, sender), avatar: "default", title: null, nickname: "황금관객",
       golden: true, publicId: String(i + 1).repeat(64) };
@@ -557,17 +557,17 @@ test("황금 방송 수신 시 대기 좌우·미상 중앙을 고정하고 퇴�
       ? { x: 60, y: 120, size: 20, angle: 0, edge: null } : undefined };
   const first = board.draw({ ...frame, at: 0 });
   assert.deepEqual(first.visible.map(v => v.item.senderKey), ["1", "2", "3"]);
-  assert.deepEqual([...audience.getPlacement()!.waiting], [["47", "left"], ["48", "right"]]);
+  assert.deepEqual([...audience.getPlacement()!.waiting], [["70", "right"], ["71", "left"]]);
   assert.ok(audience.receive({ type: "leave", sequence: 2, key: "5" }));
-  assert.equal(audience.getSection("47"), "front");
-  assert.ok(audience.receive({ type: "leave", sequence: 3, key: "48" }));
+  assert.equal(audience.getSection("70"), "front");
+  assert.ok(audience.receive({ type: "leave", sequence: 3, key: "71" }));
   const moved = board.draw({ ...frame, at: 2000, projectSeat: () =>
     ({ x: 390, y: 60, size: 0, angle: 0, edge: "outside" }) });
   assert.deepEqual(moved.started, []);
   assert.deepEqual(moved.visible.map(v => v.remainingMs), [2000, 2000, 2000]);
   const next = board.draw({ ...frame, at: 4000 });
   assert.deepEqual(next.visible.map(v => [v.item.senderKey, v.item.section, v.pointer.edge]), [
-    ["missing", "front", "waiting"], ["47", "left", null], ["48", "right", "waiting"],
+    ["missing", "front", "waiting"], ["70", "right", null], ["71", "left", "waiting"],
   ]);
   assert.deepEqual(next.visible.map(v => v.remainingMs), [4000, 4000, 4000]);
   assert.deepEqual(board.draw({ ...frame, at: 8000 }).visible.map(v => v.item.senderKey), ["4", "6", "7"]);

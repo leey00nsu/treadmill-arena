@@ -60,18 +60,20 @@ export function AudienceLayer({ audience, ref, hidden, hover, onHover }: {
 
   useImperativeHandle(ref, () => ({
     draw(frame, popups, lights, banner) {
-      const { projectSeat, width, height } = frame;
+      const { projectSeat, width, height, marqueeBounds } = frame;
+      const blocked = (left: number, top: number, right: number, bottom: number) =>
+        overlaps(banner, left, top, right, bottom) || overlaps(marqueeBounds, left, top, right, bottom);
       const reserved: Rect[] = [];
       const layer = root.current;
       if (!layer) return reserved;
-      const ownPoint = hover && self && hover.key !== self.key ? projectSeat(self.key) : undefined;
+      const ownPoint = frame.view.mode !== "seat" && hover && self && hover.key !== self.key ? projectSeat(self.key) : undefined;
       const ownSeat = ownPoint ? seatPosition(ownPoint, frame, banner) : undefined;
       occupied.forEach(({ self, key }, i) => {
         const button = layer.children[i] as HTMLButtonElement;
         const light = !!lights?.has(key);
         if (button.hasAttribute("data-golden-light") !== light) button.toggleAttribute("data-golden-light", light);
         const point = projectSeat(key);
-        const hide = !point || (!!point.edge && !self);
+        const hide = !point || (self ? frame.view.mode === "seat" : !!point.edge);
         if (button.hidden !== hide) button.hidden = hide;
         const burst = point?.burst?.toString();
         if (button.dataset.burst !== burst) {
@@ -89,8 +91,8 @@ export function AudienceLayer({ audience, ref, hidden, hover, onHover }: {
           // sits 2px below the seat unless inset into the offscreen indicator.
           const mx = edge ? x - size / 2 : x;
           const my = inset ? bottom - 15 : bottom + 2;
-          const flip = overlaps(banner, mx - 10, my, mx + 10, my + 15);
-          const above = flip && y >= 19 && !overlaps(banner, mx - 10, y - 18, mx + 10, y - 3);
+          const flip = blocked(mx - 10, my, mx + 10, my + 15);
+          const above = flip && y >= 19 && !blocked(mx - 10, y - 18, mx + 10, y - 3);
           if (above) top -= 18;
           if (!inset && !flip) bottom += 17;
           const marker = above ? "above" : flip ? "hidden" : "normal";
@@ -109,14 +111,14 @@ export function AudienceLayer({ audience, ref, hidden, hover, onHover }: {
           node.style.maxWidth = width - 8 + "px";
           const rect = seatLabelPosition(x, top, bottom, width, height,
             labelSize.current?.inlineSize ?? node.offsetWidth, labelSize.current?.blockSize ?? node.offsetHeight, ownSeat);
-          if (overlaps(banner, rect.left, rect.top, rect.right, rect.bottom)) {
+          if (blocked(rect.left, rect.top, rect.right, rect.bottom)) {
             const h = rect.bottom - rect.top;
             rect.top = rect.top < top ? bottom + 5 : top - h - 5;
             rect.bottom = rect.top + h;
           }
           node.style.left = rect.left - x + size / 2 + "px";
           node.style.top = rect.top - y + "px";
-          const clear = rect.top >= 0 && rect.bottom <= height && !overlaps(banner, rect.left, rect.top, rect.right, rect.bottom);
+          const clear = rect.top >= 0 && rect.bottom <= height && !blocked(rect.left, rect.top, rect.right, rect.bottom);
           node.style.visibility = clear ? "visible" : "hidden";
           if (clear) reserved.push(rect);
         }

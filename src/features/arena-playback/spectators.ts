@@ -93,19 +93,26 @@ export function projectSeat(camera: THREE.Camera, center: THREE.Vector3, size: n
 // Offset in the billboard plane so a hop is visible from overhead too.
 // Use the same center for the mesh, title, click target and bubble tail.
 export function spectatorCenter(camera: THREE.Camera, height: number, seat: typeof seats[number],
-  pose: SpectatorPose, center = new THREE.Vector3()) {
+  pose: SpectatorPose, center = new THREE.Vector3(), foreground = false, marquee?: Rect) {
   center.set(seat.x, seat.y + seat.size / 2, seat.z);
   if (!pose.lift && !pose.pixels && !pose.lean) return center;
   center.applyMatrix4(camera.matrixWorldInverse);
   const projection = camera.projectionMatrix.elements;
   const w = projection[11] * center.z + projection[15];
-  center.x += seat.size * Math.sin(pose.lean) / 2;
+  // Keep the same footprint used by the sightline test. A tilted corner can
+  // otherwise graze the centre even when the jump height is limited.
+  if (!foreground) center.x += seat.size * Math.sin(pose.lean) / 2;
   const pixel = 2 * w / (projection[5] * height);
   const lift = pose.lift * seat.size + pose.pixels * pixel;
   // A visible top-row seat must not turn into an offscreen indicator mid-jump.
-  const room = camera instanceof THREE.OrthographicCamera
-    ? camera.top - center.y - seat.size / 2 : Infinity;
-  center.y += room >= 0 ? Math.min(lift, Math.max(0, room - pixel)) : lift;
+  // A neighbour's jump must not cross the seated viewer's sightline.
+  let ceiling = foreground ? 0 : camera instanceof THREE.OrthographicCamera ? camera.top : Infinity;
+  if (marquee && seat.section === "front") {
+    // Convert the lower edge of the sign to this billboard's camera-space depth.
+    ceiling = ((1 + projection[9]) * height / 2 - marquee.bottom) * pixel;
+  }
+  const room = ceiling - center.y - seat.size / 2;
+  center.y += foreground || room >= 0 ? Math.min(lift, Math.max(0, room - pixel)) : lift;
   return center.applyMatrix4(camera.matrixWorld);
 }
 
@@ -114,12 +121,14 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   const geometry = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(seats.length * 12), 3);
   const uv = new THREE.BufferAttribute(new Float32Array(seats.length * 8), 2);
+  const colors = new THREE.BufferAttribute(new Uint8Array(seats.length * 16).fill(255), 4, true);
+  geometry.setAttribute("color", colors);
   geometry.setAttribute("position", positions);
   geometry.setAttribute("uv", uv);
   geometry.setIndex(seats.flatMap((_, i) => [0, 1, 2, 2, 1, 3].map(v => 4 * i + v)));
   const mesh = new THREE.Mesh(geometry, [
     new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ map, transparent: true, vertexColors: true, depthWrite: false }),
   ]);
   mesh.frustumCulled = false;
   mesh.layers.set(1);
@@ -136,11 +145,14 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
   const normal = new THREE.Vector3(0, 0, 1);
   let previous: ReturnType<SeatedAudience["getPlacement"]>;
   let loaded = -1;
+  let hiddenSeat: typeof seats[number] | undefined;
 
-  // Pack opaque accounts and translucent guests from opposite ends of the same buffer.
-  function update(camera: THREE.Camera, height: number, crowd: SpectatorMotion, audience: SeatedAudience, cheers?: CheerBoard) {
+  // Pack opaque and translucent sprites from opposite ends of the same buffer.
+  function update(camera: THREE.Camera, height: number, crowd: SpectatorMotion, audience: SeatedAudience,
+    cheers?: CheerBoard, seatView?: typeof seats[number], marquee?: Rect) {
     const placement = audience.getPlacement();
-    const changed = previous !== placement || loaded !== indices.size;
+    const changed = previous !== placement || loaded !== indices.size || hiddenSeat !== seatView;
+    hiddenSeat = seatView;
     previous = placement;
     loaded = indices.size;
     marker.visible = false;
@@ -148,6 +160,7 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
     let accounts = 0, guestStart = seats.length;
     placement?.seats.forEach((member, i) => {
       if (!member) return;
+      if (seats[i] === hiddenSeat) return;
       if (member.key === self) {
         const { x, y, z, side } = seats[i];
         marker.visible = true;
@@ -157,20 +170,26 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
       const seat = seats[i];
       const pose = crowd.pose(member.key, cheers);
       bursts[i] = pose.burst;
-      spectatorCenter(camera, height, seat, pose, centers[i]);
-      tilt.setFromAxisAngle(normal, -pose.lean).premultiply(camera.quaternion);
-      const slot = member.avatar === ANONYMOUS_AVATAR ? --guestStart : accounts++;
+      const foreground = seatView?.section === seat.section && seat.row < seatView.row;
+      spectatorCenter(camera, height, seat, pose, centers[i], foreground, marquee);
+      tilt.setFromAxisAngle(normal, foreground ? 0 : -pose.lean).premultiply(camera.quaternion);
+      // A nearby head can cover the near lanes even when the centre ray is clear.
+      // Keep both lower tiers visible through the same translucent pass as guests.
+      const slot = foreground || member.avatar === ANONYMOUS_AVATAR ? --guestStart : accounts++;
       const index = indices.get(member.avatar) ?? indices.get("default") ?? 0;
       for (let corner = 0; corner < 4; corner++) {
         const u = corner % 2, v = corner >> 1;
         vertex.set(u - 0.5, v - 0.5, 0).multiplyScalar(seat.size).applyQuaternion(tilt).add(centers[i]);
         positions.setXYZ(4 * slot + corner, vertex.x, vertex.y, vertex.z);
-        if (changed) uv.setXY(4 * slot + corner, (index % columns + u) / columns, 1 - (Math.floor(index / columns) + 1 - v) / columns);
+        if (changed) {
+          colors.setW(4 * slot + corner, foreground ? 0.18 : 1);
+          uv.setXY(4 * slot + corner, (index % columns + u) / columns, 1 - (Math.floor(index / columns) + 1 - v) / columns);
+        }
       }
     });
     positions.needsUpdate = true;
     if (changed) {
-      uv.needsUpdate = true;
+      colors.needsUpdate = uv.needsUpdate = true;
       geometry.clearGroups();
       if (accounts) geometry.addGroup(0, accounts * 6, 0);
       if (guestStart < seats.length) geometry.addGroup(guestStart * 6, (seats.length - guestStart) * 6, 1);
@@ -186,6 +205,12 @@ export function createSpectators(scene: THREE.Scene, host: HTMLElement, signal: 
     if (!camera.layers.test(mesh.layers)) blocked.push({ left: 0, top: 0, right: width, bottom: height });
     placement?.seats.forEach((member, i) => {
       if (!member) return;
+      if (seats[i] === hiddenSeat) {
+        // The sender is at the camera itself. Keep its cheer on a stable
+        // lower edge instead of projecting a zero-depth, animated billboard.
+        projected.set(member.key, { x: width / 2, y: height, size: 0, angle: Math.PI / 2, edge: "behind" });
+        return;
+      }
       const point = projectSeat(camera, centers[i], seats[i].size, width, height, blocked);
       if (!point.edge) {
         // Choose the label side from the unanimated head in every camera.

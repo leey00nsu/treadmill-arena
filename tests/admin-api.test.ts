@@ -249,7 +249,7 @@ test("관전 연결과 표시 좌석만 세고 베팅 참여자와 공개 전 �
       const live = await read();
       assert.equal(live.viewerCount, 5);
       assert.equal(live.seatCount, 3);
-      assert.equal(live.seatCapacity, 46);
+      assert.equal(live.seatCapacity, 69);
       assert.equal(live.participantCount, 1);
       assert.ok(live.roundNumber);
       assert.ok(["LOCKED", "RACING"].includes(live.status));

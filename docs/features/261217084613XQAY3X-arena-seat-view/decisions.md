@@ -66,39 +66,117 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 기존 광고
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 변경 전 접수한 주문의 노출 시간은?
+- **Options**: 기존 주문 30초 유지, 대기부터 10초 적용, 또는 사용자 제안대로 진행 중인 광고까지 10초 적용
+- **Recommendation**: 기존 약속을 지키도록 기존 접수분은 30초 유지
+- **Answer**: 현재 배포 환경도 테스트 서버이므로 기존 광고까지 모두 10초를 적용한다.
+- **Decision**: 기존 대기와 신규 주문은 각 10초다. 진행 중 주문은 기존 유효 송출분을 포함하며 이미 10초 이상이면 다음 주문부터 온전한 10초를 보장한다.
+- **Spec Refs**: AC-1, FR-1
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 좌석 구도
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: RESOLVED
+- **Question**: 난간·앞줄이 시야를 가릴 때 어떤 구도를 우선할까?
+- **Options**: 최소 높이 보정으로 가독성 확보 또는 눈높이 고정으로 현장감 우선
+- **Recommendation**: 실제 좌석 좌우·깊이를 유지하고 높이만 최소 보정
+- **Answer**: 좌석 위치를 유지하고 가려질 때만 눈높이를 살짝 올린다.
+- **Decision**: 좌우·깊이 좌표는 고정하고 앞줄이나 난간이 트랙을 가릴 때에만 필요한 만큼 높이를 보정한다.
+- **Spec Refs**: AC-2, FR-2
 
----
+## SC-03: 결과와 다음 경기
 
-## D001: arena-seat-view 결정 (2026-12-17)
+- **Status**: RESOLVED
+- **Question**: 내 시점에서 우승과 다음 라운드는 어떻게 볼까?
+- **Options**: 우승 연출 뒤 내 시점 복귀 또는 계속 좌석에 머물러 몰입 유지
+- **Recommendation**: 우승 연출 후 내 시점 복귀
+- **Answer**: 우승 클로즈업 후 다음 경기에서 내 시점으로 복귀한다.
+- **Decision**: 자동 우승 연출은 선택을 덮어쓰지 않는다. 사용자가 다른 시점을 직접 고르지 않았다면 다음 경기에서 자신의 현 좌석으로 복귀한다.
+- **Spec Refs**: AC-2, FR-2
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+## SC-04: 관중석과 내려다보는 시야
+
+- **Status**: RESOLVED
+- **Question**: 낮고 먼 관중석을 어떻게 개선할까?
+- **Options**: 기존 2열 유지 또는 한 열을 추가하고 전체를 높여 트랙 가까이 배치
+- **Recommendation**: 3열 69석, 1.8m 단차, 거리 10~15% 단축과 구도 조정
+- **Answer**: 사용자가 추천한 구성을 현재 피처에 추가해 구현하도록 요청했다.
+- **Decision**: 좌석 자체의 배치와 경기장 구조물을 함께 조정하고 실제 위치에서 바라본다. 시뮬레이션은 유지한다.
+- **Spec Refs**: AC-3, FR-3
+
+## SC-05: 정면 카메라
+
+- **Status**: RESOLVED
+- **Question**: 관중석 확장 뒤 기본 카메라 구도를 어떻게 조정할까?
+- **Options**: 높이만 올리는 A, 전광판과 균형을 맞추는 B, 트랙 중심 C
+- **Recommendation**: C는 기존 2열 벨트 면적의 약 92%를 회복한다.
+- **Answer**: 사용자가 실제 렌더 비교 후 C로 현재 피처에 구현을 요청했다.
+- **Decision**: 3열은 유지하고 카메라 높이, 거리, 투영 중심과 전광판을 C에 맞춘다. 만석 시 양쪽 최상단이 일부 잘릴 수 있다.
+- **Spec Refs**: AC-4, FR-4
+
+## D001: 광고 시간 전환과 좌석 시점의 기준 (2026-12-17)
+
+- **Context**: 잔여 시간만 저장하면 이전 30초 주문과 10초 주문의 구별이 불가능하다. 카메라의 자동 우승 전환은 사용자 시점 선택을 덮어쓴다.
+- **Constraints**: 기존 접수분도 10초이며 중단 시간과 결제 이력을 보존한다. 좌석은 본인에게 배정된 위치를 쓴다.
+- **Options**: 남은 시간을 단순 제한하거나, 저장 기준을 구분하고 현재 주문의 유효 경과를 한 번 환산한다. 화면 투영점 대신 고정 좌석 좌표를 사용할 수 있다.
+- **Decision**: 잠금과 전환 기준을 이용해 첫 처리에서만 기존 잔여를 환산한다. 사용자 시점 선호와 자동 연출을 분리하고 현재 좌석에서 카메라를 계산한다.
+- **Rationale**: 4초를 본 사용자의 남은 6초를 보존하고 재기동 시 중복 환산을 방지한다. 관중 움직임에 의한 흔들림과 잘못된 좌석 복귀를 막는다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: AC-1과 AC-2를 각 작업의 계약으로 둔다.
+  - **DONE 전 확정 시점**: 구형 잔여 경계값·원자 복구와 전 좌석 시야선·사용자 선택 보존 검증을 통과했다.
+  - **머지 후 확인**: 통합 검증에서 확인한다.
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 전광판 6e6c034, 좌석 구현 e92ef9a.
+  - **PR**: 로컬 병합 방식이다.
+  - **Test/Log**: [비교 보고서](artifacts/change-report.html)
+- **Consequences**: 혼합 쓰기 방지를 위한 배포 절차와 좌석 확인 전 안전한 대체 시점이 필요하다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a28335-0226-7a01-9e2f-3a9d3a80437b (Dalton the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: f773628a5c521a385990fce434bb9f03c3e2fcfd8fc7951968c2d041946f89ac
+- Reviewed Plan Hash: 9d30adad5759a35244f9455acec5d0cd7c6d22c25e4beedd1e84f17437e609f4
+- Evidence: 문서 해시 일치. plan.md 42·94·102·112행의 전환 실패 복구와 spec.md 58·68·72~73행의 최소 높이, 사용자 상태 및 공개 범위 불변을 독립적으로 검사한다.
+- Remediation: 검수 세 항목을 검증 실행에 추가했다. 최대 1회 검수라 변경된 계획을 재검수하지 않으며, 실제 실행은 각 작업에서 검증한다.
+
+### 01 · 전광판 검증
+
+- Trace / Evidence · Confucius the 2nd 01a28336-9677-77e3-ac1f-242163c87a81. 0026 duration_ms로 현 주문 경과분을 첫 잠금 안에서 한 번 환산. 기존 잔여 26/20/6초 → 6/0/0초와 실패 주입 롤백 및 재시도 2회 칭호 단일 지급 확인. 전광판 단위·API 40, 폐기 DB 29, 런타임 DB 5, 경기 446, typecheck·변경 ESLint 통과. 별도 브라우저에서 [광고 신청](artifacts/marquee.png)과 연속 3건·재접속 음원·기본 문구 확인. 운영 전환은 동시 쓰기 금지, 과거 0025 전용 초기화 도구는 사용하지 않는다.
+
+### 02 · 내 시점 검증
+
+- Trace / Evidence · Hubble the 2nd 01a2833f-f5f1-7e40-80c9-a34e4a4a26aa. [실제 경기 화면](artifacts/change-report.html#actual)에서 1440px·360px 앞뒤 열과 좌우·중앙 확인. 46개 좌석의 기준 시야선과 가림 시 최소 높이 +1cm, 재배정 및 수동 선택을 포함한 집중 검사 30건 통과. 48명 초과 수용 상황에서 자기 자리 유지, 재연결·우승 후 복귀와 수동 변경, 두 창 SSE·세션·베팅 불변 확인. 응원·야유, 강제 키 회수와 난투 추가 검사는 이벤트 대역 사용. 주 에이전트가 3498 격리 웹에서 관중 11명과 내 시점 선택 확인. 실제 결제·외부 API 없이 전체 539건 통과.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex subagent 01a28350-d37c-7831-98dc-c3a525ba61d2 (Popper the 2nd, model inherit, reasoning high, onUnavailable inherit)
+- Base: f092f90ade0c06251dd05b0805b1627783422f61
+- Pre-PR Reviewed Head: e92ef9a71d08db8b20c30f7add9471fc571597b8
+- Pre-PR Reviewed Tree: 824f00f4bf5304de4d9ad2086c4050b8c42fc2b2
+- Evidence: 57건 집중 검사, 328px 중앙석 좌표 검산. scene.ts:350과 cheer-board.ts:76에서 가장자리 응원과 벨트가 겹친다. scene.ts:267과 arena-stage.tsx:241의 취소 시 간판이 보이지 않는다. retention-reset.test.ts:152와 reset-test.ts:89의 0025 전용 복구 검증은 최신 DB와 분리해야 한다.
+- Remediation: 328px 내 시점에서 트랙과 레이서의 화면 범위를 피해 가장자리 말풍선을 배치한다. 경기 취소 때도 내 좌석을 유지하고 간판을 표시한다. 0025 전용 초기화 검사는 당시 마이그레이션 목록을 임시 폴더에 격리하고 복구 후 최신 버전으로 갱신한다.
+- Verification: lint·typecheck·오프라인 build 및 전체 540건 통과, 격리 DB 초기화·재배포 검사 1건 별도 통과. 브라우저에서 취소 이벤트를 주입해 [간판과 좌석 유지](artifacts/cancel.png)를 확인했다.
+- Residual risk: 알려진 미해결 지적은 없다. 허용된 검수 1회 이후 코드와 테스트가 변경되어 수정본은 추가 독립 검수를 받지 않았다. 실제 배포는 미실시했으며 0026 적용 시 이전 버전과 새 버전이 동시에 주문을 쓰지 않도록 전환한다.
+
+### 관중석 확장 검증
+
+- Context/Constraints · 2열의 좌우 첫 줄 기준 눈높이 0.15m, 중앙 1.49m. 기존 전광판 중심 높이는 5.65m여서 세 번째 줄이 가릴 수 있다. 기존 [정면 화면](artifacts/old-front.png)은 변경 전 1440×960 창의 942×475 캔버스에서 촬영했다.
+- Trace · 카메라만 들어 올리면 아바타 위치와 차이가 나므로 계단식 관중석, 눈높이, 시야선과 공용 정면 카메라를 함께 확인한다. 각도는 실제 수평 거리와 눈높이로 계산하고 양 끝 좌석도 포함한다.
+- Decision · 중앙 7.9m, 측면 6.35m로 구역별 첫 줄을 11.7%, 10.6% 가깝게 배치했다. 중앙 첫 줄 3.5m, 측면 3m, 단차 1.8m다. 가운데 축 기준 중앙 1열은 약 24°, 3열은 약 33°다. 앞 두 열을 가림 검사에 포함하고 같은 구역의 앞열 관중은 내 시점에서 반투명하게 보인다. 정면은 트랙이 화면에서 차지하는 비율이 줄어드는 대신 롤러와 간판을 함께 담는다.
+- Evidence · Anscombe the 2nd 01a28374-c902-76f0-90f8-e04b0c5bce37. [정면 비교와 내 시점](artifacts/change-report.html#three)에서 1440·360px, 69·71명, 세 구역, 응원, 광고(검토 대역) 및 25→26라운드 오른쪽 3열 6번 복귀 확인. 격리 관리자 API 8건 통과. 주 에이전트가 최종 변경분으로 lint, typecheck, 오프라인 build, 540건을 재검사해 통과했다. 시뮬레이션 변경 없음.
+
+### 정면 C안 검증
+
+- Context/Constraints · 기본 트랙에 같은 레이서 8명을 배치하고 36명과 만석에서 투영을 비교한다. [고정 장면 기준](artifacts/change-report.html#lens)은 이름표와 HUD를 제외했으므로 실제 경기 화면도 별도로 확인한다.
+- Trace · 높이만 조정하면 앞쪽 폭이 오히려 줄었다. 사용자가 고른 C의 비대칭 투영으로 화면을 채우고, 임시 렌더러의 카메라·전광판 대체 코드를 제거한 뒤 제품 코드와 비교한다.
+- Decision · 정면 카메라와 홈에 C의 투영을 적용했다. 전광판 외곽을 두 모서리에서 계산하고 지지대, 점프 상한과 내 자리 표식 및 호버를 맞췄다. 양쪽 가장자리 최상단 일부 잘림은 선택한 구도에 따른다.
+- Evidence · Dewey the 2nd 01a28394-d801-78a2-87a0-176ae8e8e820. 집중 검사 238건, 투영 검사 5,760건과 [실제 경기 및 모바일](artifacts/change-report.html#camera-c)에서 낙하·복귀·시점 전환·홈 확인. 만석·광고는 브라우저 대역이다. 주 에이전트가 36·69명 고정 렌더를 비교한 결과 벨트 폭×길이는 각각 942×475에서 327×179, 328×332에서 216×108px로 일치했다. 이미지 차이는 전광판 주변 상단에 한정됐다. 최종 lint·typecheck·오프라인 build와 회귀 540건 통과. 운영 배포 및 별도 추가 독립 검수는 수행하지 않았다.
+<!-- lee-spec-kit:workflow-sync sha256:78060150fea75cd30680656a5a01ce5a6b29e8e380db6a591205c4bbefda2806 -->

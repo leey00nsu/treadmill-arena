@@ -522,13 +522,13 @@ test("배포 제어는 두 프로세스와 볼륨 확인 후 한 번만 재개�
   await beat();
   const start = await board();
   assert.deepEqual(start.queue, ["1:ACTIVE", "2:WAITING", "3:WAITING"]);
-  assert.equal(start.ms, 30_000);
+  assert.equal(start.ms, 10_000);
   await oracle.query("select pg_sleep(0.04)");
   await pulseRuntime(db, web, "stop");
   await check("web_unavailable");
   const stopped = await board();
-  assert.equal(stopped.ms, 30_000 - (+stopped.at - +start.at));
-  assert.ok(stopped.ms < 30_000);
+  assert.equal(stopped.ms, 10_000 - (+stopped.at - +start.at));
+  assert.ok(stopped.ms < 10_000);
   assert.deepEqual(stopped.workers, {});
   await beat();
   await oracle.query("select pg_sleep(0.04)");

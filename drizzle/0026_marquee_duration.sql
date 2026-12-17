@@ -1,0 +1,2 @@
+ALTER TABLE "marquee_state" ADD COLUMN "duration_ms" integer DEFAULT 30000 NOT NULL;--> statement-breakpoint
+ALTER TABLE "marquee_state" ADD CONSTRAINT "marquee_duration_check" CHECK ("marquee_state"."duration_ms" in (10000, 30000));

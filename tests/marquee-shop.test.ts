@@ -11,7 +11,7 @@ const display = { nickname: "귤", title: "방송국 사장", message: "  수박
 const marquee: PublicMarquee = {
   revision: 7, serverTimeMs: 1000, paused: false, waiting: 3,
   active: { ...display, remainingMs: 10_000, endsAtMs: 11_000 },
-  next: { position: 4, waitMs: 100_000, startsAtMs: 101_000 },
+  next: { position: 4, waitMs: 40_000, startsAtMs: 41_000 },
 };
 const order: MarqueeReceipt = {
   ...display, requestId: "00000000-0000-4000-8000-000000000001", id: "00000000-0000-4000-8000-000000000002",
@@ -52,17 +52,17 @@ test("게스트·내 주문은 조회만 하고, 같은 문구의 별도 결제�
   assert.equal(first.expectedPrice, 30);
 });
 
-test("100초→70초 갱신, 중단, 경계와 완료를 표시하고 오래된 대기열을 폐기한다", () => {
+test("40초→30초 갱신, 중단, 경계와 완료를 표시하고 오래된 대기열을 폐기한다", () => {
   assert.equal(estimateText({ waitMs: 0, position: null, startsAtMs: 1000 }, 1000), "즉시 시작");
-  assert.equal(orderText(order, marquee, 1000), "대기 4번째 · 약 1분 40초 후");
-  const queue = { position: 3, waitMs: 70_000, startsAtMs: 71_000 };
-  assert.equal(orderText({ ...order, queue }, marquee, 1000), "대기 3번째 · 약 1분 10초 후");
-  assert.equal(estimateText(queue, 71_000), "순번 확인 중…");
+  assert.equal(orderText(order, marquee, 1000), "대기 4번째 · 약 40초 후");
+  const queue = { position: 3, waitMs: 30_000, startsAtMs: 31_000 };
+  assert.equal(orderText({ ...order, queue }, marquee, 1000), "대기 3번째 · 약 30초 후");
+  assert.equal(estimateText(queue, 31_000), "순번 확인 중…");
   assert.equal(estimateText({ ...queue, startsAtMs: null }, 1000), "대기 3번째 · 송출 일시 중단");
-  const active = { ...order, status: "ACTIVE", remainingMs: 18_000, queue: null } as const;
-  assert.equal(orderText(active, { ...marquee, paused: true }, 51_000), "송출 일시 중단 · 18초 남음");
-  assert.equal(orderText(active, marquee, 18_999), "송출 중 · 1초 남음");
-  assert.equal(orderText(active, marquee, 19_000), "종료 확인 중…");
+  const active = { ...order, status: "ACTIVE", remainingMs: 6000, queue: null } as const;
+  assert.equal(orderText(active, { ...marquee, paused: true }, 51_000), "송출 일시 중단 · 6초 남음");
+  assert.equal(orderText(active, marquee, 6999), "송출 중 · 1초 남음");
+  assert.equal(orderText(active, marquee, 7000), "종료 확인 중…");
   assert.equal(orderText({ ...order, status: "COMPLETED" }, marquee, 21_000), "송출 완료");
   assert.equal(newerMarquee(marquee, { ...marquee, revision: 6, serverTimeMs: 1001 }), false);
   assert.equal(newerMarquee(marquee, { ...marquee, serverTimeMs: 999 }), false);

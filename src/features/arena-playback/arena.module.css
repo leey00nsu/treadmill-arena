@@ -118,6 +118,10 @@
   position: absolute;
   inset: 0;
 }
+.viewport [data-arena-banner="knockout"] {
+  position: relative;
+  top: var(--arena-sign-bottom, 0px);
+}
 .screen { position: relative; }
 .screen canvas[aria-hidden] { position: absolute; inset: 0; pointer-events: none; }
 .screen, .screen canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
@@ -161,6 +165,16 @@
   padding: 20px;
 }
 .notice:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: -4px; }
+.seatSign {
+  position: absolute;
+  inset: 6px 6px auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.seatSign .standbyMarquee { min-height: 0; padding: 5px 8px; gap: 2px; }
+.seatSign .standbyMarquee :is(b, strong) { font-size: clamp(12px, 2vw, 20px); }
+
 .notice .standbyMarquee { min-height: 0; padding: 6px; font-size: 14px; }
 .notice .standbyMarquee b { font-size: clamp(15px, 3vw, 24px); }
 .message, .pending {
@@ -222,7 +236,7 @@
 .standbyMarquee b:only-child { white-space: nowrap; font-size: clamp(16px, 5vw, 38px); }
 .cameras { min-height: 54px; justify-content: center; padding: 2px 4px; }
 .cameras > span { margin-right: 10px; }
-.cameras button { min-width: clamp(64px, 8vw, 112px); font-size: 17px; }
+.cameras button { min-width: clamp(64px, 7vw, 104px); font-size: 17px; }
 .cameras .target { min-width: 0; width: 155px; justify-content: space-between; }
 .roster [role="tabpanel"]:focus-visible {
   outline: 3px solid var(--pixel-focus);
@@ -370,10 +384,13 @@
   .board .hud { min-height: 90px; }
   .metrics { width: 100%; }
 }
-@media (max-width: 920px) {
+@media (max-width: 1100px) {
   .cameras > span { display: none; }
   .cameras button { min-width: 0; flex: 1; font-size: 15px; }
   .cameras .target { flex: 1.8; width: auto; }
+  .cameras .seatView { flex: 1.35; white-space: nowrap; }
+}
+@media (max-width: 920px) {
   .board .hud { padding-inline: 8px; font-size: 14px; }
 }
 @media (max-width: 760px), (max-height: 510px) {
@@ -427,7 +444,8 @@
   .match { gap: 6px; }
   .cameras { min-height: 50px; gap: 4px; padding: 0; }
   .cameras button { padding-inline: 3px; font-size: 14px; }
-  .cameras .target { gap: 3px; }
+  .cameras .target { gap: 3px; flex: 2.25; }
+  .cameras .seatView { min-width: 58px; }
   .ticker { min-height: 32px; font-size: 13px; padding: 2px 6px; }
   .feed strong { font-size: 15px; }
   .cards {

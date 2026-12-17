@@ -20,11 +20,28 @@ for (const preset of ["STANDARD", "BRAWL", "STEEP_INCLINE"] as const) {
     const track = getTrackSettings(preset);
     const cameras = createCameras(track);
     const angle = track.startInclineDegrees * Math.PI / 180;
-    for (const aspect of [938 / 549, 310 / 354, 740 / 240, 0.65]) {
-      cameras.resize(aspect);
+    for (const [w, h, expectedWidth, expectedLength] of [
+      [942, 475, 327, 179], [328, 332, 216, 108], [938, 549], [310, 354], [740, 240], [260, 400],
+    ]) {
+      cameras.resize(w / h, h);
       const { top } = cameras;
       assert.ok(top.getWorldDirection(new Vector3()).distanceTo(new Vector3(0, -1, 0)) < 1e-10);
       const front = cameras.overview([], 10);
+      if (preset === "STANDARD" && expectedWidth) {
+        const near = new Vector3(2.5, -4.5 * Math.sin(angle), -4.5 * Math.cos(angle));
+        const left = inFrame(front, near);
+        const right = inFrame(front, near.clone().setX(-2.5));
+        const far = inFrame(front, near.clone().negate());
+        const width = Math.round((right.x - left.x) * w / 2);
+        const length = Math.round((far.y - left.y) * h / 2);
+        assert.ok(Math.abs(width - expectedWidth) <= 2 && Math.abs(length - expectedLength) <= 2,
+          `${w}×${h} belt: ${width}×${length}`);
+        assert.ok(left.unproject(front).distanceTo(near) < 1e-8);
+      }
+      for (const x of [-track.widthMeters / 2 - 0.35, track.widthMeters / 2 + 0.35]) {
+        const roller = inFrame(front, new Vector3(x, -4.5 * Math.sin(angle) - 0.9, -4.5 * Math.cos(angle) - 0.22));
+        assert.ok((1 + roller.y) * h / 2 > 2);
+      }
       for (const x of [-track.widthMeters / 2, track.widthMeters / 2]) {
         for (const z of [-4.5, 4.5]) {
           const corner = new Vector3(x, z * Math.sin(angle), z * Math.cos(angle));
@@ -154,13 +171,26 @@ test("관중 머리는 CSS 좌표로 투영하고 시야 뒤의 좌우와 가려
   assert.equal(projectSeat(camera, new Vector3(2, 0, -10), 0, 800, 400, [], true).x, 800);
 });
 
-test("실제 46석은 정면 2열 중앙부터 양쪽 2열로 이어지고 탑뷰의 내 자리 방향이 유지된다", () => {
-  assert.equal(seats.length, 46);
-  assert.deepEqual([0, 1, 2, 11, 22, 23, 44, 45].map(i => seats[i].section),
+test("실제 69석은 정면 3열 중앙부터 양쪽 3열로 이어지고 탑뷰의 내 자리 방향이 유지된다", () => {
+  assert.equal(seats.length, 69);
+  assert.deepEqual([0, 1, 11, 22, 33, 34, 67, 68].map(i => seats[i].section),
     ["front", "front", "front", "front", "left", "right", "left", "right"]);
-  assert.equal(new Set(seats.map(s => [s.x, s.y, s.z].join())).size, 46);
+  assert.equal(new Set(seats.map(s => [s.x, s.y, s.z].join())).size, 69);
+  for (const section of ["front", "left", "right"]) {
+    for (const row of [0, 1, 2]) {
+      const bank = seats.filter(s => s.section === section && s.row === row);
+      assert.equal(bank.length, section === "front" ? 11 : 6);
+      for (const seat of bank) {
+        assert.ok(Math.abs(seat.y + seat.size / 2 - (section === "front" ? 3.5 : 3) - row * 1.8) < 1e-8);
+        if (!row) {
+          const ratio = section === "front" ? seat.z / 8.95 : Math.abs(seat.x) / 7.1;
+          assert.ok(ratio >= 0.85 && ratio <= 0.9);
+        }
+      }
+    }
+  }
   const cameras = createCameras(getTrackSettings("STANDARD"));
-  for (const [w, h] of [[942, 415], [358, 338], [288, 304]]) {
+  for (const [w, h] of [[942, 475], [942, 415], [358, 338], [328, 332], [288, 304]]) {
     cameras.resize(w / h);
     const project = (i: number, camera: Camera) => {
       const s = seats[i];
@@ -171,11 +201,16 @@ test("실제 46석은 정면 2열 중앙부터 양쪽 2열로 이어지고 탑�
     assert.equal(first.edge, null);
     assert.ok(Math.abs(first.x - w / 2) < 1e-7 && first.size >= 18);
     assert.ok(project(1, front).x < first.x && project(2, front).x > first.x);
-    assert.ok(project(11, front).y < first.y);
-    assert.ok(project(22, front).x < first.x && project(23, front).x > first.x);
+    assert.ok(project(22, front).y < project(11, front).y && project(11, front).y < first.y);
+    for (const [outer, inner] of [[33, 9], [34, 10]]) {
+      const side = project(outer, front), middle = project(inner, front);
+      assert.equal(side.edge, null);
+      assert.equal(middle.edge, null);
+      assert.ok(Math.abs(side.x - middle.x) > (side.size + middle.size) / 2);
+    }
     assert.equal(project(0, cameras.top).edge, "outside");
     assert.equal(project(0, cameras.top).y, 0);
-    assert.ok(project(44, cameras.top).x < w / 2 && project(45, cameras.top).x > w / 2);
+    assert.ok(project(67, cameras.top).x < w / 2 && project(68, cameras.top).x > w / 2);
   }
 });
 
@@ -197,8 +232,9 @@ test("정면·탑뷰·추적의 좌석 중심과 머리, 말풍선 꼬리는 같
   for (const [w, h] of [[942, 445], [358, 338], [288, 304]]) {
     cameras.resize(w / h, h);
     for (const camera of [cameras.overview([], 0), cameras.top, cameras.follow(new Vector3(0, 0.5, 1))]) {
-      // Put a 1.28m billboard on the optical axis, six metres from each camera.
-      const center = new Vector3(0, 0, -6).applyMatrix4(camera.matrixWorld);
+      // Put the billboard at screen centre, six metres deep even for a shifted lens.
+      const depth = new Vector3(0, 0, -6).applyMatrix4(camera.projectionMatrix).z;
+      const center = new Vector3(0, 0, depth).unproject(camera);
       const seat = { ...seats[0], x: center.x, y: center.y - 0.64, z: center.z };
       const project = (pose: typeof rest) => projectSeat(camera, spectatorCenter(camera, h, seat, pose), 1.28, w, h);
       const base = project(rest);
@@ -239,12 +275,12 @@ test("우승 클로즈업은 레이서를 중앙에 두고 모바일에서도 �
   }
 });
 
-test("288×227 탑뷰의 23·31번 좌석은 점프 도중에도 말풍선이 벨트와 발신자를 피한다", () => {
+test("288×227 탑뷰의 34·42번 좌석은 점프 도중에도 말풍선이 벨트와 발신자를 피한다", () => {
   const track = getTrackSettings("STANDARD");
   const cameras = createCameras(track);
   cameras.resize(288 / 227, 227);
   const half = 288 * track.widthMeters / (4 * cameras.top.right);
-  for (const index of [22, 30]) {
+  for (const index of [33, 41]) {
     const seat = seats[index];
     const center = new Vector3(seat.x, seat.y + seat.size / 2, seat.z);
     const rest = projectSeat(cameras.top, center, seat.size, 288, 227);
@@ -262,5 +298,107 @@ test("288×227 탑뷰의 23·31번 좌석은 점프 도중에도 말풍선이 �
       if (last) assert.ok(Math.abs(box.top - last) < 12);
       last = box.top;
     }
+  }
+});
+
+test("내 시점은 모든 좌석의 눈과 트랙 중심을 잇고 난간·앞줄을 넘는 만큼만 올린다", () => {
+  assert.equal(seats.length, 69);
+  const occupied = seats.map((_, i) => ({ key: String(i), order: i + 1, avatar: "default", title: null }));
+  for (const preset of ["STANDARD", "BRAWL", "STEEP_INCLINE"] as const) {
+    const track = getTrackSettings(preset);
+    const cameras = createCameras(track);
+    const angle = track.startInclineDegrees * Math.PI / 180;
+    const half = track.widthMeters / 2;
+    let raised = 0;
+    for (const place of seats) {
+      const distance = Math.hypot(place.x, place.z);
+      const eye = place.y + place.size / 2;
+      // Independently intersect the ray with the inclined rail and lamp
+      // tops in deck coordinates. Heights and offsets are in metres.
+      const obstacles: { at: number; top: number; radius: number }[] = [];
+      for (const [x, y] of [[half, 0.14], [half + 0.04, 0.153]]) {
+        if (Math.abs(place.x) <= x) continue;
+        const at = x * distance / Math.abs(place.x);
+        const z = (place.z * at / distance + y * Math.sin(angle)) / Math.cos(angle);
+        if (Math.abs(z) <= 4.5) obstacles.push({ at, top: z * Math.sin(angle) + y * Math.cos(angle), radius: 0 });
+      }
+      if (place.row) {
+        const direction = new Vector3(place.x, 0, place.z).normalize();
+        for (const other of seats) {
+          if (other.row >= place.row || other.section !== place.section) continue;
+          const point = new Vector3(other.x, 0, other.z);
+          const at = direction.dot(point);
+          if (point.distanceTo(direction.clone().multiplyScalar(at)) <= other.size / 2) {
+            obstacles.push({ at, top: other.y + other.size / 2, radius: other.size / 2 });
+          }
+        }
+      }
+      // Signed perpendicular gap from each camera-facing sprite centre to the sightline.
+      const clear = (height: number) => obstacles.every(({ at, top, radius }) =>
+        (height * at - top * distance) / Math.hypot(height, distance) > radius + 1e-10);
+      if (!clear(eye)) raised++;
+      for (const aspect of [942 / 475, 328 / 328, 288 / 390, 740 / 240]) {
+        cameras.resize(aspect);
+        const camera = cameras.seat(place, occupied);
+        assert.equal(camera.position.x, place.x);
+        assert.equal(camera.position.z, place.z);
+        if (clear(eye)) assert.equal(camera.position.y, eye);
+        else {
+          assert.ok(clear(camera.position.y));
+          assert.ok(!clear(camera.position.y - 0.01));
+        }
+        const center = inFrame(camera, new Vector3());
+        assert.ok(Math.hypot(center.x, center.y) < 1e-8);
+        for (const other of seats) {
+          if (other.section !== place.section || other.row >= place.row) continue;
+          for (const [lean, lift] of [[-0.15, 0], [0.15, 0], [0, 0.62]]) {
+            const point = spectatorCenter(camera, 328, other, { lean, lift, pixels: 0, burst: 0 }, new Vector3(), true);
+            point.applyMatrix4(camera.matrixWorldInverse);
+            assert.ok(Math.abs(point.x) > other.size / 2 || point.y + other.size / 2 < 0);
+          }
+        }
+        for (const x of [-half, half]) for (const z of [-4.5, 4.5]) {
+          for (const height of [0, 1.1]) inFrame(camera, new Vector3(x, z * Math.sin(angle) + height, z * Math.cos(angle)));
+        }
+      }
+    }
+    assert.ok(raised > 0 && raised < seats.length);
+  }
+});
+
+test("앞줄이 비면 보정을 풀고 관중 점프가 시야선을 가리거나 눈높이를 바꾸지 않는다", () => {
+  const cameras = createCameras(getTrackSettings("STANDARD"));
+  cameras.resize(1);
+  // Force an obstruction by each earlier row separately and both together.
+  const back = { ...seats[22], y: 4.6 };
+  const member = { key: "one", order: 1, avatar: "default", title: null };
+  for (const indices of [[0], [11], [0, 11]]) {
+    const occupied = seats.map((_, i) => indices.includes(i) ? { ...member, key: String(i) } : null);
+    const camera = cameras.seat(back, occupied);
+    const height = camera.position.y;
+    const gap = (eye: number) => Math.min(...indices.map(i => {
+      const front = seats[i];
+      return (eye * front.z - back.z * (front.y + front.size / 2)) / Math.hypot(back.z, eye) - front.size / 2;
+    }));
+    assert.ok(gap(height) > 0 && Math.abs(gap(height - 0.01)) < 1e-8);
+    for (const i of indices) {
+      const center = spectatorCenter(camera, 328, seats[i], { lift: 0.62, lean: 0, pixels: 0, burst: 2 }, new Vector3(), true);
+      assert.ok(center.applyMatrix4(camera.matrixWorldInverse).y + seats[i].size / 2 < 0);
+    }
+    assert.equal(camera.position.y, height);
+  }
+  assert.equal(cameras.seat(back, []).position.y, back.y + back.size / 2);
+});
+
+test("내 시점에서 옆 관중의 방향 말풍선은 벨트와 레이서 위아래로 피한다", () => {
+  const cameras = createCameras(getTrackSettings("STANDARD"));
+  cameras.resize(1, 328);
+  cameras.seat(seats[5], []);
+  const box = cameras.seatBounds;
+  for (const x of [0, 328]) {
+    const point = { x, y: 164, angle: 0, size: 0, edge: "outside" as const };
+    const { top } = bubblePosition(point, 328, 328, 120, 31, undefined, undefined, "seat", box);
+    assert.ok(top + 31 <= box.top * 328 || top >= box.bottom * 328);
+    assert.ok(top >= 0 && top + 31 <= 328);
   }
 });

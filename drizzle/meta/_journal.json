@@ -183,6 +183,13 @@
       "when": 1797389570853,
       "tag": "0025_race_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797497836290,
+      "tag": "0026_marquee_duration",
+      "breakpoints": true
     }
   ]
 }

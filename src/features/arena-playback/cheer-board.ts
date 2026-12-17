@@ -1,6 +1,7 @@
 import { isPublicNickname } from "../../entities/player-profile/policy";
 import { CHEER_LIFETIME_MS, isPhrase, reactionKind, type CheerEvent } from "../../shared/cheers";
 import type { AudienceState } from "./audience";
+import type { Rect } from "./labels";
 import type { ArenaView } from "./camera";
 import type { SeatProjection } from "./spectators";
 import { raceDelay, serverTimeAt, type ArenaSync } from "./sync";
@@ -14,7 +15,7 @@ type Bubble = Omit<CheerEvent, "nickname"> & { nickname?: string; started: numbe
 // The projection is already on the boundary for hidden seats and the waiting area.
 export function bubblePosition(point: SeatProjection, width: number, height: number, w: number, h: number,
   beltHalfWidth?: number, self?: { x: number; y: number; size: number },
-  mode: ArenaView["mode"] = beltHalfWidth === undefined ? "front" : "top") {
+  mode: ArenaView["mode"] = beltHalfWidth === undefined ? "front" : "top", seatBounds?: Rect) {
   // A visible seat keeps its bubble in the side aisle, even at the apex of a jump.
   const aisle = !point.edge && beltHalfWidth !== undefined ? Math.floor(width / 2 - beltHalfWidth - 12) : 0;
   const side = aisle >= 72 && Math.abs(point.x - width / 2) > (beltHalfWidth ?? 0);
@@ -78,6 +79,14 @@ export function bubblePosition(point: SeatProjection, width: number, height: num
   // In overhead view a lateral indicator can be wider than the side aisle.
   const overTrack = !side && beltHalfWidth !== undefined &&
     left < width / 2 + beltHalfWidth + 5 && left + boxWidth > width / 2 - beltHalfWidth - 5;
+  if (point.edge && seatBounds && left < width * seatBounds.right + 5 &&
+    left + boxWidth > width * seatBounds.left - 5 && top < height * seatBounds.bottom + 5 &&
+    top + h > height * seatBounds.top - 5) {
+    const above = height * seatBounds.top, under = height * (1 - seatBounds.bottom);
+    const preferTop = point.y <= height / 2;
+    const useTop = Math.min(above, under) >= h + 11 ? preferTop : above >= under;
+    top = useTop ? 6 : height - h - 6;
+  }
   if (frontBoundary) top = 6;
   if (overTrack) {
     const upper = point.edge ? point.y <= height / 2 : anchor >= h + 16;

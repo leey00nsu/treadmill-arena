@@ -28,7 +28,7 @@ async function startNext(tx: WalletTransaction, at: number) {
   return started;
 }
 
-async function advance(tx: WalletTransaction, board: Board, elapsed: number) {
+async function advance(tx: WalletTransaction, board: Board, elapsed: number, durationMs: number) {
   if (!board.active && !board.paused) {
     board.active = await startNext(tx, board.now);
     if (board.active) {
@@ -37,17 +37,23 @@ async function advance(tx: WalletTransaction, board: Board, elapsed: number) {
     }
     return;
   }
-  // Carry the overshoot through every completed slot in sequence order.
-  if (board.remainingMs !== null) board.remainingMs -= elapsed;
+  if (board.remainingMs === null) return;
+  board.remainingMs -= elapsed;
+  if (durationMs !== MARQUEE_DURATION_MS) {
+    // Only the legacy active order spent this time. Its successor starts at
+    // the cutover, even if the old order had already played more than 10s.
+    board.remainingMs = Math.max(0, board.remainingMs - (durationMs - MARQUEE_DURATION_MS));
+  }
+  // Ordinary clock jumps carry overshoot through every completed slot.
   while (board.active && board.remainingMs !== null && board.remainingMs <= 0) {
-    const boundary = board.now + board.remainingMs;
+    const boundary: number = board.now + board.remainingMs;
     const completedAt = new Date(boundary);
     const { userId, id } = board.active;
     const saved = await tx.update(orders).set({ status: "COMPLETED", completedAt }).where(eq(orders.id, id));
     if (saved.rowCount !== 1 || !await recordAchievementActivity(tx, userId, id, { type: "marquee" }, completedAt)) {
       throw new Error("Incomplete marquee completion");
     }
-    board.active = await startNext(tx, boundary);
+    board.active = board.paused && board.remainingMs === 0 ? null : await startNext(tx, boundary);
     board.remainingMs = board.active ? MARQUEE_DURATION_MS + board.remainingMs : null;
     board.revision++;
   }
@@ -77,16 +83,18 @@ export function withMarquee<T>(
     const { gameMs, realMs, clock } = fixed
       ? { gameMs: +fixed, realMs: +fixed, clock: undefined } : await readGameClock(tx, { includeClock: true });
     const { now, workers, elapsed, paused, changed } = sampleClock(saved, new Date(gameMs), options.pulse, realMs);
+    const converting = saved.durationMs !== MARQUEE_DURATION_MS;
     const board: Board = {
-      now, realMs, clock, paused, active: active ?? null, remainingMs: saved.remainingMs, revision: saved.revision + Number(changed),
+      now, realMs, clock, paused, active: active ?? null, remainingMs: saved.remainingMs,
+      revision: saved.revision + Number(changed || converting),
     };
-    await advance(tx, board, elapsed);
+    await advance(tx, board, elapsed, saved.durationMs);
     const result = await work(tx, board);
     // A new active interval is a durable boundary, including a transition
     // confirmed by a web transaction before the next worker tick.
-    const checkpoint = options.pulse || board.active?.id !== active?.id;
+    const checkpoint = converting || options.pulse || board.active?.id !== active?.id;
     const updated = await tx.update(state).set({
-      workers, observedAt: new Date(now), revision: board.revision,
+      durationMs: MARQUEE_DURATION_MS, workers, observedAt: new Date(now), revision: board.revision,
       checkpointAt: checkpoint ? new Date(now) : saved.checkpointAt,
       remainingMs: checkpoint ? board.remainingMs : saved.remainingMs,
     }).where(eq(state.id, 1));

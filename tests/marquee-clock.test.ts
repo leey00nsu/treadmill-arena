@@ -4,16 +4,16 @@ import { estimate, sampleClock } from "../src/entities/marquee/clock";
 
 const saved = { workers: { first: 12_000 }, observedAt: new Date(12_000), checkpointAt: new Date(12_000) };
 
-test("the last worker checkpoint tolerates exactly 3s, longer gaps preserve all 18s", () => {
-  for (const [delay, left] of [[2999, 15_001], [3000, 15_000], [3001, 18_000], [600_000, 18_000]]) {
+test("the last worker checkpoint tolerates exactly 3s, longer gaps preserve all 6s", () => {
+  for (const [delay, left] of [[2999, 3001], [3000, 3000], [3001, 6000], [600_000, 6000]]) {
     const now = new Date(12_000 + delay);
     const read = sampleClock(saved, now);
     assert.equal(read.paused, delay > 3000);
-    assert.equal(18_000 - read.elapsed, left);
+    assert.equal(6000 - read.elapsed, left);
     const restart = sampleClock(saved, now, { workerId: "second" });
     assert.equal(restart.paused, false);
     assert.equal(restart.changed, delay > 3000);
-    assert.equal(18_000 - restart.elapsed, left);
+    assert.equal(6000 - restart.elapsed, left);
   }
 });
 
@@ -44,7 +44,7 @@ test("shutdown checkpoints the final fraction and pauses only when the last work
 
 test("queue estimates exclude the active order and suppress wall time when paused", () => {
   assert.deepEqual(estimate(20_000, false, null, 0), { position: null, waitMs: 0, startsAtMs: 20_000 });
-  assert.deepEqual(estimate(20_000, false, 10_000, 3), { position: 4, waitMs: 100_000, startsAtMs: 120_000 });
-  assert.deepEqual(estimate(20_000, false, 10_000, 2), { position: 3, waitMs: 70_000, startsAtMs: 90_000 });
-  assert.deepEqual(estimate(20_000, true, 10_000, 2), { position: 3, waitMs: 70_000, startsAtMs: null });
+  assert.deepEqual(estimate(20_000, false, 10_000, 3), { position: 4, waitMs: 40_000, startsAtMs: 60_000 });
+  assert.deepEqual(estimate(20_000, false, 10_000, 2), { position: 3, waitMs: 30_000, startsAtMs: 50_000 });
+  assert.deepEqual(estimate(20_000, true, 10_000, 2), { position: 3, waitMs: 30_000, startsAtMs: null });
 });

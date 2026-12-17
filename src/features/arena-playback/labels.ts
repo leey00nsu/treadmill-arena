@@ -137,5 +137,11 @@ export function nameplates(root: HTMLElement) {
       container.style.visibility = "hidden";
     });
   }
-  return { draw, banner: () => bannerBox(root.parentElement), dispose: () => observer.disconnect() };
+  function banner(marquee?: Rect) {
+    // Move the knockout cue below the sign before measuring its occupied area.
+    const screen = root.parentElement;
+    screen?.style.setProperty("--arena-sign-bottom", Math.ceil(marquee?.bottom ?? 0) + "px");
+    return bannerBox(screen);
+  }
+  return { draw, banner, dispose: () => observer.disconnect() };
 }

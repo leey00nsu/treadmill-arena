@@ -15,7 +15,7 @@ import { DEFAULT_MARQUEE, type MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
 import { ArenaPanels, Feed, PendingRoster, Roster, WaitingRoster, useArenaTabs } from "./roster";
 import type { ArenaRace, RenderedFrame } from "./scene";
-import type { SeatedAudience } from "./seating";
+import { roundView, type SeatedAudience } from "./seating";
 import type { PoolStore } from "./pool";
 import type { ArenaPlayback } from "./playback";
 import { WalletDialog } from "../point-wallet/wallet-dialog";
@@ -72,7 +72,7 @@ function Broadcast({ cache, connection, audience, race, selection, sync, pool, m
   const [round, setRound] = useState(race?.raceId);
   if (round !== race?.raceId) {
     setRound(race?.raceId);
-    choose({ mode: "front" });
+    choose(roundView(view));
     setHidden(0);
     setOut([]);
     setOvertime(false);

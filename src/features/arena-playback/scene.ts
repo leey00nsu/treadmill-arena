@@ -17,8 +17,8 @@ import type { RacerCacheRef } from "./use-racer-cache";
 import { createRenderer, type landingBounds } from "./renderer";
 import type { SeatedAudience } from "./seating";
 import { createSpectators, type SeatProjection } from "./spectators";
-import { labelBox } from "./labels";
-import { createStadium } from "./stadium";
+import { labelBox, type Rect } from "./labels";
+import { createStadium, signBounds } from "./stadium";
 
 export type ArenaRace = Exclude<RaceSnapshot, { status: "WAITING" | "CANCELLED" }>;
 
@@ -26,6 +26,8 @@ export type RenderedFrame = {
   width: number;
   height: number;
   beltHalfWidth?: number;
+  seatBounds?: Rect;
+  marqueeBounds?: Rect;
   projectSeat: (key: string) => SeatProjection | undefined;
   at: number;
   sample: ArenaFrame | null;
@@ -224,7 +226,7 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
     let timeline = new ImpactTimeline();
     let crowd = new SpectatorMotion();
     let last: {
-      id: string; camera: THREE.Camera; close: boolean; front: boolean;
+      id: string; camera: THREE.Camera; close: boolean; mode: ArenaView["mode"];
       update: ReturnType<typeof createStadium>; incline: number; distance: number; speed: number; tick: number;
     } | undefined;
     let interrupted = false;
@@ -262,15 +264,20 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
         interrupt();
         if (!last) return;
         const { update, incline, distance, speed, tick } = last;
-        // During a round gap the camera controls are unavailable. Keep the
-        // live marquee in view even if the previous shot was a close-up.
-        const standby = !held && (!race || last.id !== race.raceId);
-        const camera = standby && currentCameras ? currentCameras.overview([], at) : last.camera;
+        // A cancellation can retain the seated shot of the same lineup.
+        // Never reuse an old seat camera across a lost key or disconnect.
+        const seat = !held && selected.mode === "seat" && sync.snapshot.status === "CANCELLED" &&
+          last.id === sync.snapshot.raceId ? audience.getSelfSeat() : undefined;
+        const standby = last.mode === "seat" || (!held && (!race || last.id !== race.raceId));
+        const camera = seat && currentCameras ? currentCameras.seat(seat, audience.getPlacement()!.seats)
+          : standby && currentCameras ? currentCameras.overview([], at) : last.camera;
         const sign = update(incline, distance, speed, tick, ad, camera);
         crowd.update({ at, remaining: null, status: sync.snapshot.status, sample: null, impacts: [],
           occupied: audience.getPlacement()?.seats ?? [], reduced });
-        spectators.update(camera, height, crowd, audience);
-        renderer.render(camera, width, height, !standby && last.close, standby || last.front ? sign : undefined);
+        const front = !seat && (standby || last.mode === "front");
+        const bounds = front ? signBounds(camera, sign.scale.x, width, height) : undefined;
+        spectators.update(camera, height, crowd, audience, undefined, seat, bounds);
+        renderer.render(camera, width, height, !standby && last.close, front ? sign : undefined);
         if (process.env.NODE_ENV === "development") reportPlayback("frame", performance.now());
         if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
         return;
@@ -296,7 +303,9 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       const sample = hide ? null : replay;
       const winner = !announced && race.status === "RESULT" && "winnerRacerId" in race && sample?.complete
         ? race.entries.findIndex(entry => entry.racerId === race.winnerRacerId) : null;
-      const view = nextView(selected, poses, winner);
+      const requested = nextView(selected, poses, winner);
+      const seat = requested.mode === "seat" ? audience.getSelfSeat() : undefined;
+      const view: ArenaView = requested.mode === "seat" && !seat ? { mode: "front" } : requested;
       const podium = view.mode === "winner";
       if (podium) announced = true;
 
@@ -316,14 +325,16 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       });
       const close = view.mode === "follow" || podium;
       const camera = close ? cameras.follow(racers[view.lane].model.position, podium)
-        : view.mode === "top" ? cameras.top : cameras.overview(poses, at, approach);
+        : view.mode === "top" ? cameras.top
+        : seat ? cameras.seat(seat, audience.getPlacement()!.seats) : cameras.overview(poses, at, approach);
       const sign = updateStadium(incline, sample?.distance ?? 0, sample?.speed ?? 0, sample?.tick ?? 0, ad, camera);
-      last = { id: race.raceId, camera, close, front: view.mode === "front", update: updateStadium,
+      last = { id: race.raceId, camera, close, mode: view.mode, update: updateStadium,
         incline, distance: sample?.distance ?? 0, speed: sample?.speed ?? 0, tick: sample?.tick ?? 0 };
       const batches = sample ? timeline.read(sample, reduced, podium) : [];
       crowd.update({ at, remaining, status: race.status, allOut: "resultReason" in race, sample, impacts: batches,
         occupied: audience.getPlacement()?.seats ?? [], reduced });
-      spectators.update(camera, height, crowd, audience, cheers);
+      const marqueeBounds = view.mode === "front" ? signBounds(camera, sign.scale.x, width, height) : undefined;
+      spectators.update(camera, height, crowd, audience, cheers, seat, marqueeBounds);
       renderer.render(camera, width, height, close, view.mode === "front" ? sign : undefined);
       if (process.env.NODE_ENV === "development") reportPlayback("frame", performance.now());
       if (ad && marquee?.consumeStart(ad, !document.hidden)) sound("marquee-c2");
@@ -342,7 +353,9 @@ export function mountScene(host: HTMLElement, cacheRef: RacerCacheRef, read: () 
       if (rear) blocked.push(rear.bounds);
       const projectSeat = spectators.project(camera, width, height, blocked);
       const beltHalfWidth = view.mode === "top" ? width * race.track.widthMeters / (4 * cameras.top.right) : undefined;
-      onFrame({ at, sample, delayed, recovered, replayOnly, view, labels, rear, projectSeat, width, height, beltHalfWidth }, first);
+      onFrame({ at, sample, delayed, recovered, replayOnly, view, labels, rear, projectSeat, width, height, beltHalfWidth,
+        marqueeBounds,
+        seatBounds: view.mode === "seat" ? cameras.seatBounds : undefined }, first);
       if (changed) cache.warm();
     }
 

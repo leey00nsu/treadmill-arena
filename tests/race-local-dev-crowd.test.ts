@@ -37,23 +37,23 @@ test("3명에게 5명 입장을 요청하면 2명이 부족하며 좌석 채우�
 });
 
 test("순차 대기 키와 남은 간격은 일시정지 동안 유지하며 재개 후 유효한 대상만 한 번 처리한다", () => {
-  const first = planMovement(pool, 46, 0, undefined, { ...enter, intervalMs: 500 });
+  const first = planMovement(pool, 69, 0, undefined, { ...enter, intervalMs: 500 });
   assert.deepEqual(first.step?.targets, ["a"]);
-  const paused = planMovement(pool, 46, 200, first.movement, control("pause")).movement;
+  const paused = planMovement(pool, 69, 200, first.movement, control("pause")).movement;
   assert.equal(paused?.requestId, enter.requestId);
   assert.deepEqual(paused?.targets, ["b", "c"]);
-  assert.equal(planMovement(pool, 46, 900, paused).step, undefined);
-  assert.throws(() => planMovement(pool, 46, 900, paused, enter));
-  const resumed = planMovement(pool, 46, 1200, paused, control("resume")).movement;
-  assert.equal(planMovement(pool, 46, 1499, resumed).step, undefined);
-  const second = planMovement(pool, 46, 1500, resumed);
+  assert.equal(planMovement(pool, 69, 900, paused).step, undefined);
+  assert.throws(() => planMovement(pool, 69, 900, paused, enter));
+  const resumed = planMovement(pool, 69, 1200, paused, control("resume")).movement;
+  assert.equal(planMovement(pool, 69, 1499, resumed).step, undefined);
+  const second = planMovement(pool, 69, 1500, resumed);
   assert.deepEqual(second.step?.targets, ["b"]);
-  assert.equal(planMovement(pool, 46, 1500, second.movement).step, undefined);
-  const last = planMovement([...pool.slice(0, 2), { userId: "d", online: false }], 46, 2000, second.movement);
+  assert.equal(planMovement(pool, 69, 1500, second.movement).step, undefined);
+  const last = planMovement([...pool.slice(0, 2), { userId: "d", online: false }], 69, 2000, second.movement);
   assert.deepEqual(last.step?.targets, []);
   assert.equal(last.movement, undefined);
   for (const op of ["clear", "stop"] as const) {
-    assert.equal(planMovement(pool, 46, 1000, paused, control(op)).movement, undefined);
+    assert.equal(planMovement(pool, 69, 1000, paused, control(op)).movement, undefined);
   }
 });
 
@@ -69,8 +69,8 @@ test("내부 관전은 실제 SSE 수를 늘리지 않고 같은 계정의 좌�
   assert.ok(one.member.key);
   assert.equal(two.member.key, one.member.key);
   assert.equal(forged.member.key, undefined);
-  assert.equal((await feed.overview(46)).viewerCount, 0);
-  assert.equal((await feed.overview(46)).seatCount, 1);
+  assert.equal((await feed.overview(69)).viewerCount, 0);
+  assert.equal((await feed.overview(69)).seatCount, 1);
   assert.equal(feed.audienceKey(login, one.member.proof), one.member.key);
   assert.ok(await feed.viewProof(login, one.member.proof));
   one.close();
@@ -82,5 +82,5 @@ test("내부 관전은 실제 SSE 수를 늘리지 않고 같은 계정의 좌�
   assert.equal(feed.audienceCount, 0);
   two.close();
   forged.close();
-  assert.equal((await feed.overview(46)).viewerCount, 0);
+  assert.equal((await feed.overview(69)).viewerCount, 0);
 });

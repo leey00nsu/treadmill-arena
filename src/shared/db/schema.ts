@@ -632,9 +632,12 @@ export const marqueeState = pgTable("marquee_state", {
   observedAt: raceTime("observed_at"),
   checkpointAt: raceTime("checkpoint_at"),
   workers: jsonb("workers").$type<Record<string, number>>().notNull().default({}),
+  // Old writers omit this field. The first new timeline transaction upgrades it.
+  durationMs: integer("duration_ms").notNull().default(30_000),
   remainingMs: integer("remaining_ms"),
 }, t => [
   check("marquee_singleton", sql`${t.id} = 1`),
+  check("marquee_duration_check", sql`${t.durationMs} in (10000, 30000)`),
   check("marquee_remaining_check", sql`${t.remainingMs} between 1 and 30000`),
 ]);
 

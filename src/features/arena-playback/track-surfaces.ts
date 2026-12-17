@@ -2,6 +2,9 @@ import type { TrackPreset } from "../../shared/replay/track";
 
 type Paint = CanvasRenderingContext2D;
 
+// Shared by the physical strip and the seat camera's sightline.
+export const railStrip = { offset: 0.075, y: 0.148, width: 0.07, height: 0.01 };
+
 // Keep the original rail strips, end caps and speed ramp on the standard deck.
 export const railLights = {
   STANDARD:      { strip: 0xffe7ad, side: 0xfd4e32, cap: 0xff553e, slow: 0xfd4529, fast: 0xffcb39, pulse: 0xfffee2 },

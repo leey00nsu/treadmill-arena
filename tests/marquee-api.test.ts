@@ -22,7 +22,7 @@ const purchase = { requestId: randomUUID(), message: " 달려 수박 ", expected
 const display = { nickname: "달리기", title: null };
 const marquee: PublicMarquee = {
   revision: 12, serverTimeMs: 500, paused: false, waiting: 1,
-  next: { position: 2, waitMs: 40_000, startsAtMs: 40_500 },
+  next: { position: 2, waitMs: 20_000, startsAtMs: 20_500 },
   active: { ...display, message: "기존 광고", remainingMs: 10_000, endsAtMs: 10_500 },
 };
 const order: MarqueeReceipt = {

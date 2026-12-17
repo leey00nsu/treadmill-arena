@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { disposeMeshes } from "../../entities/racer/model";
 import type { MarqueeDisplay } from "../../shared/marquee";
 import { DEFAULT_MARQUEE } from "./marquee-board";
-import { railLights, specialSurfaces } from "./track-surfaces";
-import { seats } from "./seating";
+import { railLights, railStrip, specialSurfaces } from "./track-surfaces";
+import { marqueePanel, seats, tierRise } from "./seating";
 import { FLOOR_Y_METERS, LIP_DEPTH_METERS, LIP_HEIGHT_METERS, RAIL_HEIGHT_METERS, RAIL_WIDTH_METERS } from "../race-simulation/track";
 import { springStrengthAtTick, type TrackSettings } from "../../shared/replay/track";
 
@@ -107,12 +107,25 @@ function drawMarquee(ctx: Paint, ad: MarqueeDisplay | null) {
   ctx.shadowBlur = 0;
 }
 
+// The nearer edge can switch from top to bottom as the front camera pitches.
+function projectSign(camera: THREE.Camera, panelWidth: number) {
+  const { y, z, height } = marqueePanel;
+  const top = new THREE.Vector3(panelWidth / 2, y + height / 2, z).project(camera);
+  const bottom = new THREE.Vector3(panelWidth / 2, y - height / 2, z).project(camera);
+  return { top, bottom, span: Math.max(Math.abs(top.x), Math.abs(bottom.x)) };
+}
+
 // Fit the physical sign between the side walls and inside the front frustum.
-// Top and tracking cameras continue to use the same stadium geometry.
 export function signWidth(camera: THREE.Camera) {
-  if (!(camera instanceof THREE.PerspectiveCamera)) return 19.4;
-  const corner = new THREE.Vector3(9.7, 7.45, 9).project(camera);
-  return 19.4 * Math.min(1, 0.97 / Math.abs(corner.x));
+  const { width } = marqueePanel;
+  if (!(camera instanceof THREE.PerspectiveCamera)) return width;
+  return width * Math.min(1, 0.97 / projectSign(camera, width).span);
+}
+
+export function signBounds(camera: THREE.Camera, panelWidth: number, width: number, height: number) {
+  const { top, bottom, span } = projectSign(camera, panelWidth);
+  return { left: (1 - span) * width / 2, right: (1 + span) * width / 2,
+    top: (1 - top.y) * height / 2, bottom: (1 - bottom.y) * height / 2 };
 }
 
 function beltMap(width: number) {
@@ -229,9 +242,9 @@ function createDeck(track: TrackSettings) {
   const lamps: number[] = [];
   box(width - 0.24, 0.032, 0.03, 0, -0.78, -half - 0.04, 0xf37f45);
   for (const side of [-1, 1]) {
-    const x = side * (width / 2 + 0.075);
+    const x = side * (width / 2 + railStrip.offset);
     box(0.07, 1.4, 0.04, x * 0.77, -1.96, -half + 0.3, 0xff5035);
-    box(0.07, 0.01, length, x, 0.148, 0, lights.strip);
+    box(railStrip.width, railStrip.height, length, x, railStrip.y, 0, lights.strip);
     box(0.04, 0.12, length, x + side * 0.26, -0.18, 0, lights.side);
     box(0.15, 0.05, 0.02, x + side * 0.08, -0.16, -half - 0.215, lights.strip);
     box(0.23, 0.16, 0.02, x + side * 0.08, -0.18, -half - 0.2, lights.cap);
@@ -279,18 +292,23 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   scene.add(stands);
   const backdrop = new THREE.MeshBasicMaterial({ map: texture(1024, 320, wall) });
   for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), backdrop);
-    wing.position.set(10 * side, 1.5, 0);
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(24, 14), backdrop);
+    wing.position.set(11 * side, 4, 0);
     wing.rotation.y = -side * Math.PI / 2;
     stands.add(wing);
   }
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), backdrop);
-  end.position.set(0, 1.5, 12);
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(22, 14), backdrop);
+  end.position.set(0, 4, 12);
   end.rotation.y = Math.PI;
   stands.add(end);
+  // Only the seats look back towards the open end behind the front camera.
+  const opposite = new THREE.Mesh(end.geometry, backdrop);
+  opposite.position.set(0, 4, -12);
+  opposite.layers.set(2);
+  scene.add(opposite);
   const boardMap = texture(1280, 240, ctx => drawMarquee(ctx, null));
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 3.6), new THREE.MeshBasicMaterial({ map: boardMap }));
-  board.position.set(0, 5.65, 9);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, marqueePanel.height), new THREE.MeshBasicMaterial({ map: boardMap }));
+  board.position.set(0, marqueePanel.y, marqueePanel.z);
   board.rotation.y = Math.PI;
   stands.add(board);
 
@@ -313,21 +331,20 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
   const { box, batch } = blockBatch(stands);
   // Local axes run across the bank and away from the track. The cushion top
   // is the exact foot of the billboard, with a stepped riser down to the floor.
-  for (const { x, y, z, side, row, pitch } of seats) {
+  for (const { x, y, z, side, row, pitch, depth } of seats) {
     function block(w: number, h: number, d: number, u: number, v: number, back: number, color: number) {
       if (side) box(d, h, w, x + side * back, y + v, z + u, color);
       else box(w, h, d, x + u, y + v, z + back, color);
     }
-    const depth = side ? 1.6 : 1.45;
-    const rise = y - FLOOR_Y_METERS - 0.23;
-    block(pitch, rise, depth, 0, -0.23 - rise / 2, 0.1, 0x14131a);
-    block(pitch, 0.13, depth, 0, -0.29, 0.1, 0x37343e);
-    block(1.02, 0.23, 0.82, 0, -0.115, 0, 0x451c23);
+    const rise = y - FLOOR_Y_METERS - 0.36;
+    block(pitch, rise, depth, 0, -0.36 - rise / 2, 0.32, 0x14131a);
+    block(pitch, 0.13, depth, 0, -0.295, 0.32, 0x37343e);
+    block(1.02, 0.11, 0.82, 0, -0.175, 0, 0x451c23);
     block(1.02, 0.12, 0.82, 0, -0.06, 0, 0x983133);
-    block(0.94, 0.52, 0.16, 0, 0.17, 0.46, 0x702630);
-    block(0.82, 0.09, 0.16, 0, 0.475, 0.46, 0xbf493a);
+    block(0.94, 0.43, 0.16, 0, 0.125, 0.46, 0x702630);
+    block(0.94, 0.09, 0.16, 0, 0.475, 0.46, 0xbf493a);
     for (const sign of [-1, 1]) block(0.1, 0.26, 0.66, sign * 0.51, -0.06, 0, 0x312f38);
-    const face = 0.09 - depth / 2;
+    const face = 0.31 - depth / 2;
     block(pitch - 0.05, 0.38, 0.05, 0, -0.59, face, 0x37313a);
     block(pitch - 0.08, 0.065, 0.07, 0, -0.43, face, row ? 0xd86445 : 0xffb75a);
     if (!row) {
@@ -336,17 +353,21 @@ export function createStadium(scene: THREE.Scene, track: TrackSettings) {
     }
   }
   for (const sign of [-1, 1]) {
-    // Access stairs between the two banks, with amber tread edges.
-    for (let i = 0; i < 11; i++) {
-      const h = 0.75 + i * 0.43;
-      const z = 7.95 + i * 0.34;
-      box(1.32, h, 0.34, sign * 7.65, FLOOR_Y_METERS + h / 2, z, 0x36303a);
-      box(1.16, 0.055, 0.1, sign * 7.65, FLOOR_Y_METERS + h, z - 0.13, 0xe09e58);
+    // The stairs meet the platform below each central tier.
+    const first = seats[0];
+    const aisle = sign * ((first.column + 0.5) * first.pitch + 0.75);
+    const tread = first.depth / 5;
+    for (let i = -10; i <= 10; i++) {
+      const h = first.y - FLOOR_Y_METERS - 0.23 + i * tierRise / 5;
+      const z = first.z + i * tread;
+      box(1.4, h, tread, aisle, FLOOR_Y_METERS + h / 2, z, 0x36303a);
+      box(1.24, 0.085, 0.1, aisle, FLOOR_Y_METERS + h - 0.04, z - 0.12, 0xe09e58);
     }
-    box(0.2, 3, 0.24, sign * 2.21, 2.62, 11.75, 0x52454b);
-    box(0.08, 0.14, 11.7, sign * 6.37, -2.4, 1.75, 0xd64c33);
+    // Suspend the board from the side walls, clear of the rear tier.
+    box(22, 0.2, 0.2, 0, marqueePanel.y + sign * (marqueePanel.height / 2 - 0.1), marqueePanel.z + 0.12, 0x52454b);
+    box(0.08, 0.14, 10.8, sign * 5.82, -2.4, -0.75, 0xd64c33);
   }
-  box(13.8, 0.14, 0.08, 0, -2.4, 8.28, 0xd64c33);
+  box(13.6, 0.14, 0.08, 0, -2.4, 7.44, 0xd64c33);
   batch(new THREE.MeshLambertMaterial());
   // Omit the banks in the rear inset and when a follow camera crosses a stand.
   stands.traverse(object => object.layers.set(1));

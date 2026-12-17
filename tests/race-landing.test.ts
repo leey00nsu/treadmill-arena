@@ -246,30 +246,31 @@ test("홈은 응원을 구독하지 않고 경기장 전환 뒤에만 개별 응
 test("홈의 한 연결에서 만석·장착·라운드 교체·세션 변경과 순번 유실을 처리한다", t => {
   const { active, sources, window, requests, live, stop, visible } = browser(t);
   const home = sources[0];
-  const members = Array.from({ length: 49 }, (_, i) => ({
+  const members = Array.from({ length: 72 }, (_, i) => ({
     key: String(i + 1), order: i + 1, avatar: "default", title: null,
   }));
   home.emit("race", betting);
   const { audience } = live();
-  home.emit("audience-self", { key: "49", proof: "private" });
+  home.emit("audience-self", { key: "72", proof: "private" });
   home.emit("audience", { type: "snapshot", sequence: 80, members });
-  home.emit("metrics", { ...counts, viewerCount: 49 });
+  home.emit("metrics", { ...counts, viewerCount: 72 });
   const keys = () => audience.getPlacement()?.seats.map(m => m?.key);
   const order = [
-    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44,
-    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 45, 46,
+    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44, 45, 48, 49, 52, 53, 56, 57, 60, 61, 64, 65,
+    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43,
+    46, 47, 50, 51, 54, 55, 58, 59, 62, 63, 66, 67, 68, 69,
   ].map(String);
-  const initial = [...order.slice(0, 45), "49"];
+  const initial = [...order.slice(0, 68), "72"];
   assert.deepEqual(keys(), initial);
-  assert.equal(live().metrics.getSnapshot()?.viewerCount, 49);
+  assert.equal(live().metrics.getSnapshot()?.viewerCount, 72);
   assert.equal(audience.getProof(), "private");
   home.emit("audience", { type: "leave", sequence: 81, key: "1" });
   home.emit("audience", { type: "appearance", sequence: 82,
-    member: { ...members[48], avatar: "avatar-cap", title: "title-brick" } });
+    member: { ...members[71], avatar: "avatar-cap", title: "title-brick" } });
   home.emit("race", { ...betting, roundNumber: 44, raceId: "r44", serverTime: iso(10_000) });
   assert.equal(live().audience, audience);
-  assert.deepEqual(keys(), ["46", ...initial.slice(1)]);
-  assert.equal(audience.getPlacement()?.seats[45]?.title, "title-brick");
+  assert.deepEqual(keys(), ["69", ...initial.slice(1)]);
+  assert.equal(audience.getPlacement()?.seats[68]?.title, "title-brick");
   assert.equal(sources.length, 1);
   window.dispatchEvent(new Event("arena-session-changed"));
   assert.equal(active(), 1);
@@ -283,7 +284,7 @@ test("홈의 한 연결에서 만석·장착·라운드 교체·세션 변경과
   next.emit("audience", { type: "snapshot", sequence: 90, members });
   assert.deepEqual(keys(), order);
   next.emit("audience", { type: "leave", sequence: 91, key: "1" });
-  assert.deepEqual(keys(), ["47", ...order.slice(1)]);
+  assert.deepEqual(keys(), ["70", ...order.slice(1)]);
   next.emit("audience", { type: "leave", sequence: 93, key: "3" });
   assert.equal(active(), 0);
   assert.equal(audience.getSnapshot(), null);
@@ -305,11 +306,11 @@ test("경기장 로그인과 로그아웃은 이전 좌석을 지우고 같은 �
   stop();
   const states: ArenaState[] = [];
   const leave = watchArena(state => states.push(state), () => assert.fail(), () => {});
-  for (const key of ["47", "1", "49"]) {
+  for (const key of ["70", "1", "72"]) {
     const source = sources.at(-1)!;
     source.emit("race", betting);
     source.emit("audience-self", { key, proof: "proof-" + key });
-    source.emit("audience", { type: "snapshot", sequence: 1, members: Array.from({ length: 49 }, (_, i) =>
+    source.emit("audience", { type: "snapshot", sequence: 1, members: Array.from({ length: 72 }, (_, i) =>
       ({ key: String(i + 1), order: i + 1, avatar: "default", title: null })) });
     const current = states.at(-1)!;
     assert.equal(current.status, "live");

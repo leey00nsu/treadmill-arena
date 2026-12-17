@@ -9,7 +9,7 @@ import { PixelEffects } from "@/shared/ui/pixel/pixel-effects";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { audienceTitles, watchSeatName, type SeatPointer } from "./audience-titles";
 import { AudienceCatalog, AudienceLayer, type SeatLayer } from "./audience-layer";
-import type { SeatedAudience } from "./seating";
+import { roundView, type SeatedAudience } from "./seating";
 import type { MarqueeBoard } from "./marquee-board";
 import type { CheerBoard } from "./cheer-board";
 import { CheerLayer, type BubbleLayer } from "./cheers";
@@ -94,6 +94,8 @@ export function ArenaStage({
   cache, connection, audience, cheers, marquee, fallbackSign, golden, betRacerId, refund, race, playback, sync, events, audio, reduced, view, choose, onFrame, onStatus, ready, hidden, sound, setMotor, stopEffects,
 }: StageProps) {
   const frozen = connection !== null;
+  const seat = useSyncExternalStore(audience.subscribe, audience.getSelfSeat);
+  const waitingForSeat = view.mode === "seat" && !seat;
   const seats = useRef<SeatLayer>(null);
   const gold = useRef<GoldenDisplay>(null);
   const bubbles = useRef<BubbleLayer>(null);
@@ -129,7 +131,8 @@ export function ArenaStage({
     first ||= resumed.current;
     resumed.current = false;
     if (first) onStatus("ready");
-    if (frame.view !== view) choose(frame.view);
+    // A temporary loss of the private key changes only the rendered frame.
+    if (frame.view !== view && !(view.mode === "seat" && frame.view.mode === "front")) choose(frame.view);
     onFrame(frame);
     const now = serverTimeAt(sync, frame.at);
     const startsAt = "raceStartsAt" in race ? Date.parse(race.raceStartsAt) : null;
@@ -170,14 +173,17 @@ export function ArenaStage({
     { frozen, audience, cheers, marquee, race, playback, view, reduced, sound, sync },
     (frame, first, plates) => {
       const current = drawn(frame, first);
-      const notice = current || banner ? plates.banner() : undefined;
+      const notice = current || banner ? plates.banner(frame.marqueeBounds) : undefined;
       const placed = gold.current?.draw(frame, notice);
       const golden = placed?.rects ?? [];
-      const blocked = notice ? [...golden, notice] : golden;
+      const blocked = [...golden];
+      if (notice) blocked.push(notice);
+      if (frame.marqueeBounds) blocked.push(frame.marqueeBounds);
       const free = bubbles.current?.draw(frame, blocked) ?? [];
       const popups = golden.length ? [...golden, ...free] : free;
       const occupied = seats.current?.draw(frame, popups, placed?.lights, notice) ?? [];
       if (notice) occupied.push(notice);
+      if (frame.marqueeBounds) occupied.push(frame.marqueeBounds);
       const cue = current?.frame;
       plates.draw(frame, frame.recovered && cue?.kind === "countdown" ? undefined : cue, popups, occupied);
     }, () => {
@@ -213,6 +219,8 @@ export function ArenaStage({
               </div>
             ))}
           </div>
+          {visible && !frozen && !race && sync.snapshot.status === "CANCELLED" && view.mode === "seat" && seat &&
+            <div className={styles.seatSign}>{fallbackSign}</div>}
           {!frozen && !unavailable && banner && <AllOut banner={banner} refund={refund} reduced={reduced} />}
           {!frozen && sync.snapshot.runtime?.phase === "DRAINING" && (
             <div className={styles.drain}><DrainNotice race={sync.snapshot} /></div>
@@ -232,7 +240,7 @@ export function ArenaStage({
               <PixelButton onClick={() => {
                 retry();
                 onStatus("loading");
-                choose({ mode: "front" });
+                choose(roundView(view));
               }}>경기장 다시 시도</PixelButton>
             </div>
           ) : !visible && <div className={styles.notice} tabIndex={0} role="status">
@@ -244,10 +252,13 @@ export function ArenaStage({
       </div>
       {frozen || !race ? <div className={styles.cameras}><PixelIcon name="eye" />시점 대기</div> : <div role="group" aria-label="카메라 시점" className={styles.cameras}>
         <span><PixelIcon name="eye" />시점</span>
-        <PixelButton ref={front} size="sm" disabled={unavailable} aria-pressed={view.mode === "front"}
+        <PixelButton ref={front} size="sm" disabled={unavailable} aria-pressed={view.mode === "front" || waitingForSeat}
           onClick={() => choose({ mode: "front" })}>정면</PixelButton>
         <PixelButton size="sm" disabled={unavailable} aria-pressed={view.mode === "top"}
           onClick={() => choose({ mode: "top" })}>탑뷰</PixelButton>
+        <PixelButton size="sm" className={styles.seatView} disabled={unavailable || !seat} aria-pressed={view.mode === "seat" && !!seat}
+          title={seat ? "내 관중석에서 보기" : "내 자리 확인 중"}
+          onClick={() => choose({ mode: "seat" })}>내 시점</PixelButton>
         <PixelSelect key={race.raceId} action="추적" selectionSound="select" label="추적 레이서" placeholder="대상 선택"
           className={styles.target} disabled={unavailable} fallbackFocus={front}
           options={race.entries.map(({ racerId, name }, lane) => ({

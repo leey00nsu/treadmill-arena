@@ -18,6 +18,7 @@ export type GoldenDisplay = { draw: (frame: RenderedFrame, banner?: Rect) => Pla
 function obstacles(frame: RenderedFrame, banner?: Rect) {
   const blocked: Rect[] = banner ? [banner] : [];
   if (frame.rear) blocked.push(frame.rear.bounds);
+  if (frame.marqueeBounds) blocked.push(frame.marqueeBounds);
   if (frame.view.mode === "winner") {
     const winner = frame.labels[frame.view.lane];
     if (winner) blocked.push(labelBox(winner, { left: 0, top: 0, right: frame.width, bottom: frame.height }));

@@ -1,7 +1,7 @@
 import type { RaceClock } from "./local-dev/clock";
 
 export const MARQUEE_PRICE = 30;
-export const MARQUEE_DURATION_MS = 30_000;
+export const MARQUEE_DURATION_MS = 10_000;
 
 export type MarqueeDisplay = { nickname: string; title: string | null; message: string };
 export type MarqueeEstimate = {

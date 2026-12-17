@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
   closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
-  rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
+  realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,7 +118,8 @@ test("one offline reset survives interruption, restart and redeployment", async 
   const docker = (...args: string[]) => execFileSync("docker", ["--host",
     process.platform === "darwin" ? "unix://" + process.env.HOME + "/.docker/run/docker.sock" :
       "unix:///var/run/docker.sock", ...args], { encoding: "utf8" }).trim();
-  const root = mkdtempSync(join(tmpdir(), "arena-reset-"));
+  const project = process.cwd();
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "arena-reset-"));
   const volume = join(root, "replays"), manifest = join(root, "approval.json"), data = join(root, "pg");
   mkdirSync(data);
   mkdirSync(volume);
@@ -129,6 +130,7 @@ test("one offline reset survives interruption, restart and redeployment", async 
     "-e", "POSTGRES_DB=" + database, "postgres:17-alpine");
   assert.match(container, /^[a-f0-9]{64}$/);
   t.after(() => {
+    process.chdir(project);
     docker("rm", "-f", "-v", container);
     rmSync(root, { force: true, recursive: true });
   });
@@ -144,6 +146,22 @@ test("one offline reset survives interruption, restart and redeployment", async 
     }
     assert.fail("Disposable PostgreSQL did not start");
   }
+  // The signed offline reset only accepts the exact 0025 migration history.
+  // Recreate that release in this test process, never trim the project journal.
+  const release = join(root, "release");
+  const migrations = join(release, "drizzle");
+  mkdirSync(join(migrations, "meta"), { recursive: true });
+  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
+  journal.entries = journal.entries.slice(0, 26);
+  assert.equal(journal.entries.at(-1).tag, "0025_race_retention");
+  writeFileSync(join(migrations, "meta/_journal.json"), JSON.stringify(journal));
+  for (const { tag } of journal.entries) {
+    symlinkSync(join(project, "drizzle", tag + ".sql"), join(migrations, tag + ".sql"));
+  }
+  for (const entry of ["scripts", "public", "node_modules", "tsconfig.json", "package.json"]) {
+    symlinkSync(join(project, entry), join(release, entry));
+  }
+  process.chdir(release);
   await ready();
   const version = "direct." + randomBytes(20).toString("hex") + "." + randomUUID();
   const request = "direct:" + randomUUID();
@@ -336,6 +354,11 @@ test("one offline reset survives interruption, restart and redeployment", async 
     await assert.rejects(c.query("truncate point_ledger cascade"), { code: "55000" });
     await c.query("alter role arena_app login");
   });
+  // Upgrade only after checking the historical reset and its preserved data.
+  process.chdir(project);
+  const upgrade = createDatabaseConnection(url);
+  try { await migrate(upgrade.db, { migrationsFolder: "./drizzle" }); }
+  finally { await upgrade.close(); }
   await redeploy(appUrl, volume, 4);
   const fresh = await login(appUrl);
   assert.notEqual(fresh.id, before.id);

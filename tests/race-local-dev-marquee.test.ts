@@ -92,15 +92,15 @@ test("순차 신청은 인원 부족과 세션 교체를 구분하고 간격 전
   assert.equal(done.result.accepted, 1);
 });
 
-test("게임 시간 65초 이동은 송출 경과로만 계산하고 실제 중단과 구분한다", () => {
+test("게임 시간 25초 이동은 송출 경과로만 계산하고 실제 중단과 구분한다", () => {
   const state = { observedAt: new Date(80_000), checkpointAt: new Date(80_000), workers: { runner: 1000 } };
   const pulse = { workerId: "runner" };
   const frozen = sampleClock(state, new Date(80_000), pulse, 3500);
   assert.deepEqual([frozen.elapsed, frozen.workers.runner], [0, 3500]);
   const next = { ...state, workers: frozen.workers };
-  const jump = sampleClock(next, new Date(145_000), pulse, 3600);
-  assert.deepEqual([jump.elapsed, jump.paused, jump.changed], [65_000, false, false]);
-  const interrupted = sampleClock(next, new Date(145_000), undefined, 6501);
+  const jump = sampleClock(next, new Date(105_000), pulse, 3600);
+  assert.deepEqual([jump.elapsed, jump.paused, jump.changed], [25_000, false, false]);
+  const interrupted = sampleClock(next, new Date(105_000), undefined, 6501);
   assert.deepEqual([interrupted.elapsed, interrupted.paused], [0, true]);
 });
 
@@ -109,22 +109,22 @@ test("정지 중 같은 전광판 프레임으로 재접속하고 건너뛴 시�
   const clock = { version: 1, rate: 0, raceMs: 80_000 };
   board.receive({ revision: 1, serverTimeMs: 80_000, paused: false, active: null, clock }, 0);
   const active = { nickname: "관객", title: null, message: marqueePhrases[0], startedAtMs: 80_000,
-    endsAtMs: 110_000, remainingMs: 30_000 };
+    endsAtMs: 90_000, remainingMs: 10_000 };
   board.receive({ revision: 2, serverTimeMs: 80_000, paused: false, active, clock }, 100);
   assert.ok(board.consumeStart(board.current(80_000, 100, clock), true));
   assert.equal(board.current(80_000, 50_000, clock), active);
-  const paused = { version: 2, rate: 0, raceMs: 145_000 };
-  const third = { revision: 4, serverTimeMs: 145_000, paused: false, clock: paused,
-    active: { ...active, message: marqueePhrases[2], startedAtMs: 140_000, endsAtMs: 170_000, remainingMs: 25_000 } };
+  const paused = { version: 2, rate: 0, raceMs: 105_000 };
+  const third = { revision: 4, serverTimeMs: 105_000, paused: false, clock: paused,
+    active: { ...active, message: marqueePhrases[2], startedAtMs: 100_000, endsAtMs: 110_000, remainingMs: 5000 } };
   for (const at of [50_001, 60_000]) {
     board.receive(third, at);
-    const ad = board.current(145_000, at, paused);
-    assert.equal(ad?.remainingMs, 25_000);
+    const ad = board.current(105_000, at, paused);
+    assert.equal(ad?.remainingMs, 5000);
     assert.equal(board.consumeStart(ad, true), false);
     if (at === 50_001) board.clear();
   }
   const double = { ...paused, rate: 2, version: 3 };
   board.receive({ ...third, clock: double }, 60_000);
-  assert.equal(board.current(145_000, 72_499)?.message, marqueePhrases[2]);
-  assert.equal(board.current(145_000, 72_500), null);
+  assert.equal(board.current(105_000, 62_499)?.message, marqueePhrases[2]);
+  assert.equal(board.current(105_000, 62_500), null);
 });

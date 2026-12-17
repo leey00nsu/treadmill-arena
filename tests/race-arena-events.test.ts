@@ -152,33 +152,36 @@ test("같은 틱의 KO는 소리와 흔들림만 대체하고 우승 장면에�
 
 test("정면·탑뷰·추적 충격은 광축과 반폭·반높이 절반의 지점을 CSS 2px 안에 표시한다", () => {
   const cameras = createCameras(getTrackSettings("STANDARD"));
-  for (const [width, height] of [[851, 503], [311, 352]]) {
+  // Front optical axis, in CSS pixels from the top of each viewport.
+  for (const [width, height, frontY] of [[851, 503, 123], [311, 352, 73]]) {
     cameras.resize(width / height);
     const follow = cameras.follow(new Vector3(0.2, 0.5, 1));
-    for (const camera of [cameras.overview([], 10), cameras.top, follow]) {
+    const front = cameras.overview([], 10);
+    for (const camera of [front, cameras.top, follow]) {
       const depth = 3;
       const ortho = camera instanceof OrthographicCamera;
       const halfHeight = ortho ? (camera.top - camera.bottom) / 2 : depth * Math.tan(camera.fov * Math.PI / 360);
       const halfWidth = ortho ? (camera.right - camera.left) / 2 : halfHeight * camera.aspect;
       const world = (factor: number) => new Vector3(halfWidth * factor, halfHeight * factor, -depth)
         .applyQuaternion(camera.quaternion).add(camera.position);
-      for (const [factor, x, y] of [[0, 0.5, 0.5], [0.5, 0.75, 0.25]]) {
+      const axisY = camera === front ? frontY : height / 2;
+      for (const [factor, x, y] of [[0, 0.5, axisY], [-0.5, 0.25, axisY + height / 4]]) {
         const anchor = impactAnchor(world(factor), camera, width, height);
         assert.ok(anchor);
-        assert.ok(Math.abs(anchor.x - width * x) <= 2 && Math.abs(anchor.y - height * y) <= 2);
+        assert.ok(Math.abs(anchor.x - width * x) <= 2 && Math.abs(anchor.y - y) <= 2);
       }
       assert.equal(impactAnchor(world(2), camera, width, height), null);
     }
   }
 });
 
-const occupied = Array.from({ length: 46 }, (_, i) => ({
+const occupied = Array.from({ length: 69 }, (_, i) => ({
   key: "seat-" + String(i + 1).padStart(2, "0"), order: i + 1, avatar: "default", title: null,
 }));
 const live = { status: "RACING", sample: racing.sample, reduced: false, remaining: -2000, occupied, impacts: [] } as const;
 const still = { pixels: 0, lean: 0, lift: 0, burst: 0 };
 
-test("46석의 첫 200구간마다 8Hz 행동을 관찰하면 선택 비중은 40·25·15·20% ±3%p다", t => {
+test("69석의 첫 200구간마다 8Hz 행동을 관찰하면 선택 비중은 40·25·15·20% ±3%p다", t => {
   const counts = { bob: 0, lean: 0, hop: 0, rest: 0 };
   const phases = new Set<string>();
   for (const { key } of occupied) {
@@ -207,7 +210,7 @@ test("46석의 첫 200구간마다 8Hz 행동을 관찰하면 선택 비중은 4
   assert.ok(phases.size > 10);
   t.diagnostic(JSON.stringify(counts));
   for (const [kind, target] of Object.entries({ bob: 40, lean: 25, hop: 15, rest: 20 })) {
-    assert.ok(Math.abs(counts[kind as keyof typeof counts] / 92 - target) <= 3);
+    assert.ok(Math.abs(counts[kind as keyof typeof counts] / (occupied.length * 2) - target) <= 3);
   }
 });
 
@@ -225,8 +228,8 @@ test("출발 3초 전부터 빠르게 들썩이고 전체가 차례로 한 번 �
   assert.ok(draw(4000).every(p => !p.pixels && !p.lift));
   const peaks = [4250, 4375, 4500].map(at => draw(at).flatMap((p, i) => p.lift === 0.32 ? [i] : []));
   assert.ok(peaks.every(group => group.length > 0));
-  assert.equal(peaks.flat().length, 46);
-  assert.equal(new Set(peaks.flat()).size, 46);
+  assert.equal(peaks.flat().length, 69);
+  assert.equal(new Set(peaks.flat()).size, 69);
   assert.ok(draw(4750).every(p => p.lift <= 0.16));
   draw(3999);
   assert.ok(draw(4250).every(p => p.lift <= 0.16));
@@ -246,9 +249,9 @@ test("같은 위치의 약한 충격은 무반응이고 강한 충격은 가까�
     const reacting = occupied.flatMap(({ key }, i) => crowd.pose(key).lift > 0.16 ? [i] : []);
     if (strength < 350) assert.deepEqual(reacting, []);
     else {
-      // World +X is screen left. In the inner bank, indices 26 and 28 flank Z=1.
-      assert.ok(reacting.includes(26) && reacting.includes(28));
-      assert.ok(reacting.length <= 6 && reacting.every(i => i >= 22 && i % 2 === 0));
+      // World +X is screen left. In the inner bank, indices 35 and 37 flank Z=1.
+      assert.ok(reacting.includes(35) && reacting.includes(37));
+      assert.ok(reacting.length <= 6 && reacting.every(i => i >= 33 && i % 2 === 1));
     }
     crowd.update({ ...live, at: 900, impacts: timeline.read(sample(120, rows), false, false) });
     assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
@@ -266,7 +269,7 @@ test("탈락은 매번 다른 일부가 반응하고 결과와 마지막 착지�
   };
   const first = out(100, 1);
   const second = out(1100, 2);
-  assert.ok(first.length && first.length < 46 && second.length && second.length < 46);
+  assert.ok(first.length && first.length < 69 && second.length && second.length < 69);
   assert.notDeepEqual(first, second);
   assert.deepEqual(out(2100, 1), []);
   assert.deepEqual(out(3100, 2), []);
@@ -281,7 +284,7 @@ test("탈락은 매번 다른 일부가 반응하고 결과와 마지막 착지�
       if (crowd.pose(key).lift === 0.38) peaks[i]++;
     });
   }
-  assert.deepEqual(peaks, Array(46).fill(3));
+  assert.deepEqual(peaks, Array(69).fill(3));
   assert.ok(occupied.every(m => crowd.pose(m.key).lift <= 0.16));
   const resumed = new SpectatorMotion();
   resumed.update({ ...won, at: 5200 });

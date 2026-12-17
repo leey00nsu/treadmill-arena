@@ -112,24 +112,23 @@ test("29/30/90P, approval, replay conflict and simultaneous orders match the led
   assert.equal(snapshot.waiting, 3);
 });
 
-test("a cancelled slot moves fourth to third, 100s to 70s, across accounts and simultaneous tabs", async () => {
+test("a cancelled slot moves fourth to third, 40s to 30s, across accounts and simultaneous tabs", async () => {
   const owner = await account(90);
   const other = await account(60);
   const active = await buy(owner);
   const removed = await buy(other);
   const next = await buy(owner);
   await buy(other);
-  await runTo(20_000);
   const last = await buy(owner);
-  assert.deepEqual(last.order.queue, { position: 4, waitMs: 100_000, startsAtMs: epoch + 120_000 });
+  assert.deepEqual(last.order.queue, { position: 4, waitMs: 40_000, startsAtMs: epoch + 40_000 });
   await assert.rejects(a.cancel(owner, active.order.id), { code: "NOT_WAITING" });
   await assert.rejects(a.cancel(owner, removed.order.id), { code: "NOT_FOUND" });
   const cancelled = await Promise.all([a.cancel(other, removed.order.id), b.cancel(other, removed.order.id)]);
   assert.deepEqual(cancelled.map(c => c.replay).sort(), [false, true]);
   assert.deepEqual(await facts(other), { points: 30, orders: ["CANCELLED", "WAITING"], amounts: [-30, -30, 30], completed: [] });
   const page = await b.list(owner);
-  assert.deepEqual(page.items[0].queue, { position: 3, waitMs: 70_000, startsAtMs: epoch + 90_000 });
-  await runTo(29_999);
+  assert.deepEqual(page.items[0].queue, { position: 3, waitMs: 30_000, startsAtMs: epoch + 30_000 });
+  await runTo(9999);
   assert.equal((await read()).active?.remainingMs, 1);
   ms++;
   await Promise.all([
@@ -139,14 +138,14 @@ test("a cancelled slot moves fourth to third, 100s to 70s, across accounts and s
   assert.deepEqual(await facts(owner), {
     points: 0, orders: ["COMPLETED", "ACTIVE", "WAITING"], amounts: [-30, -30, -30], completed: [active.order.id],
   });
-  await runTo(59_000);
-  ms = 61_300;
+  await runTo(19_000);
+  ms = 21_300;
   await Promise.all([tick(), tick(true)]);
-  assert.equal((await read()).active?.remainingMs, 28_700);
+  assert.equal((await read()).active?.remainingMs, 8700);
   const { rows } = await oracle.query("select started_at, completed_at from marquee_order order by sequence");
-  assert.equal(+rows[2].started_at, epoch + 30_000);
-  assert.equal(+rows[2].completed_at, epoch + 60_000);
-  assert.equal(+rows[3].started_at, epoch + 60_000);
+  assert.equal(+rows[2].started_at, epoch + 10_000);
+  assert.equal(+rows[2].completed_at, epoch + 20_000);
+  assert.equal(+rows[3].started_at, epoch + 20_000);
 });
 
 test("failed purchase and refund roll back both tables, including a reserved balance overflow", async () => {
@@ -177,27 +176,27 @@ test("failed purchase and refund roll back both tables, including a reserved bal
 });
 
 for (const delay of [2999, 3000, 3001]) {
-  test(`after 12s the worker gap of ${delay}ms preserves the correct checkpoint`, async () => {
+  test(`after 4s the worker gap of ${delay}ms preserves the correct checkpoint`, async () => {
     const owner = await account(90);
     const current = await buy(owner);
     const removed = await buy(owner);
     const next = await buy(owner);
-    await runTo(12_000);
+    await runTo(4000);
     // Polling during the grace period may project a live interval but must not
     // change the latest worker save used to recover after a genuine outage.
     ms += 1000;
-    assert.equal((await read()).active?.remainingMs, 17_000);
-    ms = 12_000 + delay;
+    assert.equal((await read()).active?.remainingMs, 5000);
+    ms = 4000 + delay;
     if (delay <= 3000) {
       await tick(true);
-      assert.equal((await read()).active?.remainingMs, 18_000 - delay);
+      assert.equal((await read()).active?.remainingMs, 6000 - delay);
       return;
     }
-    for (const at of [15_001, 16_000, 20_000, 80_000]) {
+    for (const at of [7001, 8000, 20_000, 80_000]) {
       ms = at;
       const state = await read();
       assert.equal(state.paused, true);
-      assert.equal(state.active?.remainingMs, 18_000);
+      assert.equal(state.active?.remainingMs, 6000);
       assert.equal(state.active?.endsAtMs, null);
       assert.equal((await b.list(owner)).items[0].queue?.startsAtMs, null);
     }
@@ -213,9 +212,9 @@ for (const delay of [2999, 3000, 3001]) {
     await Promise.all([tick(true), tick()]);
     const resumed = await read();
     assert.equal(resumed.paused, false);
-    assert.equal(resumed.active?.remainingMs, 18_000);
-    assert.deepEqual((await a.list(owner)).items[0].queue, { position: 1, waitMs: 18_000, startsAtMs: epoch + 118_000 });
-    await runTo(118_000);
+    assert.equal(resumed.active?.remainingMs, 6000);
+    assert.deepEqual((await a.list(owner)).items[0].queue, { position: 1, waitMs: 6000, startsAtMs: epoch + 106_000 });
+    await runTo(106_000);
     assert.equal((await b.list(owner)).items[0].id, next.order.id);
     assert.deepEqual((await facts(owner)).orders, ["COMPLETED", "CANCELLED", "ACTIVE"]);
     assert.deepEqual((await facts(owner)).completed, [current.order.id]);
@@ -226,7 +225,7 @@ test("9회 완료 뒤 기본 전광판 조회와 추가 송출 시계는 잔액�
   const owner = await account(300);
   const ids: string[] = [];
   for (let i = 0; i < 9; i++) ids.push((await buy(owner)).order.id);
-  await runTo(270_000);
+  await runTo(90_000);
   async function checkIdle() {
     const board = await read();
     assert.equal(board.paused, false);
@@ -248,7 +247,7 @@ test("9회 완료 뒤 기본 전광판 조회와 추가 송출 시계는 잔액�
     assert.deepEqual(rows, [{ progress: 9, reviews: 1, awarded: false, owned: false }]);
   }
   await checkIdle();
-  for (const at of [285_000, 300_000, 330_000]) {
+  for (const at of [95_000, 100_000, 110_000]) {
     await runTo(at);
     assert.equal((await read()).active, null);
     assert.equal((await b.list(owner)).marquee.active, null);
@@ -291,7 +290,7 @@ test("two workers, paged history and a restart preserve existing gear and grant 
   const original = (await ledger()).rows;
   assert.equal(original.length, 11);
   for (let n = 1; n <= 11; n++) {
-    await runTo(n * 30_000 - 1000);
+    await runTo(n * 10_000 - 1000);
     ms += 1000;
     await Promise.all([tick(), tick(true)]);
     if (n < 9) continue;
@@ -336,4 +335,152 @@ test("a single refund reaching 1000P earns the balance achievement even after a 
     (select count(*)::int from achievement_completion where user_id=$1 and achievement_id='bank') as awards`,
   [owner.user.id]);
   assert.deepEqual(rows.rows[0], { activities: 1, awards: 1 });
+});
+
+async function legacyState(remaining: number, paused = false) {
+  await oracle.query(`update marquee_state set duration_ms=30000, remaining_ms=$1,
+    workers=case when $2 then '{}'::jsonb else workers end`, [remaining, paused]);
+}
+
+async function checkpoint() {
+  const { rows: [row] } = await oracle.query(`select duration_ms, remaining_ms, revision, checkpoint_at,
+    array(select sequence from marquee_order order by sequence) as queue from marquee_state`);
+  return row;
+}
+
+for (const remaining of [26_000, 20_000, 6000]) {
+  test(`legacy ${remaining}ms converts once across web reads, racing ticks and restart`, async () => {
+    const owner = await account(60);
+    const firstOrder = await buy(owner);
+    const next = await buy(owner);
+    await legacyState(remaining);
+    const prior = await checkpoint();
+    const partial = remaining === 26_000;
+    if (partial) assert.equal((await read()).active?.remainingMs, 6000);
+    await Promise.all([read(), tick(), tick(true), a.list(owner)]);
+    const saved = await checkpoint();
+    assert.equal(saved.duration_ms, 10_000);
+    assert.equal(saved.remaining_ms, partial ? 6000 : 10_000);
+    assert.ok(BigInt(saved.revision) > BigInt(prior.revision));
+    assert.deepEqual(saved.queue, prior.queue);
+    const restarted = createDatabaseConnection(url!.href);
+    try {
+      assert.equal((await readPublicMarquee(restarted.db, clock)).active?.remainingMs, saved.remaining_ms);
+      assert.deepEqual(await checkpoint(), saved);
+    } finally {
+      await restarted.close();
+    }
+    if (partial) await runTo(6000);
+    const page = await b.list(owner);
+    assert.equal(page.items[0].id, next.order.id);
+    assert.equal(page.items[0].remainingMs, 10_000);
+    assert.equal(page.items[0].startedAtMs, +clock());
+    assert.equal(page.items[1].completedAtMs, +clock());
+    assert.deepEqual(await facts(owner), {
+      points: 0, orders: ["COMPLETED", "ACTIVE"], amounts: [-30, -30], completed: [firstOrder.order.id],
+    });
+  });
+}
+
+test("the first web read commits the live delta and cutover even when the order stays active", async () => {
+  await buy(await account(30));
+  await legacyState(26_000);
+  const prior = await checkpoint();
+  ms = 1500;
+  const board = await read();
+  assert.equal(board.active?.remainingMs, 4500);
+  const saved = await checkpoint();
+  assert.equal(saved.remaining_ms, 4500);
+  assert.equal(+saved.checkpoint_at, +clock());
+  assert.equal(board.revision, Number(prior.revision) + 1);
+  ms = 2000;
+  await tick();
+  assert.equal((await checkpoint()).remaining_ms, 4000);
+});
+
+for (const remaining of [26_000, 6000]) {
+  test(`paused legacy ${remaining}ms spends no downtime and starts no waiting order`, async () => {
+    const owner = await account(60);
+    const current = await buy(owner);
+    await buy(owner);
+    await legacyState(remaining, true);
+    ms = 60_000;
+    const paused = await read();
+    assert.equal(paused.paused, true);
+    assert.equal(paused.next.startsAtMs, null);
+    assert.equal(paused.waiting, 1);
+    assert.equal(paused.active?.remainingMs ?? null, remaining === 6000 ? null : 6000);
+    await assert.rejects(b.cancel(owner, current.order.id), { code: "NOT_WAITING" });
+    ms += 60_000;
+    await tick();
+    if (remaining === 26_000) await runTo(ms + 6000);
+    const page = await b.list(owner);
+    assert.equal(page.items[0].startedAtMs, +clock());
+    assert.equal(page.items[0].remainingMs, 10_000);
+    assert.deepEqual((await facts(owner)).completed, [current.order.id]);
+  });
+}
+
+test("a live game jump of 25s spends two full slots and half of the third", async () => {
+  const owner = await account(90);
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await buy(owner)).order.id);
+  ms = 25_000;
+  // Keep the lease current in real time while jumping only the game checkpoint.
+  await oracle.query("update marquee_state set workers=jsonb_build_object('a', $1::bigint)", [+clock()]);
+  await Promise.all([tick(), read()]);
+  const { rows } = await oracle.query("select started_at, completed_at from marquee_order order by sequence");
+  assert.deepEqual(rows.map(row => +row.started_at - epoch), [0, 10_000, 20_000]);
+  assert.deepEqual(rows.map(row => row.completed_at && +row.completed_at - epoch), [10_000, 20_000, null]);
+  assert.equal((await checkpoint()).remaining_ms, 5000);
+  assert.deepEqual(await facts(owner), {
+    points: 0, orders: ["COMPLETED", "COMPLETED", "ACTIVE"], amounts: [-30, -30, -30], completed: ids.slice(0, 2),
+  });
+});
+
+test("a failed checkpoint rolls back the tenth completion and retries award exactly once", async () => {
+  const owner = await account(360);
+  const ids = [];
+  for (let i = 0; i < 12; i++) ids.push((await buy(owner)).order.id);
+  await a.cancel(owner, ids[11]);
+  await runTo(90_000);
+  await processPendingAchievements(first.db);
+  await legacyState(6000);
+  const history = async () => (await oracle.query(`select
+    (select to_jsonb(s) from marquee_state s) as state,
+    (select jsonb_agg(o order by sequence) from marquee_order o) as orders,
+    (select jsonb_agg(l order by id) from point_ledger l where user_id=$1) as ledger,
+    (select jsonb_agg(a order by id) from achievement_activity a where user_id=$1) as activities,
+    (select points from "user" where id=$1) as points,
+    (select count(*)::int from achievement_completion where user_id=$1 and achievement_id='broadcaster') as awards,
+    (select count(*)::int from collection_ownership where user_id=$1 and item_id='title-broadcaster') as titles`,
+  [owner.user.id])).rows[0];
+  const before = await history();
+  assert.deepEqual([before.awards, before.titles], [0, 0]);
+  await oracle.query(`create function fail_marquee_save() returns trigger language plpgsql as $$
+    begin
+      if exists(select from achievement_activity a join marquee_order o on o.id::text=a.source_id
+          where a.kind='marquee' and o.status='COMPLETED' offset 9)
+      then raise exception 'failed after completion'; end if;
+      return new;
+    end $$;
+    create trigger fail_save before update on marquee_state for each row execute function fail_marquee_save()`);
+  try {
+    await assert.rejects(read(), (error: Error) => (error.cause as Error)?.message === "failed after completion");
+    assert.deepEqual(await history(), before);
+  } finally {
+    await oracle.query("drop trigger fail_save on marquee_state; drop function fail_marquee_save()");
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    await Promise.all([read(), tick()]);
+    assert.equal((await processPendingAchievements(first.db)).failed, 0);
+    const after = await history();
+    assert.deepEqual([after.awards, after.titles, after.points], [1, 1, 30]);
+    assert.deepEqual(after.ledger, before.ledger);
+    assert.deepEqual(after.orders.slice(0, 9), before.orders.slice(0, 9));
+    assert.deepEqual(after.orders[11], before.orders[11]);
+    assert.deepEqual((await facts(owner)).completed, ids.slice(0, 10));
+    assert.equal(after.state.duration_ms, 10_000);
+    assert.equal(after.state.remaining_ms, 10_000);
+  }
 });

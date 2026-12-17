@@ -521,13 +521,14 @@ async function confirmed(tab: Awaited<ReturnType<typeof subscribe>>) {
 
 test("첫 청크를 읽기 전에 동시 입장과 인증이 겹쳐도 모든 연결에 최신 경기 단계와 동일한 명단을 보낸다", async t => {
   const feed = fixture(t, async () => profiles);
-  const guests = await Promise.all(Array.from({ length: 46 }, () => feed.events(request())));
+  const guests = await Promise.all(Array.from({ length: 69 }, () => feed.events(request())));
   const account = await feed.events(request(), async () => {}, async () => sessionA);
   await setImmediate();
   // HTTP has not started pulling any of the opening chunks yet.
   await feed.poll(at(-50));
   await feed.poll(at(0));
-  assert.equal((await feed.overview(46)).viewerCount, 47);
+  const live = await feed.overview(69);
+  assert.deepEqual([live.viewerCount, live.seatCount], [70, 69]);
 
   const reader = account.body!.getReader();
   t.after(() => reader.cancel());
@@ -537,8 +538,8 @@ test("첫 청크를 읽기 전에 동시 입장과 인증이 겹쳐도 모든 �
   const { self, snapshot } = opening(locked);
   assert.equal(self.proof, pending.proof);
   assert.equal(feed.audienceKey(sessionA, self.proof), self.key);
-  assert.ok(locked.endsWith(metrics(47, 0)));
-  assert.equal(snapshot.members.length, 47);
+  assert.ok(locked.endsWith(metrics(70, 0)));
+  assert.equal(snapshot.members.length, 70);
   const keys = new Set([self.key]);
   for (const guest of guests) {
     const reader = guest.body!.getReader();
@@ -548,7 +549,7 @@ test("첫 청크를 읽기 전에 동시 입장과 인증이 겹쳐도 모든 �
     const chunk = await bytes(reader);
     assert.match(chunk, /^id: 1\.2\nevent: race\n/);
     assert.doesNotMatch(chunk, /proof|audience-self/);
-    assert.ok(chunk.endsWith(metrics(47, 0)));
+    assert.ok(chunk.endsWith(metrics(70, 0)));
     const joined = updates(chunk).map((change, i) => {
       assert.equal(change.type, "join");
       assert.equal(change.sequence, initial.snapshot.sequence + i + 1);
@@ -574,8 +575,8 @@ test("같은 계정 세 연결과 게스트 두 연결은 세 자리만 쓰고 �
     guests.push({ reader, ...opening(await bytes(reader)) });
   }
   async function counts(connections: number, seats: number) {
-    const live = await feed.overview(46);
-    assert.deepEqual([live.viewerCount, live.seatCount, live.seatCapacity], [connections, seats, 46]);
+    const live = await feed.overview(69);
+    assert.deepEqual([live.viewerCount, live.seatCount, live.seatCapacity], [connections, seats, 69]);
     assert.deepEqual(Object.keys(live).sort(),
       ["asOf", "participantCount", "roundNumber", "seatCapacity", "seatCount", "status", "viewerCount"]);
   }
@@ -1103,7 +1104,7 @@ test("같은 라운드의 배포 변경은 최초 조회와 SSE 순서에 반영
     '\n\nevent: handoff\ndata: {"waiting":true}\n\n');
   assert.deepEqual(JSON.parse(terminal.split("data: ")[1].split("\n")[0]).runtime, switching);
   assert.equal((await reader.read()).done, true);
-  assert.equal((await feed.overview(46)).viewerCount, 0);
+  assert.equal((await feed.overview(69)).viewerCount, 0);
   const reads = feed.reads();
   await feed.poll({ ...at(102_000, finished), runtime: { ...active, version: "v2" } });
   assert.equal(feed.reads(), reads);
@@ -1120,7 +1121,7 @@ test("중계 진입과 첫 조회 사이의 전환은 대기만 보내고 관중
   const waiting = await subscribe();
   assert.equal(waiting.status, 200);
   assert.equal(await waiting.text(), 'event: handoff\ndata: {"waiting":true}\n\n');
-  assert.equal((await feed.overview(46)).viewerCount, 0);
+  assert.equal((await feed.overview(69)).viewerCount, 0);
   assert.deepEqual([observations, logins], [0, 0]);
 
   feed.set({ ...at(-900), runtime: { phase: "ACTIVE", version: "v1" } });
@@ -1128,7 +1129,7 @@ test("중계 진입과 첫 조회 사이의 전환은 대기만 보내고 관중
   t.after(() => reader.cancel());
   assert.equal(frames(await bytes(reader), "audience-pending").length, 1);
   assert.deepEqual([observations, logins], [1, 1]);
-  assert.equal((await feed.overview(46)).viewerCount, 1);
+  assert.equal((await feed.overview(69)).viewerCount, 1);
   const unread = (await feed.events(request(), undefined, async () => null)).body!.getReader();
   await setImmediate();
   await feed.poll({ ...at(-800), runtime: { phase: "ACTIVE", version: "v1" } });
@@ -1141,7 +1142,7 @@ test("중계 진입과 첫 조회 사이의 전환은 대기만 보내고 관중
   assert.equal(await bytes(unread), 'event: handoff\ndata: {"waiting":true}\n\n');
   assert.equal((await unread.read()).done, true);
   assert.deepEqual([observations, logins], [1, 1]);
-  assert.equal((await feed.overview(46)).viewerCount, 0);
+  assert.equal((await feed.overview(69)).viewerCount, 0);
 });
 
 test("교체 대기 중 취소 결과는 환급이 늦어져도 유지하고 이미 끝난 경기는 되살리지 않는다", () => {

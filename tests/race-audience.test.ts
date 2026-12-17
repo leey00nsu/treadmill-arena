@@ -47,9 +47,9 @@ test("좌석 좌표는 정면 중앙부터 양옆으로, 측면은 전광판 쪽
   ]);
 });
 
-test("실제 관중석은 3명·8명을 분산하고 46석이 차면 47번째 본인만 마지막 자리를 보장한다", () => {
-  const roster = Array.from({ length: 47 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
-  for (const [count, front, side] of [[3, 1, 1], [8, 4, 2], [46, 22, 12], [47, 22, 12]]) {
+test("실제 관중석은 3명·8명을 분산하고 69석이 차면 70번째 본인만 마지막 자리를 보장한다", () => {
+  const roster = Array.from({ length: 70 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  for (const [count, front, side] of [[3, 1, 1], [8, 4, 2], [69, 33, 18], [70, 33, 18]]) {
     const audience = createSeatedAudience();
     assert.ok(audience.receiveSelf({ key: String(count), proof: "proof" }));
     assert.ok(audience.receive({ type: "snapshot", sequence: 1, members: roster.slice(0, count) }));
@@ -60,8 +60,8 @@ test("실제 관중석은 3명·8명을 분산하고 46석이 차면 47번째 �
     assert.deepEqual(roster.slice(0, Math.min(count, 8)).map(m => audience.getSection(m.key)),
       ["front", "left", "right", "front", "front", "left", "right", "front"].slice(0, count));
     assert.deepEqual(seats.filter(Boolean).map(m => m!.order).sort((a, b) => a - b),
-      [...roster.slice(0, Math.min(count - 1, 45)).map(m => m.order), count]);
-    assert.deepEqual([...waiting], count === 47 ? [["46", "right"]] : []);
+      [...roster.slice(0, Math.min(count - 1, 68)).map(m => m.order), count]);
+    assert.deepEqual([...waiting], count === 70 ? [["69", "left"]] : []);
   }
 });
 
@@ -75,7 +75,7 @@ test("퇴장으로 생긴 여러 빈자리 중 배정 순서가 빠른 자리부
   }
   assert.ok(audience.receive({ type: "join", sequence: 4, member: members[8] }));
   assert.equal(audience.getPlacement()!.seats[1], null);
-  assert.equal(audience.getPlacement()!.seats[22]?.key, "9");
+  assert.equal(audience.getPlacement()!.seats[33]?.key, "9");
   assert.ok(audience.receive({ type: "join", sequence: 5, member: members[9] }));
   assert.deepEqual(audience.getPlacement()!.seats, original.map(m =>
     m?.key === "2" ? members[8] : m?.key === "4" ? members[9] : m));
@@ -182,18 +182,19 @@ test("이름표는 실측 폭으로 양 가장자리 안쪽에 맞추고 위가 
   assert.deepEqual(seatLabelPosition(135, 80, 104, 288, 220, 332, 22), { left: 4, right: 284, top: 53, bottom: 75 });
 });
 
-test("46석 중복 창과 대기자 두 명은 마지막 퇴장 때만 한 자리씩 승계한다", () => {
-  const roster = Array.from({ length: 48 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
-  // In geometry order: 22 front seats, then 12 left/right pairs. The front fills after 11 cycles.
+test("69석 중복 창과 대기자 두 명은 마지막 퇴장 때만 한 자리씩 승계한다", () => {
+  const roster = Array.from({ length: 71 }, (_, i) => ({ ...members[0], key: String(i + 1), order: i + 1 }));
+  // In geometry order: 33 front seats, then 18 left/right pairs. The last two seats are both on the sides.
   const expected = [
-    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44,
-    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 45, 46,
+    1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32, 33, 36, 37, 40, 41, 44, 45, 48, 49, 52, 53, 56, 57, 60, 61, 64, 65,
+    2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43,
+    46, 47, 50, 51, 54, 55, 58, 59, 62, 63, 66, 67, 68, 69,
   ];
-  const tabs = [1, 1, 2, 3, 47, 47, 48].map((id, index) => {
+  const tabs = [1, 1, 2, 3, 70, 70, 71].map((id, index) => {
     const tab = createSeatedAudience();
     const proof = "tab-" + index;
     assert.ok(tab.receivePending({ proof }));
-    const snapshot = { type: "snapshot", sequence: 48, members: roster };
+    const snapshot = { type: "snapshot", sequence: 71, members: roster };
     assert.ok(tab.receive(snapshot));
     assert.deepEqual(tab.getPlacement()!.seats.map(m => m?.order), expected);
     assert.equal(tab.getCheerProof(), undefined);
@@ -203,32 +204,64 @@ test("46석 중복 창과 대기자 두 명은 마지막 퇴장 때만 한 자�
     return tab;
   });
   const observer = tabs[3];
+  const overflowSeat = tabs[6].getSelfSeat();
+  assert.equal(overflowSeat, arenaSeats[68]);
   const check = (waiting: string[]) => {
     assert.deepEqual(observer.getPlacement()!.seats.map(m => m?.order), expected);
+    assert.equal(tabs[6].getSelfSeat(), overflowSeat);
     assert.deepEqual([...observer.getPlacement()!.waiting.keys()], waiting);
     for (const tab of tabs) {
       const state = tab.getSnapshot();
       if (!state) continue;
       const seated = tab.getPlacement()!.seats.map(m => m?.key);
-      assert.equal(new Set(seated).size, 46);
+      assert.equal(new Set(seated).size, 69);
       assert.equal(seated.filter(key => key === state.selfKey).length, 1);
     }
   };
-  check(["47", "48"]);
+  check(["70", "71"]);
   tabs[0].clear();
-  check(["47", "48"]);
+  check(["70", "71"]);
   for (const id of [1, 2]) {
     tabs[id].clear();
     for (const tab of tabs.slice(id + 1)) {
-      assert.ok(tab.receive({ type: "leave", sequence: 48 + id, key: String(id) }));
+      assert.ok(tab.receive({ type: "leave", sequence: 71 + id, key: String(id) }));
     }
-    expected[id === 1 ? 0 : 22] = 46 + id;
-    check(id === 1 ? ["48"] : []);
+    expected[id === 1 ? 0 : 33] = 69 + id;
+    check(id === 1 ? ["71"] : []);
   }
-  const returning = { ...roster[0], key: "new", order: 49 };
-  for (const tab of tabs.slice(3)) assert.ok(tab.receive({ type: "join", sequence: 51, member: returning }));
+  const returning = { ...roster[0], key: "new", order: 72 };
+  for (const tab of tabs.slice(3)) assert.ok(tab.receive({ type: "join", sequence: 74, member: returning }));
   assert.ok(tabs[0].receiveSelf({ key: "new", proof: "new-tab" }));
-  assert.ok(tabs[0].receive({ type: "snapshot", sequence: 51, members: [...roster.slice(2), returning] }));
+  assert.ok(tabs[0].receive({ type: "snapshot", sequence: 74, members: [...roster.slice(2), returning] }));
   check(["new"]);
-  assert.deepEqual([...tabs[0].getPlacement()!.waiting.keys()], ["48"]);
+  assert.deepEqual([...tabs[0].getPlacement()!.waiting.keys()], ["71"]);
+});
+
+test("내 시점은 현재 명단의 본인 키만 사용하고 확인 중·회수·재접속 때 이전 자리를 버린다", () => {
+  const store = createSeatedAudience();
+  const snapshot = { type: "snapshot", sequence: 1, members };
+  assert.ok(store.receivePending({ proof: "pending" }));
+  assert.ok(store.receive(snapshot));
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receiveSelf({ key: "2", proof: "pending" }));
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receive(snapshot));
+  assert.equal(store.getSelfSeat(), arenaSeats[33]);
+  assert.ok(store.receiveTransition({ key: null }));
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receive(snapshot));
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receiveTransition({ key: "3" }));
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receive(snapshot));
+  assert.equal(store.getSelfSeat(), arenaSeats[34]);
+  store.clear();
+  assert.equal(store.getSelfSeat(), undefined);
+  assert.ok(store.receiveSelf({ key: "new", proof: "rejoined" }));
+  assert.equal(store.receive(snapshot), false);
+  assert.equal(store.getSelfSeat(), undefined);
+  const full = Array.from({ length: 70 }, (_, i) => ({ ...members[0], order: i + 1, key: String(i + 1) }));
+  assert.ok(store.receive({ ...snapshot, members: [...full, { ...members[0], order: 71, key: "new" }] }));
+  assert.equal(store.getSelfSeat(), arenaSeats[68]);
+  assert.equal(store.getPlacement()?.seats[68]?.key, "new");
 });
