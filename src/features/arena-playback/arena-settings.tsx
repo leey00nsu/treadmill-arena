@@ -2,6 +2,8 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useId, useState } from "react";
+import { FirstVisitDialog } from "@/shared/ui/pixel/first-visit-dialog";
+import { PrivacyPolicy } from "@/shared/ui/pixel/privacy-policy";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import {
@@ -71,6 +73,7 @@ function SettingsTabs() {
           <Choice label="동작 줄이기" enabled={reduced} disabled={systemReduced}
             onChange={setManualReduced} />
           <p>{systemReduced ? "시스템 설정에 따라 동작을 줄이고 있습니다." : "홈 등장 애니메이션, 도감 자동 회전, 화면 흔들림, 파편, 폭죽 효과를 끕니다."}</p>
+          <FirstVisitDialog />
         </PixelTabContent>
         <PixelTabContent value="sound">
           <h3>사운드 설정</h3>
@@ -88,8 +91,9 @@ function SettingsTabs() {
           </>}
         </PixelTabContent>
         <footer>
+          <PrivacyPolicy />
           <Dialog.Close asChild>
-            <PixelButton variant="default"><PixelIcon name="check" />닫기</PixelButton>
+            <PixelButton variant="default" className={styles.close}><PixelIcon name="check" />닫기</PixelButton>
           </Dialog.Close>
         </footer>
       </PixelPanel>

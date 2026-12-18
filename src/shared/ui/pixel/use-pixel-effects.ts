@@ -67,6 +67,7 @@ export function useFeedbackOwner(mode: "home" | "showcase") {
   }, [audio]);
 
   const enterArena = useCallback(() => audio.enterArena(), [audio]);
+  const blockPlayback = useCallback((blocked: boolean) => audio.blockPlayback(blocked), [audio]);
   const stopArena = useCallback(() => audio.stopArena(), [audio]);
   const interact = useCallback((clip?: InteractionSound) => {
     if (!document.hidden) audio.interact(clip);
@@ -97,6 +98,7 @@ export function useFeedbackOwner(mode: "home" | "showcase") {
   return {
     enterArena, stopArena, interact, activate: () => audio.activate(), motionReady: manualReduced !== undefined,
     arenaSound, getMixer, setChannel: (key: AudioChannel, value: number) => audio.setChannel(key, value),
+    blockPlayback, confirmSound: (enabled: boolean) => audio.confirmSound(enabled),
     retryAudio: () => audio.activate(true),
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
     sound, crowd, stopCrowd, retainCrowd, setMotor, stopEffects, stopAudio, reduced, systemReduced, setManualReduced,

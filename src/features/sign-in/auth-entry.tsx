@@ -1,15 +1,17 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { broadcastWaiting } from "@/shared/broadcast-wait";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
 import { PixelButton, PixelDialog } from "@/shared/ui/pixel/pixel-ui";
+import { PrivacyPolicy } from "@/shared/ui/pixel/privacy-policy";
 import { request, SessionChanged } from "../player-profile/account-request";
 import { announceSession, checkSession, sessionBlocked, watchSession } from "./session-events";
 import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
 import { googleAuthorizationURL, useAccountLogout } from "./auth-client";
 
 const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
+export const LoginFailurePending = createContext<((pending?: boolean) => void) | null>(null);
 
 export function LoginDialog({ loginFailed = false, defaultOpen = false, onDismiss, trigger }: {
   loginFailed?: boolean;
@@ -67,6 +69,7 @@ export function LoginDialog({ loginFailed = false, defaultOpen = false, onDismis
           {pending ? "Google 로그인 연결 중…" : failed ? "Google로 다시 시도" : "Google로 로그인"}
         </span>
       </PixelButton>
+      <PrivacyPolicy />
     </PixelDialog>
   );
 }
@@ -85,6 +88,24 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   // A streamed response can predate a cookie change even on the first mount.
   const [current, setCurrent] = useState<Account | null | "error">();
   const [dismissed, setDismissed] = useState(false);
+  const showFailure = loginFailed && !dismissed;
+  const reportPending = useContext(LoginFailurePending);
+  useLayoutEffect(() => {
+    if (notifySession && reportPending) return () => reportPending(undefined);
+  }, [notifySession, reportPending]);
+  useLayoutEffect(() => {
+    if (!notifySession || !reportPending) return;
+    if (!showFailure || current !== undefined) {
+      reportPending(showFailure && current === null);
+      return;
+    }
+    // Keep the last decision during a session refresh. A broadcast handoff
+    // can suspend the check entirely, in which case there is no login dialog.
+    const release = () => { if (broadcastWaiting()) reportPending(false); };
+    release();
+    return onBroadcastWaitChange(release);
+  }, [current, showFailure, notifySession, reportPending]);
+
   const previous = useRef(scope);
   const active = useRef<AbortController | null>(null);
 
@@ -149,5 +170,5 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   if (current === "error") return <AccountButton onClick={refresh} aria-label="계정 다시 조회" />;
   return current
     ? <AccountMenu key={current.scope} profile={current} onLogout={logout} logoutError={logoutError} />
-    : <LoginDialog loginFailed={loginFailed && !dismissed} onDismiss={() => setDismissed(true)} />;
+    : <LoginDialog key={String(loginFailed)} loginFailed={showFailure} onDismiss={() => setDismissed(true)} />;
 }

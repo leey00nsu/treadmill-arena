@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { useFirstVisit } from "@/shared/ui/pixel/first-visit";
 import { PixelArt } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelPanel } from "@/shared/ui/pixel/pixel-ui";
@@ -17,11 +18,12 @@ const pages = new Set(["/", "/arena", "/racers", "/shop", "/me", "/me/achievemen
 
 export function AchievementNotifications({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const firstVisit = useFirstVisit(path);
   const feedback: PixelFeedbackRef = useRef(null);
   return (
     <PixelFeedbackTarget.Provider value={feedback}>
       {children}
-      {pages.has(path) && <NoticeRegion key={path} feedback={feedback} />}
+      {pages.has(path) && firstVisit === false && <NoticeRegion key={path} feedback={feedback} />}
     </PixelFeedbackTarget.Provider>
   );
 }

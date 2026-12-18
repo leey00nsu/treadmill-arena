@@ -1,0 +1,63 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>첫 방문 안내 · 수정 시안</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#090909;color:#fff8e5;font:15px/1.65 G,monospace;word-break:keep-all}main{width:min(100% - 24px,570px);margin:20px auto 60px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-size:12px;color:#bfbdb6;margin-bottom:12px}article{background:#161616;border:3px solid #eee5ce;box-shadow:0 5px #595753;padding:clamp(12px,4vw,24px)}h1{font-size:clamp(19px,5vw,26px);line-height:1.4;margin:4px 0 10px}b,summary{color:#ffda54}em{font-style:normal;color:#78edbe}p{margin:4px 0 12px}small{color:#c6c4bb;font-size:13px}button,summary{font:inherit;cursor:pointer}button{background:#282828;border:2px solid #777;color:white;box-shadow:0 3px #050505;padding:7px 13px}button:active{transform:translateY(2px)}button:focus-visible,summary:focus-visible{outline:3px solid #fe855c;outline-offset:3px}button[aria-pressed=true]{border-color:#78edbe;color:#78edbe}#go{background:#ffda54;color:#100f0c;border-color:#fff3b9;box-shadow:0 4px #b05d21;width:100%;font-weight:bold;margin:15px 0 4px;padding:11px}img{width:74px;height:74px;object-fit:contain;image-rendering:pixelated}section{padding:12px 0;border-top:2px dashed #464646}section p{margin:4px 0}details{background:#070707;padding:9px 12px;margin:4px 0 15px;font-size:14px}details p{margin:10px 0 3px}nav button{font-size:14px}aside{margin-top:26px;color:#ccc;font-size:14px}button:disabled{background:#303030!important;color:#bdbdbd!important;border-color:#555!important;box-shadow:none!important;cursor:default}
+.policy{border:0;background:transparent;box-shadow:none;text-decoration:underline;color:#eee5ce;font-size:13px;padding:5px 0}
+.links{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px;gap:4px}
+dialog{background:#171717;color:#fff8e5;border:3px solid #eee5ce;width:min(540px,94vw);max-height:85dvh;padding:0}
+dialog::backdrop{background:#000c}
+dialog header{position:sticky;top:0;background:#171717;margin:0;padding:12px 16px;border-bottom:2px solid #494949}
+dialog h2{margin:0;font-size:16px}dialog div{padding:14px;font-size:14px}dialog button{font-size:14px}
+#result{text-align:center;padding:32px 12px}#note{display:block;margin-top:6px}h2{font-size:17px;color:white}nav{flex-wrap:wrap}
+</style>
+<main><header>첫 방문 안내 · 수정 시안 <button id="again">처음부터</button></header>
+<article id="card">
+<div class="row"><div><h1>누가 끝까지 버틸까요?</h1><p>러닝머신 위에 마지막까지 남은 레이서가 우승해요!</p></div><img alt="" src="../../../../public/racers/arcade-v2/rubber-duck.png"></div>
+<section><em>로그인 없이 바로 관전</em><p>실시간 경주를 보고 레이서 도감과 랭킹, 상점을 둘러보세요.</p></section>
+<section><b>Google로 로그인하면</b><p>경기장에서 매일 10P를 직접 받아 무료 포인트로 베팅하고, 응원이나 야유를 보내세요.</p><p>업적을 달성하거나 상점에서 아바타와 칭호를 모아 내 관중을 꾸밀 수 있어요.</p></section>
+<div class="links"><small>닉네임과 장착한 아바타·칭호가 공개돼요.</small><button class="policy" aria-haspopup="dialog">개인정보처리방침</button></div>
+<section><nav><label id="sound-label">게임 소리</label><div role="group" aria-labelledby="sound-label"><button id="off" aria-pressed="false">끄기</button> <button id="on" aria-pressed="false">켜기 ♪</button></div></nav>
+<small id="note" aria-live="polite">소리를 켜거나 꺼 주세요. 나중에 설정에서 바꿀 수 있어요.</small>
+<button id="go" disabled>경기장 입장하기 ▶</button></section>
+</article>
+<article id="result" hidden><img src="../../../../public/racers/arcade-v2/watermelon.png" alt=""><h1 id="message"></h1><button id="back">안내 다시 보기</button><p><button class="policy" aria-haspopup="dialog">개인정보처리방침</button></p></article>
+<aside><h2>입장 후에도 방침을 찾는 두 곳</h2>
+<p>배치 시안입니다. 아래 두 링크에서 같은 방침을 확인해 보세요.</p>
+<article><em>설정 · 일반 / 사운드 공통 하단</em>
+<div class="row" style="flex-wrap:wrap;margin-top:12px"><button class="policy" aria-haspopup="dialog">개인정보처리방침</button><button disabled>닫기</button></div></article>
+<article style="margin:18px 0;text-align:center"><b>로그인</b><p>Google 계정으로 로그인하세요.</p><button disabled style="width:100%">Google로 로그인</button><br><button class="policy" aria-haspopup="dialog">개인정보처리방침</button></article>
+<h2>첫 방문 전후 비교</h2><p>현재　홈에서 입장한 뒤 로그인 기능을 누를 때마다 권한을 확인하고, 설정에서 소리를 켭니다.</p><p>제안　첫 화면에서 바로 관전할 수 있다는 점을 안내하고, 로그인 혜택과 소리를 한 번에 확인합니다. 소리를 선택해야 입장할 수 있습니다. 홈과 경기장 중 먼저 방문한 곳에서 브라우저별 한 번 안내합니다. 홈에서는 경기장으로 이동하고 경기장에서는 안내만 닫습니다. 방침은 설정과 로그인 창에서도 확인할 수 있습니다.</p><p>시안에서 켜기를 누르면 짧은 게임 효과음이 납니다. 실제 이동, 로그인, 설정 저장은 없습니다.</p><small>근거　홈·경기장 헤더, 인증 및 권한 규칙, 사운드 초기값 · AC-1~5 · 구현 전</small></aside>
+<section id="verified"><h2>수정 후 실제 화면 · Chrome</h2>
+<p>소리 선택에는 ‘게임 소리’만 표시합니다. 켜기 또는 끄기를 누르기 전까지 입장 버튼은 비활성화됩니다. 개인정보처리방침 상단에서 운영자와 이메일을 확인할 수 있습니다.</p>
+<div class="row"><a style="width:49%" href="current-view390.png"><img style="width:100%;height:auto" src="current-view390.png" alt="모바일 첫 방문의 게임 소리 선택"></a><a style="width:49%" href="current-policy390.png"><img style="width:100%;height:auto" src="current-policy390.png" alt="개인정보처리방침의 운영자와 이메일"></a></div>
+<a href="current-view1440.png"><img style="width:100%;height:auto" alt="데스크톱 첫 방문" src="current-view1440.png"></a>
+</section><section><h2>수정 전 구현 화면 · Chrome</h2><p>아래는 필수 표시를 빼기 전 화면입니다. 실제 게임에서는 소리 선택을 입장할 때 적용합니다. 위 시안만 켜기 즉시 짧은 소리를 냅니다. 새로고침과 저장 차단, 로그인 실패, 재생 재시도와 방침 닫기를 확인했습니다.</p>
+<a href="view1440.png"><img style="width:100%;height:auto" alt="데스크톱 첫 방문" src="view1440.png"></a>
+<div class="row"><img style="width:51%;height:auto" alt="모바일 첫 방문" src="view390.png"><img style="width:43%;height:auto" alt="설정 하단의 개인정보처리방침" src="set.png"></div></section></main>
+<dialog aria-labelledby="title"><header><h2 id="title">개인정보처리방침</h2><button id="close" autofocus>닫기</button></header>
+<div><p><b>트레드밀 아레나 개인정보처리방침</b><br>시행 예정일　2026년 12월 18일</p>
+<em>운영자와 개인정보 문의</em><p>운영자　코드오랑우탄<br>문의　<a href="mailto:code.orangutan.business@gmail.com" style="color:inherit;overflow-wrap:anywhere;user-select:text">code.orangutan.business@gmail.com</a></p>
+<em>로그인 없이 관전할 때</em><p>경주 중계와 관전자 수 표시에 접속 상태를 사용합니다. 로그인한 관전자는 계정당 한 명, 비로그인 관전자는 연결당 한 명으로 집계합니다.</p>
+<em>로그인과 계정 보호</em><p>Google에서 계정 식별자, 이름, 이메일, 프로필 사진을 받아 회원을 구분하고 계정을 연결합니다. 계정 메뉴에는 본인의 이름과 사진을 표시합니다. 로그인 유지와 비정상 접근 방지를 위해 인증 정보와 세션 쿠키를 사용하며 접속 IP와 브라우저 정보가 기록될 수 있습니다.</p>
+<em>게임 기록과 공개 범위</em><p>관전한 경기, 베팅과 포인트 거래, 응원·야유, 전광판 신청, 업적과 수집품을 기록해 정산, 보상, 랭킹과 서비스 운영에 사용합니다. 다른 관전자에게는 게임 닉네임, 장착 아바타·칭호, 응원과 송출 문구, 공개 순위와 기록이 보일 수 있습니다. 개인 잔액과 거래 내역은 공개하지 않습니다.</p>
+<em>보유 기간과 파기</em><p>로그인 세션은 기본 7일간 유효하며 이용 중 갱신될 수 있습니다. 로그아웃이 완료되면 해당 세션을 삭제하고 쿠키를 만료시킵니다. 로그인·시스템 운영 로그는 발생 30일 후부터 순차 삭제합니다.</p>
+<p>계정과 게임 기록은 회원 서비스를 제공하는 동안 유지합니다. 계정 정보, 포인트 원장과 업적 기록에는 30일 자동 삭제가 적용되지 않습니다. 이용 목적이 끝나면 법령상 보존 의무가 있는 경우를 제외하고 지체 없이 파기합니다. 보존 의무가 있는 정보는 분리해 해당 기간만 보관합니다.</p>
+<em>브라우저 설정</em><p>첫 안내 완료 여부와 소리 설정은 사이트 데이터를 삭제할 때까지 이 브라우저에 저장합니다. 동작 줄이기는 세션 쿠키로 기억합니다. 브라우저에서 쿠키를 차단하면 로그인 유지가 제한될 수 있습니다.</p>
+<em>외부 서비스</em><p>Google로 로그인할 때 Google 인증을 사용합니다. 전광판 문구를 새로 검토할 때 해당 문구를 OpenAI API에 암호화된 연결로 보냅니다. 계정 식별자나 이메일을 별도로 보내지 않습니다. 문구에 개인정보를 넣지 마세요. 전광판을 신청하지 않아도 다른 기능을 이용할 수 있습니다.</p>
+<em>보호 조치와 이용자 권리</em><p>개인 내역은 로그인 세션을 확인한 뒤 제공하고 관리 기능은 권한이 있는 운영자로 제한합니다. 프로필에서 닉네임을 수정하거나 랭킹 공개를 끌 수 있습니다.</p>
+<p>열람·정정·삭제·처리정지 또는 동의 철회를 원하시면 위 문의처로 게임 닉네임과 요청 사항을 보내세요. 본인 확인 후 처리 결과를 안내합니다. 비밀번호나 인증 코드는 보내지 마세요.</p></div>
+</dialog>
+<script>
+const el=id=>document.getElementById(id),sample=new Audio('../../../../public/pixel/audio/click.wav'),policy=document.querySelector('dialog');
+const hint=el('note').textContent;
+let choice=null;
+function sound(on){
+choice=on;sample.pause();sample.currentTime=0;
+el('on').setAttribute('aria-pressed',String(on===true));el('off').setAttribute('aria-pressed',String(on===false));el('go').disabled=on===null;
+el('note').textContent=on===null?hint:(on?'소리를 켰어요.':'소리를 껐어요.')+' 설정에서 배경음악·효과음·관중·아나운서 음량을 조절하세요.';
+if(on){sample.volume=.45;sample.play().catch(()=>{if(choice)el('note').textContent='브라우저에서 소리 재생을 허용해 주세요.'})}}
+function show(done){if(done&&choice===null)return;el('card').hidden=done;el('result').hidden=!done;el('message').textContent=choice?'소리를 켜고 경기장으로 이동해요':'소리 없이 경기장으로 이동해요';el(done?'back':'off').focus({preventScroll:true});window.scrollTo(0,0)}
+el('on').onclick=()=>sound(true);el('off').onclick=()=>sound(false);el('go').onclick=()=>show(true);el('back').onclick=()=>show(false);el('again').onclick=()=>{sound(null);show(false)};
+document.querySelectorAll('.policy').forEach(btn=>btn.onclick=()=>{policy.showModal();policy.scrollTop=0});el('close').onclick=()=>policy.close();
+</script></html>

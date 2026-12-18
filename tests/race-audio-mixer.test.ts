@@ -31,10 +31,12 @@ function fixture(t: TestContext) {
   const failures = { storage: false, resume: false, missingC2: false, decodeC2: false };
   class Context {
     state = "suspended";
+    resumes = 0;
     currentTime = 2;
     destination = {};
     constructor() { contexts.push(this); }
     async resume() {
+      this.resumes++;
       if (failures.resume) throw new Error("suspended");
       this.state = "running";
     }
@@ -151,6 +153,91 @@ test("네 값과 전체 무음을 따로 저장하고 복원만으로 컨텍스�
   assert.equal(contexts.length, count + 1);
   const { bgm, effects, crowd, announcer } = restored.mixer!.inputs;
   assert.deepEqual([bgm, effects, crowd, announcer].map(input => input.gain.value), [0, 0.13, 1, 0]);
+});
+
+const savedLevels = { bgm: 0, effects: 23, crowd: 81, announcer: 37 };
+
+for (const enabled of [false, true]) {
+  test(`다른 탭에서 ${enabled ? "켜기" : "끄기"}를 확정하면 이전 음소거 값을 버린다`, async t => {
+    const { audio, storage, settings, contexts } = fixture(t);
+    storage.set(storageKey, JSON.stringify({ ...savedLevels, muted: enabled }));
+    audio.restoreSettings();
+    audio.blockPlayback(true);
+    storage.set(storageKey, JSON.stringify({ ...savedLevels, muted: !enabled }));
+    audio.blockPlayback(false);
+    assert.deepEqual(settings(), { ...savedLevels, muted: !enabled });
+    assert.equal(contexts.length, 0);
+    audio.activate();
+    await settle();
+    assert.equal(!!audio.mixer, enabled);
+  });
+
+  test(`첫 방문 중 저장된 ON을 차단하고 ${enabled ? "켜기" : "끄기"} 확정 시 네 음량을 보존한다`, async t => {
+    const { audio, storage, settings, contexts, starts, requests } = fixture(t);
+    const saved = { ...savedLevels, muted: false };
+    storage.set(storageKey, JSON.stringify(saved));
+    audio.restoreSettings();
+    audio.blockPlayback(true);
+    audio.activate();
+    audio.interact();
+    audio.activate(true);
+    audio.play("winner");
+    await settle();
+    assert.deepEqual(contexts.map(c => c.resumes), []);
+    assert.deepEqual(requests, []);
+    assert.deepEqual(JSON.parse(storage.get(storageKey)!), saved);
+    audio.confirmSound(enabled);
+    assert.deepEqual(contexts.map(c => c.resumes), enabled ? [1] : []);
+    await settle();
+    assert.equal(starts.length, 0);
+    assert.deepEqual(settings(), { ...savedLevels, muted: !enabled });
+    assert.deepEqual(JSON.parse(storage.get(storageKey)!), settings());
+    assert.equal(!!audio.mixer, enabled);
+    if (enabled) {
+      const { bgm, effects, crowd, announcer } = audio.mixer!.inputs;
+      assert.deepEqual([bgm, effects, crowd, announcer].map(n => n.gain.value), [0, 0.23, 0.81, 0.37]);
+    }
+  });
+}
+
+test("안내 진입은 기존 출력과 재생 대기 중인 클릭을 함께 끊는다", async t => {
+  const { audio, contexts, starts, stops, connections, status } = fixture(t);
+  audio.toggle();
+  await settle();
+  audio.setMotor(true);
+  audio.blockPlayback(true);
+  assert.deepEqual(stops, ["motor.wav"]);
+  assert.equal(connections.size, 0);
+  assert.equal(audio.mixer, undefined);
+  audio.blockPlayback(false);
+  audio.interact();
+  audio.blockPlayback(true);
+  audio.interact();
+  await settle();
+  assert.equal(status(), "off");
+  assert.deepEqual(contexts.map(c => c.state), ["closed", "closed"]);
+  assert.deepEqual(starts.map(s => s.clip), ["motor.wav"]);
+  assert.equal(connections.size, 0);
+});
+
+test("켜기 확정 후 재생이 거부되어도 선택을 유지하고 설정에서 재시도한다", async t => {
+  const { audio, contexts, storage, settings, status, failures } = fixture(t);
+  storage.set(storageKey, JSON.stringify({ ...savedLevels, muted: true }));
+  audio.restoreSettings();
+  audio.blockPlayback(true);
+  failures.resume = true;
+  audio.confirmSound(true);
+  await settle();
+  assert.equal(status(), "failed");
+  assert.deepEqual(settings(), { ...savedLevels, muted: false });
+  assert.deepEqual(JSON.parse(storage.get(storageKey)!), settings());
+  failures.resume = false;
+  audio.interact();
+  assert.deepEqual(contexts.map(c => c.resumes), [1]);
+  audio.activate(true);
+  await settle();
+  assert.deepEqual(contexts.map(c => c.resumes), [1, 1]);
+  assert.equal(status(), "on");
 });
 
 test("손상된 값과 저장 거부 시 안전한 기본값으로 시작하고 메모리에서 변경을 유지한다", async t => {

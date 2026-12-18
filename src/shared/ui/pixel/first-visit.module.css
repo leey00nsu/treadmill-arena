@@ -1,0 +1,73 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  background: #000b;
+}
+.overlay.top { z-index: 80; background: #000c; }
+.dialog[role="dialog"] {
+  --edge: var(--pixel-ink);
+  --shine: var(--pixel-frame);
+  --inset: clamp(14px, 4vw, 24px);
+  width: min(570px, 100vw - 28px);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.dialog[data-reduced="true"] { --pixel-press: 0ms; }
+.dialog[data-reduced="true"] button:active:enabled { transform: none; }
+.guide, .policy {
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
+}
+.guide { padding: var(--inset); scroll-padding: 12px; }
+.row, .buttons { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row { justify-content: space-between; }
+.guide header { flex-wrap: nowrap; padding-bottom: 14px; }
+.guide img { width: clamp(52px, 14vw, 74px); flex: none; image-rendering: pixelated; }
+.dialog h2 { font-size: clamp(19px, 5vw, 26px); font-weight: 700; line-height: 1.4; }
+.guide h2 { margin-bottom: 8px; outline: none; }
+.guide section { border-top: 2px dashed var(--pixel-bevel); padding-block: 12px; }
+.guide section:last-child { padding-bottom: 4px; }
+.dialog h3 { font-weight: 700; color: var(--pixel-success); }
+.dialog .gold { color: var(--pixel-action); }
+.guide p { margin-top: 4px; }
+.guide p + p { margin-top: 10px; }
+.guide p + .row { margin-top: 6px; row-gap: 0; }
+.guide small { color: var(--pixel-muted); font-size: 13px; }
+.buttons button { flex: 1 0 auto; }
+.buttons button:only-child { font-size: 18px; min-height: 50px; }
+.hint { display: block; margin: 8px 0 12px; }
+button.reopen { margin-top: 16px; }
+.link {
+  justify-self: center;
+  padding-block: 6px;
+  color: var(--pixel-ink);
+  cursor: pointer;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.link:hover { color: var(--pixel-action); }
+.link:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 3px; }
+.policy { display: flex; flex-direction: column; }
+.policy header { padding: 12px var(--inset); border-bottom: 2px solid var(--pixel-bevel); }
+.policy h2 { font-size: clamp(16px, 4vw, 20px); }
+.policy .text { padding: 14px var(--inset) var(--inset); overscroll-behavior: contain; }
+.policy .text:focus-visible { outline-offset: -4px; }
+.text h3 { margin: 14px 0 4px; }
+.text p + p { margin-top: 10px; }
+.text a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+@media (max-width: 440px) {
+  .dialog[role="dialog"] { font-size: 14px; }
+  .guide section { padding-block: 10px; }
+  .row .buttons button { padding-inline: 10px; }
+  .guide .row .buttons { flex-grow: 1; }
+}

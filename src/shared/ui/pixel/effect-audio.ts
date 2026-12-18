@@ -167,6 +167,7 @@ export class EffectAudio {
   private activation?: Promise<void>;
   private loading = new Map<InteractionSound, Promise<void>>();
   private feedbackGeneration = 0;
+  private playbackBlocked = false;
   private settings?: ArenaSound;
   private arenaMixer?: ArenaMixer;
   private status: AudioStatus = "off";
@@ -219,7 +220,27 @@ export class EffectAudio {
     this.publish("off");
   }
 
-  private updateSettings(settings: ArenaSound) {
+  // Silence an existing mixer and invalidate pending resume/decode callbacks
+  // without persisting a mute over the user's saved preference.
+  blockPlayback(blocked: boolean) {
+    if (this.playbackBlocked === blocked) return;
+    this.playbackBlocked = blocked;
+    if (blocked) {
+      this.dispose();
+      this.publish("off");
+    } else {
+      // Another tab may have confirmed a different preference during the guide.
+      this.restoreSettings();
+    }
+  }
+
+  confirmSound(enabled: boolean) {
+    if (!this.settings) return;
+    this.playbackBlocked = false;
+    this.updateSettings({ ...this.settings, muted: !enabled }, true);
+  }
+
+  private updateSettings(settings: ArenaSound, confirm = false) {
     const previous = this.settings;
     this.settings = settings;
     try {
@@ -232,7 +253,8 @@ export class EffectAudio {
       this.publish("off");
       return;
     }
-    if (previous?.muted) return this.activate();
+    // An already unmuted preference may still have no running context.
+    if (previous?.muted || confirm) return this.activate(confirm);
     for (const key of channels) {
       if (previous?.[key] !== settings[key]) this.arenaMixer?.setLevel(key, settings[key]);
     }
@@ -254,7 +276,7 @@ export class EffectAudio {
 
   // Called synchronously from a user gesture, never from a render or timer.
   activate(retry = false) {
-    if (!this.settings || this.settings.muted || this.status === "starting") return;
+    if (this.playbackBlocked || !this.settings || this.settings.muted || this.status === "starting") return;
     if (this.status === "failed" && !retry) return;
     if (this.context?.state === "running") return;
     this.volume = 100;

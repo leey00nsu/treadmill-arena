@@ -89,12 +89,15 @@ button.gear {
 .choices input:disabled { cursor: not-allowed; }
 .panel footer {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   border-top: 2px solid var(--pixel-bevel);
   margin-top: 14px;
   padding-top: 14px;
 }
-.panel footer button { min-width: 140px; font-size: 18px; }
+.panel footer .close { min-width: 140px; font-size: 18px; }
 @media (max-width: 620px) {
   .body { padding: 14px 9px; }
   .body header { gap: 10px; margin-bottom: 12px; }
@@ -110,7 +113,11 @@ button.gear {
   .row > label { flex-basis: 160px; }
   .row.channel { gap: 6px; margin-top: 6px; }
   .choices span { width: 62px; font-size: 15px; }
-  .panel footer button { flex: 1; }
+  .panel footer .close { flex: 1; }
+}
+@media (max-width: 400px) {
+  .panel footer { flex-direction: column; }
+  .panel footer .close { align-self: stretch; }
 }
 @media (min-width: 621px) and (max-height: 430px) {
   .body { padding-block: 10px 12px; }

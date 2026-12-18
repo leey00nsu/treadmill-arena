@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261218061217YLK7X9-first-visit-onboarding`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261218061217YLK7X9-first-visit-onboarding/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 탭 간 음소거·업적 알림·방침 문구·검증 일자 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 08309a472223390abfe9452546433d407680bb2c
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: bab34afb458a74f1dc569b9f15e9b38369d82ca8
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,38 @@
 
 ---
 
+- [DONE][PRD-UI-LANDING] T-261218061217YLK7X9-first-visit-onboarding-01 첫 방문 필수 소리 선택과 공용 개인정보처리방침 제공
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-1~7 첫 방문 경로, 로그인 우선순위, 재생·저장 실패, 방침 접근과 포커스 복구 확인. D001과 [구현 화면](artifacts/change-report.html#verified) 참조
+  - Checklist:
+    - [x] 공용 화면·음소거·기록 상태, 안내 및 방침 세 진입점 구현과 PRD 동기화
+    - [x] 계획한 두 테스트 파일과 전체 검사 및 Chrome 시나리오 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-LANDING] T-261218061217YLK7X9-first-visit-onboarding-02 개인정보처리방침 운영 기준 구체화와 게임 소리 라벨 간소화
+  - Date: 2026-12-18
+  - Acceptance:
+    - 게임 소리 라벨만 표시하고 미선택 시 입장 불가 유지. 세 진입점에서 동일한 처리방침과 보유·파기·권리 행사 기준 제공 확인. [수정 전후 실제 화면](artifacts/change-report.html#verified)
+  - Checklist:
+    - [x] 운영 주체와 연락처 확인 및 실제 보유·처리 근거 대조, 관련 안내와 문서 정합성 확인
+    - [x] 소리 선택 전후 동작과 세 진입점의 본문·스크롤·초점 복귀 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +121,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-18 사용자 응답 A로 03da20c까지의 온보딩과 개인정보처리방침 구현을 승인했다. 로컬 검증 후 main 병합은 별도 승인을 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +133,18 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm exec tsx --test tests/race-first-visit.test.ts tests/race-audio-mixer.test.ts` | 2026-12-18 | PASS 20건, 경주에 포함 |
+| `pnpm typecheck` | 2026-12-18 | PASS 타입 검사 |
+| `pnpm lint` | 2026-12-18 | PASS 기존 경고 1건 |
+| `pnpm build` | 2026-12-18 | PASS 기존 Edge Runtime 경고 |
+| `pnpm test:auth` | 2026-12-18 | PASS 8건 |
+| `pnpm test:race` | 2026-12-18 | PASS 480건 |
+| `pnpm test:props` | 2026-12-18 | PASS 33건 |
+| `pnpm test:wallet` | 2026-12-18 | PASS 41건 |
+| `pnpm test:betting` | 2026-12-18 | PASS 6건 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-18 | PASS 공유 문서 |
+| `git diff --check` | 2026-12-18 | PASS 공백 검사 |
+| `Chrome` | 2026-12-18 | PASS 7개 시나리오에 방침 본문·링크와 라벨 검사 추가. 이전 두 탭·미확인 업적 검증은 D001 참조 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:7f44580bfda89719bbfa3eb67345b4a726d85cae5b5e3438d4e90fc5d8189300 -->
