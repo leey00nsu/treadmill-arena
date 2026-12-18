@@ -1,0 +1,29 @@
+{
+  "reviewRound": 1,
+  "baseSha": "94ed9b34a90cdd91c0a9d782458125c573df484c",
+  "targetSha": "37fcd9a2e0ef582c42e94707eecb44ca8b2364b3",
+  "targetTree": "cf8855536e147d37fc904dbcdb70e1ecdc8815ff",
+  "model": "inherit",
+  "reasoningEffort": "high",
+  "onUnavailable": "inherit",
+  "decision": "changes_requested",
+  "reviewer": "Maxwell 01a28749-6cdc-7c72-af53-4e024ad80e38",
+  "findings": [
+    {
+      "path": "docs/prd/treadmill-arena-prd.md",
+      "line": 386,
+      "priority": "P2",
+      "summary": "페이지 메타데이터의 대체 동작과 운영 감독자의 주소 설정 기동 조건을 구분해야 한다.",
+      "evidence": "scripts/runtime/supervisor.ts:81-86"
+    }
+  ],
+  "evidence": "../decisions.md",
+  "notes": "원 검수는 5d0abc2에 기록했다. 6b785dc에서 1차 문구를 반영했고 운영 배포와 로컬 검증의 주소 조건을 명시하는 보완을 추적한다.",
+  "remediation": {
+    "changedProductCode": false,
+    "remainingFindings": [],
+    "evidence": "../../../prd/treadmill-arena-prd.md",
+    "measuredRevision": "37fcd9a2e0ef582c42e94707eecb44ca8b2364b3",
+    "details": "운영 기동 전 필수 공개 원점 검사와 127.0.0.1 검증 예외를 명시했다."
+  }
+}

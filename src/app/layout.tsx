@@ -8,7 +8,10 @@ import { QueryProvider } from "./query-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Treadmill Arena",
+  icons: {
+    icon: { url: "/favicon.ico", sizes: "16x16 32x32", type: "image/x-icon" },
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+  },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

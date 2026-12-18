@@ -3,8 +3,11 @@ import { getRacerGallery } from "@/entities/racer/gallery.server";
 import { createDatabaseConnection } from "@/shared/db/connection";
 import { PublicAccount } from "../public-account";
 import { Racers } from "./racers";
+import { pageMetadata } from "../site-metadata";
 
-export const metadata = { title: "레이서 도감 | Treadmill Arena" };
+export function generateMetadata() {
+  return pageMetadata("/racers");
+}
 
 async function readCatalog() {
   const connection = createDatabaseConnection();

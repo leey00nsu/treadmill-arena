@@ -66,39 +66,73 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+2026-12-18 사용자가 러버덕과 5종 공통 문구를 반영한 비교 시안 및 스펙을 A로 승인했다.
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+[링크 미리보기 초안](artifacts/change-report.html)
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+## SC-01: 아이콘 모티프
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+- **Status**: RESOLVED
+- **Question**: 탭과 홈 화면의 대표 아이콘은 무엇으로 할까?
+- **Options**: 금색 T는 작은 크기에서 또렷하다. 트로피는 경기 의미가 명확하다. 러버덕은 개성이 강하지만 축소 시 세부가 줄어든다.
+- **Recommendation**: 검정 바탕 금색 T와 체크무늬로 기존 로고를 압축한다.
+- **Answer**: C. 탭과 홈 화면 아이콘으로 러버덕을 선택했다.
+- **Decision**: 기존 러버덕 레이서의 노란 실루엣과 주황색 부리를 작은 크기에서도 구분할 수 있게 한다.
+- **Spec Refs**: FR-1, AC-1
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+## SC-02: 공유 이미지 구분
 
----
+- **Status**: RESOLVED
+- **Question**: 공개 화면마다 대표 이미지를 구분할까?
+- **Options**: 공통 이미지 한 장은 관리가 간단하다. 공통 구도에 페이지별 이름과 레이서를 바꾼 다섯 장은 목적지를 구분하기 쉽다.
+- **Recommendation**: 페이지별 이미지로 공유 목적지를 구분한다.
+- **Answer**: A. 공개 페이지별 이미지 5종을 사용하고 이미지 문구는 모두 “실시간 3D 레이스”로 통일한다.
+- **Decision**: 로고·구도·문구를 유지하고 레이서 조합으로 화면을 구분한다. 링크 제목과 설명은 페이지별로 제공한다.
+- **Spec Refs**: FR-2, AC-3
 
-## D001: site-metadata 결정 (2026-12-18)
+## D001: 실행 시점의 공개 주소와 정적 이미지 (2026-12-18)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: Docker 빌드와 배포의 공개 원점이 다르고 상점은 정적으로 생성될 수 있다.
+- **Constraints**: 호스트 위조 방지, 기존 세션 보호, 오프라인 빌드와 최초 HTML 제공.
+- **Options**: 빌드 시 고정, 요청 헤더 기반, 검증된 실행 환경 주소와 미리 만든 이미지.
+- **Decision**: 런타임 BETTER_AUTH_URL만 사용하고 불명확하면 URL을 생략한다. 공개 이미지와 아이콘은 원본을 저장소에서 렌더링해 public에 둔다.
+- **Rationale**: 배포 주소가 달라져도 카드가 다른 호스트를 가리키지 않으며 브라우저나 인증 없이 이미지를 배포할 수 있다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 공개 경로별 메타데이터와 정적 파일을 한 작업 단위로 검증한다.
+  - **DONE 전 확정 시점**: 서버의 connection 이후 BETTER_AUTH_URL을 읽고 next.config.ts로 최초 head를 보장했다. 정적 파일은 기존 공개 에셋과 Chrome으로 생성했다.
+  - **머지 후 확인**: 로컬 통합 시 결과 트리와 테스트를 대조한다.
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 37fcd9a
+  - **PR**: 로컬 squash
+  - **Test/Log**: [시각 검증](artifacts/change-report.html#verified) 및 tasks.md 실행 기록. 아래의 프로덕션 응답으로 검증했다.
+- **Consequences**: 상점 메타데이터는 요청 시 계산하며 아트 변경 후 파일을 다시 생성해야 한다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex Plato 01a2873f-cccd-77c3-bdce-5840fd970ee1 (inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: 61fa24f44611fa831a3156177b0582673adb07ec8ae46c76713c17f3aeea2d06
+- Reviewed Plan Hash: fd278f710dd3ed701ee4fc68fdcc0fc14c2da9e969667a64bbf5a8420aaf952c
+- Evidence: 두 해시 일치. spec.md 40~70, plan.md 41~110 검토에서 공개 경로 혼동 및 관리자 권한 허용 상태 판정 기준 보강 요청.
+- Remediation: 제목·설명·경로·대체 문구 기대표와 보호 경로 정적 선언, 인증 테스트 및 실제 응답 대조 기준을 추가했다.
+- Residual risk: 제한 1회에 따라 보완한 계획은 독립 재검수를 생략한다.
+
+### 실행 결과
+
+- 같은 빌드에 공개 HTTPS 원점 2개, 빈 값, http://localhost:3000을 순차 적용했다. 일반·Twitterbot UA로 쿼리와 위조 전달 호스트를 포함해 공개 경로별 40개 응답의 head를 검사했다. 승인된 기대표와 제목·설명·대표 주소·og 및 twitter 카드가 일치하고 누락·로컬에서는 URL과 이미지를 생략한다. 실제 Chrome의 상점 DOM에서도 canonical 1개, 공유 이미지와 두 아이콘을 확인했다.
+- 외부 OAuth 없이 격리 PostgreSQL 17과 Better Auth 테스트 세션을 사용했다. 게스트·회원·관리자로 각각 내 프로필·내 업적이 200, 관리자가 아닌 경우 /admin 404, 관리자 200, 두 개발 경로 404다. 15개 응답에서 noindex, 200 응답에서 nofollow, 개인화 값과 공개 카드 부재를 대조했다.
+- PNG 6개와 ICO의 무쿠키 HTTP 200, MIME과 크기, 7종 고유성 및 재생성 일치를 확인했다. 실제 서비스 배포·SNS 수집과 DNS 조회는 제외했다. 공개 원점은 운영 설정을 신뢰하며 호스트 표기와 IP 범위를 검사한다.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex Maxwell 01a28749-6cdc-7c72-af53-4e024ad80e38 (inherit, reasoning high, onUnavailable inherit)
+- Base SHA: 94ed9b34a90cdd91c0a9d782458125c573df484c
+- Pre-PR Reviewed Head: 37fcd9a2e0ef582c42e94707eecb44ca8b2364b3
+- Pre-PR Reviewed Tree: cf8855536e147d37fc904dbcdb70e1ecdc8815ff
+- Evidence: 지정 문서 6개와 검토 범위 대조, 13개 테스트와 7개 이미지 검사 통과. 이전 TanStack Query 변경은 제외. docs/prd/treadmill-arena-prd.md 386행의 공개 주소 미설정 시 이용 가능 설명은 scripts/runtime/supervisor.ts 81~86행의 기동 필수 조건을 구분해야 한다.
+- Remediation: PRD에서 공개 주소 없는 빌드와 실행 중인 Next.js의 메타데이터 대체 동작을 운영 기동 조건과 구분했다. 기존 운영 설정 검사는 변경하지 않았다.
+- Verification: scripts/runtime/supervisor.ts 81~86행과 runtime-deployment.md를 대조했다. 원 검수 기록은 5d0abc2에 보존했다.
+- Residual risk: 검수 후 변경은 문서뿐이며 독립 검수 한도 1회에 따라 재검수하지 않았다. 미해결 지적은 없다.
