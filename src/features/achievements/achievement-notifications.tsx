@@ -1,6 +1,6 @@
 "use client";
 
-import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -8,6 +8,8 @@ import { PixelArt } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { PixelFeedbackTarget, type PixelFeedbackRef } from "@/shared/ui/pixel/use-pixel-effects";
+import { accountChanged } from "../player-profile/account-updates";
+import { checkSession, sessionBlocked, watchSession } from "../sign-in/session-events";
 import styles from "./achievement-notifications.module.css";
 import { pollNotifications, type NoticeGoal } from "./notifications";
 
@@ -25,6 +27,7 @@ export function AchievementNotifications({ children }: { children: ReactNode }) 
 }
 
 function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
+  const client = useQueryClient();
   const [notice, setNotice] = useState<{ goal: NoticeGoal; reduced: boolean }>();
 
   useEffect(() => {
@@ -43,12 +46,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
       const current = feedback.current;
       // Commit the live region before acknowledging this notification.
       flushSync(() => setNotice({ goal, reduced: current?.reduced ?? true }));
-      window.dispatchEvent(new Event("arena-reward"));
-      if (window.BroadcastChannel) {
-        const rewards = new BroadcastChannel("arena-reward");
-        rewards.postMessage("refresh");
-        rewards.close();
-      }
+      accountChanged("reward");
       stopSound = current?.audio.playNotice();
     }
     function hide() {
@@ -57,37 +55,22 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
     }
     function refresh() {
       hide();
-      if (document.hidden || broadcastWaiting()) return;
+      if (sessionBlocked()) return;
       active = new AbortController();
-      pollNotifications(active.signal, show, clear);
+      pollNotifications(client, active.signal, show, clear, checkSession);
     }
-    function restore(event: PageTransitionEvent) {
-      if (event.persisted) refresh();
-    }
-
-    const unsubscribe = onBroadcastWaitChange(refresh);
-    const channel = window.BroadcastChannel ? new BroadcastChannel("arena-session") : null;
-    channel?.addEventListener("message", refresh);
+    const unsubscribe = watchSession({ hide, refresh, resume: refresh });
     window.addEventListener("arena-session-changed", refresh);
-    window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
-    window.addEventListener("pagehide", hide);
-    window.addEventListener("pageshow", restore);
-    document.addEventListener("visibilitychange", refresh);
     refresh();
     return () => {
       unsubscribe();
       active?.abort();
       stopSound?.();
-      channel?.close();
       window.removeEventListener("arena-session-changed", refresh);
-      window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
-      window.removeEventListener("pagehide", hide);
-      window.removeEventListener("pageshow", restore);
-      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [feedback]);
+  }, [client, feedback]);
 
   const reward = notice?.goal.rewards[0];
   return (

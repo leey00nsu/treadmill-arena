@@ -32,15 +32,16 @@ export function AccountButton({ image, ...props }: ComponentProps<typeof PixelBu
 
 export type AccountProfile = { name: string; image?: string | null };
 
-export function AccountMenu({ profile, points, onLogout }: {
+export function AccountMenu({ profile, points, onLogout, logoutError }: {
   profile: AccountProfile;
   points?: number;
   onLogout: () => Promise<void>;
+  logoutError?: { dismiss: () => void };
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const profileLink = useRef<HTMLAnchorElement>(null);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(!!logoutError);
 
   async function logout() {
     setPending(true);
@@ -56,7 +57,12 @@ export function AccountMenu({ profile, points, onLogout }: {
 
   return (
     <div className={styles.anchor}>
-      <Dialog.Root>
+      <Dialog.Root defaultOpen={!!logoutError} onOpenChange={open => {
+        if (!open && logoutError) {
+          setFailed(false);
+          logoutError.dismiss();
+        }
+      }}>
         <Dialog.Trigger asChild>
           <AccountButton ref={trigger} aria-label="계정 메뉴" image={profile.image} />
         </Dialog.Trigger>

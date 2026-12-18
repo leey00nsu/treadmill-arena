@@ -1,9 +1,10 @@
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AchievementAction } from "@/entities/achievements/types";
-import type { CollectionAction } from "@/entities/collection/types";
 import type { publicProfile } from "@/entities/player-profile/policy";
-import { signOut } from "../sign-in/auth-client";
-import { watchSession } from "../sign-in/session-events";
+import { useAccountLogout } from "../sign-in/auth-client";
+import { checkSession, sessionBlocked, watchSession } from "../sign-in/session-events";
+import { retainAccountPages } from "./account-cache";
+import { accountQuery, SessionChanged } from "./account-request";
 
 type Session = { scope: string; expiresAt: string };
 export type Profile = Session & {
@@ -12,121 +13,92 @@ export type Profile = Session & {
   isDefault: boolean;
   nextChangeAt: string | null;
 };
-export type SessionView = {
-  phase: "ready";
-  profile: Profile;
-  generation: number;
-  signal: AbortSignal;
-};
-type View<T> = (SessionView & T) | { phase: "loading" | "guest" | "error" };
+type Check = { generation: number; signal: AbortSignal };
+export type SessionView = Check & { phase: "ready"; profile: Profile };
+type View = SessionView | { phase: "loading" | "error" } | { phase: "guest"; checking: boolean };
 
-export class SessionChanged extends Error {}
-export class NicknameRejected extends Error {}
-export class RequestRejected extends Error {}
-
-const messages: Record<string, string> = {
-  INVALID_NICKNAME: "한글 완성형, 영문, 숫자만 2~10자로 입력해 주세요.",
-  RESERVED_NICKNAME: "운영진을 나타내는 이름은 사용할 수 없습니다.",
-  PROHIBITED_NICKNAME: "금칙어가 포함되어 있습니다.",
-  NICKNAME_TAKEN: "이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.",
-};
-
-export async function request<T>(
-  path: string, signal: AbortSignal, scope?: string,
-  body?: AchievementAction | CollectionAction | { nickname: string } | { rankingsPublic: boolean },
-): Promise<T> {
-  const headers = new Headers();
-  if (scope) headers.set("X-Wallet-Scope", scope);
-  if (body !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(path, {
-    cache: "no-store", credentials: "same-origin", redirect: "error", headers,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    method: body === undefined ? "GET" : "POST",
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (response.status === 401) throw new SessionChanged();
-  const data = await response.json();
-  if (data.code === "SESSION_CHANGED") throw new SessionChanged();
-  if (!response.ok) {
-    if (body !== undefined && messages[data.code]) throw new NicknameRejected(messages[data.code]);
-    // Another window may have saved first. Reload the canonical name and deadline.
-    if (data.code === "NICKNAME_COOLDOWN") throw new SessionChanged();
-    throw new RequestRejected(data.code);
-  }
-  if (!data.scope || (scope && scope !== data.scope) || !(Date.parse(data.expiresAt) > Date.now())) {
-    throw new SessionChanged();
-  }
-  return data;
+export function profileQuery(client: QueryClient) {
+  return accountQuery<Profile>(client, "/api/profile");
 }
 
-export function useAccountPage<T extends object>(load: (profile: Profile, signal: AbortSignal) => Promise<T>) {
-  const [view, setView] = useState<View<T>>({ phase: "loading" });
+// The profile GET is also the cookie check shared with notification polling.
+// Don't expose its previous value while a new check is pending.
+export function useAccountPage() {
+  const client = useQueryClient();
+  const [check, setCheck] = useState<Check | "hidden">();
   const active = useRef<AbortController | null>(null);
   const generation = useRef(0);
 
-  // All reads and edits belong to one generation. Only cursor positions may
-  // survive a focus check, and only after the server confirms the same scope.
-  const refresh = useCallback(async function refresh() {
+  const refresh = useCallback(() => {
     active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    const { signal } = controller;
-    const currentGeneration = ++generation.current;
-    setView(current => current.phase === "guest" ? current : { phase: "loading" });
-    if (document.hidden) return;
-    let profile: Profile | undefined;
-    try {
-      profile = await request<Profile>("/api/profile", signal);
-      if (signal.aborted) return;
-      const data = await load(profile, signal);
-      if (signal.aborted) return;
-      if (Date.parse(profile.expiresAt) <= Date.now()) throw new SessionChanged();
-      setView({ ...data, phase: "ready", profile, signal, generation: currentGeneration });
-    } catch (error) {
-      if (signal.aborted) return;
-      controller.abort();
-      if (error instanceof SessionChanged) {
-        if (profile) return void refresh();
-        setView({ phase: "guest" });
-      } else setView({ phase: "error" });
-    }
-  }, [load]);
+    setCheck(undefined);
+  }, []);
 
   useEffect(() => {
     function hide() {
       active.current?.abort();
-      setView({ phase: "loading" });
+      setCheck("hidden");
     }
-    const stop = watchSession({ refresh, hide });
-    const timer = window.setTimeout(refresh, 0);
+    const stop = watchSession({ refresh, hide, resume: refresh });
+    window.addEventListener("arena-session-changed", refresh);
     return () => {
-      window.clearTimeout(timer);
-      stop();
+      window.removeEventListener("arena-session-changed", refresh);
       active.current?.abort();
-      active.current = null;
+      stop();
     };
   }, [refresh]);
 
-  const expiresAt = view.phase === "ready" ? view.profile.expiresAt : null;
+  // Commit the disabled state before starting another check, including
+  // when a local retry keeps the same QueryClient generation.
   useEffect(() => {
-    if (!expiresAt) return;
-    const timer = window.setTimeout(refresh, Math.min(2_147_483_647, Date.parse(expiresAt) - Date.now()));
+    if (check !== undefined) return;
+    const timer = window.setTimeout(() => {
+      if (sessionBlocked()) return;
+      active.current = new AbortController();
+      setCheck({ signal: active.current.signal, generation: ++generation.current });
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [expiresAt, refresh]);
+  }, [check]);
 
-  async function logout() {
-    if (view.phase !== "ready" || view.signal.aborted) return;
-    try {
-      await signOut();
-    } catch (error) {
-      // Keep the menu's retry button only if the failed logout really left
-      // this session active. A lost response may still have revoked it.
-      const current = await request<Profile>("/api/profile", view.signal, view.profile.scope).catch(() => null);
-      if (current) throw error;
-    }
-    // A focus refresh can replace the original view before sign-out finishes.
-    if (active.current) void refresh();
-  }
+  const enabled = !!check && check !== "hidden" && !check.signal.aborted;
+  const result = useQuery({ ...profileQuery(client), enabled, subscribed: enabled });
+  // A focus check must not unmount a guest's open login dialog or cancel
+  // an OAuth attempt. Keep only the dialog, never enable reads on that basis.
+  const [keepLogin, setKeepLogin] = useState(false);
+  const checking = !enabled || result.isPending || result.isFetching;
+  const showLogin = checking ? keepLogin && check !== "hidden" : result.error instanceof SessionChanged;
+  if (showLogin !== keepLogin) setKeepLogin(showLogin);
+  const view: View = showLogin ? { phase: "guest", checking }
+    : checking ? { phase: "loading" }
+    : result.isError ? { phase: "error" }
+    : { ...check, phase: "ready", profile: result.data };
+  const profile = view.phase === "ready" ? view.profile : undefined;
+  const verifiedScope = profile?.scope ?? (view.phase === "guest" && !view.checking ? null : undefined);
+  useEffect(() => {
+    if (verifiedScope !== undefined) retainAccountPages(client, verifiedScope);
+  }, [client, verifiedScope]);
+  useEffect(() => {
+    if (!profile) return;
+    const timer = window.setTimeout(checkSession, Math.min(2_147_483_647, Date.parse(profile.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [profile]);
 
-  return { view, refresh, logout };
+  const menu = useAccountLogout(profile?.scope);
+  return { view, scope: profile?.scope, refresh, ...menu };
+}
+
+// Only mount the private screen once all of its required reads have succeeded.
+export function usePageView<T extends object>(view: View, data: T | undefined, ...errors: (Error | null)[]) {
+  const changed = view.phase === "ready" && errors.some(error => error instanceof SessionChanged);
+  useEffect(() => {
+    if (!changed) return;
+    const timer = window.setTimeout(checkSession, 0);
+    return () => window.clearTimeout(timer);
+  }, [changed]);
+
+  if (view.phase !== "ready") return view;
+  if (changed) return { phase: "loading" } as const;
+  if (errors.some(Boolean)) return { phase: "error" } as const;
+  if (!data) return { phase: "loading" } as const;
+  return { ...view, ...data };
 }

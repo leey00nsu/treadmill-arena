@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { achievements } from "../src/entities/achievements/catalog.server";
+import { createQueryClient } from "../src/shared/lib/query/client";
 import { pollNotifications, type NoticeGoal } from "../src/features/achievements/notifications";
 
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -61,7 +62,7 @@ function fixture(t: TestContext) {
   function tab() {
     const controller = new AbortController();
     t.after(() => controller.abort());
-    pollNotifications(controller.signal, goal => shown.push(goal), () => {});
+    pollNotifications(createQueryClient(), controller.signal, goal => shown.push(goal), () => {});
     return controller;
   }
   async function advance(ms = 0) {

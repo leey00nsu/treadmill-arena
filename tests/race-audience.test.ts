@@ -1,3 +1,4 @@
+import { createQueryClient } from "../src/shared/lib/query/client";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -130,7 +131,8 @@ test("마우스 이동과 퇴장 후 지연된 응답을 버리고 같은 좌석
     return promise;
   });
   const shown: (string | null)[] = [];
-  const start = (key: string) => watchSeatName(key, nickname => shown.push(nickname));
+  const client = createQueryClient();
+  const start = (key: string) => watchSeatName(client, key, nickname => shown.push(nickname));
   const leave = start("A");
   leave();
   const next = start("B");
@@ -166,7 +168,7 @@ test("호버 중 만료·게스트·조회 실패는 이름을 숨기고 응답 
     return new Promise(() => {});
   });
   const shown: (string | null)[] = [];
-  const stop = watchSeatName("A", name => shown.push(name));
+  const stop = watchSeatName(createQueryClient(), "A", name => shown.push(name));
   for (let i = 0; i < 4; i++) {
     await setImmediate();
     t.mock.timers.tick(4000);

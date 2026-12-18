@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   GOLDEN_CHEER_PRICE, GOLDEN_PHRASES, goldenCheerId, goldenMessage, isPositivePhrase, type PositivePhrase,
@@ -31,6 +32,7 @@ function Phrases({ choice, reason, points, close, submit }: {
   choice: Choice; reason: string; points?: number; close: () => void;
   submit: (phrase: PositivePhrase, key: { requestId: string; publicId: string }, nickname: string) => void;
 }) {
+  const client = useQueryClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const [key, setKey] = useState<{ requestId: string; publicId: string }>();
   const [nickname, setNickname] = useState<string | null>();
@@ -50,8 +52,8 @@ function Phrases({ choice, reason, points, close, submit }: {
       }
     }
     void prepare();
-    return watchSeatName(choice.senderKey, setNickname);
-  }, [choice]);
+    return watchSeatName(client, choice.senderKey, setNickname);
+  }, [client, choice]);
 
   const warning = reason || (error ? "요청을 준비하지 못했습니다. 창을 다시 열어 주세요"
     : nickname === null ? "좌석 이름을 다시 확인하고 있습니다" : !key || !nickname ? "전송 준비 중…" : "");

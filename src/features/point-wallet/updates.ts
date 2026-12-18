@@ -1,25 +1,31 @@
 // Broadcast invalidations only. Each tab reads its own authenticated snapshot.
+type Source = "claim" | "bet" | "purchase" | "admin";
 let sender: string | undefined;
 
-export function pointsChanged(source: "claim" | "bet", broadcast = true) {
+export function pointsChanged(source: Source, broadcast = true) {
   window.dispatchEvent(new Event("arena-" + source));
   if (broadcast && window.BroadcastChannel) {
     const channel = new BroadcastChannel("arena-points");
     sender ??= crypto.randomUUID();
-    channel.postMessage({ sender });
+    channel.postMessage({ sender, source });
     channel.close();
   }
 }
 
-export function watchPoints(source: "claim" | "bet", refresh: () => void) {
+export function watchOtherPoints(refresh: (source?: Source) => void) {
   const channel = window.BroadcastChannel ? new BroadcastChannel("arena-points") : null;
   channel?.addEventListener("message", event => {
     // 같은 창에서는 위의 직접 이벤트만 처리한다.
-    if (!sender || event.data?.sender !== sender) refresh();
+    if (!document.hidden && (!sender || event.data?.sender !== sender)) refresh(event.data?.source);
   });
+  return () => channel?.close();
+}
+
+export function watchPoints(source: Source, refresh: () => void) {
+  const stop = watchOtherPoints(refresh);
   window.addEventListener("arena-" + source, refresh);
   return () => {
-    channel?.close();
+    stop();
     window.removeEventListener("arena-" + source, refresh);
   };
 }

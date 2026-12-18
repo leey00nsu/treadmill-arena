@@ -181,10 +181,10 @@ function RankingBoard({ data, catalog, move }: { data: Rankings; catalog: Catalo
 
 export function UserRankings({ initialReduced, catalog }: { initialReduced: boolean; catalog: Catalog }) {
   const feedback = usePixelFeedback(initialReduced);
-  const { query, setQuery, data, view, refresh, logout } = useRankings();
+  const { query, setQuery, data, view, refresh, logout, logoutError } = useRankings();
   const { category, period } = query;
   const main = useRef<HTMLElement>(null);
-  const pendingJump = useRef<{ query: typeof query; view: typeof view; position: number } | null>(null);
+  const pendingJump = useRef<{ query: typeof query; signal: AbortSignal; position: number } | null>(null);
   const clearHighlight = useRef<(() => void) | null>(null);
   const position = data?.me?.status === "ranked" ? data.me.position : null;
   const myPage = data && position !== null ? Math.ceil(position / data.pageSize) : null;
@@ -219,7 +219,7 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
     if (!data) return;
     const { asOf, version } = data;
     const next = { category, period, page, snapshot: { asOf, version } };
-    pendingJump.current = target === null ? null : { query: next, view, position: target };
+    pendingJump.current = target === null || view.phase !== "ready" ? null : { query: next, signal: view.signal, position: target };
     const panel = activePanel();
     panel?.focus({ preventScroll: true });
     if (target === null) panel?.scrollIntoView({ block: "start" });
@@ -230,7 +230,7 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
     const jump = pendingJump.current;
     if (!jump) return;
     // Only the original request and login can complete this jump, even on a retry of the same page.
-    const current = jump.query === query && jump.view === view;
+    const current = jump.query === query && view.phase === "ready" && jump.signal === view.signal;
     if (current && data === undefined) return;
     pendingJump.current = null;
     if (!current || !data || position !== jump.position || view.phase !== "ready" || view.signal.aborted) return;
@@ -241,13 +241,16 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
     if (row) focusMyRow(row, feedback.reduced);
   }, [query, view, data, position, feedback.reduced]);
 
+  // The period check can detect a changed cookie even on a cache hit.
+  // Keep the previous identity and logout action hidden until it succeeds.
+  const checkingAccount = view.phase === "loading" || (view.phase === "ready" && data === undefined);
   return (
     <>
       <HeaderAccount>
-        {view.phase === "ready" ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} />
+        {view.phase === "ready" && data ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
-            : <AccountButton busy={view.phase === "loading"} onClick={refresh}
-              aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
+            : <AccountButton busy={checkingAccount} onClick={refresh}
+              aria-label={checkingAccount ? "계정 확인 중" : "계정 다시 조회"} />}
       </HeaderAccount>
       <main ref={main} className={styles.main}>
         <h1><PixelArt name="trophy" size={32} />유저 랭킹</h1>

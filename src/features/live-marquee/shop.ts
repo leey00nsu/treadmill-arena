@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { readQuery, runMutation } from "@/shared/lib/query/client";
 import {
   MARQUEE_PRICE, type MarqueeDisplay, type MarqueeEstimate, type MarqueeReceipt, type PublicMarquee,
 } from "@/shared/marquee";
@@ -77,10 +79,12 @@ export function problemText(problem: Problem) {
 
 export class AccountChanged extends Error {}
 
+const endpoint = "/api/marquee";
+
 async function call<T extends Account>(
   scope: string, signal: AbortSignal, path: string, body?: object,
 ): Promise<T | Problem> {
-  const response = await fetch("/api/marquee/" + path, {
+  const response = await fetch(path, {
     method: body ? "POST" : "GET", cache: "no-store", credentials: "same-origin", redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     headers: { "X-Wallet-Scope": scope, ...(body && { "Content-Type": "application/json" }) },
@@ -97,15 +101,22 @@ async function call<T extends Account>(
   return data as T;
 }
 
-export async function readShop(signal: AbortSignal, scope?: string, cursor?: string) {
+export async function readShop(client: QueryClient, signal: AbortSignal, scope?: string, cursor?: string) {
   if (!scope) {
-    const response = await fetch("/api/marquee", {
-      cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    const marquee = await readQuery(client, { area: "public", endpoint, scope: null }, signal, async transport => {
+      const response = await fetch(endpoint, {
+        cache: "no-store", signal: AbortSignal.any([transport, AbortSignal.timeout(10_000)]),
+      });
+      if (!response.ok) throw new Error();
+      return await response.json() as PublicMarquee;
     });
-    if (!response.ok) throw new Error();
-    return { marquee: await response.json() as PublicMarquee, page: null };
+    return { marquee, page: null };
   }
-  const page = await call<OrderPage>(scope, signal, cursor ? "orders?cursor=" + encodeURIComponent(cursor) : "orders");
+  const orders = endpoint + "/orders";
+  const path = cursor ? orders + "?cursor=" + encodeURIComponent(cursor) : orders;
+  const page = await readQuery(client, {
+    area: "account", endpoint: orders, scope, params: { cursor },
+  }, signal, transport => call<OrderPage>(scope, transport, path));
   if ("code" in page) throw new Error();
   return { marquee: page.marquee, page };
 }
@@ -126,13 +137,19 @@ type Outcome =
   | { kind: "confirmed"; text: string; order: MarqueeReceipt; data: Result };
 
 // A missing receipt isn't a rejection. Never repeat a charge or refund on a timer.
-export async function resolveAction(scope: string, signal: AbortSignal, action: Action): Promise<Outcome> {
+export async function resolveAction(client: QueryClient, scope: string, signal: AbortSignal, action: Action): Promise<Outcome> {
   const { requestId } = action.input;
-  async function attempt(path: string, body: object) {
+  async function attempt(path: "orders" | "cancel" | "status", body: object) {
+    const identity = { area: "account" as const, scope, endpoint: endpoint + "/" + path };
+    const send = (transport: AbortSignal) => call<Result>(scope, transport, identity.endpoint, body);
     try {
-      return await call<Result>(scope, signal, path, body);
+      return path === "status"
+        ? await readQuery(client, { ...identity, params: { requestId } }, signal, send)
+        : await runMutation(client, identity, signal, send);
     } catch (error) {
-      if (error instanceof AccountChanged || signal.aborted) throw error;
+      // Never chain an old purchase into a receipt lookup under new cookies.
+      if (error instanceof AccountChanged || signal.aborted ||
+          (error instanceof DOMException && error.name === "AbortError")) throw error;
     }
   }
   const cancel = action.kind === "cancel";

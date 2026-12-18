@@ -1,36 +1,36 @@
 "use client";
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { AchievementList, FeaturedResult } from "@/entities/achievements/types";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
+import { accountChanged } from "../player-profile/account-updates";
 import { HeaderAccount } from "../arena-playback/arena-header";
 import { Avatar, grades, Medal, TitleBadge } from "../collection/appearance";
 import art from "../collection/appearance.module.css";
-import { request, SessionChanged, useAccountPage, type Profile } from "../player-profile/use-account-page";
-import { AccountButton, AccountMenu, type AccountProfile } from "../sign-in/account-menu";
+import { accountMutation, achievementsQuery, menuQuery, SessionChanged } from "../player-profile/account-request";
+import { useAccountPage, usePageView } from "../player-profile/use-account-page";
+import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
 import styles from "./achievements.module.css";
 import { categories, featuredGoals, filterItems, percent, slotCount, states, type Category, type Goal } from "./presentation";
 
 const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
 
-async function load({ scope }: Profile, signal: AbortSignal) {
-  const [list, account] = await Promise.all([
-    request<AchievementList>("/api/achievements", signal, scope),
-    request<AccountProfile>("/shop/account", signal, scope),
-  ]);
-  return { list, account };
-}
-
 export function Achievements() {
-  const { view, refresh, logout } = useAccountPage(load);
+  const client = useQueryClient();
+  const { view: account, scope, refresh, logout, logoutError } = useAccountPage();
+  const list = useQuery(achievementsQuery(client, scope));
+  const menu = useQuery(menuQuery(client, scope));
+  const view = usePageView(account, !list.isFetching && !menu.isFetching && list.data && menu.data
+    ? { list: list.data, account: menu.data } : undefined, list.error, menu.error);
   return (
     <>
       <HeaderAccount>
         {view.phase === "ready" ? (
-          <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} />
+          <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
@@ -93,10 +93,14 @@ function GoalDetails({ goal }: { goal: Goal }) {
 }
 
 function Board({ list, signal, refresh }: { list: AchievementList; signal: AbortSignal; refresh: () => void }) {
-  const { overall, items } = list;
+  const client = useQueryClient();
+  const { overall, items, featured } = list;
+  const pending = useRef(false);
+  const mutation = useMutation(accountMutation<FeaturedResult, { action: "feature"; ids: string[] }>(
+    client, "/api/achievements", "feature", list.scope, signal,
+  ));
   const [category, setCategory] = useState<Category>("all");
   const [state, setState] = useState<keyof typeof states>("all");
-  const [featured, setFeatured] = useState(list.featured);
   const [saving, setSaving] = useState<string>();
   const [failed, setFailed] = useState<{ id: string; fromSlots: boolean }>();
   const slotsHeading = useRef<HTMLHeadingElement>(null);
@@ -106,21 +110,39 @@ function Board({ list, signal, refresh }: { list: AchievementList; signal: Abort
   const selected = summary(category);
 
   async function toggle(id: string, fromSlots = false) {
-    if (saving || signal.aborted) return;
+    if (saving || pending.current || signal.aborted) return;
     const ids = featured.includes(id) ? featured.filter(key => key !== id) : [...featured, id];
     if (ids.length > slotCount) return;
     setFailed(undefined);
+    pending.current = true;
     setSaving(id);
     try {
-      const result = await request<FeaturedResult>("/api/achievements", signal, list.scope, { action: "feature", ids });
+      const result = await mutation.mutateAsync({ action: "feature", ids });
       if (signal.aborted) return;
-      setFeatured(result.featured);
+      accountChanged("featured");
+      const { queryKey } = achievementsQuery(client, list.scope);
+      const state = client.getQueryState(queryKey);
+      const reconcile = state?.isInvalidated || state?.fetchStatus === "fetching";
+      void client.cancelQueries({ queryKey, exact: true });
+      // The receipt confirms only the selection, not progress or rewards.
+      client.setQueryData(queryKey, current => current && { ...current, featured: result.featured },
+        { updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt });
+      // A partial save cannot satisfy a concurrent progress refresh.
+      if (reconcile) void client.invalidateQueries({ queryKey, exact: true });
       if (fromSlots) slotsHeading.current?.focus();
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof SessionChanged) refresh();
-      else setFailed({ id, fromSlots });
+      else {
+        // A lost response may already have committed. A manual reload must
+        // not accept a still-fresh list from before the failed save.
+        void client.invalidateQueries({
+          queryKey: achievementsQuery(client, list.scope).queryKey, exact: true, refetchType: "none",
+        });
+        setFailed({ id, fromSlots });
+      }
     } finally {
+      pending.current = false;
       if (!signal.aborted) setSaving(undefined);
     }
   }

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deadlineDelay, useGameClockVersion } from "@/shared/game-deadline";
 import { newerMarquee, type MarqueeEvent } from "@/shared/marquee";
@@ -19,6 +20,7 @@ export type ShopAccess = {
 
 // The caller keys the editor by account. Hiding a panel suspends reads only.
 export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: ShopAccess) {
+  const client = useQueryClient();
   const [uncertain, setUncertain] = useState(() => scope && pending?.scope === scope ? pending.input : undefined);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [history, setHistory] = useState<string[]>([]);
@@ -62,7 +64,7 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
       let delay = 3000;
       try {
         const sent = performance.now();
-        const result = await readShop(active, scope, cursor);
+        const result = await readShop(client, active, scope, cursor);
         const received = performance.now();
         if (active.aborted || writing.current) return;
         const board = result.marquee;
@@ -105,7 +107,7 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
     }
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [scope, cursor, busy, version, clockVersion, refresh, visible, uncertain, onBalanceChange]);
+  }, [client, scope, cursor, busy, version, clockVersion, refresh, visible, uncertain, onBalanceChange]);
 
   useEffect(() => {
     if (!visible || !snapshot?.marquee.active || snapshot.marquee.paused) return;
@@ -139,7 +141,7 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
     setBusy(action.kind);
     setNotice(undefined);
     try {
-      const outcome = await resolveAction(scope, active, action);
+      const outcome = await resolveAction(client, scope, active, action);
       if (active.aborted) return;
       if (outcome.kind === "confirmed" || outcome.kind === "unknown") {
         pointsChanged("bet");
@@ -172,6 +174,12 @@ export function useMarqueeShop({ scope, visible, refresh, onBalanceChange }: Sho
       setNotice({ cancel, error: false, text: `${outcome.text} · 당시 잔액 ${points.toLocaleString("ko-KR")}P` });
     } catch (error) {
       if (active.aborted) return;
+      if (error instanceof DOMException && error.name === "AbortError") {
+        // The editor survives a focus check. Reconcile only if its owner returns.
+        if (cancel) awaitingRefund.current.add(action.input.id);
+        else setUncertain(action.input);
+        return;
+      }
       if (error instanceof AccountChanged) {
         forget();
         return refresh();

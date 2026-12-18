@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { readQuery } from "@/shared/lib/query/client";
 import type { CollectionItem } from "../../entities/collection/types";
 import type { AudienceMember } from "../../shared/audience";
 import type { CheerEvent } from "../../shared/cheers";
@@ -6,22 +8,24 @@ import { isPublicNickname } from "../../shared/nickname/policy";
 export type SeatPointer = { key: string; pointerType: string };
 export type SeatTitle = { key: string; nickname: string; title?: CollectionItem };
 
-// Each hover owns its requests, including a return to a previously visited seat.
+// Share only concurrent lookups. A return to the same seat must read again.
 // Recheck a stationary pointer too: a default helmet can become a guest without a roster change.
-export function watchSeatName(key: string, publish: (name: string | null) => void) {
+export function watchSeatName(client: QueryClient, key: string, publish: (name: string | null) => void) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout>;
   async function read() {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]);
     let nickname: string | null = null;
     try {
-      const response = await fetch("/api/races/audience?key=" + encodeURIComponent(key), {
-        cache: "no-store", credentials: "omit", redirect: "error", signal,
-      });
-      if (response.status === 200) {
+      const endpoint = "/api/races/audience";
+      nickname = await readQuery(client, { area: "public", endpoint, params: { key } }, signal, async transport => {
+        const response = await fetch(endpoint + "?key=" + encodeURIComponent(key), {
+          cache: "no-store", credentials: "omit", redirect: "error", signal: transport,
+        });
+        if (response.status !== 200) return null;
         const data = await response.json();
-        if (isPublicNickname(data?.nickname)) nickname = data.nickname;
-      }
+        return isPublicNickname(data?.nickname) ? data.nickname : null;
+      });
     } catch {
       // Never fall back to a previous name or to account metadata.
     }

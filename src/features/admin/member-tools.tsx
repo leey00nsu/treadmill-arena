@@ -1,11 +1,13 @@
-import { useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type {
   AdminAchievementReceipt, AdminAchievements, AdminPointReceipt, AdminUser, AdminUsers,
 } from "@/entities/admin/types";
+import { accountChanged } from "../player-profile/account-updates";
+import { pointsChanged } from "../point-wallet/updates";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
-import { AdminAccess, AdminError, kst, points, request, useRead } from "./client";
+import { useAdminAccess, AdminError, kst, points, request, useRead } from "./client";
 import { Retry, UserSearch } from "./controls";
 import { AchievementForm, PointForm, type Change } from "./member-forms";
 import styles from "./dashboard.module.css";
@@ -54,7 +56,7 @@ type Confirmation = Change & { member: AdminUser };
 type Receipt = AdminPointReceipt | AdminAchievementReceipt;
 
 export function MemberTools({ onSaved }: { onSaved: () => void }) {
-  const access = useContext(AdminAccess);
+  const access = useAdminAccess();
   const [user, setUser] = useState<AdminUser>();
   const [version, setVersion] = useState(0);
   const [confirmation, setConfirmation] = useState<Confirmation>();
@@ -103,6 +105,8 @@ export function MemberTools({ onSaved }: { onSaved: () => void }) {
       reset();
       setNotice({ error: false, text: (member.nickname ?? member.userId) + " · " + summary +
         " 처리 완료 · " + time + " (KST)" + ref + " · 조치 ID " + receipt.actionId });
+      if ("ledgerId" in receipt) pointsChanged("admin");
+      else accountChanged("reward");
       onSaved();
     } catch (error) {
       const reason = error instanceof AdminError && rejected[error.code];

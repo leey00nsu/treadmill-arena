@@ -235,7 +235,9 @@ function StakeControls({ race, sync, book, current, target, amounts }: Pick<Bett
 
 export function Betting({ race, sync, book, bet, target, observed, open, editable, amounts }: BettingProps) {
   const current = book.account?.currentRaceId === race.raceId ? book.account : null;
-  const confirmed = open ? bet : null;
+  const checking = book.submission?.ticket.body.raceId === race.raceId &&
+    (book.submission.status === "sending" || book.submission.status === "unknown");
+  const confirmed = open && !checking ? bet : null;
 
   return (
     <section className={styles.box} aria-label="경기 베팅" tabIndex={-1}>

@@ -1,12 +1,13 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { broadcastWaiting } from "@/shared/broadcast-wait";
 import { PixelButton, PixelDialog } from "@/shared/ui/pixel/pixel-ui";
-import { request, SessionChanged } from "../player-profile/use-account-page";
-import { announceSession, watchSession } from "./session-events";
+import { request, SessionChanged } from "../player-profile/account-request";
+import { announceSession, checkSession, sessionBlocked, watchSession } from "./session-events";
 import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
-import { googleAuthorizationURL, signOut } from "./auth-client";
+import { googleAuthorizationURL, useAccountLogout } from "./auth-client";
 
 const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
 
@@ -80,6 +81,7 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   loginFailed: boolean;
   notifySession?: boolean;
 }) {
+  const client = useQueryClient();
   // A streamed response can predate a cookie change even on the first mount.
   const [current, setCurrent] = useState<Account | null | "error">();
   const [dismissed, setDismissed] = useState(false);
@@ -93,7 +95,7 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   }, []);
   const refresh = useCallback(async () => {
     hide();
-    if (broadcastWaiting() || document.hidden) return;
+    if (sessionBlocked()) return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -102,20 +104,20 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
       // a new scope when the cached one is absent or no longer matches.
       if (previous.current) {
         try {
-          const fresh = await request<Account>("/shop/account", signal, previous.current);
+          const fresh = await request<Account>(client, "/shop/account", signal, previous.current);
           if (!signal.aborted) setCurrent(fresh);
           return;
         } catch (error) {
           if (signal.aborted || !(error instanceof SessionChanged)) throw error;
         }
       }
-      const { scope } = await request<{ scope: string }>("/api/profile", signal);
-      const fresh = await request<Account>("/shop/account", signal, scope);
+      const { scope } = await request<{ scope: string }>(client, "/api/profile", signal);
+      const fresh = await request<Account>(client, "/shop/account", signal, scope);
       if (!signal.aborted) setCurrent(fresh);
     } catch (error) {
       if (!signal.aborted) setCurrent(error instanceof SessionChanged ? null : "error");
     }
-  }, [hide]);
+  }, [client, hide]);
 
   useEffect(() => {
     // Only a verified change should give this tab a new place in admission order.
@@ -125,9 +127,9 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
     }
     previous.current = current?.scope;
     if (!current) return;
-    const timer = window.setTimeout(refresh, Math.min(2_147_483_647, Date.parse(current.expiresAt) - Date.now()));
+    const timer = window.setTimeout(checkSession, Math.min(2_147_483_647, Date.parse(current.expiresAt) - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [current, notifySession, refresh]);
+  }, [current, notifySession]);
 
   useEffect(() => {
     if (notifySession && !visited) announceSession();
@@ -141,23 +143,11 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
     };
   }, [notifySession, refresh, hide]);
 
-  async function endSession() {
-    try {
-      await signOut();
-      window.location.replace("/");
-    } catch (error) {
-      // Keep the retry menu only if the failed logout left this login intact.
-      const controller = new AbortController();
-      if (previous.current && await request("/shop/account", controller.signal, previous.current).catch(() => null)) {
-        throw error;
-      }
-      await refresh();
-    }
-  }
+  const { logout, logoutError } = useAccountLogout(current && current !== "error" ? current.scope : undefined, true);
 
   if (current === undefined) return <AccountButton busy aria-label="계정 확인 중" />;
   if (current === "error") return <AccountButton onClick={refresh} aria-label="계정 다시 조회" />;
   return current
-    ? <AccountMenu key={current.scope} profile={current} onLogout={endSession} />
+    ? <AccountMenu key={current.scope} profile={current} onLogout={logout} logoutError={logoutError} />
     : <LoginDialog loginFailed={loginFailed && !dismissed} onDismiss={() => setDismissed(true)} />;
 }

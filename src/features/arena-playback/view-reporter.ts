@@ -1,3 +1,6 @@
+import { accountChanged } from "../player-profile/account-updates";
+import type { QueryClient } from "@tanstack/react-query";
+import { runMutation } from "@/shared/lib/query/client";
 import type { ViewReport } from "../../shared/cheers";
 import type { RaceSnapshot } from "../race-lifecycle/snapshot";
 import type { AudienceStore } from "./audience";
@@ -7,15 +10,32 @@ type Round = Pick<RaceSnapshot, "raceId" | "status" | "sequence" | "clock"> & {
   raceEndsAt?: string;
 };
 
-async function post(scope: string, report: ViewReport) {
-  const response = await fetch("/api/races/views", {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Wallet-Scope": scope },
-    redirect: "error", body: JSON.stringify(report), keepalive: true,
-  });
-  return response.ok;
+export function viewSender(client: QueryClient) {
+  const endpoint = "/api/races/views";
+  return (scope: string, report: ViewReport) => {
+    // A focus check rotates the session even when the login hasn't changed.
+    // Once dispatched, keepalive must finish. Only the original race/scope's
+    // deduplication map consumes this boolean, never a new account's UI.
+    let sent: Promise<boolean> | undefined;
+    return runMutation(client, {
+      area: "account", endpoint, scope, params: { raceId: report.raceId },
+    }, new AbortController().signal, () => {
+      sent = fetch(endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Wallet-Scope": scope },
+        redirect: "error", body: JSON.stringify(report), keepalive: true,
+      }).then(response => response.ok);
+      return sent;
+    }).then(ok => {
+      if (ok) accountChanged("view");
+      return ok;
+    }).catch(error => {
+      if (!sent) throw error;
+      return sent;
+    });
+  };
 }
 
-export function createViewReporter(send = post, visible = () => !document.hidden) {
+export function createViewReporter(send: ReturnType<typeof viewSender>, visible = () => !document.hidden) {
   let current: string | undefined;
   let reported = new Map<string, Promise<boolean>>();
 

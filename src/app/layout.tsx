@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AchievementNotifications } from "@/features/achievements/achievement-notifications";
 import { chunkRecovery } from "@/features/arena-playback/recovery-script";
 import { PublicShell } from "./public-shell";
+import { QueryProvider } from "./query-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,10 +18,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="ko">
       <head><script dangerouslySetInnerHTML={{ __html: chunkRecovery }} /></head>
       <body>
-        {LocalDevEntry && <LocalDevEntry />}
-        <AchievementNotifications>
-          <PublicShell>{children}</PublicShell>
-        </AchievementNotifications>
+        <QueryProvider>
+          {LocalDevEntry && <LocalDevEntry />}
+          <AchievementNotifications>
+            <PublicShell>{children}</PublicShell>
+          </AchievementNotifications>
+        </QueryProvider>
       </body>
     </html>
   );

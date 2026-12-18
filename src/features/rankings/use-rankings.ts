@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
-import { watchGameDeadline } from "@/shared/game-deadline";
+import { hashKey, queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { requestKey } from "@/shared/lib/query/client";
+import { gameTime, watchGameDeadline } from "@/shared/game-deadline";
 import { rankingPeriodEnd, type Rankings } from "@/shared/rankings";
-import { request, SessionChanged, useAccountPage, type Profile } from "../player-profile/use-account-page";
+import { historyLifetime } from "../player-profile/account-cache";
+import { accountQuery, menuQuery, SessionChanged } from "../player-profile/account-request";
+import { useAccountPage, usePageView } from "../player-profile/use-account-page";
 import type { AccountProfile } from "../sign-in/account-menu";
 
 type Query = Pick<Rankings, "category" | "period" | "page"> & {
@@ -9,72 +13,110 @@ type Query = Pick<Rankings, "category" | "period" | "page"> & {
   changed?: boolean;
 };
 
-async function loadAccount({ scope }: Profile, signal: AbortSignal) {
-  return { account: await request<AccountProfile>("/shop/account", signal, scope) };
+function selectors({ category, period, page, snapshot }: Query) {
+  return { category, period, page, ...snapshot };
 }
 
-async function readPage({ category, period, page, snapshot }: Query, signal: AbortSignal) {
-  const params = new URLSearchParams({ category, period, page: String(page), ...snapshot });
-  const response = await fetch("/api/rankings?" + params, {
-    cache: "no-store", credentials: "same-origin", redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+function periodExpired(data: Rankings, updatedAt: number) {
+  const end = rankingPeriodEnd(data);
+  return end !== null && gameTime(Date.parse(data.asOf) + Date.now() - updatedAt) >= end;
+}
+
+export function rankingQuery(client: QueryClient, scope: string | null | undefined, query: Query, snapshotAt?: number) {
+  const { category, period, page, snapshot } = query;
+  const params = selectors(query);
+  return queryOptions<Rankings | "changed">({
+    queryKey: requestKey(client, { area: "account", endpoint: "/api/rankings", scope, params, contract: "page" }),
+    gcTime: scope === undefined ? 0 : historyLifetime.gcTime,
+    staleTime: ({ state }) => {
+      const data = state.data;
+      return scope === undefined || !data || data === "changed" || state.error ||
+        periodExpired(data, snapshotAt ?? state.dataUpdatedAt) ? 0 : historyLifetime.staleTime;
+    },
+    queryFn: async ({ signal }) => {
+      const search = new URLSearchParams({ ...params, page: String(page) });
+      const response = await fetch("/api/rankings?" + search, {
+        cache: "no-store", credentials: "same-origin", redirect: "error",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      });
+      if (snapshot && response.status === 409) {
+        signal.throwIfAborted();
+        // A changed snapshot also invalidates the otherwise fresh first page.
+        void client.invalidateQueries({
+          queryKey: requestKey(client, {
+            area: "account", endpoint: "/api/rankings", scope, contract: "page", params: { category, period },
+          }),
+          refetchType: "none",
+        });
+        return "changed" as const;
+      }
+      if (!response.ok) throw new Error("Rankings unavailable");
+      const data: Rankings = await response.json();
+      if (data.category !== category || data.period !== period || data.page !== page || !Array.isArray(data.items)) {
+        throw new Error("Unexpected rankings page");
+      }
+      if (scope === undefined) return { ...data, me: null };
+      if (!!scope !== !!data.me) throw new SessionChanged();
+      return data;
+    },
   });
-  if (snapshot && response.status === 409) return "changed";
-  if (!response.ok) throw new Error("Rankings unavailable");
-  const data: Rankings = await response.json();
-  if (data.category !== category || data.period !== period || data.page !== page || !Array.isArray(data.items)) {
-    throw new Error("Unexpected rankings page");
-  }
-  return data;
 }
 
 export function useRankings() {
-  const { view, refresh, logout } = useAccountPage(loadAccount);
-  const [query, setQuery] = useState<Query>({ category: "hitRate", period: "week", page: 1 });
-  const [result, setResult] = useState<{ query: Query; view: typeof view; data: Rankings | null }>();
+  const client = useQueryClient();
+  const { view: account, scope, refresh, logout, logoutError } = useAccountPage();
+  const menu = useQuery(menuQuery(client, scope));
+  const view = usePageView(account, !menu.isFetching && menu.data ? { account: menu.data } : undefined, menu.error);
+  const [{ query, snapshotAt }, select] = useState<{ query: Query; snapshotAt?: number }>({
+    query: { category: "hitRate", period: "week", page: 1 },
+  });
+  const access = view.phase === "ready" ? scope : view.phase === "guest" ? null : undefined;
+  const enabled = view.phase !== "loading" && !(view.phase === "guest" && view.checking);
+  const options = rankingQuery(client, access, query, snapshotAt);
+  const ranking = useQuery({ ...options, enabled });
+  const result = enabled && !ranking.isFetching && !ranking.error ? ranking.data : undefined;
 
+  // Rankings have no scope field. Recheck the cookie after the selected page
+  // arrives, separately from the menu read and even on a repeat selection.
+  const verifyScope = access && result && result !== "changed" ? access : undefined;
+  const verify = useQuery({
+    ...accountQuery<AccountProfile>(client, "/shop/account", verifyScope),
+    queryKey: requestKey(client, {
+      area: "account", endpoint: "/shop/account", scope: verifyScope, contract: "rankings",
+      params: { ...selectors(query), updatedAt: ranking.dataUpdatedAt },
+    }),
+  });
+  const changed = enabled && (ranking.error instanceof SessionChanged ||
+    (!!verifyScope && verify.error instanceof SessionChanged));
   useEffect(() => {
-    if (view.phase === "loading") return;
-    const controller = new AbortController();
-    const signal = view.phase === "ready" ? AbortSignal.any([controller.signal, view.signal]) : controller.signal;
-    async function load() {
-      try {
-        const data = await readPage(query, signal);
-        if (signal.aborted) return;
-        if (data === "changed") {
-          setQuery(current => current === query
-            ? { category: query.category, period: query.period, page: 1, changed: true } : current);
-          return;
-        }
-        // Rankings expose no session identifiers. Verify the current cookie still
-        // belongs to the header's login before showing a private card or highlight.
-        if (view.phase === "ready") {
-          if (!data.me) throw new SessionChanged();
-          await request<AccountProfile>("/shop/account", signal, view.profile.scope);
-        } else if (view.phase === "guest" && data.me) {
-          throw new SessionChanged();
-        }
-        if (!signal.aborted) setResult({ query, view, data: view.phase === "error" ? { ...data, me: null } : data });
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof SessionChanged) void refresh();
-        else setResult({ query, view, data: null });
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [query, view, refresh]);
+    if (changed) refresh();
+  }, [changed, refresh]);
 
-  // A changed filter or login must hide the previous result on the very first render.
-  const data = result?.query === query && result.view === view ? result.data : undefined;
+  const { category, period } = query;
+  const { refetch, isStale } = ranking;
+  const { refetch: recheck } = verify;
+  // All pages in a snapshot use the first page’s server time reference.
+  const updatedAt = snapshotAt ?? ranking.dataUpdatedAt;
+  const setQuery = useCallback((next: Query) => {
+    if (enabled && hashKey([selectors(query)]) === hashKey([selectors(next)])) {
+      if (isStale || next.changed) void refetch({ cancelRefetch: false });
+      else if (verifyScope) void recheck();
+    }
+    select({ query: next, snapshotAt: next.snapshot ? updatedAt : undefined });
+  }, [enabled, query, refetch, isStale, verifyScope, recheck, updatedAt]);
+
+  if (result === "changed") select({ query: { category, period, page: 1, changed: true } });
+  const data = !enabled || changed || ranking.isFetching || result === "changed" ? undefined
+    : ranking.error ? null
+    : !result || (access && (verify.isPending || verify.isFetching)) ? undefined
+    : access && verify.error ? null : result;
   useEffect(() => {
     if (!data) return;
     const end = rankingPeriodEnd(data);
     if (end === null) return;
     return watchGameDeadline(end, () => {
-      setQuery(current => current === query
-        ? { category: query.category, period: query.period, page: 1, changed: true } : current);
-    }, Date.parse(data.asOf));
-  }, [data, query]);
-  return { query, setQuery, data, view, refresh, logout };
+      setQuery({ category, period, page: 1, changed: true });
+    }, Date.parse(data.asOf) + Date.now() - updatedAt);
+  }, [category, period, data, updatedAt, setQuery]);
+  return { query, setQuery, data: data && periodExpired(data, updatedAt) ? undefined : data, view, refresh, logout, logoutError };
 }

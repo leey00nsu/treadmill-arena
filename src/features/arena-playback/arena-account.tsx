@@ -11,7 +11,7 @@ export function ArenaAccount({ book, status }: { book: BetBook; status: ArenaSta
   // Keep a guest login in progress mounted while the live stream reconnects.
   if (phase === "guest" && status !== "updating") return <LoginDialog />;
   if (status === "live") {
-    if (account) return <AccountMenu key={account.scope} profile={account.profile} points={account.points} onLogout={book.logout} />;
+    if (account) return <AccountMenu key={account.scope} profile={account.profile} points={account.points} onLogout={book.logout} logoutError={book.logoutError} />;
   }
 
   // Never expose a cached profile while the broadcast or session is unverified.

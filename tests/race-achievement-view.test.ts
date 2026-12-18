@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAudienceStore } from "../src/features/arena-playback/audience";
-import { createViewReporter } from "../src/features/arena-playback/view-reporter";
+import { createQueryClient } from "../src/shared/lib/query/client";
+import { createViewReporter, viewSender } from "../src/features/arena-playback/view-reporter";
 import { createAudience } from "../src/features/race-lifecycle/audience";
 import { parseReport } from "../src/features/race-lifecycle/viewing";
 import type { ViewReport } from "../src/shared/cheers";
@@ -31,7 +32,7 @@ test("출발·중간 입장·연장 복귀·종료 직전 첫 표시마다 한 �
   });
   for (const at of [start, start + 5100, start + 61000, end - 1]) {
     let visible = false;
-    const report = createViewReporter(undefined, () => visible);
+    const report = createViewReporter(viewSender(createQueryClient()), () => visible);
     const audience = connected();
     report("login", race, audience, () => at);
     assert.equal(calls.length, 0);
@@ -39,6 +40,7 @@ test("출발·중간 입장·연장 복귀·종료 직전 첫 표시마다 한 �
     report("login", race, audience, () => at);
     visible = false;
     audience.clear();
+    await Promise.resolve(); // Mutation dispatch runs in a microtask.
     assert.equal(calls.length, 1);
     const [options] = calls;
     assert.equal(options.method, "POST");

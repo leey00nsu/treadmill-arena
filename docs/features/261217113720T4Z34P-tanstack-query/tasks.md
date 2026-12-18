@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261217113720T4Z34P-tanstack-query`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261217113720T4Z34P-tanstack-query/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 지갑 복구·내역 이동·기간 경계·보상 갱신
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: f982ee0f541e8555ec3847b5ef449d1c234f6b1f
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 4986285b1ebb3e48847ce4a712770d37267df5b5
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,123 @@
 
 ---
 
+- [DONE][PRD-ARCH-STACK] T-261217113720T4Z34P-tanstack-query-01 브라우저 QueryClient와 세션 격리 기반
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-1·3 동일 조회는 공유하고 세션 세대·권한·조건 변경과 구독 취소를 격리한다
+  - Checklist:
+    - [x] TanStack Query 설치, 루트 공급자와 요청 키·취소·세션 폐기 정책 연결
+    - [x] race-query-client.test.ts와 인증·루트 진입 검사
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-PROFILE] T-261217113720T4Z34P-tanstack-query-02 계정·프로필·지갑·상점·업적·랭킹 요청 전환
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-1·3 프로필·헤더 및 내역 조회를 공유하고 포인트·장착·업적·랭킹 변경과 세션 교체를 반영한다
+  - Checklist:
+    - [x] 일반 화면과 알림의 조회·변경·커서 및 갱신 경로 이전
+    - [x] 인증·지갑·랭킹·다중 탭, 오류 후 재시도와 지연 응답 확인
+  - Docs:
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-POINT-BETTING] T-261217113720T4Z34P-tanstack-query-03 베팅 조회 간격과 영수증 복구 전환
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-2 대기 중 5초, 마지막 10초와 미확정 거래 2초를 구분하고 중복 차감을 막는다
+  - Checklist:
+    - [x] 베팅 내역과 지갑 동기화, 단일 조회 예약, 티켓과 영수증의 독립 복구 유지
+    - [x] race-query-betting.test.ts, 다른 기기와 응답 유실, 가상 시계 검증
+  - Docs:
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-LIVE-ENGAGEMENT] T-261217113720T4Z34P-tanstack-query-04 경기장 응원·전광판·관중·관전 기록 전환
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-2·3 경기장 JSON 요청을 전환하고 SSE 연결·복구, 유료 반응과 광고 중복 방지를 보존한다
+  - Checklist:
+    - [x] 관중 이름표·관전 기록·일반 반응·황금 확성기·광고 조회와 변경 연결
+    - [x] 영수증 재확인, 반응 중복 방지와 SSE 재접속 검사
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ADMIN] T-261217113720T4Z34P-tanstack-query-05 관리자·개발 도구 전환과 전체 호출 경로 검증
+  - Date: 2026-12-17
+  - Acceptance:
+    - AC-1·2·3 관리자 권한 회수, 개발 도구 시계와 계정 전환 및 전체 요청 경계를 확인한다
+  - Checklist:
+    - [x] 관리자와 로컬 도구의 조회·변경 전환 및 일반 요청 누락 검사
+    - [x] 권한 거절·개발 도구 격리·시계 이동·기능 통합 검사와 성능 측정 준비
+  - Docs:
+    - docs:prd/local-dev-tools.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-STACK] T-261217113720T4Z34P-tanstack-query-06 일반 화면의 선언적 Query Hook 전환
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-4 계정 확인 뒤 일반 화면에서 useQuery와 useMutation을 사용하고 UI와 복구 동작을 유지한다
+  - Checklist:
+    - [x] 프로필·내역·상점·업적·랭킹 조회 및 변경의 요청 정의와 React 구독을 분리하고 중복 원격 상태 제거
+    - [x] 변경 중 중복 제출·계정 전환·페이지 및 필터 전환·오류 재시도 검증
+  - Docs:
+    - docs:prd/authentication-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-STACK] T-261217113720T4Z34P-tanstack-query-07 리소스별 메모리 캐시와 변경 후 갱신
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-5 같은 세션의 재방문은 유효한 조회를 재사용하고 거래·권한 확인과 시계 경계를 보존한다
+  - Checklist:
+    - [x] 조회 키와 수명 정의, 응답 직접 반영 및 관련 키 무효화, 탭 간 변경과 게임 시간 이동 반영
+    - [x] 실제 QueryClient로 수명·세션·변경 경계 및 관리자 권한 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/local-dev-tools.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-ARCH-STACK] T-261217113720T4Z34P-tanstack-query-08 재방문 성능과 계정·거래 통합 검증
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-6 동일 조건 재방문에서 불필요한 조회 감소를 측정하고 거래와 세션 정확성을 검증한다
+  - Checklist:
+    - [x] 브라우저 재방문·탭 동기화·거래 유실·시계 이동·권한 회수 통합 검사 및 확인된 회귀 수정
+    - [x] 전체 자동 검사와 측정 근거 전달, 주 에이전트가 전후 원본·ADR·비교표 갱신
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +206,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-18 사용자가 TanStack Query 변경 전후 보고서 공유 후 A로 구현 결과를 승인했다. 로컬 병합은 별도 승인을 거친다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +218,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-18 | PASS 측정기 ESM 전환 후 통과 |
+| `pnpm typecheck` | 2026-12-18 | PASS  |
+| `pnpm build` | 2026-12-18 | PASS 오프라인 DB, 기존 Edge 경고 |
+| `pnpm test:auth` | 2026-12-18 | PASS 7 |
+| `pnpm test:props` | 2026-12-18 | PASS 33 |
+| `pnpm test:race` | 2026-12-18 | PASS 462 + 워커 9 |
+| `pnpm test:wallet` | 2026-12-18 | PASS 41 |
+| `pnpm test:betting` | 2026-12-18 | PASS 6 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

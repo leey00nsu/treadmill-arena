@@ -3,8 +3,10 @@ import { test, type TestContext } from "node:test";
 import {
   AccountChanged, confirmedPurchase, estimateText, newPurchase, orderText, problemText, readShop, resolveAction, reviewLimitNotice,
 } from "../src/features/live-marquee/shop";
+import { createQueryClient } from "../src/shared/lib/query/client";
 import { newerMarquee, type MarqueeReceipt, type PublicMarquee } from "../src/shared/marquee";
 
+const client = createQueryClient();
 const scope = "shop-a";
 const signal = new AbortController().signal;
 const display = { nickname: "귤", title: "방송국 사장", message: "  수박 응원해 👩‍🚀" };
@@ -37,10 +39,10 @@ function mock(t: TestContext, ...responses: (Response | Error)[]) {
 test("게스트·내 주문은 조회만 하고, 같은 문구의 별도 결제마다 새 키를 만든다", async t => {
   const calls = mock(t, Response.json(marquee), Response.json({ ...account, display, items: [order], nextCursor: "42" }),
     Response.json({ ...account, display, items: [], nextCursor: null }));
-  assert.equal((await readShop(signal)).page, null);
-  const { page } = await readShop(signal, scope);
+  assert.equal((await readShop(client, signal)).page, null);
+  const { page } = await readShop(client, signal, scope);
   assert.equal(page?.display.title, display.title);
-  await readShop(signal, scope, page!.nextCursor!);
+  await readShop(client, signal, scope, page!.nextCursor!);
   assert.deepEqual(calls, [
     { url: "/api/marquee", scope: null, body: null },
     { url: "/api/marquee/orders", scope, body: null },
@@ -74,7 +76,7 @@ test("결제 응답 유실과 202·503은 같은 키로 조회만 하고, null �
     Response.json({ code: "REVIEW_PENDING" }, { status: 202 }), Response.json({ ...account, order: null }),
     Response.json({ code: "MARQUEE_UNAVAILABLE" }, { status: 503 }), new Error(),
     Response.json({ ...success, replay: true }));
-  const act = () => resolveAction(scope, signal, { kind: "buy", input });
+  const act = () => resolveAction(client, scope, signal, { kind: "buy", input });
   const result = await act();
   assert.equal(result.kind, "confirmed");
   assert.equal(result.data.points, 60);
@@ -96,13 +98,13 @@ test("취소는 지정 주문만 보내고 중복 환급 결과와 통신 오류
   const calls = mock(t, Response.json(cancelled), Response.json({ ...cancelled, replay: true }),
     new Error(), Response.json(cancelled), new Error(), Response.json(success));
   for (const label of [/예약을 취소/, /이미 취소/, /예약을 취소/]) {
-    const result = await resolveAction(scope, signal, { kind: "cancel", input: order });
+    const result = await resolveAction(client, scope, signal, { kind: "cancel", input: order });
     assert.equal(result.kind, "confirmed");
     assert.match(result.text, label);
     assert.match(result.text, /30P 환급/);
     assert.equal(result.data.points, 90);
   }
-  assert.equal((await resolveAction(scope, signal, { kind: "cancel", input: order })).kind, "unknown");
+  assert.equal((await resolveAction(client, scope, signal, { kind: "cancel", input: order })).kind, "unknown");
   assert.deepEqual(calls[0], { scope, url: "/api/marquee/cancel", body: { orderId: order.id } });
   assert.deepEqual(calls[3], { scope, url: "/api/marquee/status", body: { requestId: order.requestId } });
 });
@@ -117,7 +119,7 @@ test("거절·장애·가격과 취소 실패를 구분하고 자동 결제하�
   const calls = mock(t, ...cases.map(([code, status]) =>
     Response.json({ code, reason: "HARASSMENT" }, { status })));
   for (const [code, , label] of cases) {
-    const result = await resolveAction(scope, signal, ["NOT_WAITING", "NOT_FOUND", "BALANCE_LIMIT"].includes(code)
+    const result = await resolveAction(client, scope, signal, ["NOT_WAITING", "NOT_FOUND", "BALANCE_LIMIT"].includes(code)
       ? { kind: "cancel", input: order } : { kind: "buy", input });
     assert.equal(result.kind, "failed");
     assert.match(result.text, label);
@@ -149,7 +151,7 @@ test("한국 자정에 일일 안내를 해제하고 남은 분당 제한만 올
   const calls = mock(t, limited(midnight, retryAtMs), limited(null, retryAtMs), limited(midnight, midnight),
     Response.json(success));
   async function submit() {
-    const result = await resolveAction(scope, signal, { kind: "buy", input });
+    const result = await resolveAction(client, scope, signal, { kind: "buy", input });
     assert.equal(result.kind, "limited");
     assert.equal(result.limit.serverTimeMs, serverTimeMs);
     return result.limit;
@@ -169,7 +171,7 @@ test("한국 자정에 일일 안내를 해제하고 남은 분당 제한만 올
   assert.deepEqual(reviewLimitNotice(today, serverTimeMs), daily);
   assert.equal(reviewLimitNotice(today, midnight), null);
   assert.equal(calls.length, 3);
-  const reuse = await resolveAction(scope, signal, { kind: "buy", input });
+  const reuse = await resolveAction(client, scope, signal, { kind: "buy", input });
   assert.equal(reuse.kind, "confirmed");
   assert.equal(calls.length, 4);
 });
@@ -178,10 +180,11 @@ test("세션 만료와 계정 교체 뒤 이전 주문·지연 응답을 폐기�
   const controller = new AbortController();
   const calls = mock(t, Response.json({ ...account, scope: "shop-b" }), Response.json({ code: "SESSION_CHANGED" }, { status: 409 }),
     Response.json({ code: "LOGIN_REQUIRED" }, { status: 401 }), Response.json(success));
-  await assert.rejects(readShop(signal, scope), AccountChanged);
-  await assert.rejects(resolveAction(scope, signal, { kind: "buy", input }), AccountChanged);
-  await assert.rejects(resolveAction(scope, signal, { kind: "check", input }), AccountChanged);
-  const late = resolveAction(scope, controller.signal, { kind: "buy", input });
+  await assert.rejects(readShop(client, signal, scope), AccountChanged);
+  await assert.rejects(resolveAction(client, scope, signal, { kind: "buy", input }), AccountChanged);
+  await assert.rejects(resolveAction(client, scope, signal, { kind: "check", input }), AccountChanged);
+  const late = resolveAction(client, scope, controller.signal, { kind: "buy", input });
+  await Promise.resolve(); // Let the mutation dispatch before aborting the caller.
   controller.abort();
   await assert.rejects(late, { name: "AbortError" });
   assert.equal(calls.length, 4);

@@ -1,7 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton } from "@/shared/ui/pixel/pixel-ui";
-import { request, RequestRejected, SessionChanged, type Profile } from "./use-account-page";
+import { accountChanged } from "./account-updates";
+import { accountMutation, request, RequestRejected, SessionChanged } from "./account-request";
+import { profileQuery, type Profile } from "./use-account-page";
 import styles from "./profile.module.css";
 
 // Keep an unconfirmed choice across profile refreshes within this tab only.
@@ -23,12 +26,18 @@ export function RankingsVisibility({ profile, signal, refresh }: {
   signal: AbortSignal;
   refresh: () => void;
 }) {
+  const client = useQueryClient();
   const toggle = useRef<HTMLButtonElement>(null);
-  const [visible, setVisible] = useState(profile.rankingsPublic);
+  const visible = profile.rankingsPublic;
+  const pending = useRef(false);
+  const mutation = useMutation(accountMutation<Profile, { rankingsPublic: boolean }>(
+    client, "/api/profile", "visibility", profile.scope, signal,
+  ));
   const key = "rankings.pending." + profile.scope;
-  const [phase, setPhase] = useState<"idle" | "saving" | "checking" | "saved" | "failed" | "unknown">(
+  const [status, setStatus] = useState<"idle" | "checking" | "saved" | "failed" | "unknown">(
     () => pendingChoice(key) === String(!profile.rankingsPublic) ? "unknown" : "idle",
   );
+  const phase = mutation.isPending ? "saving" : status;
   const busy = phase === "saving" || phase === "checking";
   const uncertain = phase === "unknown" || busy;
 
@@ -37,28 +46,38 @@ export function RankingsVisibility({ profile, signal, refresh }: {
   }, [key, profile.rankingsPublic]);
 
   async function save(checkOnly = false) {
-    if (busy || signal.aborted) return;
+    if (busy || pending.current || signal.aborted) return;
+    pending.current = true;
+    try {
+      await reconcile(checkOnly);
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  async function reconcile(checkOnly: boolean) {
     const target = !visible;
     const confirm = (result: Profile) => {
       if (result.rankingsPublic !== target) return false;
       remember(key);
-      setVisible(target);
-      setPhase("saved");
+      accountChanged("visibility");
+      client.setQueryData(profileQuery(client).queryKey, current => current?.scope === profile.scope
+        ? { ...current, rankingsPublic: result.rankingsPublic } : current);
+      setStatus("saved");
       return true;
     };
 
     if (!checkOnly) {
       remember(key, target);
-      setPhase("saving");
       try {
-        const result = await request<Profile>("/api/profile", signal, profile.scope, { rankingsPublic: target });
+        const result = await mutation.mutateAsync({ rankingsPublic: target });
         if (signal.aborted || confirm(result)) return;
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof SessionChanged) return refresh();
         if (error instanceof RequestRejected && phase !== "unknown") {
           remember(key);
-          setPhase("failed");
+          setStatus("failed");
           return;
         }
       }
@@ -66,12 +85,12 @@ export function RankingsVisibility({ profile, signal, refresh }: {
 
     // A GET that races an unfinished POST can still see the old committed value.
     // Read again without resending the write. Only the requested value confirms it.
-    setPhase("checking");
+    setStatus("checking");
     for (const delay of [0, 350, 1000, 2000]) {
       if (delay) await new Promise(resolve => window.setTimeout(resolve, delay));
       if (signal.aborted) return;
       try {
-        const result = await request<Profile>("/api/profile", signal, profile.scope);
+        const result = await request<Profile>(client, "/api/profile", signal, profile.scope, { verify: "visibility" });
         if (signal.aborted || confirm(result)) return;
       } catch (error) {
         if (signal.aborted) return;
@@ -79,7 +98,7 @@ export function RankingsVisibility({ profile, signal, refresh }: {
         break;
       }
     }
-    setPhase("unknown");
+    setStatus("unknown");
   }
 
   return (

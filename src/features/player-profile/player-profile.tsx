@@ -3,7 +3,7 @@
 import { betStatusLabel } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
-import { ProfileAchievements } from "../achievements/profile-achievements";
+import { ProfileAchievements, useProfileAchievements } from "../achievements/profile-achievements";
 import { HeaderAccount } from "../arena-playback/arena-header";
 import type { Catalog } from "../collection/appearance";
 import { accountCatalog } from "../collection/catalog";
@@ -14,7 +14,7 @@ import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
 import { Nickname } from "./nickname";
 import { RankingsVisibility } from "./rankings-visibility";
-import { useHistory, useProfile, type Bets, type Ready } from "./use-profile";
+import { useProfile, type Bets, type Ready } from "./use-profile";
 import styles from "./profile.module.css";
 
 const time = new Intl.DateTimeFormat("sv-SE", {
@@ -62,26 +62,30 @@ function BetRow({ bet }: { bet: Bets["history"][number] }) {
   );
 }
 
-function Dashboard({ session, refresh, catalog: baseCatalog }: { session: Ready; refresh: () => void; catalog: Catalog }) {
+function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
+  session: Ready;
+  refresh: () => void;
+  catalog: Catalog;
+  achievements: ReturnType<typeof useProfileAchievements>;
+}) {
   const { state, busy, notice, change } = useCollection(session, refresh);
   const catalog = accountCatalog(baseCatalog, state);
   // Keep both pages alive while Radix mounts only the selected tab panel.
-  const wallet = useHistory("wallet", session, refresh);
-  const bets = useHistory("bets", session, refresh);
+  const { wallet, bets } = session;
   return (
     <main className={styles.dashboard}>
       <PixelPanel className={styles.profile}>
         <h1>내 프로필</h1>
         <Nickname catalog={catalog} equipped={state?.equipped ?? session.collection.equipped}
-          initial={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
+          profile={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
         <RankingsVisibility profile={session.profile} signal={session.signal} refresh={refresh} />
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
-      <ProfileAchievements session={session} refresh={refresh} />
+      <ProfileAchievements {...achievements} />
       {state && <Locker profile catalog={catalog} state={state} busy={busy} notice={notice}
         onEquip={item => void change(item ? { action: "equip", itemId: item.id } : { action: "clearTitle" })} />}
       <PixelPanel className={styles.history}>
-        <PixelTabs defaultValue={session.positions.tab} onValueChange={tab => session.remember({ tab })}>
+        <PixelTabs defaultValue={session.tab} onValueChange={session.selectTab}>
           <PixelTabList aria-label="내역">
             <PixelTab value="wallet">포인트 내역</PixelTab>
             <PixelTab value="bets">베팅 내역</PixelTab>
@@ -120,20 +124,21 @@ function Dashboard({ session, refresh, catalog: baseCatalog }: { session: Ready;
 }
 
 export function PlayerProfile({ catalog }: { catalog: Catalog }) {
-  const { view, refresh, logout } = useProfile();
+  const { view, refresh, logout, logoutError } = useProfile();
+  const achievements = useProfileAchievements(view.phase === "ready" ? view : undefined, refresh);
 
   return (
     <>
       <HeaderAccount>
         {view.phase === "ready" ? (
-          <AccountMenu key={view.profile.scope} profile={view.bets.profile} onLogout={logout} />
+          <AccountMenu key={view.profile.scope} profile={view.bets.page.profile} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
         )}
       </HeaderAccount>
       {view.phase === "ready" ? (
-        <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} />
+        <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} achievements={achievements} />
       ) : (
         <main className={styles.notice}>
           <PixelPanel>

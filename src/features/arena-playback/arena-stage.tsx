@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import type { PixelSound } from "@/shared/ui/pixel/effect-audio";
@@ -58,6 +59,7 @@ type StageProps = {
 function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
   audience: SeatedAudience; cheers: CheerBoard; seats: Ref<SeatLayer>; bubbles: Ref<BubbleLayer>; hidden: boolean;
 }) {
+  const client = useQueryClient();
   const catalog = useContext(AudienceCatalog);
   const roster = useSyncExternalStore(audience.subscribe, audience.getSnapshot);
   const items = useSyncExternalStore(cheers.subscribe, cheers.getSnapshot);
@@ -74,14 +76,14 @@ function ArenaAudience({ audience, cheers, seats, bubbles, hidden }: {
     window.addEventListener("pointerdown", switchInput, true);
     window.addEventListener("keydown", cancel);
     window.addEventListener("blur", cancel);
-    const stop = watchSeatName(target.key, nickname => setName({ target, nickname }));
+    const stop = watchSeatName(client, target.key, nickname => setName({ target, nickname }));
     return () => {
       stop();
       window.removeEventListener("pointerdown", switchInput, true);
       window.removeEventListener("keydown", cancel);
       window.removeEventListener("blur", cancel);
     };
-  }, [target]);
+  }, [client, target]);
   const titles = audienceTitles(catalog, roster?.members ?? [], items, target,
     name?.target === target ? name.nickname : null);
   return <>

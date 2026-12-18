@@ -1,5 +1,7 @@
+import type { QueryClient } from "@tanstack/react-query";
 import type { AckResult, ClaimResult } from "@/entities/achievements/types";
-import { request, SessionChanged, type Profile } from "../player-profile/use-account-page";
+import { mutate, request, SessionChanged } from "../player-profile/account-request";
+import type { Profile } from "../player-profile/use-account-page";
 
 type Notice = NonNullable<ClaimResult["notification"]>;
 export type NoticeGoal = Notice["achievement"];
@@ -31,7 +33,8 @@ function markDisplayed(id: string, pending: boolean) {
 }
 
 export function pollNotifications(
-  signal: AbortSignal, show: (goal: NoticeGoal) => void, clear: () => void,
+  client: QueryClient, signal: AbortSignal, show: (goal: NoticeGoal) => void, clear: () => void,
+  onSessionChanged?: () => void,
 ) {
   let scope: string | undefined;
   let pending: Notice | undefined;
@@ -48,18 +51,18 @@ export function pollNotifications(
     if (!active()) return;
     try {
       if (!scope) {
-        const profile = await request<Profile>("/api/profile", signal);
+        const profile = await request<Profile>(client, "/api/profile", signal);
         if (!active()) return;
         scope = profile.scope;
       }
       if (!pending) {
-        const { notification, expiresAt } = await request<ClaimResult>(endpoint, signal, scope, { action: "claim" });
+        const { notification, expiresAt } = await mutate<ClaimResult>(client, endpoint, signal, scope, { action: "claim" });
         if (!active()) return;
         if (!notification) return schedule(pollMs);
 
         // Recheck the cookie after the claim. A response for the old login
         // can arrive after a switch even without a BroadcastChannel event.
-        const session = await request<{ expiresAt: string }>("/shop/account", signal, scope);
+        const session = await request<{ expiresAt: string }>(client, "/shop/account", signal, scope, { verify: "claim" });
         const now = Date.now();
         const until = Math.min(Date.parse(expiresAt), Date.parse(session.expiresAt), Date.parse(notification.claimExpiresAt));
         if (!active() || !(until > now)) return schedule(pollMs);
@@ -74,7 +77,7 @@ export function pollNotifications(
       }
 
       const { id, claimToken } = pending;
-      const result = await request<AckResult>(endpoint, signal, scope, { action: "ack", id, claimToken });
+      const result = await mutate<AckResult>(client, endpoint, signal, scope, { action: "ack", id, claimToken });
       if (!active() || !result.acknowledged) return schedule(pollMs);
       markDisplayed(id, false);
       pending = undefined;
@@ -85,6 +88,8 @@ export function pollNotifications(
         clearTimeout(dismissal);
         clear();
         if (!scope) return; // Guest. Resume on focus or a session change.
+        // A scoped rejection may be the first sign of a revoked cookie.
+        onSessionChanged?.();
         scope = undefined;
         pending = undefined;
       }

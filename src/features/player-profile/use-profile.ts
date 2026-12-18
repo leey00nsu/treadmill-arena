@@ -1,83 +1,104 @@
-import { useCallback, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type { readBets } from "@/entities/betting/store";
-import type { CollectionState } from "@/entities/collection/types";
 import type { readWallet } from "@/entities/wallet/store";
-import { request, SessionChanged, useAccountPage, type Profile, type SessionView } from "./use-account-page";
+import { lockerQuery } from "../collection/use-collection";
+import { historyLifetime } from "./account-cache";
+import { useCollectionUpdates } from "./account-updates";
+import { pageQuery, SessionChanged } from "./account-request";
+import { useAccountPage, usePageView } from "./use-account-page";
 
 export type Bets = Pick<Awaited<ReturnType<typeof readBets>>, "record" | "profile" | "history" | "nextCursor">;
 type Wallet = Pick<Awaited<ReturnType<typeof readWallet>>, "points" | "entries" | "nextCursor">;
 type History = { bets: Bets; wallet: Wallet };
-type Positions = { scope: string; bets: string[]; wallet: string[]; tab: string };
-export type Ready = SessionView & History & {
-  collection: CollectionState;
-  positions: Positions;
-  remember: (change: Partial<Omit<Positions, "scope">>) => void;
-};
+type Position = { scope: string; cursors: string[] };
+const first: string[] = [];
 
-function history<K extends keyof History>(kind: K, positions: Positions, signal: AbortSignal, cursors = positions[kind]) {
+export function currentQuery<K extends keyof History>(client: QueryClient, kind: K, scope?: string) {
+  return pageQuery<History[K]>(client, "/api/" + kind, scope, data => data);
+}
+
+export function historyQuery<K extends keyof History>(client: QueryClient, kind: K, scope: string | undefined, cursor: string) {
+  return {
+    ...pageQuery<History[K], Pick<Wallet, "entries" | "nextCursor"> | Pick<Bets, "history" | "nextCursor">>(
+      client, "/api/" + kind, scope, data => "entries" in data
+        ? { entries: data.entries, nextCursor: data.nextCursor }
+        : { history: data.history, nextCursor: data.nextCursor }, { cursor }),
+    ...historyLifetime,
+  };
+}
+
+// The first page owns the fresh balance, record and account menu throughout
+// pagination. Cursor snapshots contain rows only and cannot roll them back.
+function useHistory<K extends keyof History>(kind: K, scope?: string) {
+  const client = useQueryClient();
+  const [visited, setVisited] = useState<Position>();
+  const [target, setTarget] = useState<Position>();
+  const [failedScope, setFailedScope] = useState<string>();
+  const cursors = visited && visited.scope === scope ? visited.cursors : first;
   const cursor = cursors.at(-1);
-  return request<History[K]>("/api/" + kind + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), signal, positions.scope);
-}
+  const next = target?.scope === scope ? target?.cursors.at(-1) : undefined;
+  const [failedReturn, setFailedReturn] = useState<Error>();
+  const head = useQuery(currentQuery(client, kind, scope));
+  const pages = useQueries({
+    queries: [cursor, next].filter((value): value is string => !!value)
+      .map(value => historyQuery(client, kind, scope, value)),
+  });
+  const current = cursor ? pages[0] : head;
+  const moving = next ? pages.at(-1) : head;
 
-export function useProfile() {
-  const positions = useRef<Positions | null>(null);
-  const load = useCallback(async ({ scope }: Profile, signal: AbortSignal) => {
-    const saved = positions.current;
-    const pages = saved?.scope === scope ? saved : { scope, bets: [], wallet: [], tab: "wallet" };
-    positions.current = pages;
-    const [bets, wallet, collection] = await Promise.all([
-      history("bets", pages, signal), history("wallet", pages, signal),
-      request<CollectionState>("/api/collection", signal, scope),
-    ]);
-    return {
-      bets, wallet, collection, positions: pages,
-      remember(change: Partial<Omit<Positions, "scope">>) {
-        if (!signal.aborted && positions.current) positions.current = { ...positions.current, ...change };
-      },
-    };
-  }, []);
-  return useAccountPage(load);
-}
-
-export function useHistory<K extends keyof History>(kind: K, session: Ready, refresh: () => void) {
-  const { positions, signal } = session;
-  const [page, setPage] = useState<History[K]>(session[kind]);
-  const [visited, setVisited] = useState(positions[kind]);
-  const [phase, setPhase] = useState<"ready" | "moving" | "failed">("ready");
-
-  async function move(cursors: string[]) {
-    if (phase === "moving" || signal.aborted) return;
-    setPhase("moving");
-    try {
-      const data = await history(kind, positions, signal, cursors);
-      if (signal.aborted) return;
-      session.remember({ [kind]: cursors });
-      setVisited(cursors);
-      setPage(data);
-      setPhase("ready");
-    } catch (error) {
-      if (signal.aborted) return;
-      if (error instanceof SessionChanged) refresh();
-      else setPhase("failed");
-    }
+  if (target && target.scope !== scope) {
+    setTarget(undefined);
+    setFailedScope(undefined);
+  } else if (target && moving && !moving.isFetching && !moving.isPending && !(moving.error instanceof SessionChanged)) {
+    if (moving.isSuccess) setVisited(target);
+    setFailedReturn(!next && moving.isError ? moving.error : undefined);
+    setFailedScope(moving.isError ? scope : undefined);
+    setTarget(undefined);
   }
 
+  // A failed move back to the head leaves the current rows and retry
+  // controls usable. Other errors, including a revoked scope, still propagate.
+  const returning = !!cursor && !!target && target.scope === scope && !next;
+  const navigationError = cursor && head.data && !(head.error instanceof SessionChanged) &&
+    (returning || head.error === failedReturn);
   return {
-    page,
+    page: (returning || !head.isFetching) && head.data && current.data && !current.isFetching
+      ? { ...head.data, ...current.data } : undefined,
+    error: moving?.error instanceof SessionChanged ? moving.error : navigationError ? current.error : head.error ?? current.error,
     controls: {
-      page: { cursors: visited, nextCursor: page.nextCursor },
-      busy: phase === "moving", failed: phase === "failed", onMove: move,
+      page: { cursors, nextCursor: current.data?.nextCursor ?? null },
+      busy: !!target || current.isFetching,
+      failed: !!scope && failedScope === scope,
+      onMove(next: string[]) {
+        if (scope && !target) {
+          if (!next.length && Date.now() - head.dataUpdatedAt >= historyLifetime.staleTime) {
+            void head.refetch({ cancelRefetch: false });
+          }
+          setFailedScope(undefined);
+          setTarget({ scope, cursors: next });
+        }
+      },
     },
   };
 }
 
-export async function saveNickname(profile: Profile, nickname: string, signal: AbortSignal, refresh: () => void) {
-  if (signal.aborted) return;
-  try {
-    return await request<Profile>("/api/profile", signal, profile.scope, { nickname });
-  } catch (error) {
-    if (signal.aborted) return;
-    if (error instanceof SessionChanged) refresh();
-    else throw error;
-  }
+export function useProfile() {
+  const { view: account, scope, ...page } = useAccountPage();
+  const client = useQueryClient();
+  const [tab, setTab] = useState<{ scope: string; value: string }>();
+  const bets = useHistory("bets", scope);
+  const wallet = useHistory("wallet", scope);
+  const collection = useQuery(lockerQuery(client, scope));
+  const view = usePageView(account, scope && bets.page && wallet.page && collection.data && !collection.isFetching ? {
+    bets: { ...bets, page: bets.page },
+    wallet: { ...wallet, page: wallet.page },
+    collection: { ...collection.data, points: wallet.page.points },
+    tab: tab?.scope === scope ? tab.value : "wallet",
+    selectTab: (value: string) => setTab({ scope, value }),
+  } : undefined, bets.error, wallet.error, collection.error);
+  useCollectionUpdates("profile", page.refresh);
+  return { ...page, view };
 }
+
+export type Ready = Extract<ReturnType<typeof useProfile>["view"], { phase: "ready" }>;

@@ -7,7 +7,7 @@ let sample: Sample | undefined;
 const listeners = new Set<() => void>();
 
 // The panel already receives the DB sample in every tab, including when collapsed.
-// Only game deadlines subscribe. Session and network timers stay on wall time.
+// Game deadlines and snapshots follow this clock. Session and network timers stay on wall time.
 export function syncGameTime(gameMs: number, { sampleMs, rate, version }: Clock) {
   if (sample && sampleMs < sample.sampleMs) return;
   sample = { raceMs: gameMs, rate, sampleMs, version: version ?? sample?.version, realMs: performance.now() };
@@ -17,6 +17,19 @@ export function syncGameTime(gameMs: number, { sampleMs, rate, version }: Clock)
 function subscribeClock(notify: () => void) {
   listeners.add(notify);
   return () => { listeners.delete(notify); };
+}
+
+export function watchClockChanges(notify: () => void) {
+  let version = sample?.version;
+  return subscribeClock(() => {
+    const previous = version;
+    version = sample?.version;
+    if (previous !== undefined && previous !== version) notify();
+  });
+}
+
+export function gameTime(fallback: number) {
+  return sample ? raceTime(sample, performance.now()) : fallback;
 }
 
 // Refresh a projected queue on clock changes, without polling on every sample.

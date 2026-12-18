@@ -1,6 +1,8 @@
 "use client";
 
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readQuery, runMutation } from "@/shared/lib/query/client";
 import type { AccountAction, PanelAction } from "@/shared/local-dev/access";
 import { syncGameTime } from "@/shared/game-deadline";
 import type { ClockAction, RaceClock } from "@/shared/local-dev/clock";
@@ -22,7 +24,7 @@ import { CrowdControls } from "./crowd-controls";
 import type { EditorState } from "./editor.server";
 import { DataControls } from "./data-controls";
 import { OperatorControls } from "./operator-controls";
-import { announceSession, refreshSession } from "../sign-in/session-events";
+import { announceSession, checkSession, refreshSession, sessionNotifier, watchSession } from "../sign-in/session-events";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelBadge, PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
@@ -33,6 +35,7 @@ const phases = {
   WAITING: "편성 대기", BETTING: "베팅 중", LOCKED: "베팅 마감", RACING: "경기 중", RESULT: "결과", CANCELLED: "취소",
 };
 type Status = {
+  generation: string; events?: Entry[];
   resetResult?: string; clock: RaceClock & { sampleMs: number }; raceId: string | null;
   lineup: LineupStatus | null;
   crowd: CrowdStatus;
@@ -42,6 +45,37 @@ type Status = {
   database: string; host: string; port: string; viewerCount: number; roundNumber: number | null;
   status: keyof typeof phases; asOf: string; csrf: string;
 };
+const endpoint = "/dev/tools";
+type Reply = Status | { error: string } | { reset: { preview?: Preview; restarting?: boolean } } | null;
+
+function panelRequest(client: QueryClient, scope: string | null | undefined, signal: AbortSignal,
+  cursor?: number, csrf?: string, command?: PanelAction) {
+  const identity = { area: "local" as const, endpoint, scope };
+  async function send(transport: AbortSignal, write?: RequestInit): Promise<Reply> {
+    const response = await fetch(endpoint, {
+      cache: "no-store", signal: AbortSignal.any([transport, AbortSignal.timeout(8000)]),
+      ...(cursor !== undefined && { headers: { "X-Arena-Events": String(cursor) } }),
+      ...write,
+    });
+    if (response.status === 409) return { error: (await response.json()).error };
+    if (!response.ok) return null;
+    const data = await response.json();
+    return command?.action === "reset" ? { reset: data } : data;
+  }
+  if (!csrf) return readQuery(client, { ...identity, params: { cursor } }, signal, send);
+  const action = command ?? { action: "check" };
+  const body = JSON.stringify({ ...action, requestId: crypto.randomUUID() });
+  return runMutation(client, { ...identity, contract: action.action }, signal, transport => send(transport, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Arena-CSRF": csrf }, body,
+  }));
+}
+
+function changesSession(command: PanelAction) {
+  return command.action === "create" || command.action === "login" || command.action === "logout" ||
+    (command.action === "fault" && command.mode === "expire") ||
+    (command.action === "reset" && command.op === "confirm");
+}
+
 const storageKey = "arena.local-tools.panel";
 
 function preferences() {
@@ -129,6 +163,8 @@ function ClockControls({ status, busy, change }: {
 }
 
 export function LocalDevPanel() {
+  const client = useQueryClient();
+  const scope = useRef<string | null | undefined>(undefined);
   const [panel, setPanel] = useState<{ open: boolean; tab: string }>();
   const [status, setStatus] = useState<Status | null>();
   const [problem, setProblem] = useState("");
@@ -159,7 +195,7 @@ export function LocalDevPanel() {
     if (window.BroadcastChannel) {
       channel.current = new BroadcastChannel("arena-local-account");
       channel.current.onmessage = () => {
-        pending.current?.abort();
+        sessionNotifier();
         window.location.reload();
       };
     }
@@ -181,24 +217,33 @@ export function LocalDevPanel() {
   const refresh = useCallback(async (csrf?: string, command?: PanelAction): Promise<Preview | undefined> => {
     if (pending.current && !csrf) return;
     pending.current?.abort();
+    // Hide both the panel and the game before a command can change the cookie.
+    // Failed or ambiguous changes must verify the actual cookie again.
+    const currentScope = scope.current;
+    let restore = command && changesSession(command) ? sessionNotifier() : undefined;
     const controller = pending.current = new AbortController();
     if (csrf) {
       setChecking(true);
       setProblem("");
     }
     try {
-      const response = await fetch("/dev/tools", {
-        cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-        ...(diagnostics && !csrf && { headers: { "X-Arena-Events": String(log.cursor()) } }),
-        ...(csrf && {
-          method: "POST", headers: { "Content-Type": "application/json", "X-Arena-CSRF": csrf },
-          body: JSON.stringify({ ...(command ?? { action: "check" }), requestId: crypto.randomUUID() }),
-        }),
-      });
-      const next = response.ok || response.status === 409 ? await response.json() : null;
+      const cursor = diagnostics && !csrf ? log.cursor() : undefined;
+      const next = await panelRequest(client, currentScope, controller.signal, cursor, csrf, command);
       if (controller.signal.aborted) return;
-      if (response.status === 409) {
+      if (next && "error" in next) {
+        restore?.();
+        restore = undefined;
         setProblem(next.error);
+        return;
+      }
+      if (next && "reset" in next) {
+        if (next.reset.preview) return next.reset.preview;
+        restore = undefined;
+        if (next.reset.restarting) setRestarting(csrf);
+        else {
+          channel.current?.postMessage("changed");
+          window.location.reload();
+        }
         return;
       }
       // A reset starts a new process generation for every browser, including
@@ -214,13 +259,10 @@ export function LocalDevPanel() {
         if (next?.csrf && next.csrf !== restarting) window.location.reload();
         return;
       }
-      if (command?.action === "reset" && next) {
-        if (next.preview) return next.preview;
-        if (next.restarting) setRestarting(csrf);
-        else {
-          channel.current?.postMessage("changed");
-          window.location.reload();
-        }
+      const nextScope = next?.editor?.scope ?? (next && !next.external && !next.unavailable ? null : undefined);
+      // A poll can discover expiry or a cookie replacement before a tab message.
+      if (!command && next && currentScope !== undefined && currentScope !== nextScope) {
+        checkSession();
         return;
       }
       if (diagnostics && next?.events) {
@@ -229,7 +271,7 @@ export function LocalDevPanel() {
       }
       if (next) {
         if (next.clock) syncGameTime(Date.parse(next.asOf), next.clock);
-        const changed = ["stream", "delay", "replay"].filter(key => next.faults[key]).join(",");
+        const changed = (["stream", "delay", "replay"] as const).filter(key => next.faults[key]).join(",");
         if (changed !== media.current) {
           media.current = changed;
           window.dispatchEvent(new Event("arena-reload-media"));
@@ -240,13 +282,17 @@ export function LocalDevPanel() {
       } else if (command && next && "scope" in command && !(command.action === "fault" && command.mode === "expire")) {
         if (command.action !== "fault") refreshSession();
       } else if (command && next) {
+        restore = undefined;
         announceSession();
         channel.current?.postMessage("changed");
         // Tear down the current stream and discard outstanding account reads.
         window.location.reload();
         return;
       }
-      if (!controller.signal.aborted) setStatus(next);
+      if (!controller.signal.aborted) {
+        scope.current = nextScope;
+        setStatus(next);
+      }
     } catch {
       if (!controller.signal.aborted && !restarting) setStatus(null);
     } finally {
@@ -254,14 +300,36 @@ export function LocalDevPanel() {
         pending.current = null;
         setChecking(false);
       }
+      restore?.();
     }
-  }, [diagnostics, log, restarting]);
+  }, [client, diagnostics, log, restarting]);
+
+  useEffect(() => {
+    function hide() {
+      pending.current?.abort();
+      pending.current = null;
+      setChecking(false);
+      scope.current = undefined;
+      setStatus(undefined);
+      setProblem("");
+    }
+    function recheck() {
+      hide();
+      if (!document.hidden) void refresh();
+    }
+    const stop = watchSession({ hide, refresh: recheck, resume: recheck });
+    window.addEventListener("arena-session-changed", recheck);
+    return () => {
+      stop();
+      window.removeEventListener("arena-session-changed", recheck);
+    };
+  }, [refresh]);
 
   const pollingMs = !panel?.open ? 2000 : panel.tab === "clock" ? 500 : 1000;
   useEffect(() => {
     if (!panel) return;
     const timer = setInterval(() => { if (!document.hidden) void refresh(); }, pollingMs);
-    const first = setTimeout(refresh, 0);
+    const first = setTimeout(() => { if (!document.hidden) void refresh(); }, 0);
     return () => {
       clearTimeout(first);
       clearInterval(timer);

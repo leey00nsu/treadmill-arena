@@ -1,28 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
-import type { CheerStatusRequest, GoldenCheerRequest } from "@/shared/cheers";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { readCheerStatus, submitCheer } from "./cheer-requests";
 import { pointsChanged } from "../point-wallet/updates";
 import type { GoldenBoard } from "./golden-board";
 import type { GoldenAttempt, GoldenSender } from "./golden-send";
 import type { ArenaSync } from "./sync";
 
-async function post(body: CheerStatusRequest | GoldenCheerRequest) {
-  try {
-    const response = await fetch("/api/races/cheers" + ("golden" in body ? "" : "/status"), {
-      method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
-      headers: { "Content-Type": "application/json", "X-Wallet-Scope": body.scope },
-      body: JSON.stringify(body),
-    });
-    return { status: response.status, data: await response.json() };
-  } catch {
-    return { status: 0, data: undefined };
-  }
-}
-
 export function useGolden(sender: GoldenSender, board: GoldenBoard, sync: ArenaSync | null,
   scope: string | null | undefined, points: number | undefined, read: () => Promise<void>) {
+  const client = useQueryClient();
   const state = useSyncExternalStore(sender.subscribe, sender.getSnapshot, sender.getSnapshot);
   const raceId = sync?.snapshot.raceId;
   const stage = sync?.snapshot.status;
+  const checks = useRef<AbortController | null>(null);
+  const stopChecks = useCallback(() => {
+    checks.current?.abort();
+    checks.current = null;
+  }, []);
+  useLayoutEffect(() => stopChecks, [scope, raceId, stopChecks]);
+
   useLayoutEffect(() => {
     const previous = sender.getSnapshot();
     const stale = sender.sync(scope === undefined ? previous.scope : scope,
@@ -55,15 +51,23 @@ export function useGolden(sender: GoldenSender, board: GoldenBoard, sync: ArenaS
     const previous = sender.getSnapshot();
     const current = sender.startCheck();
     if (!current) return;
-    const { status, data } = await post(current.body);
+    const controller = checks.current ??= new AbortController();
+    const result = await readCheerStatus(client, controller.signal, current.body).catch(() => undefined);
+    if (!result) return;
+    const { status, data } = result;
     if (status === 200) finish(sender.checked(current, data));
     else if ((status === 401 || status === 403) && previous === sender.getSnapshot()) void read();
-  }, [sender, finish, read]);
+  }, [client, sender, finish, read]);
 
   const send = useCallback(async (attempt: GoldenAttempt) => {
-    const { status, data } = await post(attempt.request);
+    // A retry must never join a "missing" check started before this send.
+    stopChecks();
+    // A session recheck can interrupt a committed payment. Keep its original
+    // attempt pending until the same account can resolve it by receipt.
+    const { status, data } = await submitCheer(client, new AbortController().signal, attempt.request.scope, attempt.request)
+      .catch(() => ({ status: 0, data: undefined }));
     finish(sender.response(attempt, status, data));
-  }, [sender, finish]);
+  }, [client, sender, finish, stopChecks]);
 
   const retry = useCallback((attempt: GoldenAttempt) => {
     const next = sender.retry(attempt);

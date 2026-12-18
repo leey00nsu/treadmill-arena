@@ -1,3 +1,5 @@
+import { accountChanged } from "../player-profile/account-updates";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { CHEER_COOLDOWN_MS, CHEER_PHRASES, reactionKind, type CheerRequest, type Phrase } from "@/shared/cheers";
 import { simulationTickAtViewingTime, viewingSecondsAtTick } from "@/shared/replay/timing";
@@ -5,6 +7,7 @@ import { CheerButtons, CheerIcon } from "@/shared/ui/pixel/cheer-buttons";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { PixelSelect } from "@/shared/ui/pixel/pixel-select";
 import type { CollectionItem } from "@/entities/collection/types";
+import { submitCheer } from "./cheer-requests";
 import { goldenLayout } from "./golden-layout";
 import { GoldenControls } from "./golden-controls";
 import { AudienceAuthor } from "./audience-author";
@@ -150,6 +153,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
   selection: CheerSelection;
   sync: ArenaSync;
 }) {
+  const client = useQueryClient();
   const connected = useSyncExternalStore(audience.subscribe, audience.getCheerProof);
   const [previous, select] = selection;
   const [message, report] = useState("");
@@ -227,18 +231,14 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
         pending.racerId === selected && pending.phrase === phrase ? pending.requestId : crypto.randomUUID();
       const body: CheerRequest = { raceId: race.raceId, racerId: selected, phrase, proof, requestId };
       retry.current = { ...body, scope };
-      const response = await fetch("/api/races/cheers", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Wallet-Scope": scope },
-        signal: AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]),
-        redirect: "error", body: JSON.stringify(body),
-      });
-      const result = await response.json();
+      const { status, ok, data: result } = await submitCheer(client, attempt.signal, scope, body);
       if (attempt.signal.aborted) return;
-      if (response.status < 500 && result.code !== "INVALID_AUDIENCE") retry.current = null;
-      if (((response.ok && result.accepted) || response.status === 429) && Number.isFinite(result.retryAtMs)) {
+      if (ok && result.accepted) accountChanged("cheer");
+      if (status < 500 && result.code !== "INVALID_AUDIENCE") retry.current = null;
+      if (((ok && result.accepted) || status === 429) && Number.isFinite(result.retryAtMs)) {
         setAt(performance.now());
         setUntil(result.retryAtMs);
-      } else if (response.status === 401 || result.code === "SESSION_CHANGED") {
+      } else if (status === 401 || result.code === "SESSION_CHANGED") {
         book.refresh();
       } else if (result.code === "INVALID_AUDIENCE") {
         report("좌석 확인 중 · 잠시 후 다시 눌러 주세요");
@@ -247,8 +247,9 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
       } else if (result.code === "CHEERING_CLOSED") {
         report("전송이 마감됐습니다");
       } else throw new Error();
-    } catch {
-      if (!attempt.signal.aborted) report("전송 실패 · 다시 눌러 주세요");
+    } catch (error) {
+      if (attempt.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
+      report("전송 실패 · 다시 눌러 주세요");
     } finally {
       if (request.current === attempt) {
         request.current = null;

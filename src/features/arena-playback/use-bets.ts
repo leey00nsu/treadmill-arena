@@ -1,17 +1,20 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { broadcastWaiting } from "@/shared/broadcast-wait";
-import type { BetConflict, readBets } from "@/entities/betting/store";
+import type { BetConflict } from "@/entities/betting/store";
 import type { HistoryPage } from "../point-wallet/history-pages";
 import { pointsChanged, watchPoints, watchWalletSession } from "../point-wallet/updates";
-import { signOut } from "../sign-in/auth-client";
-import { watchSession } from "../sign-in/session-events";
+import { useAccountLogout } from "../sign-in/auth-client";
+import { SessionChanged } from "../player-profile/account-request";
+import { sessionBlocked, watchSession } from "../sign-in/session-events";
 import { GoldenSender } from "./golden-send";
 import type { GoldenBoard } from "./golden-board";
 import { useGolden } from "./use-golden";
-import { acceptedAmount, canSendTicket, clearTicket, hasTicket, restoreTicket, saveTicket, type Ticket } from "./bet-ticket";
+import { betPollDelay, recoveryInterval } from "./bet-poll";
+import { lookupBet, readBetBook, submitBet } from "./bet-requests";
+import { canSendTicket, clearTicket, hasTicket, restoreTicket, saveTicket, type Ticket } from "./bet-ticket";
 import { raceDelay, realTimeAt, serverTimeAt, type ArenaSync } from "./sync";
 
-type Snapshot = Awaited<ReturnType<typeof readBets>> & { scope: string; expiresAt: string };
+type Snapshot = Awaited<ReturnType<typeof readBetBook>>;
 type Account = Snapshot & HistoryPage & { walletRead?: { scope: string } };
 export type Bet = Account["history"][number];
 export type { Stake } from "./bet-ticket";
@@ -20,6 +23,7 @@ type Submission = {
   status: "sending" | "unknown" | "accepted" | "rejected";
   message: string;
   openRaceId?: string;
+  missing?: string | null;
   receiptUnavailable?: boolean;
   result?: { amount: number } | { code: BetConflict["code"] };
 };
@@ -31,6 +35,7 @@ function checking(ticket: Ticket): Submission {
 type View = {
   phase: "loading" | "guest" | "error" | "ready" | "moving" | "moveError";
   account?: Account;
+  recoveringScope?: string;
 };
 
 const conflicts: Record<BetConflict["code"], string> = {
@@ -50,8 +55,23 @@ function confirmed(ticket: Ticket, amount: number): Submission {
 
 function afterRefresh(submission: Submission, account: Account): Submission | undefined {
   const { ticket, result } = submission;
-  if (!result || ticket.scope !== account.scope) return;
+  if (ticket.scope !== account.scope) return;
   const sameRace = account.currentRaceId === ticket.body.raceId;
+  if (!result) {
+    // A missing receipt only permits retry after a later wallet snapshot.
+    // Another tab may have won the account lock in between.
+    if (submission.missing === undefined) return;
+    const open = submission.missing === ticket.body.raceId;
+    if (open) {
+      if (!sameRace || account.currentBet !== null) return;
+      if (ticket.body.expectedBet === 0) {
+        return { ...submission, openRaceId: ticket.body.raceId, message: "아직 접수되지 않았습니다." };
+      }
+    }
+    const message = sameRace && account.currentBet ? "이미 이번 경기에 베팅했습니다." :
+      open ? conflicts.BET_CHANGED : "미접수 · 베팅이 마감되었습니다.";
+    return { ticket, status: "rejected", message };
+  }
   if ("amount" in result) {
     // Older receipts can represent just one part of a historical total.
     if (sameRace && (account.currentBet?.racerId !== ticket.body.racerId ||
@@ -64,21 +84,12 @@ function afterRefresh(submission: Submission, account: Account): Submission | un
   return { ticket, status: "rejected", message };
 }
 
-function request(controller: AbortController, scope?: string, body?: Ticket["body"], cursor?: string) {
-  const headers = new Headers();
-  if (scope) headers.set("X-Wallet-Scope", scope);
-  if (body) headers.set("Content-Type", "application/json");
-  return fetch("/api/bets" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {
-    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-    cache: "no-store", redirect: "error", credentials: "same-origin", headers,
-    method: body ? "POST" : "GET", body: body && JSON.stringify(body),
-  });
-}
-
 export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = false) {
+  const client = useQueryClient();
   const [sender] = useState(() => new GoldenSender());
   const [view, setView] = useState<View>({ phase: "loading" });
   const [submission, setSubmission] = useState<Submission>();
+  const lastRead = useRef<{ raceId?: string | null; stage?: string; started: number } | null>(null);
   const reading = useRef<{ controller: AbortController; moving: boolean; refresh: boolean } | null>(null);
   const lookup = useRef<AbortController | null>(null);
   const posting = useRef<AbortController | null>(null);
@@ -86,6 +97,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
 
   // Close the send gate synchronously, including between a fetch completing
   // and React committing its next render. Only a fresh wallet can release it.
+  const receiptBusy = useRef(false);
   const unresolved = useRef<Submission | undefined>(undefined);
   const publish = useCallback((next?: Submission) => {
     unresolved.current = next?.status === "sending" || next?.status === "unknown" ? next : undefined;
@@ -96,7 +108,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
   useLayoutEffect(() => { latestSync.current = sync; }, [sync]);
 
   const interruptedFirstRead = useRef(false);
-  const session = useCallback((account: Account | null) => {
+  const session = useCallback((account: Account | null, accepted = false) => {
     // The event stream may have authenticated before the first account response.
     const reconnect = interruptedFirstRead.current;
     interruptedFirstRead.current = false;
@@ -117,22 +129,30 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     }
     if (reconnect || changed) {
       window.dispatchEvent(new Event("arena-session-changed"));
+    } else if (accepted) {
+      pointsChanged("bet");
+    } else if (previous?.pending && account && !account.pending) {
+      // A loss can settle with no balance change. Refresh history and
+      // rankings in other tabs without scheduling another arena read here.
+      pointsChanged("bet");
     } else if (previous && account && previous.points !== account.points) {
       // An open wallet also needs to see spectator relief and settlement.
       pointsChanged("bet", false);
     }
   }, [publish]);
 
-  const read = useCallback(async function read(target?: string[], onFresh?: (account: Account) => void): Promise<void> {
-    if (suspended || broadcastWaiting() || document.hidden) return;
+  const read = useCallback(async function read(target?: string[]): Promise<void> {
+    if (suspended || sessionBlocked()) return;
     const previous = last.current;
     const active = reading.current;
-    if (active?.moving && !active.controller.signal.aborted) {
+    if (active && (active.moving || (!target && unresolved.current)) && !active.controller.signal.aborted) {
       if (!target) active.refresh = true;
       return;
     }
     active?.controller.abort();
     const controller = new AbortController();
+    const race = latestSync.current?.snapshot;
+    lastRead.current = { raceId: race?.raceId, stage: race?.status, started: performance.now() };
     const resolving = unresolved.current;
     const walletRead = sender.startWalletRead();
     const attempt = { controller, moving: !!target, refresh: false };
@@ -142,64 +162,59 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     if (target && previous) setView({ phase: "moving", account: previous });
 
     try {
-      const response = await request(controller, previous?.scope, undefined, cursor);
+      const data = await readBetBook(client, controller.signal, previous?.scope, cursor, !!resolving);
       if (controller.signal.aborted) return;
-      if (!response.ok && response.status !== 401 && response.status !== 409) throw new Error();
-      const data: Snapshot | null = response.ok ? await response.json() : null;
-      if (controller.signal.aborted) return;
-      if (response.ok && (!data || !data.scope || (previous && previous.scope !== data.scope) ||
-          !Number.isSafeInteger(data.points) || data.currentRaceId === undefined ||
-          (data.currentBet !== null && data.currentBet?.raceId !== data.currentRaceId))) throw new Error("Unexpected wallet");
-      if (!data) {
-        session(null);
-        setView({ phase: "guest" });
-        attempt.refresh = response.status !== 401 && !!previous;
-        return;
-      }
       const account = { ...data, cursors, walletRead };
       // A read started before the POST (or receipt) cannot settle that request.
-      const resolved = resolving && resolving === unresolved.current ? afterRefresh(resolving, account) : undefined;
-      session(account);
+      const resolved = resolving && resolving === unresolved.current && !receiptBusy.current
+        ? afterRefresh(resolving, account) : undefined;
+      session(account, resolved?.status === "accepted");
       setView(current => ({
         phase: !target && current.phase === "moveError" ? "moveError" : "ready", account,
       }));
       if (resolved) {
-        clearTicket();
+        if (resolved.status !== "unknown") {
+          lookup.current?.abort();
+          clearTicket();
+        }
         publish(resolved);
-        if (resolved.status === "accepted") pointsChanged("bet");
       }
-      // The receipt endpoint can be down while the wallet is healthy. Never
-      // attribute another tab's stake to this ticket. Retire the local lock
-      // only with a matching live round and a verified account snapshot.
-      const activeTicket = unresolved.current;
-      if (activeTicket && activeTicket.ticket.scope === account.scope && account.currentRaceId &&
-          account.currentRaceId === latestSync.current?.snapshot.raceId &&
-          (activeTicket.ticket.body.raceId !== account.currentRaceId ||
-           (activeTicket.receiptUnavailable && account.currentBet))) {
-        lookup.current?.abort();
-        posting.current?.abort();
-        posting.current = null;
-        clearTicket();
-        const { ticket } = activeTicket;
+      // A matching stake is not proof of which ticket was charged. Keep
+      // checking after a timeout, including when the round has closed.
+      const active = unresolved.current;
+      if (active && active.ticket.scope === account.scope && account.currentRaceId &&
+          account.currentRaceId === latestSync.current?.snapshot.raceId) {
+        const { ticket } = active;
         const { raceId, racerId, amount, displayedPoints } = ticket.body;
-        const otherBet = account.currentRaceId === raceId && account.currentBet &&
+        const otherBet = active.receiptUnavailable && account.currentRaceId === raceId && account.currentBet &&
           (account.currentBet.racerId !== racerId || account.currentBet.amount !== (displayedPoints ?? amount));
-        publish(otherBet ? { ticket, status: "rejected", message: "이미 이번 경기에 베팅했습니다." } : undefined);
+        if (raceId !== account.currentRaceId || otherBet) {
+          lookup.current?.abort();
+          posting.current?.abort();
+          posting.current = null;
+          clearTicket();
+          publish(otherBet ? { ticket, status: "rejected", message: "이미 이번 경기에 베팅했습니다." } : undefined);
+        }
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof SessionChanged) {
+        session(null);
+        setView({ phase: "guest" });
+        attempt.refresh = !error.guest && !!previous;
         return;
       }
-      onFresh?.(account);
-    } catch {
-      if (controller.signal.aborted) return;
-      if (unresolved.current) setView({ phase: "error" });
-      else if (target && previous) setView({ phase: "moveError", account: previous });
-      else setView(current => current.phase === "moveError" ? current : { phase: "error" });
+      if (unresolved.current) {
+        setView(current => ({ phase: "error", recoveringScope: current.account?.scope ?? current.recoveringScope }));
+      } else if (target && previous) setView({ phase: "moveError", account: previous });
+      else setView(current => current.phase === "moveError" ? { ...current } : { phase: "error" });
     } finally {
       if (reading.current === attempt) {
         reading.current = null;
         if (attempt.refresh && !controller.signal.aborted) void read();
       }
     }
-  }, [session, sender, suspended, publish]);
+  }, [client, session, sender, suspended, publish]);
 
   const refresh = useCallback(() => void read(), [read]);
 
@@ -232,6 +247,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     lookup.current?.abort();
     unresolved.current = undefined;
     last.current = undefined;
+    lastRead.current = null;
   }, [suspended]);
 
   useEffect(() => {
@@ -248,14 +264,12 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
       window.removeEventListener("online", revalidate);
       reading.current?.controller.abort();
       posting.current?.abort();
+      lookup.current?.abort();
+      lastRead.current = null;
     };
   }, [hide, read, revalidate]);
 
   const race = sync?.snapshot;
-  useEffect(() => {
-    const timer = window.setTimeout(() => void read(), 0);
-    return () => window.clearTimeout(timer);
-  }, [read, race?.raceId, race?.status]);
 
   // Only resolved notices expire. Keep the exact unresolved request above the
   // keyed broadcast and tab panels until this session can retry it.
@@ -278,98 +292,87 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     return () => window.clearTimeout(timer);
   }, [account, sync, revalidate]);
 
-  useEffect(() => {
-    if (!account || view.phase === "moving") return;
-    // A first bet on another device cannot be identified from the public pool.
-    if (!account.pending && race?.status !== "BETTING" && submission?.status !== "unknown") return;
-    // A slow receipt must not prevent wallet polling or abort an in-flight read.
-    const timer = window.setTimeout(() => {
-      if (!reading.current) void read();
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [account, race?.status, read, view.phase, submission?.status]);
-
   const pending = submission?.status === "unknown" ? submission.ticket : undefined;
   const toCheck = submission?.result ? undefined : pending;
-  const scope = account?.scope;
-  // A handoff can also interrupt the first authenticated read. Retry each
-  // failed snapshot without exposing the ticket before the scope is known.
+  const scope = account?.scope ?? view.recoveringScope;
+
+  // One reservation for entry, stage changes, polling and interrupted
+  // ticket recovery. Every completed read publishes a view and rearms it.
   useEffect(() => {
-    if (view.phase !== "error" || document.hidden || (!pending && !hasTicket())) return;
-    const timer = window.setTimeout(refresh, 2000);
+    if (suspended || sessionBlocked()) return;
+    let timer: number;
+    function wake() {
+      if (sessionBlocked() || reading.current) return;
+      const lastRequest = lastRead.current;
+      if (!lastRequest || lastRequest.stage !== sync?.snapshot.status || lastRequest.raceId !== sync?.snapshot.raceId) {
+        void read();
+        return;
+      }
+      const retry = view.phase === "error" && (pending || hasTicket() || last.current?.pending);
+      if (!view.account && !retry) return;
+      const delay = betPollDelay(sync, performance.now(), lastRequest.started,
+        !!view.account?.pending, !!pending || !!retry || submission?.status === "sending");
+      if (!delay) void read();
+      else if (Number.isFinite(delay)) timer = window.setTimeout(wake, Math.ceil(delay));
+    }
+    timer = window.setTimeout(wake, 0);
     return () => window.clearTimeout(timer);
-  }, [pending, refresh, view]);
+  }, [sync, view, pending, submission?.status, read, suspended]);
 
   useEffect(() => {
-    if (!toCheck || document.hidden || scope !== toCheck.scope) return;
+    if (!toCheck || sessionBlocked() || scope !== toCheck.scope) return;
     const ticket = toCheck;
     const controller = new AbortController();
     lookup.current = controller;
-    const { requestId, raceId } = ticket.body;
     let timer: number;
     async function check() {
       if (controller.signal.aborted) return;
-      if (unresolved.current?.openRaceId) publish(checking(ticket));
+      // Revoke the last retry grant synchronously, including for a click
+      // dispatched before React has committed the disabled button.
+      receiptBusy.current = true;
+      if (unresolved.current?.openRaceId || unresolved.current?.receiptUnavailable) {
+        publish(checking(ticket));
+      }
       try {
-        const response = await fetch("/api/bets/receipt", {
-          cache: "no-store", redirect: "error", credentials: "same-origin",
-          headers: { "X-Wallet-Scope": ticket.scope, "X-Bet-Request-Id": requestId },
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        });
+        const result = await lookupBet(client, controller.signal, ticket);
         if (controller.signal.aborted) return;
-        if (response.status === 401 || response.status === 409) {
+        if ("amount" in result) {
+          publish(confirmed(ticket, result.amount));
+          void read();
+          return;
+        }
+        // Identical missing verdicts share one pending reconciliation. Do not
+        // invalidate a slow wallet read every two seconds. A changed verdict
+        // requires a subsequent snapshot, queued by read() if still busy.
+        if (unresolved.current?.missing !== result.openRaceId) {
+          publish({ ...checking(ticket), missing: result.openRaceId });
+        }
+        void read();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof SessionChanged) {
           reading.current?.controller.abort();
           session(null);
           setView({ phase: "loading" });
           void read();
           return;
         }
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (data.scope !== ticket.scope || data.requestId !== requestId) throw new Error();
-        if (data.receipt !== null) {
-          const amount = acceptedAmount(ticket, data);
-          publish(confirmed(ticket, amount));
-          void read();
-          return;
-        }
-        const { openRaceId } = data;
-        if (openRaceId !== null && typeof openRaceId !== "string") throw new Error();
-        // Never infer closure from null. The server also hides the open race
-        // when a different request has already won the account lock.
-        await read(undefined, fresh => {
-          if (controller.signal.aborted || fresh.scope !== ticket.scope) return;
-          const sameRace = fresh.currentRaceId === raceId;
-          if (openRaceId === raceId) {
-            // A commit between the two reads needs another receipt lookup.
-            if (!sameRace || fresh.currentBet !== null) return;
-            if (ticket.body.expectedBet === 0) {
-              publish({ ...checking(ticket), openRaceId, message: "아직 접수되지 않았습니다." });
-              return;
-            }
-          }
-          controller.abort();
-          clearTicket();
-          const message = sameRace && fresh.currentBet ? "이미 이번 경기에 베팅했습니다." :
-            openRaceId === raceId ? conflicts.BET_CHANGED : "미접수 · 베팅이 마감되었습니다.";
-          publish({ ticket, status: "rejected", message });
-        });
-      } catch {
-        if (controller.signal.aborted) return;
         publish({ ...checking(ticket), receiptUnavailable: true, message: "접수 결과 확인 중… 조회에 실패해 다시 확인합니다." });
+      } finally {
+        if (lookup.current === controller) receiptBusy.current = false;
       }
       if (controller.signal.aborted) return;
       // A missing receipt can precede a late commit. Poll until the server
       // observes the deadline under the wallet lock or returns the receipt.
-      timer = window.setTimeout(check, 2000);
+      timer = window.setTimeout(check, recoveryInterval);
     }
     void check();
     return () => {
+      if (lookup.current === controller) receiptBusy.current = false;
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [toCheck, scope, race?.raceId, race?.status, session, read, publish]);
+  }, [client, toCheck, scope, session, read, publish]);
 
   const [expired, setExpired] = useState<ArenaSync>();
   useEffect(() => {
@@ -380,29 +383,14 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     return () => window.clearTimeout(timer);
   }, [pending, sync, race]);
 
-  async function logout() {
-    if (!account || last.current?.scope !== account.scope) return;
-    try {
-      await signOut();
-    } catch (error) {
-      if (last.current?.scope === account.scope) {
-        reading.current?.controller.abort();
-        void read();
-      }
-      throw error;
-    }
-    if (last.current?.scope !== account.scope) return;
-    reading.current?.controller.abort();
-    session(null);
-    setView({ phase: "guest" });
-  }
+  const { logout, logoutError } = useAccountLogout(account?.scope);
 
   async function send(ticket: Ticket) {
     const current = latestSync.current;
     const active = unresolved.current;
-    if (!current || !account || posting.current || broadcastWaiting() || document.hidden) return;
+    if (!current || !account || posting.current || sessionBlocked()) return;
     if (account.scope !== ticket.scope || active !== (pending ? submission : undefined)) return;
-    if (active && lookup.current?.signal.aborted !== false) return;
+    if (active && (receiptBusy.current || lookup.current?.signal.aborted !== false)) return;
     if (!canSendTicket(ticket, last.current ?? undefined, current.snapshot,
       serverTimeAt(current, performance.now()), active, realTimeAt(current, performance.now()))) return;
     if (!saveTicket(ticket, account.expiresAt)) {
@@ -415,40 +403,39 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
     posting.current = attempt;
     publish({ ticket, status: "sending", message: "접수 중…" });
     try {
-      const response = await request(attempt, ticket.scope, ticket.body);
-      const result = await response.json();
+      const result = await submitBet(client, attempt.signal, ticket);
       if (attempt.signal.aborted) return;
-      if (response.status === 401 || result.code === "SESSION_CHANGED") {
+      if ("amount" in result) {
+        publish(confirmed(ticket, result.amount));
+      } else {
+        // A definitive rejection is never restored as an uncertain delivery.
+        clearTicket();
+        publish({ ...checking(ticket), result });
+      }
+    } catch (error) {
+      if (attempt.signal.aborted) return;
+      if (error instanceof SessionChanged) {
         reading.current?.controller.abort();
         session(null);
         setView({ phase: "loading" });
         void read();
         return;
       }
-      if (response.ok) {
-        const amount = acceptedAmount(ticket, result);
-        publish(confirmed(ticket, amount));
-      } else if ([400, 403, 409].includes(response.status)) {
-        // Rejection is definitive. Keep the in-memory refresh gate, but
-        // never restore this request as an uncertain delivery after reload.
-        clearTicket();
-        publish({ ...checking(ticket), result: { code: result.code } });
-      } else throw new Error();
-    } catch {
-      if (attempt.signal.aborted) return;
       publish(checking(ticket));
     } finally {
       if (posting.current === attempt) {
         posting.current = null;
         reading.current?.controller.abort();
-        setView({ phase: "loading" });
+        // This session was verified for the POST. Start receipt recovery
+        // even if the post-transaction wallet snapshot is delayed.
+        setView({ phase: "loading", recoveringScope: ticket.scope });
         void read();
       }
     }
   }
 
   return {
-    ...view, logout, golden,
+    phase: view.phase, logout, logoutError, golden,
     account: account && golden.state.scope === account.scope && golden.state.pointsOverride !== undefined
       ? { ...account, points: golden.state.pointsOverride } : account,
     canRetry: !!(pending && submission && sync && sync !== expired &&

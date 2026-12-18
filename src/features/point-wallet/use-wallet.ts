@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { syncGameTime, watchGameDeadline } from "@/shared/game-deadline";
-import { watchSession } from "../sign-in/session-events";
+import type { readWallet } from "@/entities/wallet/store";
+import { mutate, request, RequestRejected, SessionChanged } from "../player-profile/account-request";
+import { checkSession, sessionBlocked, watchSession } from "../sign-in/session-events";
 import { pointsChanged, walletSession, watchPoints } from "./updates";
 import type { HistoryPage } from "./history-pages";
-import type { readWallet } from "@/entities/wallet/store";
 
 type Wallet = Omit<Awaited<ReturnType<typeof readWallet>>, "lastDailyClaimAt"> & HistoryPage & {
   scope: string;
@@ -22,19 +24,8 @@ type Action =
   | { kind: "claim" | "refresh"; wallet: Wallet }
   | { kind: "moving"; wallet: Wallet; cursors: string[] };
 
-async function request(signal: AbortSignal, scope?: string, cursor?: string | null, date?: string) {
-  const path = date ? "/daily" : cursor ? "?cursor=" + encodeURIComponent(cursor) : "";
-  const headers = new Headers();
-  if (scope) headers.set("X-Wallet-Scope", scope);
-  if (date) headers.set("Content-Type", "application/json");
-  return fetch("/api/wallet" + path, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    cache: "no-store", redirect: "error", credentials: "same-origin", headers,
-    method: date ? "POST" : "GET", body: date ? JSON.stringify({ date }) : undefined,
-  });
-}
-
 export function useWallet() {
+  const client = useQueryClient();
   const [state, setState] = useState<State>({ phase: "loading" });
   const pending = useRef<{ controller: AbortController; kind: Action["kind"]; refresh: boolean } | null>(null);
   const last = useRef<Wallet | undefined>(undefined);
@@ -86,45 +77,43 @@ export function useWallet() {
     let notice: string | undefined;
     let scope = previous?.scope;
     try {
-      let response = await request(signal, scope, cursors.at(-1),
-        action.kind === "claim" ? previous?.date : undefined);
-      if (signal.aborted || reread.current) return;
-      if (action.kind === "claim" && response.ok) {
-        const result = await response.json();
-        if (result.scope !== action.wallet.scope || !result.claimedToday) throw new Error();
-        // The receipt is final even if the subsequent history read fails.
-        cursors = [];
-        confirmed = { ...action.wallet, ...result, cursors, entries: [], nextCursor: null };
-        last.current = confirmed;
-        commit({ phase: "refresh", wallet: confirmed });
-        response = await request(signal, result.scope);
-      }
-      if (response.status === 409) {
-        const { code } = await response.json();
+      let data: Omit<Wallet, "cursors">;
+      try {
+        if (action.kind === "claim") {
+          const result = await mutate<Pick<Wallet, "points" | "date" | "claimedToday" | "expiresAt" | "scope">>(
+            client, "/api/wallet/daily", signal, action.wallet.scope, { date: action.wallet.date },
+          );
+          if (signal.aborted || reread.current) return;
+          if (!result.claimedToday) throw new Error();
+          // The receipt is final even if the subsequent history read fails.
+          cursors = [];
+          confirmed = { ...action.wallet, ...result, cursors, entries: [], nextCursor: null };
+          last.current = confirmed;
+          commit({ phase: "refresh", wallet: confirmed });
+        }
+        data = await request(client, "/api/wallet", signal, scope, {
+          cursor: cursors.at(-1), verify: confirmed ? "daily" : undefined,
+        });
+      } catch (error) {
         if (signal.aborted || reread.current) return;
+        const expired = error instanceof RequestRejected && error.message === "DATE_EXPIRED";
+        if (!expired && !(error instanceof SessionChanged)) throw error;
+        if (error instanceof SessionChanged && error.guest) return commit({ phase: "guest" });
         confirmed = undefined;
         receipt.current = undefined;
         scope = undefined;
         last.current = undefined;
-        if (code === "SESSION_CHANGED") walletSession();
+        if (!expired) walletSession();
         cursors = [];
-        notice = code === "DATE_EXPIRED"
+        notice = expired
           ? "한국 날짜가 바뀌었습니다. 새 날짜를 확인하고 다시 눌러 주세요."
           : "로그인 계정이 바뀌어 지갑을 새로 불러왔습니다.";
         commit({ phase: "loading" });
-        response = await request(signal);
+        data = await request(client, "/api/wallet", signal);
       }
-      if (response.status === 401) return commit({ phase: "guest" });
-      if (!response.ok) throw new Error();
-      const wallet: Wallet = { ...await response.json(), cursors };
-      if (signal.aborted || reread.current) return;
-      if (scope && wallet.scope !== scope) {
-        last.current = undefined;
-        walletSession();
-        return run({ kind: "read" });
-      }
-      commit({ phase: "ready", wallet, notice });
-    } catch {
+      commit({ phase: "ready", wallet: { ...data, cursors }, notice });
+    } catch (error) {
+      if (error instanceof SessionChanged) return commit({ phase: "guest" });
       if (action.kind === "moving" && scope) {
         return commit({ phase: "ready", wallet: previous, moveError: true });
       }
@@ -139,12 +128,12 @@ export function useWallet() {
         claimInFlight.current = false;
         const refresh = reread.current;
         reread.current = false;
-        if ((refresh || attempt.refresh) && !signal.aborted && !document.hidden) {
+        if ((refresh || attempt.refresh) && !signal.aborted && !sessionBlocked()) {
           void run({ kind: "read", background: !refresh });
         }
       }
     }
-  }, []);
+  }, [client]);
 
   useEffect(() => {
     function hide() {
@@ -154,7 +143,7 @@ export function useWallet() {
       setState({ phase: "loading" });
     }
     function refresh() {
-      if (document.hidden) hide();
+      if (sessionBlocked()) hide();
       else void run({ kind: "read" });
     }
     const stopWatching = watchSession({ refresh, hide });
@@ -162,8 +151,8 @@ export function useWallet() {
     const stop = watchPoints("bet", () => {
       // 같은 세션의 포인트 갱신이 출석 영수증을 지우지 않도록 범위를 유지한다.
       const wallet = receipt.current;
-      if (wallet && !document.hidden) void run({ kind: "refresh", wallet });
-      else if (!document.hidden) void run({ kind: "read", background: true });
+      if (wallet && !sessionBlocked()) void run({ kind: "refresh", wallet });
+      else if (!sessionBlocked()) void run({ kind: "read", background: true });
     });
     refresh();
     return () => {
@@ -182,7 +171,7 @@ export function useWallet() {
     if (wallet.clock) syncGameTime(gameMs, wallet.clock);
     const stop = watchGameDeadline(Date.parse(wallet.nextMidnight), refresh, gameMs);
     const realMs = wallet.clock?.sampleMs ?? gameMs;
-    const timer = window.setTimeout(refresh, Math.min(2_147_483_647, Date.parse(wallet.expiresAt) - realMs));
+    const timer = window.setTimeout(checkSession, Math.min(2_147_483_647, Date.parse(wallet.expiresAt) - realMs));
     return () => {
       stop();
       window.clearTimeout(timer);

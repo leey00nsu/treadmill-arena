@@ -1,36 +1,37 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { CollectionAction, CollectionItem, Equipment } from "@/entities/collection/types";
 import { PixelButton, PixelPanel, PixelPoints } from "@/shared/ui/pixel/pixel-ui";
+import { useCollectionUpdates } from "../player-profile/account-updates";
 import { HeaderAccount } from "../arena-playback/arena-header";
-import { request, useAccountPage, type Profile } from "../player-profile/use-account-page";
-import { AccountButton, AccountMenu, type AccountProfile } from "../sign-in/account-menu";
+import { menuQuery } from "../player-profile/account-request";
+import { useAccountPage, usePageView } from "../player-profile/use-account-page";
+import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
 import { Appearance, Avatar, grades, kinds, Medal, outfit, type Catalog } from "./appearance";
 import { accountCatalog } from "./catalog";
 import { CatalogGrid, period } from "./catalog-grid";
 import { Locker } from "./locker";
 import { Purchase } from "./purchase";
-import { useCollection, type CollectionSession } from "./use-collection";
+import { collectionQuery, useCollection, type CollectionSession } from "./use-collection";
 import styles from "./shop.module.css";
 
-async function loadShop({ scope }: Profile, signal: AbortSignal) {
-  const [collection, account] = await Promise.all([
-    request<CollectionSession["collection"]>("/api/collection", signal, scope),
-    request<AccountProfile>("/shop/account", signal, scope),
-  ]);
-  return { collection, account };
-}
-
 export function Shop({ catalog }: { catalog: Catalog }) {
-  const { view, refresh, logout } = useAccountPage(loadShop);
+  const client = useQueryClient();
+  const { view: account, scope, refresh, logout, logoutError } = useAccountPage();
+  const collection = useQuery(collectionQuery(client, scope));
+  const menu = useQuery(menuQuery(client, scope));
+  const view = usePageView(account, !collection.isFetching && !menu.isFetching && collection.data && menu.data
+    ? { collection: collection.data, account: menu.data } : undefined, collection.error, menu.error);
+  useCollectionUpdates("shop", refresh);
   const session = view.phase === "ready" ? view : null;
   return (
     <>
       <HeaderAccount>
-        {session ? <AccountMenu key={session.profile.scope} profile={session.account} onLogout={logout} />
+        {session ? <AccountMenu key={session.profile.scope} profile={session.account} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
             : <AccountButton busy={view.phase === "loading"} onClick={refresh}
               aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}

@@ -1,33 +1,30 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { AchievementList } from "@/entities/achievements/types";
+import { useEffect } from "react";
 import { PixelArt } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
 import { Medal } from "../collection/appearance";
 import art from "../collection/appearance.module.css";
-import { request, SessionChanged, type SessionView } from "../player-profile/use-account-page";
+import { achievementsQuery, SessionChanged } from "../player-profile/account-request";
+import type { SessionView } from "../player-profile/use-account-page";
 import styles from "./achievements.module.css";
 import { featuredGoals } from "./presentation";
 
-export function ProfileAchievements({ session, refresh }: { session: SessionView; refresh: () => void }) {
-  const { profile: { scope }, signal } = session;
-  const [list, setList] = useState<AchievementList | null>();
-  const [retry, setRetry] = useState(0);
-
+export function useProfileAchievements(session: SessionView | undefined, refresh: () => void) {
+  const client = useQueryClient();
+  const scope = session?.profile.scope;
+  const signal = session?.signal;
   // A failed trophy read should not block equipment or account history.
+  const { data, error, isFetching, refetch } = useQuery(achievementsQuery(client, scope));
+  const list = isFetching ? undefined : error ? null : data;
   useEffect(() => {
-    const controller = new AbortController();
-    const current = AbortSignal.any([signal, controller.signal]);
-    void request<AchievementList>("/api/achievements", current, scope).then(data => {
-      if (!current.aborted) setList(data);
-    }).catch(error => {
-      if (current.aborted) return;
-      if (error instanceof SessionChanged) refresh();
-      else setList(null);
-    });
-    return () => controller.abort();
-  }, [scope, signal, refresh, retry]);
+    if (signal && !signal.aborted && error instanceof SessionChanged) refresh();
+  }, [error, signal, refresh]);
 
+  return { list, retry: () => void refetch() };
+}
+
+export function ProfileAchievements({ list, retry }: ReturnType<typeof useProfileAchievements>) {
   return (
     <PixelPanel className={styles.profile} role="region" aria-label="대표 업적">
       <div className={styles.row}>
@@ -37,7 +34,7 @@ export function ProfileAchievements({ session, refresh }: { session: SessionView
       {list === undefined ? <p role="status">업적 확인 중…</p> : !list ? (
         <div className={styles.row}>
           <p role="alert">업적을 불러오지 못했습니다.</p>
-          <PixelButton size="sm" onClick={() => { setList(undefined); setRetry(retry + 1); }}>다시 시도</PixelButton>
+          <PixelButton size="sm" onClick={retry}>다시 시도</PixelButton>
         </div>
       ) : list.featured.length ? (
         <ol className={styles.slots}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelBadge, PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
@@ -24,7 +25,7 @@ import { ArenaAccount } from "./arena-account";
 import { HeaderAccount } from "./arena-header";
 import { useRacerCache, type RacerCacheRef } from "./use-racer-cache";
 import { ArenaStage } from "./arena-stage";
-import { createViewReporter } from "./view-reporter";
+import { createViewReporter, viewSender } from "./view-reporter";
 import { watchArena, type ArenaState } from "./controller";
 import { UpdateNotice } from "./update-notice";
 import { RaceStatus } from "./race-status";
@@ -258,7 +259,8 @@ export function Arena({ login, reward, version }: { version?: string; login: Rea
     if (!live) stopArena();
   }, [live, stopArena]);
   // Keep a successful view across hide and reconnect.
-  const [reportView] = useState(() => createViewReporter());
+  const client = useQueryClient();
+  const [reportView] = useState(() => createViewReporter(viewSender(client)));
   const scope = book.account?.scope;
   const audience = state.status === "live" ? state.audience : null;
   useLayoutEffect(() => {

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createAuthClient } from "better-auth/client";
 import { AUTH_RETURN_PATH } from "@/shared/auth/paths";
 import { sessionNotifier } from "./session-events";
@@ -36,4 +37,22 @@ export async function signOut() {
     // listeners after navigation too, when the initiating page is gone.
     notify();
   }
+}
+
+// Sign-out hides and unmounts the menu. Restore its retry action only after
+// the server has verified the same login again.
+export function useAccountLogout(scope?: string, returnHome = false) {
+  const [failed, setFailed] = useState<string>();
+  async function logout() {
+    if (!scope) return;
+    setFailed(undefined);
+    try {
+      await signOut();
+      if (returnHome) window.location.replace("/");
+    } catch {
+      setFailed(scope);
+    }
+  }
+  const logoutError = scope && failed === scope ? { dismiss: () => setFailed(undefined) } : undefined;
+  return { logout, logoutError };
 }

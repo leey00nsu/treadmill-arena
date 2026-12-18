@@ -1,7 +1,7 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AdminLogs, AdminPoints } from "@/entities/admin/types";
 import { pollHistory } from "./history-poll";
-import { AdminAccess, AdminError, request } from "./client";
+import { useAdminAccess, AdminError, request } from "./client";
 
 type Page = AdminLogs | AdminPoints;
 type Query = { path: string; period: string; revision: string };
@@ -27,7 +27,7 @@ function append(page: Page, next: Page): Page {
 }
 
 export function useHistory(query: Query, automatic: boolean) {
-  const access = useContext(AdminAccess);
+  const access = useAdminAccess();
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<ReturnType<typeof visibleRow>>(undefined);
   const [read, setRead] = useState<Read>(query);
@@ -45,7 +45,8 @@ export function useHistory(query: Query, automatic: boolean) {
   }
 
   useEffect(() => {
-    if (!read.path) return;
+    // Resuming a hidden dashboard must not append an already loaded cursor twice.
+    if (!pending) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -80,7 +81,7 @@ export function useHistory(query: Query, automatic: boolean) {
     }
     void load();
     return () => controller.abort();
-  }, [read, access]);
+  }, [read, access, pending]);
 
   useEffect(() => {
     if (!automatic || pending || !read.path || result?.failed) return;
