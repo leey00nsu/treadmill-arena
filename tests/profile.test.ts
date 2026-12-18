@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drawAlias, isPublicNickname } from "../src/shared/nickname/policy";
+import { drawAliasStem, isPublicNickname } from "../src/shared/nickname/policy";
 import { nicknameChange, nicknameError, publicProfile } from "../src/entities/player-profile/policy";
 
 test("nicknames accept only 2–10 unmodified Hangul syllables, ASCII letters and digits", () => {
@@ -46,27 +46,41 @@ test("the 168-hour limit includes case-only changes and excludes exact retries",
   assert.equal(nicknameChange(current, "Racer", boundary), "unchanged");
 });
 
-test("자동 별칭은 검수된 동물·식물 조합과 세 자리 번호를 쓰며 직접 입력할 수 없다", () => {
-  assert.equal(drawAlias(() => 0), "용감한수달#000");
-  assert.equal(drawAlias(limit => limit - 1), "졸린민들레#999");
+test("자동 별칭은 검수된 256개 조합에서 형용사와 동식물만 추첨한다", () => {
+  assert.equal(drawAliasStem(() => 0), "용감한수달");
+  assert.equal(drawAliasStem(limit => limit - 1), "졸린민들레");
   const stems = new Set<string>();
   for (let a = 0; a < 16; a++) {
     for (let n = 0; n < 16; n++) {
-      const draws = [a, n, 27];
-      const alias = drawAlias(() => draws.shift()!);
-      assert.match(alias, /^[가-힣]{4,6}#027$/);
-      assert.doesNotMatch(alias, /운영자|관리자|운영진|시발|씨발|개새끼|병신/);
-      assert.equal(nicknameError(alias), "INVALID_NICKNAME");
-      assert.ok(isPublicNickname(alias));
-      stems.add(alias);
+      const draws = [a, n];
+      const stem = drawAliasStem(limit => {
+        assert.equal(limit, 16);
+        return draws.shift()!;
+      });
+      assert.match(stem, /^[가-힣]{4,6}$/);
+      assert.doesNotMatch(stem, /운영자|관리자|운영진|시발|씨발|개새끼|병신/);
+      assert.ok(isPublicNickname(stem + "#001"));
+      assert.ok(isPublicNickname(stem + "#1000"));
+      stems.add(stem);
     }
   }
   assert.equal(stems.size, 256);
-  for (const alias of ["용감한수달#027", "졸린민들레#508", "관객#01234567", "Racer"]) {
-    assert.ok(isPublicNickname(alias));
+});
+
+test("기존 별칭과 네 자리 이상 순번은 공개할 수 있지만 직접 설정할 수 없다", () => {
+  for (const alias of [
+    "용감한수달#000", "용감한수달#027", "졸린민들레#999", "용감한다람쥐#1000",
+    "졸린민들레#1234", "용감한장미#10000", "관객#01234567",
+  ]) {
+    assert.ok(isPublicNickname(alias), alias);
     assert.equal(publicProfile({ nickname: alias }).nickname, alias);
+    assert.equal(nicknameError(alias), "INVALID_NICKNAME", alias);
   }
-  for (const invalid of ["운영자수달#027", "수달#027", "용감한수달#00", "졸린민들레#1234", "관객#123"]) {
-    assert.equal(isPublicNickname(invalid), false);
+  assert.ok(isPublicNickname("Racer"));
+  for (const invalid of [
+    "운영자수달#027", "시발수달#1000", "수달#027", "용감한수달#01", "용감한수달#0001",
+    "용감한수달#0000", "용감한수달#01000", "다른수달#1000", "관객#123", "관객#123456789",
+  ]) {
+    assert.equal(isPublicNickname(invalid), false, invalid);
   }
 });

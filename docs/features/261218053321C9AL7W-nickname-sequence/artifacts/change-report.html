@@ -1,0 +1,25 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자동 닉네임 발급 비교 · Treadmill Arena</title>
+<style>
+*{box-sizing:border-box}body{background:#0b0b0b;color:#faf7eb;font:16px/1.65 system-ui,sans-serif;margin:0}main{max-width:950px;margin:auto;padding:6vh 5%}small,h1,b{color:#ffda42}h1{font-size:clamp(23px,4vw,36px);line-height:1.3;margin:10px 0}h2{font-size:19px;margin:0 0 9px}p{color:#d0cec7;margin:4px 0 14px}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:15px;margin:25px 0 16px}section{background:#191918;border:2px solid #494641;padding:18px;box-shadow:0 4px #030303}section.new{border-color:#ffda42}strong{font-size:20px}button,select{font:inherit;border:2px solid #696660;background:#292927;color:white;padding:7px 11px;max-width:100%}button{font-weight:bold;cursor:pointer}button:first-child{background:#ffd441;color:#14110a;border-color:#fff3ac;box-shadow:inset 0 -4px #d68608}button:focus-visible,select:focus-visible{outline:3px solid #60ecfa}nav{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}output{color:#6ae8fb;display:block;font-weight:bold;font-size:20px;overflow-wrap:anywhere}ol{padding-left:26px;max-height:200px;overflow:auto}li{border-bottom:1px solid #423f39}small{letter-spacing:1px}.note{margin-top:24px;font-size:14px}label{display:block;margin-bottom:5px}
+</style>
+<main><small>TREADMILL ARENA　/　SPEC</small>
+<h1>같은 이름끼리 번호를 매깁니다</h1>
+<p>형용사와 동식물은 무작위로 뽑습니다. 이름이 정해진 다음 번호를 붙이는 과정을 비교해 보세요.</p>
+<div class="pair"><section><h2>현재 · 무작위 번호</h2><strong>용감한장미#466</strong><p>다음 번호도 000~999 중 무작위입니다. 중복되면 이름부터 다시 뽑습니다.</p><small>근거 · drawAlias / ensureProfile</small></section>
+<section class="new"><h2>제안 · 가장 낮은 빈 번호</h2><strong>용감한장미<b>#001</b></strong><p>#466은 그대로 둡니다. 같은 이름을 다시 뽑으면 #002가 되고, 귀여운수달은 따로 #001부터 시작합니다.</p><small>AC-1 · AC-2</small></section></div>
+<section><h2>신규 발급 시뮬레이션</h2><p>실제 계정과 연결되지 않는 스펙 예시입니다. 버튼으로 같은 이름을 연속해서 뽑아 볼 수 있습니다.</p>
+<label for="preset">기존 용감한장미 번호</label><select id="preset"><option>#466</option><option>#000, #001, #003, #466</option><option>#001부터 #999까지</option></select>
+<nav><button id="rose">용감한장미 발급</button><button id="otter">귀여운수달 발급</button><button id="reset">초기화</button></nav>
+<output id="next" aria-live="polite"></output><ol id="log"></ol></section>
+<p class="note">AC-3~6 · 동시 가입 시 각자 다른 번호를 받습니다. 변경·탈퇴한 번호는 다시 쓰지 않습니다. 기존 #000은 그대로 유지하며, 직접 설정한 이름에는 번호가 붙지 않습니다. 전환 전에 이미 사라져 확인할 수 없는 번호는 제외합니다.</p>
+<section><h2>격리 환경 검증 완료</h2><p>기존 계정의 이름을 보존하고, 동시 가입 15건에 중복 없이 순번을 부여했습니다. 한 계정의 동시 요청 16건은 번호 하나만 사용했습니다. 프로필과 랭킹에서도 용감한다람쥐#1000을 확인했습니다.</p></section></main>
+<script>
+const el=id=>document.getElementById(id),names=['용감한장미','귀여운수달'];let issued;
+function candidate(i){let n=1;while(issued[i].has(n))n++;return n}
+function label(i,n){return names[i]+'#'+String(n).padStart(3,'0')}
+function show(){el('next').textContent='다음 발급 · '+names.map((_,i)=>label(i,candidate(i))).join(' / ')}
+function reset(){issued=[new Set([[466],[0,1,3,466],Array.from({length:999},(_,i)=>i+1)][el('preset').selectedIndex]),new Set()];el('log').replaceChildren();show()}
+function issue(i){const n=candidate(i),row=document.createElement('li');issued[i].add(n);row.textContent=label(i,n);el('log').append(row);el('log').scrollTop=el('log').scrollHeight;show()}
+el('rose').onclick=()=>issue(0);el('otter').onclick=()=>issue(1);el('reset').onclick=el('preset').onchange=reset;reset()
+</script></html>

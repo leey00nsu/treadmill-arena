@@ -66,39 +66,68 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+2026-12-18 사용자가 기존 이름을 보존하고 이름별 빈 번호부터 시작하는 스펙과 체험 보고서를 A로 승인했다.
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+[이름별 번호 발급 체험](artifacts/change-report.html)
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+## SC-01: 기존 무작위 번호와 신규 발급 순서
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+- **Status**: RESOLVED
+- **Question**: 동일한 자동 이름 안에서 번호를 올릴 때 기존에 발급된 무작위 번호를 어떻게 처리할까?
+- **Options**: A 기존 이름 유지 및 낮은 빈 번호 우선, B 전체 재부여, C 최대값 다음부터 발급.
+- **Recommendation**: A는 기존 회원의 표시 이름과 낮은 미사용 번호를 모두 보존한다.
+- **Answer**: 사용자는 같은 이름 조합에서만 번호를 증가시키도록 정정하고 기존 이름을 그대로 두는 A를 선택했다.
+- **Decision**: 기존 이름을 변경하지 않고 조합별로 #001부터 가장 작은 미발급 번호를 할당한다. 전환 시점에 확인 가능한 번호와 이후 발급한 번호를 보존한다. 직접 입력에는 번호를 붙이지 않는다.
+- **Spec Refs**: FR-1, FR-2, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+## D001: 이름 조합별 발급 이력과 원자적 프로필 생성 (2026-12-18)
 
----
-
-## D001: nickname-sequence 결정 (2026-12-18)
-
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 기존 무작위 번호에 빈 자리가 있고 프로필 이름만 조회하면 직접 변경·탈퇴 후 번호가 사라진다.
+- **Constraints**: 동일 이름별 최소 양수, 계정 정보 미보존, 구버전 공존, 이미 열린 트랜잭션 지원.
+- **Options**: 현재 프로필에서 최대값 조회, 발급 이력과 조합별 잠금, 전역 시퀀스.
+- **Decision**: 계정과 연결하지 않는 이력에 전환 시점 번호를 보존하고 조합별 잠금에서 미사용 번호를 선택한다. 실제 프로필 생성과 이력 기록은 같은 트랜잭션에서 처리한다.
+- **Rationale**: 최대값과 전역 시퀀스는 #466 단독일 때 #001을 주지 못하며 현재 프로필만으로 삭제 후 재발급을 막지 못한다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 프로필 변경·탈퇴 이후에도 번호를 유지하고 직접 입력 정책은 보존한다.
+  - **DONE 전 확정 시점**: 조합별 트랜잭션 잠금과 삽입 성공 후 이력 기록, 기존 번호 보존 및 공개 이름 검증 완료
+  - **머지 후 확인**: 통합 단계에서 확인
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 31560df
+  - **PR**: 로컬 squash
+  - **Test/Log**: tasks.md 실행 기록 및 아래 D001 검증 결과
+- **Consequences**: 발급에 따른 이력이 추가되며 로그인 재조회는 기존 프로필을 반환한다.
+
+### Plan Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex Noether 01a287aa-5cd8-7681-87da-35d28a586179 (inherit, reasoning high, onUnavailable inherit)
+- Reviewed Spec Hash: 4ee7d87291f56a1bee46f19a337fd42cd6403c094ecac6f4d4d5bcdc6815cb7b
+- Reviewed Plan Hash: a0541f131063a1c70cb7d52a7c31ec8a23332349d85d5ee5598568eb45eb3700
+- Evidence: 두 해시 일치. plan.md 43~44행 구버전 전환 시 무작위 번호 우회 가능성 및 95~109행 전환 이전 번호의 변경·삭제 후 재검증 누락.
+- Remediation: D001의 번호 선택은 프로필 BEFORE INSERT에서 구버전 무작위 후보까지 치환하고 AFTER INSERT에서 실제 발급만 기록한다. 전환 전 보유자의 변경·삭제, 재연결, 구버전→신규→구버전 다음 번호와 SQL 검증을 추가했다.
+- Residual risk: 검수 1회 정책에 따라 보강한 계획은 독립 재검수를 생략한다. 네 자리 발급 이후 구버전 표시 제한은 운영 문서에 명시한다.
+
+### 격리 검증 결과 · 2026-12-18
+
+- PostgreSQL 17 신규 설치와 256개 조합 대조, 재실행·재연결 후 프로필 28개 및 이력 2,035개 유지. 0026 별도 DB에서는 이력 삽입 시 예외를 유도했다. DB 로그에서 거부를 확인하고 관계 목록·프로필 전 행·마이그레이션 이력 27건이 이전과 동일함을 비교했다. 예외 제거 후 0027 적용 시 프로필 7개와 설정이 일치했다.
+- 기존 용감한장미 #001 변경과 #003 계정 삭제 후 재실행해 이력 1·3·466 및 귀여운수달 466을 SQL로 확인했다. 이전 웹 형식 #877 → 신규 호출 → 이전 형식 #466 순으로 #002·004·005, 귀여운수달 #001을 확인했다. #000·관객·직접 변경한 이름도 보존됐다.
+- 두 연결 풀에서 15개 계정의 동시 발급은 #006~020, 같은 계정 동시 16건은 이름 하나와 다음 번호 연속성을 확인했다. 롤백 후 #001, 동일 조합 999명 이후 용감한다람쥐#1000이 발급됐다.
+- Chrome 테스트 세션에서 /me와 /rankings에 위 이름이 320·390·1440px에서 표시되고 가로 넘침이 없었다. /api/admin/users 검색 200과 동일 이름을 확인했다. 관중·일반 및 황금 응원·전광판은 공유 검증 경로와 race-cheer-display, race-golden-cheer, race-marquee 테스트의 외부 복사본으로 확인했다. 최초 치환이 광고 본문을 21자로 만들어 7건이 거부됐고 본문을 원복해 이름만 교체한 뒤 68건 통과했다. 실 Google 로그인·운영 DB·모든 장면의 육안 확인은 제외했다.
+
+### Feature Review Round 1/1
+
+- Status: Done
+- Decision: changes_requested
+- Reviewer: 독립 Codex Faraday 01a287b3-8912-7533-bc65-bd0ee2e6dc92 (inherit, reasoning high, onUnavailable inherit)
+- Base SHA: ba9e7ed3671cc11cf87977ab9e39370f3af0429a
+- Pre-PR Reviewed Head: 31560df8d66673026cdc40395e92fce568408f42
+- Pre-PR Reviewed Tree: 27117492b7e76304afc9bb1ddd90e8377099cc2a
+- Evidence: 대상 Git 객체 프로필 정책 6건, 256조합 대조, 스냅샷 연결 및 diff 검사 통과. DB·브라우저는 D001 근거 검토.
+- P1: scripts/local-reset.ts:58~83의 34개 테이블 목록이 신규 nickname_issuance를 거부한다. 초기화·복구 및 docs/prd/local-dev-tools.md를 확인한다.
+- P2: scripts/runtime/supervisor.ts:96~98에서 마이그레이션 이후 구버전이 #1000을 읽지 못하는 구간이 있다. 검증기 비교에서 #999는 양쪽 허용, #1000은 구버전 거부. 배포 안전 절차와 999개 점유 시 전환을 검증한다.
+- Remediation P1: scripts/local-reset.ts 전체 초기화 잠금·허용 목록·쓰기 차단·비우기 및 사후 확인에 발급 이력을 포함했다. 로컬 도구 문서에 부분 초기화 보존과 전체 초기화 삭제를 명시했다. 격리 DB에서 미시드 상태의 중단 후 쓰기 차단 및 복구를 확인했다. 기본 레이서 시드 후 커밋 직전 저널 갱신 실패를 유도해 복구 결과 restored 및 발급 이력 1,027건 보존을 확인했다. 정상 재실행은 complete, 발급 이력 0건, 반복 복구 무동작, 신규 #001을 확인했다.
+- Remediation P2: 운영 중이면 검증기만 선배포하고 이전 컨테이너 종료를 확인하기 전 0027 배포를 금지했다. 기준 커밋의 무작위 발급기와 새 공개 검증기를 결합한 임시 모듈로 999명 점유 후 #466 후보가 #1000이 되는지 확인했다. 옛 검증기는 거부했고 중간·신규 검증기는 허용했다. 실제 운영 교체는 실행하지 않았다.
+- Verification: pnpm typecheck, lint, test:race 471건, docs-audit --enforce와 git diff --check 재통과.
+- Residual risk: 남은 미반영 지적은 없다. 검수 대상 이후 초기화 코드와 배포 문서가 변경됐으며 1회 제한으로 독립 재검수는 없다. 기존 서비스의 호환 버전 선배포는 운영자 절차에 의존한다.
+- 보완 커밋: c225b4e (검수 대상 31560df 이후)

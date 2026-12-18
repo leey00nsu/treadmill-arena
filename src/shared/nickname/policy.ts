@@ -21,15 +21,14 @@ const animals = ["수달", "토끼", "다람쥐", "고양이", "호랑이", "여
 const plants = ["소나무", "장미", "단풍", "동백", "대나무", "개나리", "라일락", "민들레"];
 const nouns = [...animals, ...plants];
 
-export function drawAlias(random: (limit: number) => number) {
-  const stem = adjectives[random(adjectives.length)] + nouns[random(nouns.length)];
-  return stem + "#" + String(random(1000)).padStart(3, "0");
+export function drawAliasStem(random: (limit: number) => number) {
+  return adjectives[random(adjectives.length)] + nouns[random(nouns.length)];
 }
 
 export function isPublicNickname(value: unknown): value is string {
   if (typeof value !== "string") return false;
   if (!nicknameError(value) || /^관객#\d{8}$/.test(value)) return true;
-  const stem = /^([가-힣]{2,6})#\d{3}$/.exec(value)?.[1];
+  const stem = /^([가-힣]{2,6})#(?:\d{3}|[1-9]\d{3,})$/.exec(value)?.[1];
   return !!stem && !blockedWord(value) &&
     adjectives.some(word => stem.startsWith(word) && nouns.includes(stem.slice(word.length)));
 }

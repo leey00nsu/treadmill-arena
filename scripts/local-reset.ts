@@ -56,7 +56,7 @@ async function inspect(root: string, directory: string, remove = false) {
 }
 
 const game = [
-  "user", "session", "account", "verification", "player_profile", "collection_ownership", "collection_equipment",
+  "user", "session", "account", "verification", "player_profile", "nickname_issuance", "collection_ownership", "collection_equipment",
   "point_ledger", "racers", "races", "race_preparations", "race_entries", "bets", "bet_receipts",
   "achievement_activity", "achievement_progress", "achievement_completion", "achievement_notification",
   "achievement_featured", "achievement_reaction", "achievement_first_completion", "achievement_transition",
@@ -95,6 +95,7 @@ async function fence(client: Client, enabled: boolean) {
 async function verifyReset(client: Client) {
   const { rowCount } = await client.query(`select 1 where
     not exists (select 1 from public."user") and not exists (select 1 from public.session)
+    and not exists (select 1 from public.nickname_issuance)
     and (select count(*) from public.racers where creator_id is null and status='READY')=12
     and (select count(*) from public.races)=1 and (select round_number from public.races)=1
     and (select count(*) from public.race_entries)>=8`);

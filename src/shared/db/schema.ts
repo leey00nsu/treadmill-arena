@@ -73,6 +73,19 @@ export const playerProfile = pgTable(
   ],
 );
 
+// Retained after rename or account deletion, without a reference to the owner.
+export const nicknameIssuance = pgTable(
+  "nickname_issuance",
+  {
+    stem: text("stem").notNull(),
+    number: bigint("number", { mode: "bigint" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stem, table.number] }),
+    check("nickname_issuance_positive", sql`${table.number} > 0`),
+  ],
+);
+
 export const collectionOwnership = pgTable(
   "collection_ownership",
   {

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
+import { drawAliasStem } from "../src/shared/nickname/policy";
+import { ensureProfile } from "../src/shared/nickname/profile.server";
 import { configureAuth } from "../src/shared/auth/server";
 import { profileRequest } from "../src/app/api/profile/handler";
 import { createDatabaseConnection } from "../src/shared/db/connection";
@@ -158,7 +160,7 @@ test("simultaneous first reads preserve one alias and competing owners can retry
   assert.notEqual(initialA.data.publicProfile.nickname, initialB.data.publicProfile.nickname);
   for (const [login, initial] of [[a, initialA], [b, initialB]] as const) {
     const alias = await stored(login);
-    assert.match(alias.nickname, /^[가-힣]{4,6}#[0-9]{3}$/);
+    assert.match(alias.nickname, /^[가-힣]{4,6}#(?:[0-9]{3}|[1-9][0-9]{3,})$/);
     assert.equal(alias.changed_at, null);
     assert.equal(initial.status, 200);
     assert.equal(typeof initial.data.scope, "string");
@@ -290,7 +292,7 @@ test("Better Auth 첫 세션 전에 이름을 한 번 저장하고 재로그인�
   const sessions = await concurrent(() => [auth.createSession(user.id), auth.createSession(user.id)]);
   assert.notEqual(sessions[0].token, sessions[1].token);
   const alias = await stored({ user });
-  assert.match(alias.nickname, /^[가-힣]{4,6}#[0-9]{3}$/);
+  assert.match(alias.nickname, /^[가-힣]{4,6}#(?:[0-9]{3}|[1-9][0-9]{3,})$/);
   assert.doesNotMatch(alias.nickname, /운영자|관리자|운영진|시발|씨발|개새끼|병신/);
   assert.equal(alias.changed_at, null);
   const login = { user, session: await auth.createSession(user.id) };
@@ -311,41 +313,125 @@ test("Better Auth 첫 세션 전에 이름을 한 번 저장하고 재로그인�
   });
 });
 
-test("기존 별칭은 유지하고 다른 계정의 후보와 다섯 번 충돌하면 세션 없이 실패한 뒤 복구한다", async t => {
+// Earlier runs and random session tests can already own any particular stem.
+// Pick an unused six-syllable combination once, then inject the same two draws.
+async function unusedAlias() {
+  const { rows } = await oracle.query("select distinct stem from nickname_issuance");
+  const used = new Set(rows.map(row => row.stem));
+  for (let a = 0; a < 16; a++) {
+    for (let n = 0; n < 16; n++) {
+      const draws = [a, n];
+      let index = 0;
+      const random = () => draws[index++ % 2];
+      const stem = drawAliasStem(random);
+      if (stem.length === 6 && !used.has(stem)) return { stem, random };
+    }
+  }
+  throw new Error("No unused six-syllable combination in the disposable database");
+}
+
+async function issued(stem: string) {
+  const { rows } = await oracle.query(
+    "select number::int from nickname_issuance where stem=$1 order by number", [stem],
+  );
+  return rows.map(row => row.number);
+}
+
+test("기존 관객 별칭은 유지하고 같은 조합을 뽑은 첫 세션은 빈 번호부터 발급한다", async t => {
   const legacy = await account();
-  const taken = await account();
-  const target = await account();
-  const ids = [legacy, taken, target].map(login => login.user.id);
+  const a = await account();
+  const b = await account();
+  const { stem, random } = await unusedAlias();
   t.after(async () => {
-    await oracle.query("delete from player_profile where user_id=any($1::text[])", [ids]);
+    await oracle.query("delete from player_profile where user_id=$1", [legacy.user.id]);
   });
-  await oracle.query("delete from session where user_id=$1", [target.user.id]);
-  // Earlier random reads can already own any fixed candidate in this database.
-  const { rows } = await oracle.query<{ n: number; nickname: string }>(`
-    select n, '용감한수달#' || lpad(n::text, 3, '0') as nickname from generate_series(0,999) n
-    where not exists (select 1 from player_profile where nickname='용감한수달#' || lpad(n::text, 3, '0'))
-    order by n limit 2
-  `);
-  const [occupied, free] = rows;
-  await oracle.query(`insert into player_profile(user_id,nickname)
-    values ($1,'관객#01234567'),($2,$3)`, [legacy.user.id, taken.user.id, occupied.nickname]);
-  let attempts = 0;
+  await oracle.query("insert into player_profile(user_id,nickname) values ($1,'관객#01234567')", [legacy.user.id]);
+  await oracle.query("insert into nickname_issuance(stem,number) values ($1,1),($1,3),($1,466)", [stem]);
+  let draws = 0;
   const { internalAdapter: auth } = await configureAuth(first.db, authSettings, limit => {
-    if (limit !== 1000) return 0;
-    return ++attempts > 6 ? free.n : occupied.n;
+    assert.equal(limit, 16);
+    draws++;
+    return random();
   }).$context;
   await auth.createSession(legacy.user.id);
-  assert.equal((await stored(legacy)).nickname, "관객#01234567");
   assert.equal((await request(legacy)).data.publicProfile.nickname, "관객#01234567");
-  assert.equal(attempts, 0);
-  await assert.rejects(auth.createSession(target.user.id), /Could not allocate a profile alias/);
-  assert.equal(attempts, 5);
-  for (const table of ["session", "player_profile"]) {
-    assert.equal((await oracle.query(`select 1 from ${table} where user_id=$1`, [target.user.id])).rowCount, 0);
-  }
-  const issued = await auth.createSession(target.user.id);
-  assert.equal(attempts, 7);
-  assert.deepEqual(await stored(target), { nickname: free.nickname, changed_at: null });
-  assert.equal((await auth.findSession(issued.token))?.user.id, target.user.id);
-  assert.equal((await stored(taken)).nickname, occupied.nickname);
+  assert.equal(draws, 0);
+  const session = await auth.createSession(a.user.id);
+  assert.equal((await auth.findSession(session.token))?.user.id, a.user.id);
+  await auth.createSession(a.user.id);
+  await auth.createSession(b.user.id);
+  assert.equal(draws, 4);
+  assert.deepEqual(await stored(a), { nickname: stem + "#002", changed_at: null });
+  assert.deepEqual(await stored(b), { nickname: stem + "#004", changed_at: null });
+  assert.deepEqual(await issued(stem), [1, 2, 3, 4, 466]);
+});
+
+test("동시 최초 발급은 계정마다 하나만 기록하고 직접 변경·탈퇴 후에도 재사용하지 않는다", async () => {
+  const a = await account();
+  // A new user without an append-only point ledger can be deleted by cascade.
+  const b = { user: { id: randomUUID() } };
+  await oracle.query('insert into "user"(id,name,email) values ($1,$1,$2)',
+    [b.user.id, b.user.id + "@example.invalid"]);
+  const c = await account();
+  const { stem, random } = await unusedAlias();
+  const same = await concurrent(() => [
+    ensureProfile(first.db, a.user.id, random), ensureProfile(second.db, a.user.id, random),
+  ]);
+  assert.deepEqual(same.map(row => row.nickname), [stem + "#001", stem + "#001"]);
+  assert.deepEqual(await issued(stem), [1]);
+  const different = await concurrent(() => [
+    ensureProfile(first.db, b.user.id, random), ensureProfile(second.db, c.user.id, random),
+  ]);
+  assert.deepEqual(different.map(row => row.nickname).sort(), [stem + "#002", stem + "#003"]);
+  assert.equal((await stored(b)).nickname, different[0].nickname);
+  assert.equal((await stored(c)).nickname, different[1].nickname);
+  const { data } = await request(a);
+  assert.equal((await save(a, data.scope, "N" + randomUUID().slice(0, 8))).status, 200);
+  await oracle.query('delete from "user" where id=$1', [b.user.id]);
+  assert.deepEqual(await issued(stem), [1, 2, 3]);
+  const next = await account();
+  assert.equal((await ensureProfile(second.db, next.user.id, random)).nickname, stem + "#004");
+  assert.deepEqual(await issued(stem), [1, 2, 3, 4]);
+});
+
+test("기존 후보 번호를 무시하고 롤백된 번호는 같은 조합에 다시 발급한다", async () => {
+  const a = await account();
+  const b = await account();
+  const { stem, random } = await unusedAlias();
+  await oracle.query("insert into nickname_issuance(stem,number) values ($1,466)", [stem]);
+  await assert.rejects(first.db.transaction(async tx => {
+    assert.equal((await ensureProfile(tx, a.user.id, random)).nickname, stem + "#001");
+    throw new Error("rollback fixture");
+  }), /rollback fixture/);
+  assert.equal((await oracle.query("select 1 from player_profile where user_id=$1", [a.user.id])).rowCount, 0);
+  assert.deepEqual(await issued(stem), [466]);
+  const { rows } = await oracle.query(
+    "insert into player_profile(user_id,nickname) values ($1,$2) on conflict do nothing returning nickname",
+    [a.user.id, stem + "#877"],
+  );
+  assert.deepEqual(rows, [{ nickname: stem + "#001" }]);
+  assert.deepEqual(await issued(stem), [1, 466]);
+  await assert.rejects(oracle.query("update player_profile set nickname=$1 where user_id=$2",
+    [stem + "#002", a.user.id]), { code: "23514" });
+  const other = await unusedAlias();
+  assert.equal((await ensureProfile(second.db, b.user.id, other.random)).nickname, other.stem + "#001");
+  assert.deepEqual(await issued(other.stem), [1]);
+});
+
+test("여섯 글자 조합의 1000번째 번호는 잘리지 않고 공개되며 첫 직접 설정을 보존한다", async () => {
+  const a = await account();
+  const { stem, random } = await unusedAlias();
+  await oracle.query("insert into nickname_issuance(stem,number) select $1,n from generate_series(1,999) n", [stem]);
+  const nickname = stem + "#1000";
+  assert.equal((await ensureProfile(first.db, a.user.id, random)).nickname, nickname);
+  assert.deepEqual(await stored(a), { nickname, changed_at: null });
+  const { data } = await request(a, { connection: second });
+  assert.equal(data.publicProfile.nickname, nickname);
+  assert.equal(data.nextChangeAt, null);
+  const hidden = await request(a, { scope: data.scope, body: { rankingsPublic: false } });
+  assert.equal(hidden.data.rankingsPublic, false);
+  assert.equal(hidden.data.publicProfile.nickname, nickname);
+  assert.equal((await save(a, data.scope, nickname)).status, 400);
+  assert.equal((await save(a, data.scope, "N" + randomUUID().slice(0, 8))).status, 200);
+  assert.deepEqual(await issued(stem), Array.from({ length: 1000 }, (_, i) => i + 1));
 });
