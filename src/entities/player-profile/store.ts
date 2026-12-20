@@ -5,6 +5,7 @@ import { readGameClock } from "@/shared/local-dev/clock-db";
 import { and, DrizzleQueryError, eq } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
 import { operationEvent, playerProfile, session, user } from "@/shared/db/schema";
+import type { VisibilityField } from "@/shared/rankings";
 import { nicknameChange } from "./policy";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -28,12 +29,12 @@ async function checkLogin(tx: Transaction, userId: string, { token, expiresAt }:
   if (!current || now >= current.expiresAt.getTime() || now >= expiresAt.getTime()) throw new ExpiredSession();
 }
 
-export async function saveRankingsPublic(db: Database, owner: Owner, rankingsPublic: boolean, login: Login) {
+export async function saveVisibility(db: Database, owner: Owner, field: VisibilityField, value: boolean, login: Login) {
   const userId = owner.user.id;
   try {
     return await db.transaction(async tx => {
       await ensureProfile(tx, userId);
-      const [profile] = await tx.update(playerProfile).set({ rankingsPublic })
+      const [profile] = await tx.update(playerProfile).set({ [field]: value })
         .where(eq(playerProfile.userId, userId)).returning(fields);
       if (!profile) throw new Error("Missing profile");
       await checkLogin(tx, userId, login);

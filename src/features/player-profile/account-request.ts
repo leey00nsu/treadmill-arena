@@ -1,5 +1,6 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { readQuery, requestKey, runMutation } from "@/shared/lib/query/client";
+import type { RankingVisibility, VisibilityField } from "@/shared/rankings";
 import { displayLifetime, historyLifetime } from "./account-cache";
 import type { AccountProfile } from "../sign-in/account-menu";
 import type { AchievementAction, AchievementList } from "@/entities/achievements/types";
@@ -18,11 +19,11 @@ const messages: Record<string, string> = {
   NICKNAME_TAKEN: "이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.",
 };
 
-type Write = AchievementAction | CollectionAction | { nickname: string } | { rankingsPublic: boolean } | { date: string };
+type Write = AchievementAction | CollectionAction | { nickname: string } | Partial<RankingVisibility> | { date: string };
 
 type ReadOptions = {
   cursor?: string;
-  verify?: "bet" | "claim" | "rankings" | "daily" | "collection" | "visibility";
+  verify?: "bet" | "claim" | "rankings" | "daily" | "collection" | VisibilityField;
 };
 
 function readAccount<T>(endpoint: string, scope?: string, options?: ReadOptions) {

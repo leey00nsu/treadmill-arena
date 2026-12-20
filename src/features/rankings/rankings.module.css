@@ -45,13 +45,21 @@
   padding: 20px 12px;
 }
 .player { min-width: 0; gap: 12px; }
-.player > div { min-width: 0; }
+.player > div { min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
 .player small { display: block; font-size: 13px; font-weight: 400; }
 .card .player { flex-direction: column; font-size: 20px; }
 .card .player small { font-size: 14px; }
-.record { display: grid; gap: 2px; }
+.rule { color: var(--pixel-muted); padding: 0 6px 10px; font-size: 14px; }
+.record { display: grid; gap: 2px; min-width: 0; }
+.record a { color: var(--pixel-info); text-decoration: underline; }
 .record strong { font-size: 22px; color: var(--pixel-action); }
-.record strong > span { white-space: nowrap; }
+.record strong > span { overflow-wrap: anywhere; }
+.record[data-points="true"] strong {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
 .record > span { font-size: 14px; }
 .layout .board { grid-area: table; padding: 10px; }
 .summary { flex-wrap: wrap; justify-content: space-between; padding: 2px 6px 10px; }
@@ -87,6 +95,10 @@
 .results [role="alert"] { color: var(--pixel-warning); }
 .notice button { margin-top: 14px; }
 
+@media (min-width: 761px) and (max-width: 960px) {
+  .filters [role="tab"] { padding-inline: 8px; }
+  .filters { flex-wrap: wrap; }
+}
 @media (max-width: 760px) {
   .main h1 { font-size: 21px; }
   .main h1 svg { width: 24px; height: 24px; }
@@ -113,6 +125,12 @@
   .rank svg { width: 16px; height: 16px; }
   .record { text-align: right; max-width: 42vw; }
   .record strong { font-size: 16px; }
+  .record[data-points="true"] { max-width: 55vw; }
+  .record[data-points="true"] strong { justify-content: flex-end; font-size: clamp(14px, 4.1vw, 16px); }
+  .table tbody td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+  .table tbody td:nth-child(3):not(.pointAmount) { max-width: 40vw; }
+  /* Reserve the formatted amount before the flexible nickname takes the remaining space. */
+  .pointAmount > span { display: inline-block; width: max-content; max-width: 42vw; }
   .layout .board { padding: 8px; }
   .summary { padding-inline: 2px; }
   .count { display: none; }
@@ -123,6 +141,9 @@
   .pages { gap: 8px; }
 }
 @media (max-width: 480px) {
+  .filters [role="tablist"] { gap: 6px; }
+  .filters [role="tab"] { font-size: clamp(12px, 3.8vw, 16px); }
+  .rule { font-size: 12px; }
   .table :is(th, td) { padding-inline: 3px; }
   .table tbody tr { height: 50px; }
   .table .player { gap: 6px; }

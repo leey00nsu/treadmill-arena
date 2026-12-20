@@ -66,39 +66,82 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[비교 시안](artifacts/change-report.html). src/shared/rankings.ts의 네 부문, src/entities/rankings/store.server.ts의 공개 집계와 20명 페이지, src/entities/betting/rules.ts의 무승부·환불 판정, 프로필의 rankingsPublic 단일 설정을 확인했다.
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 포인트 공개 단위
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 기간 수익과 전체 보유 포인트의 공개를 분리하는가?
+- **Options**: 두 항목 분리로 잔액 보호 또는 한 번에 공개하여 절차 단축
+- **Recommendation**: 수익과 보유 포인트를 별도로 선택한다. 수익을 공개해도 지갑 규모를 숨길 수 있다.
+- **Answer**: 사용자 AAA 중 A 선택 — 베팅 수익과 보유 포인트 공개를 각각 설정한다.
+- **Decision**: 두 설정은 기본 꺼짐이다. 주간·월간 수익과 전체 보유 포인트를 따로 공개하며 통합 비공개가 우선한다.
+- **Spec Refs**: AC-4, AC-5
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 참여 경기 수
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: RESOLVED
+- **Question**: 10경기 조건을 각 기간에 적용할지 통산으로 적용할지 결정한다.
+- **Options**: 기간별 10경기는 꾸준한 참여를 반영하고 통산 10경기는 기간 초에 빠르게 순위가 생긴다.
+- **Recommendation**: 주간·월간은 해당 기간 승패 10경기, 전체는 통산 승패 10경기다. 기존 적중률과 같고 무승부·환불은 제외한다.
+- **Answer**: 사용자 AAA 중 A 선택 — 주간·월간은 해당 기간 승패 10경기, 전체는 통산 승패 10경기다.
+- **Decision**: 유효 정산의 승리와 패배만 경기별 한 번 센다. 무승부·환불은 제외하고 미달 시 남은 횟수를 안내한다.
+- **Spec Refs**: AC-2, AC-6
 
----
+## SC-03: 기간 수익 공개 하한
 
-## D001: point-rankings 결정 (2026-12-20)
+- **Status**: RESOLVED
+- **Question**: 수익이 없거나 손실인 회원도 공개 순위에 포함하는가?
+- **Options**: 양수만 공개하면 손실 노출이 없고 전체 공개하면 자격을 채운 회원 모두 순위를 얻는다.
+- **Recommendation**: 기간 수익은 양수만 공개하고 본인은 0P와 손실도 확인한다. 전체 보유 포인트는 0P도 허용한다.
+- **Answer**: 사용자 AAA 중 A 선택 — 베팅 수익이 양수인 회원만 공개하고 본인은 손실도 확인한다.
+- **Decision**: 주간·월간 0P와 음수는 공개 순위 및 인원에서 제외한다. 본인 기록은 표시하며 전체 보유액에는 양수 조건을 적용하지 않는다.
+- **Spec Refs**: AC-5, AC-6
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+## D001: 금액별 동의와 조회 시점 집계 (2026-12-20)
+
+- **Context**: 기존 랭킹 공개 기본값은 true이고 금액 공개 동의는 없었다.
+- **Constraints**: 회원만 공개하며 지갑·미정산·순위가 일치해야 한다.
+- **Options**: 별도 순위 스냅샷 저장 또는 기존 정산과 지갑에서 단일 조회
+- **Decision**: 프로필에 기본 off 두 필드를 추가하고 단일 SQL에서 공개 후보와 본인을 분리한다.
+- **Rationale**: 공개 철회와 베팅 정산 사이의 불일치를 줄이고 개인 손실을 노출하지 않는다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 베팅 원금 차감과 지급을 확인하고 실제 정산으로 집계한다.
+  - **DONE 전 확정 시점**: 단일 SQL로 공개·본인 집계, 미정산 원금을 별도 합산한다. 기존 회원 25명은 모두 미동의다.
+  - **머지 후 확인**: 통합 전
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: f0f25064078a03c2e31ea7805c474c2c50792477
+  - **PR**: 로컬 통합
+  - **Test/Log**: [검증 결과](tasks.md) · [실행 화면](artifacts/change-report.html#verified)
+- **Consequences**: 별도 배치 없이 조회마다 실제 승패를 계산한다.
+
+### Plan Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Laplace 01a291d3-7399-7c93-b38c-39771daa0fc4, model inherit, reasoning high, onUnavailable inherit.
+Reviewed Spec Hash 5cabcc7f28cfcac5909265d4b75719aa4b710b6c7249d471e6962583f1623b6e
+Reviewed Plan Hash 8aeb2168eef57aeff43981fc132bd5dbc106c519b61afbc85c4114066b8cfb18
+
+Evidence: spec 43~50 및 plan 39~40·85~106 대조. 계정 교체 지연 응답과 저장 실패, 독립 금액·경기 수·숨긴 상위 회원, 일관된 동시 조회 검증 부족. 이력 롤백과 검사 범위는 적절함.
+검수 보완 후 Plan 변경분은 1/1 한도로 재검수하지 않는다. 추가한 경합 및 UI 실패 검증이 실제 환경의 모든 타이밍을 포괄하지 못할 위험이 남는다.
+
+### 구현 검증
+
+Goodall 01a291d5-7070-7a71-a04e-1cf3c090f3e3 (inherit, high, inherit). PostgreSQL 17에서 0030 두 번째 열 충돌 시 첫 열이 없고 이력 30 유지, 해소 후 두 차례 모두 31. 실제 브라우저에서 22위 페이지 이동, 공동 순위, 390px 금액 줄바꿈 보정 후 재확인. 저장 거절 시 기존 true 유지, 정상 철회 시 공개 24→23, 계정 전환 뒤 지연 응답에서 새 회원 −20P만 확인, 조회 500 뒤 금액 숨김. 가상 세션과 테스트 전적 사용. 외부 Google 인증과 운영 배포 제외.
+
+### Feature Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Franklin 01a291e2-3100-7880-951d-57faee097072 (model inherit, reasoning high, onUnavailable inherit).
+Base ba9e7ed3671cc11cf87977ab9e39370f3af0429a
+Pre-PR Reviewed Head f0f25064078a03c2e31ea7805c474c2c50792477
+Pre-PR Reviewed Tree 984a3871362a09f1ddda85f8efc9755b394ab2ba
+
+Evidence: 대상 커밋과 트리·조상 확인, git diff --check 통과 및 SDD·SQL·UI·캡처 6장·검사 기록 검토. P1 src/entities/rankings/store.server.ts:28~43에서 페이지 사이 10번째 승패 정산 시 이전 기준과 최신 잔액 혼용. P2 src/features/rankings/user-rankings.tsx:292~295에서 활성 탭 재선택 시 갱신 누락. P2 docs/designs/design-system.md:106,268 네 부문 및 단일 스위치 설명 갱신 필요. P3 docs/features/README.md:10은 포인트 랭킹을 예정으로 기술한다. README 수정 요청이 없어 보호 규칙에 따라 해당 경로는 변경을 보류한다.
+
+### Feature 검수 반영
+
+5abb2ed에서 전체 보유액과 통산 정산을 페이지마다 같은 최신 DB 스냅샷에서 읽고, 공개 결과가 같으면 시각만으로 페이지를 무효화하지 않는다. 신규 DB의 9→10번째 승패 테스트로 순위 변경 409와 새 1위 진입 확인. 활성 포인트 탭 클릭·Enter 각 1회 GET을 확인했다. 디자인 문서와 공개 API 문서를 동기화했다. 검수 대상 이후 변경은 1/1 상한으로 독립 재검수 없이 반영되며 이 변경분의 회귀 위험과 보호된 README 차이가 남는다. pnpm lint, typecheck, build와 랭킹 14건 및 브라우저 시나리오 재통과, docs-audit --enforce 통과.
+
+### 추가 요청 · 참여 안내
+승패 10경기 조건은 적중률과 포인트에만 적용한다. 두 부문에만 “승패가 결정된 경기가 10경기 이상이어야 랭킹에 표시돼요.”를 공통 표시하고 계산식은 제거한다. 기존 AC-1·6의 지표, 금액·미달 사유와 공개 조건은 유지한다. 화면 문구 변경으로 영구 테스트 추가 없이 다섯 부문 세 기간을 브라우저에서 확인한다.
+
+1830e23 · Ramanujan 01a291f5-a26c-7b52-be20-f0f0b08cbda3 (inherit/high/inherit). 문구와 디자인 문서만 수정했다. 검수 1/1 이후의 변경으로 집계는 유지하고 브라우저 15조합을 직접 확인했다.

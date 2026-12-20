@@ -27,6 +27,7 @@ test("reserved names and prohibited words are blocked within a nickname in any c
 test("public profile copies only the display name and equipped slots", () => {
   const account = {
     nickname: "Racer", avatar: "private", userId: "A", name: "Google", email: "a@example.invalid",
+    rankingsPublic: true, bettingProfitPublic: true, holdingsPublic: true,
     image: "google.png", points: 42, betWins: 1, history: [], changedAt: new Date(),
   };
   assert.deepEqual(publicProfile(account), { nickname: "Racer", avatar: "default" });

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { visibilityFields, type RankingVisibility, type VisibilityField } from "@/shared/rankings";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton } from "@/shared/ui/pixel/pixel-ui";
 import { accountChanged } from "./account-updates";
@@ -21,29 +22,52 @@ function remember(key: string, target?: boolean) {
   }
 }
 
-export function RankingsVisibility({ profile, signal, refresh }: {
+const settings = {
+  rankingsPublic: {
+    label: "랭킹 공개",
+    help: "닉네임, 착용 외형과 부문별 기록을 공개합니다. 끄면 아래 선택은 유지되고 모든 순위표에서 빠집니다.",
+  },
+  bettingProfitPublic: {
+    label: "베팅 수익",
+    help: "이번 주·이번 달의 정산 지급액에서 원금을 뺀 합계입니다. 기간 내 승패 10경기 이상, 수익이 0P를 넘으면 공개됩니다.",
+  },
+  holdingsPublic: {
+    label: "보유 포인트",
+    help: "현재 잔액과 미정산 베팅 원금을 합한 금액입니다. 통산 승패 10경기부터 전체 순위에 0P도 공개됩니다.",
+  },
+};
+
+type Props = {
   profile: Profile;
   signal: AbortSignal;
   refresh: () => void;
-}) {
+};
+
+export function RankingsVisibility(props: Props) {
+  return visibilityFields.map(field => <VisibilitySwitch key={field} field={field} {...props} />);
+}
+
+function VisibilitySwitch({ profile, signal, refresh, field }: Props & { field: VisibilityField }) {
+  const { label, help } = settings[field];
+  const global = field === "rankingsPublic";
   const client = useQueryClient();
   const toggle = useRef<HTMLButtonElement>(null);
-  const visible = profile.rankingsPublic;
+  const visible = profile[field];
   const pending = useRef(false);
-  const mutation = useMutation(accountMutation<Profile, { rankingsPublic: boolean }>(
+  const mutation = useMutation(accountMutation<Profile, Partial<RankingVisibility>>(
     client, "/api/profile", "visibility", profile.scope, signal,
   ));
-  const key = "rankings.pending." + profile.scope;
+  const key = "rankings.pending." + (global ? "" : field + ".") + profile.scope;
   const [status, setStatus] = useState<"idle" | "checking" | "saved" | "failed" | "unknown">(
-    () => pendingChoice(key) === String(!profile.rankingsPublic) ? "unknown" : "idle",
+    () => pendingChoice(key) === String(!visible) ? "unknown" : "idle",
   );
   const phase = mutation.isPending ? "saving" : status;
   const busy = phase === "saving" || phase === "checking";
   const uncertain = phase === "unknown" || busy;
 
   useEffect(() => {
-    if (pendingChoice(key) === String(profile.rankingsPublic)) remember(key);
-  }, [key, profile.rankingsPublic]);
+    if (pendingChoice(key) === String(visible)) remember(key);
+  }, [key, visible]);
 
   async function save(checkOnly = false) {
     if (busy || pending.current || signal.aborted) return;
@@ -58,11 +82,11 @@ export function RankingsVisibility({ profile, signal, refresh }: {
   async function reconcile(checkOnly: boolean) {
     const target = !visible;
     const confirm = (result: Profile) => {
-      if (result.rankingsPublic !== target) return false;
+      if (result[field] !== target) return false;
       remember(key);
       accountChanged("visibility");
       client.setQueryData(profileQuery(client).queryKey, current => current?.scope === profile.scope
-        ? { ...current, rankingsPublic: result.rankingsPublic } : current);
+        ? { ...current, [field]: target } : current);
       setStatus("saved");
       return true;
     };
@@ -70,8 +94,8 @@ export function RankingsVisibility({ profile, signal, refresh }: {
     if (!checkOnly) {
       remember(key, target);
       try {
-        const result = await mutation.mutateAsync({ rankingsPublic: target });
-        if (signal.aborted || confirm(result)) return;
+        await mutation.mutateAsync({ [field]: target });
+        if (signal.aborted) return;
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof SessionChanged) return refresh();
@@ -90,41 +114,46 @@ export function RankingsVisibility({ profile, signal, refresh }: {
       if (delay) await new Promise(resolve => window.setTimeout(resolve, delay));
       if (signal.aborted) return;
       try {
-        const result = await request<Profile>(client, "/api/profile", signal, profile.scope, { verify: "visibility" });
+        const result = await request<Profile>(client, "/api/profile", signal, profile.scope, { verify: field });
         if (signal.aborted || confirm(result)) return;
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof SessionChanged) return refresh();
-        break;
+      } catch {
+        // Hide the whole profile until the current cookie and settings are known.
+        if (!signal.aborted) {
+          accountChanged("visibility");
+          refresh();
+        }
+        return;
       }
     }
     setStatus("unknown");
   }
 
   return (
-    <section className={styles.visibility} aria-labelledby="rankings-label">
+    <section className={styles.visibility} aria-labelledby={field}>
       <div>
-        <h2 id="rankings-label"><PixelIcon name="eye" size={18} />랭킹 공개</h2>
-        {uncertain ? <span role="status">확인 중</span> : <PixelButton ref={toggle} role="switch" aria-labelledby="rankings-label" aria-describedby="rankings-help"
+        <h2 id={field}><PixelIcon name="eye" size={18} />{label}</h2>
+        {uncertain ? <span role="status">확인 중</span> : <PixelButton ref={toggle} role="switch" aria-labelledby={field} aria-describedby={field + "-help"}
           aria-checked={visible}
           onClick={() => void save()}>
-          {visible ? "공개" : "비공개"}
+          {global ? (visible ? "공개" : "비공개") : (visible ? "켜짐" : "꺼짐")}
         </PixelButton>}
       </div>
-      <p id="rankings-help">공개하면 네 부문에 닉네임과 착용 외형, 기록이 표시됩니다. 꺼도 내 기록과 관중석 외형은 유지됩니다.</p>
+      <p id={field + "-help"}>{help}
+        {!global && !profile.rankingsPublic && " 지금은 랭킹 공개가 꺼져 있어 비공개입니다."}
+      </p>
       <p role="status">
         {phase === "saving" && "저장 중…"}
         {phase === "checking" && "저장 결과 확인 중…"}
-        {phase === "saved" && (visible ? "랭킹을 공개했습니다." : "랭킹을 비공개로 변경했습니다.")}
+        {phase === "saved" && `${label} 설정을 저장했습니다.`}
       </p>
       {phase === "failed" && <div>
         <p role="alert">저장하지 못했습니다. 기존 설정을 유지합니다.</p>
         <PixelButton size="sm" onClick={() => { toggle.current?.focus(); void save(); }}>다시 시도</PixelButton>
       </div>}
       {phase === "unknown" && <div>
-        <p role="alert">{visible ? "비공개" : "공개"} 전환 결과가 아직 확인되지 않았습니다.</p>
+        <p role="alert">설정 변경 결과가 아직 확인되지 않았습니다.</p>
         <PixelButton size="sm" onClick={() => { toggle.current?.focus(); void save(true); }}>다시 조회</PixelButton>
-        <PixelButton size="sm" onClick={() => void save()}>{visible ? "비공개" : "공개"}로 다시 저장</PixelButton>
+        <PixelButton size="sm" onClick={() => void save()}>{visible ? "끄기" : "켜기"} 다시 저장</PixelButton>
       </div>}
     </section>
   );

@@ -1,6 +1,7 @@
 import { CollectionError, readCollection } from "@/entities/collection/store";
 import { nextChangeAt, nicknameError, publicProfile } from "@/entities/player-profile/policy";
-import { readProfile, saveNickname, saveRankingsPublic } from "@/entities/player-profile/store";
+import { readProfile, saveNickname, saveVisibility } from "@/entities/player-profile/store";
+import { visibilityFields } from "@/shared/rankings";
 import { database, invalid, json, jsonBody, pointContext, pointSession } from "../points";
 
 export async function profileRequest(request: Request, api = { session: pointSession, database }) {
@@ -18,10 +19,11 @@ export async function profileRequest(request: Request, api = { session: pointSes
       if (session.guest) return json(403, { code: "MEMBER_REQUIRED" });
       const body = await jsonBody(request);
       if (!body || Object.keys(body).length !== 1) return invalid();
-      if (typeof body.rankingsPublic === "boolean") {
+      const field = visibilityFields.find(key => Object.hasOwn(body, key));
+      if (field && typeof body[field] === "boolean") {
         // Complete the response lookup before committing a visibility change.
         appearance = (await readCollection(api.database(), session)).equipped;
-        const result = await saveRankingsPublic(api.database(), owner, body.rankingsPublic, session.session);
+        const result = await saveVisibility(api.database(), owner, field, body[field], session.session);
         if (result.status === "expired") return json(401, { code: "LOGIN_REQUIRED" });
         profile = result.profile;
       } else {
@@ -44,6 +46,8 @@ export async function profileRequest(request: Request, api = { session: pointSes
       ...context,
       publicProfile: publicProfile(profile, equipped),
       rankingsPublic: !session.guest && profile.rankingsPublic,
+      bettingProfitPublic: !session.guest && profile.bettingProfitPublic,
+      holdingsPublic: !session.guest && profile.holdingsPublic,
       isDefault: profile.changedAt === null,
       nextChangeAt: nextChangeAt(profile.changedAt),
     });

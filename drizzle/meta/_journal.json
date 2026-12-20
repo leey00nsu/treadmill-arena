@@ -211,6 +211,13 @@
       "when": 1797650595202,
       "tag": "0029_guest_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797743058667,
+      "tag": "0030_point_rankings",
+      "breakpoints": true
     }
   ]
 }

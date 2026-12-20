@@ -27,6 +27,7 @@ export function invalidateAccount(client: QueryClient, change: AccountChange, lo
       if (area !== "account" || contract !== "page") return false;
       switch (endpoint) {
         case "/api/rankings":
+          if (change === "claim" || change === "admin") return params.category === "points" && params.period === "all";
           if (change === "cheer") return params.category === "cheers";
           if (change === "reward") return params.category === "achievements";
           return ["nickname", "visibility", "equipment", "purchase", "bet", "clock"].includes(change);

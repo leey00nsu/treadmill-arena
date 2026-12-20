@@ -1,7 +1,11 @@
-export const rankingCategories = ["hitRate", "streak", "achievements", "cheers"] as const;
+export const rankingCategories = ["hitRate", "streak", "achievements", "cheers", "points"] as const;
 export const rankingPeriods = ["week", "month", "all"] as const;
 export const rankingPageSize = 20;
 export const minimumDecisions = 10;
+
+export const visibilityFields = ["rankingsPublic", "bettingProfitPublic", "holdingsPublic"] as const;
+export type VisibilityField = typeof visibilityFields[number];
+export type RankingVisibility = Record<VisibilityField, boolean>;
 
 export type RankingCategory = typeof rankingCategories[number];
 export type RankingPeriod = typeof rankingPeriods[number];

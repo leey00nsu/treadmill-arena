@@ -27,10 +27,10 @@ export function rankingQuery(client: QueryClient, scope: string | null | undefin
   const params = selectors(query);
   return queryOptions<Rankings | "changed">({
     queryKey: requestKey(client, { area: "account", endpoint: "/api/rankings", scope, params, contract: "page" }),
-    gcTime: scope === undefined ? 0 : historyLifetime.gcTime,
+    gcTime: scope === undefined || category === "points" ? 0 : historyLifetime.gcTime,
     staleTime: ({ state }) => {
       const data = state.data;
-      return scope === undefined || !data || data === "changed" || state.error ||
+      return scope === undefined || category === "points" || !data || data === "changed" || state.error ||
         periodExpired(data, snapshotAt ?? state.dataUpdatedAt) ? 0 : historyLifetime.staleTime;
     },
     queryFn: async ({ signal }) => {
@@ -55,6 +55,7 @@ export function rankingQuery(client: QueryClient, scope: string | null | undefin
       if (data.category !== category || data.period !== period || data.page !== page || !Array.isArray(data.items)) {
         throw new Error("Unexpected rankings page");
       }
+      signal.throwIfAborted();
       if (scope === undefined) return { ...data, me: null };
       if ((!!scope && !guest) !== !!data.me) throw new SessionChanged();
       return data;

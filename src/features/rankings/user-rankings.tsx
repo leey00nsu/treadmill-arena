@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import {
   minimumDecisions, rankingCategories, rankingPeriods, type MyRanking, type RankingCategory,
-  type RankingEntry, type Rankings,
+  type RankingEntry, type RankingPeriod, type Rankings,
 } from "@/shared/rankings";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
@@ -17,13 +18,22 @@ import { ConnectGuest } from "../sign-in/google-dialog";
 import { useRankings } from "./use-rankings";
 import styles from "./rankings.module.css";
 
-const categories = { hitRate: "적중률", streak: "최다 연승", achievements: "업적", cheers: "응원" };
+const categories = { hitRate: "적중률", streak: "최다 연승", achievements: "업적", cheers: "응원", points: "포인트" };
 const periods = { week: "이번 주", month: "이번 달", all: "전체" };
 const units = { streak: "연승", achievements: "개", cheers: "회" };
 const time = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
 
-function score(category: RankingCategory, value: number | null) {
+function metric(category: RankingCategory, period: RankingPeriod) {
+  if (category !== "points") return categories[category];
+  return period === "all" ? "보유 포인트" : "베팅 수익";
+}
+
+function score(category: RankingCategory, period: RankingPeriod, value: number | null) {
   if (value === null) return "기록 없음";
+  if (category === "points") {
+    const sign = period !== "all" && value > 0 ? "+" : "";
+    return sign + value.toLocaleString("ko-KR") + "P";
+  }
   return category === "hitRate" ? (value * 100).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "%"
     : value.toLocaleString("ko-KR") + units[category];
 }
@@ -64,14 +74,26 @@ function Rank({ rank }: { rank: number }) {
   );
 }
 
-function MyRecord({ me, category }: { me: MyRanking; category: RankingCategory }) {
+function PointEntry({ me, period }: { me: MyRanking; period: RankingPeriod }) {
+  const all = period === "all";
+  return <>
+    {me.status === "private" && <span>비공개 · <Link href="/me">내 프로필</Link>에서 랭킹 공개와 {metric("points", period)} 설정을 켜세요.</span>}
+    {all && me.remaining === minimumDecisions && <span>승패 기록 없음</span>}
+    {me.remaining > 0 && <span>{all ? "통산" : periods[period]} 승패 {me.remaining}경기 더 필요</span>}
+    {!all && me.score !== null && me.score <= 0 && <span>수익이 0P를 넘어야 순위에 올라요.</span>}
+  </>;
+}
+
+function MyRecord({ me, category, period }: { me: MyRanking; category: RankingCategory; period: RankingPeriod }) {
   return (
-    <div className={styles.record}>
+    <div className={styles.record} data-points={category === "points"}>
+      {category === "points" && <span>{metric(category, period)}</span>}
       <strong>
-        {me.rank !== null && <><Rank rank={me.rank} /> · </>}
-        <span>{score(category, me.score)}</span>
+        {me.rank !== null && <><Rank rank={me.rank} />{category !== "points" && " · "}</>}
+        <span>{score(category, period, me.score)}</span>
       </strong>
-      {me.status === "private" ? <span>랭킹 비공개</span>
+      {category === "points" ? <PointEntry me={me} period={period} />
+        : me.status === "private" ? <span>랭킹 비공개</span>
         : me.status !== "ranked" && (category === "hitRate" ? <>
           <span>{minimumDecisions - me.remaining} / {minimumDecisions}건</span>
           <span>승패 {me.remaining}건 더 필요</span>
@@ -99,12 +121,12 @@ function Standings({ data, catalog }: { data: Rankings; catalog: Catalog }) {
   const hitRate = category === "hitRate";
   return (
     <table className={styles.table}>
-      <caption className="sr-only">{periods[data.period]} {categories[category]} 순위표 · {page}페이지</caption>
+      <caption className="sr-only">{periods[data.period]} {metric(category, data.period)} 순위표 · {page}페이지</caption>
       <thead>
         <tr>
           <th scope="col">순위</th>
           <th scope="col">유저</th>
-          <th scope="col">{categories[category]}</th>
+          <th scope="col">{metric(category, data.period)}</th>
           {hitRate && <th scope="col" className={styles.count}>승 / 패</th>}
         </tr>
       </thead>
@@ -118,7 +140,9 @@ function Standings({ data, catalog }: { data: Rankings; catalog: Catalog }) {
               <th scope="row">
                 <Player player={item} catalog={catalog} mine={mine} />
               </th>
-              <td>{score(category, item.score)}</td>
+              <td className={category === "points" ? styles.pointAmount : undefined}>
+                <span>{score(category, data.period, item.score)}</span>
+              </td>
               {hitRate && <td className={styles.count}>{item.wins?.toLocaleString("ko-KR")}승 {item.losses?.toLocaleString("ko-KR")}패</td>}
             </tr>
           );
@@ -128,7 +152,7 @@ function Standings({ data, catalog }: { data: Rankings; catalog: Catalog }) {
   );
 }
 
-function RankingCard({ data: { me, category }, catalog, accountError, guestScope, refresh, onJump }: {
+function RankingCard({ data: { me, category, period }, catalog, accountError, guestScope, refresh, onJump }: {
   guestScope?: string;
   data: Rankings;
   catalog: Catalog;
@@ -149,7 +173,7 @@ function RankingCard({ data: { me, category }, catalog, accountError, guestScope
       </> : me ? <>
         <h2>{me.rank !== null ? "내 순위" : "내 기록"}</h2>
         <Player player={me} catalog={catalog} card />
-        <MyRecord me={me} category={category} />
+        <MyRecord me={me} category={category} period={period} />
         {onJump && <PixelButton size="sm" className={styles.jump} onClick={onJump}>내 순위로 이동</PixelButton>}
       </> : <>
         <h2>내 순위</h2>
@@ -168,10 +192,13 @@ function RankingBoard({ data, catalog, move }: { data: Rankings; catalog: Catalo
       <div className={styles.summary}>
         <span role="status">
           <PixelIcon name="users" size={18} />{total.toLocaleString("ko-KR")}명
-          <span className="sr-only"> · {periods[period]} {categories[category]} {page}페이지</span>
+          <span className="sr-only"> · {periods[period]} {metric(category, period)} {page}페이지</span>
         </span>
         <time dateTime={asOf}>{time.format(new Date(asOf))} (KST) 기준</time>
       </div>
+      {(category === "hitRate" || category === "points") && (
+        <p className={styles.rule}>승패가 결정된 경기가 {minimumDecisions}경기 이상이어야 랭킹에 표시돼요.</p>
+      )}
       {data.items.length ? <Standings data={data} catalog={catalog} />
         : <p className={styles.notice}>아직 참여 조건을 충족한 유저가 없습니다.</p>}
       {pages > 1 && (
@@ -264,7 +291,16 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
         <PixelTabs value={category} onValueChange={value => setQuery({ category: value as RankingCategory, period, page: 1 })}>
           <div className={styles.filters}>
             <PixelTabList aria-label="부문">
-              {rankingCategories.map(value => <PixelTab key={value} value={value}>{categories[value]}</PixelTab>)}
+              {rankingCategories.map(value => {
+                // Radix only fires onValueChange when switching tabs.
+                const reload = category === "points" && value === category
+                  ? () => setQuery({ category, period, page: 1 }) : undefined;
+                return <PixelTab key={value} value={value}
+                  onMouseDown={event => { if (event.button === 0 && !event.ctrlKey) reload?.(); }}
+                  onKeyDown={event => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) reload?.(); }}>
+                  {categories[value]}
+                </PixelTab>;
+              })}
             </PixelTabList>
             <div role="group" aria-label="기간">
               {rankingPeriods.map(value => (

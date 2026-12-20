@@ -13,7 +13,7 @@ const version = "a".repeat(64);
 const login = (id: string) => ({ user: { id }, session: { token: "secret-" + id, expiresAt: new Date(now + 3600000) } });
 const a = login("a");
 const b = login("b");
-type Login = ReturnType<typeof login> | null;
+type Login = (ReturnType<typeof login> & { guest?: boolean }) | null;
 
 function unavailable(): never { throw new Error("private"); }
 
@@ -65,7 +65,8 @@ test("공개 행과 본인 기록만 투영하고 비로그인·다른 계정에
 
 test("부정확한 기준·이전 주·조회 실패는 빈 목록과 구분한다", async () => {
   const stamp = new Date(now).toISOString();
-  for (const query of ["category=points", "period=year", "page=1&page=2", "page=0", "page=-1", "page=01",
+  for (const query of ["category=balance", "category=points&category=points", "category=points&userId=a",
+    "category=points&period=year", "period=year", "page=1&page=2", "page=0", "page=-1", "page=01",
     "page=1.1", "page=2", "page=99999999999", "userId=a", "asOf=" + stamp, "version=" + version,
     "asOf=" + stamp + "&version=bogus", "asOf=2026-02-30T00:00:00.000Z&version=" + version,
     "asOf=2026-12-13T15:00:00.001Z&version=" + version]) {
@@ -99,7 +100,52 @@ test("공개 설정은 본인·동일 출처·유효한 세션 범위와 명시�
     ...[0, 1, "false", null, {}, []].map(rankingsPublic => ({ rankingsPublic }))]) {
     assert.equal(await write(current, body), 400);
   }
+  for (const key of ["bettingProfitPublic", "holdingsPublic"]) {
+    const setting = { [key]: true };
+    assert.equal(await write({ ...current, guest: true }, setting), 403);
+    assert.equal(await write(current, setting, "https://other.invalid"), 403);
+    assert.equal(await write(current, setting, origin, null), 400);
+    for (const invalid of [0, 1, "true", null, {}, []]) assert.equal(await write(current, { [key]: invalid }), 400);
+    assert.equal(await write(current, { ...valid, ...setting }), 400);
+  }
   assert.equal(accesses, 0);
   assert.equal(await write(current, valid), 503);
   assert.equal(accesses, 1);
+});
+
+test("포인트 공개 응답에는 선택한 금액만, 본인 응답에는 상태와 남은 승패만 추가한다", async t => {
+  const db = drizzle.mock({ schema });
+  const database = () => db;
+  const row = {
+    version, total: 1, mine: false, visible: true, nickname: "선수", rank: 1, position: 1, score: 15,
+    decisions: 10, wins: 6, losses: 4, points: 999, stake: 10, email: "private", token: "private",
+    holdingsPublic: false, bettingProfitPublic: true, userId: "private", payout: 30, ledger: ["private"],
+  };
+  let rows: object[] = [row];
+  t.mock.method(db, "execute", async () => ({ rows }));
+  for (const period of ["week", "month", "all"]) {
+    const query = "category=points&period=" + period;
+    const score = period === "all" ? 0 : 15;
+    rows = [{ ...row, score }];
+    const entry = { nickname: "선수", avatar: "default", rank: 1, score };
+    const result = await get(query, null, database);
+    assert.deepEqual(result, { status: 200, data: {
+      category: "points", period, page: 1, pageSize: 20, asOf: new Date(now).toISOString(),
+      startsAt: period === "all" ? null : period === "week" ? new Date(now).toISOString() : "2026-11-30T15:00:00.000Z",
+      version, total: 1, items: [entry], me: null,
+    } });
+    assert.deepEqual(await get(query, { ...a, guest: true }, database), result);
+    rows.push({ ...row, score, mine: true });
+    assert.deepEqual((await get(query, a, database)).data, { ...result.data, me: {
+      ...entry, position: 1, status: "ranked", remaining: 0,
+    } });
+    rows[1] = { ...row, mine: true, nickname: "본인", score: period === "all" ? 101 : -5,
+      visible: false, decisions: 9, rank: null, position: null };
+    assert.deepEqual((await get(query, b, database)).data, { ...result.data, me: {
+      nickname: "본인", avatar: "default", score: period === "all" ? 101 : -5,
+      position: null, rank: null, status: "private", remaining: 1,
+    } });
+  }
+  rows = [{ ...row, score: Number.MAX_SAFE_INTEGER + 1 }];
+  assert.deepEqual(await get("category=points", a, database), { status: 503, data: { code: "RANKINGS_UNAVAILABLE" } });
 });

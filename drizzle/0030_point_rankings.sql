@@ -1,0 +1,2 @@
+ALTER TABLE "player_profile" ADD COLUMN "betting_profit_public" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "player_profile" ADD COLUMN "holdings_public" boolean DEFAULT false NOT NULL;

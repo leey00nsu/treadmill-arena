@@ -9,7 +9,8 @@ import { processPendingAchievements, recordAchievementActivity } from "../src/en
 import { readBets } from "../src/entities/betting/store";
 import { createCheerStore } from "../src/features/race-lifecycle/current.server";
 import { createDatabaseConnection } from "../src/shared/db/connection";
-import type { RankingCategory, RankingPeriod, Rankings } from "../src/shared/rankings";
+import { toolsConfig } from "../src/shared/local-dev/database";
+import type { RankingCategory, RankingPeriod, Rankings, RankingVisibility } from "../src/shared/rankings";
 
 const url = URL.parse(process.env.RANKINGS_TEST_DATABASE_URL ?? "");
 if (!url || !["postgres:", "postgresql:"].includes(url.protocol) ||
@@ -30,7 +31,7 @@ const id = (n: number) => "rk" + String(n).padStart(2, "0");
 const accounts = Array.from({ length: 23 }, (_, n) => ({
   user: { id: id(n) }, session: { token: randomUUID(), expiresAt: new Date(Date.now() + 3600000) },
 }));
-type Login = typeof accounts[number];
+type Login = { user: { id: string }; session: { token: string; expiresAt: Date }; guest?: boolean };
 
 before(async () => {
   const { rows: [target] } = await oracle.query(
@@ -53,12 +54,15 @@ before(async () => {
   `);
   await oracle.query(`
     insert into races(id,status,track_condition,track_config,seed,created_at,betting_ends_at,attempt,
-      attempt_expires_at,published_at,race_starts_at,race_ends_at,replay_url,falls_url,prepared_result,winner_racer_id,finished_at)
+      attempt_expires_at,published_at,race_starts_at,race_ends_at,replay_url,falls_url,prepared_result,winner_racer_id,finished_at,result_rule,result_reason)
     select race,'FINISHED','STANDARD','{}',1,at_time - interval '60s',at_time,1,
-      at_time + interval '4s',at_time,at_time + interval '3s',at_time + interval '5s','/a','/b','{}','fixture',at_time + interval '5s'
+      at_time + interval '4s',at_time,at_time + interval '3s',at_time + interval '5s','/a','/b',
+      case when race=$2 then '{"racerIds":["a","b"],"eliminations":[{},{}]}'::jsonb else '{}'::jsonb end,
+      case when race<>$2 then 'fixture' end,at_time + interval '5s',
+      case when race=$2 then 'VOID_ALL_OUT' else 'RANKED' end,case when race=$2 then 'ALL_OUT' end
     from unnest($1::uuid[]) with ordinality as rounds(race,n)
     cross join lateral (select '2026-11-01'::timestamptz + n * interval '2 minutes' as at_time) times order by n
-  `, [races]);
+  `, [races, races[1011]]);
   await oracle.query(`
     insert into races(id,status,track_condition,track_config,seed,created_at,betting_ends_at,cancelled_at,cancel_reason)
     values ($1,'CANCELLED','STANDARD','{}',1,'2026-11-30','2026-11-30 00:01','2026-11-30 00:01:15','PREPARATION_TIMEOUT')
@@ -74,7 +78,7 @@ before(async () => {
 
 after(async () => { await Promise.all([app.close(), oracle.end()]); });
 
-async function request(category: RankingCategory, period: RankingPeriod, viewer: Login | null, previous?: Rankings) {
+async function request(category: RankingCategory, period: RankingPeriod, viewer: Login | null, previous?: Rankings, at = now) {
   const params = new URLSearchParams({ category, period });
   if (previous) {
     params.set("page", "2");
@@ -82,7 +86,7 @@ async function request(category: RankingCategory, period: RankingPeriod, viewer:
     params.set("version", previous.version);
   }
   const response = await rankingsRequest(new Request(origin + "/api/rankings?" + params), {
-    session: async () => viewer, database: () => app.db, now: () => now,
+    session: async () => viewer, database: () => app.db, now: () => at,
   });
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   return response;
@@ -227,12 +231,13 @@ test("20위 동점과 지연 송출 반영 전후 페이지 합집합·화면 �
   assert.deepEqual(updated.items.concat(next.items).map(r => r.nickname), [...names.slice(0, 19), "관중22", "관중20", "관중21"]);
 });
 
-async function profile(viewer: Login, change?: { scope: string; rankingsPublic: boolean }) {
+async function profile(viewer: Login, change?: { scope: string } & Partial<RankingVisibility>) {
   const headers = new Headers({ "content-type": "application/json", origin });
-  if (change) headers.set("x-wallet-scope", change.scope);
+  const { scope, ...body } = change ?? {};
+  if (scope) headers.set("x-wallet-scope", scope);
   const response = await profileRequest(new Request(origin + "/api/profile", {
     method: change ? "POST" : "GET", headers,
-    body: change && JSON.stringify({ rankingsPublic: change.rankingsPublic }),
+    body: change && JSON.stringify(body),
   }), { session: async () => viewer, database: () => app.db });
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   return response;
@@ -349,7 +354,7 @@ test("해제한 누적 업적은 다음 관련 활동에만 최초 기간으로 
   await restored();
 });
 
-test("네 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 원래 시각·자격을 구분한다", async () => {
+test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 원래 시각·자격을 구분한다", async () => {
   // A cutoff before the other fixtures keeps this oracle independent of their scores.
   const m = Date.parse("2026-09-30T15:00:00Z");
   const w = Date.parse("2026-10-04T15:00:00Z");
@@ -380,10 +385,35 @@ test("네 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 �
     (select array_agg(settled_at order by settled_at) from bets where user_id='rk51') as bets,
     (select array_agg(completed_at order by completed_at) from achievement_completion where user_id='rk51') as goals,
     (select array_agg(accepted_at order by accepted_at) from achievement_reaction where user_id='rk51') as cheers`)).rows[0];
+  // Even an inconsistent stored choice cannot expose held or expired guests.
+  await oracle.query("update player_profile set betting_profit_public=true,holdings_public=true where user_id in ('rk52','rk53')");
   const dates = leaders.map(n => new Date(n));
+  const points = async (viewer: number, period: RankingPeriod): Promise<Rankings> => {
+    const response = await rankingsRequest(new Request(origin + "/api/rankings?category=points&period=" + period), {
+      session: async () => login(viewer), database: () => app.db, now: () => cutoff,
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
   for (const promoted of [false, true]) {
     if (promoted) await oracle.query(`update "user" set guest_state='member',guest_last_active_at=null where id='rk51'`);
     assert.deepEqual(await original(), { bets: dates, goals: dates, cheers: dates });
+    const initial = await points(51, "month");
+    assert.equal(initial.total, 0);
+    if (!promoted) assert.equal(initial.me, null);
+    else {
+      assert.equal(initial.me?.status, "private");
+      const { scope, bettingProfitPublic, holdingsPublic } = await (await profile(login(51))).json();
+      assert.deepEqual([bettingProfitPublic, holdingsPublic], [false, false]);
+      assert.equal((await profile(login(51), { scope, bettingProfitPublic: true })).status, 200);
+      const weekly = await points(51, "week"), monthly = await points(51, "month");
+      assert.deepEqual([weekly.total, weekly.me?.score, weekly.me?.remaining], [0, 18, 1]);
+      assert.deepEqual([monthly.total, monthly.me?.rank, monthly.me?.score], [1, 1, 22]);
+      assert.equal((await points(51, "all")).me?.status, "private");
+      assert.equal((await points(50, "month")).me?.score, -7);
+      assert.equal((await profile(login(51), { scope, bettingProfitPublic: false })).status, 200);
+      assert.equal((await points(51, "month")).total, 0);
+    }
     for (const category of ["hitRate", "streak", "achievements", "cheers"] as const) {
       for (const [period, count] of [["week", 9], ["month", 11], ["all", 12]] as const) {
         async function read(viewer: number, first?: Rankings): Promise<Rankings> {
@@ -423,4 +453,183 @@ test("네 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 �
       }
     }
   }
+});
+
+test("기간 수익은 접수·영수증 개수와 관계없이 유효 정산만 합산하며 미달·손실은 본인만 본다", async () => {
+  const owner = accounts[7];
+  // 10→30, 5→0, four offsetting pairs (+1, -1), draw 3→3. The
+  // first win was accepted before this month, the last loss settles at asOf.
+  await bets(7, ["WON", "LOST", "WON", "LOST", "WON", "LOST", "WON", "LOST", "WON", "LOST",
+    "DRAW", "REFUNDED", "PENDING", "WON", "WON", "WON", "WON"],
+    [week, week, week, week, week, week, week, week, week, now, week, week, week, week - 1, month, month - 1, now + 1]);
+  await oracle.query(`update bets set amount=10,payout=30 where user_id='rk07' and race_id=$1`, [races[0]]);
+  await oracle.query(`update bets set amount=5 where user_id='rk07' and race_id=$1`, [races[1]]);
+  await oracle.query(`update bets set payout=2 where user_id='rk07' and race_id=any($1::uuid[])`,
+    [[2, 4, 6, 8].map(i => races[i])]);
+  await oracle.query("update bets set payout=3,amount=3 where user_id='rk07' and status='DRAW'");
+  await oracle.query(`insert into bet_receipts(user_id,request_id,race_id,racer_id,all_in,amount,accepted_at)
+    select 'rk07',gen_random_uuid(),$1,'fixture',false,5,$2 from generate_series(1,2)`, [races[0], new Date(month - 1)]);
+  await bets(8, [...Array(5).fill("WON"), ...Array(5).fill("LOST")]);
+  await oracle.query("update bets set payout=2 where user_id='rk08' and status='WON'");
+  // Corrupt outcome fixtures on a cancelled and an all-out race must not
+  // promote a nine-decision player, even if their bets say WON.
+  await oracle.query(`insert into bets(user_id,race_id,entry_id,amount,status,payout,settled_at)
+    select 'rk04',race_id,id,10,'WON',30,$1 from race_entries where race_id=$2`, [new Date(week), races[1011]]);
+  await oracle.query("update bets set payout=3,status='WON' where user_id='rk04' and race_id=$1", [cancelled]);
+
+  const oldBoards = await Promise.all((["hitRate", "streak", "achievements", "cheers"] as const)
+    .map(category => board(category, "week", owner)));
+  const hidden = await board("points", "week", owner);
+  assert.deepEqual([hidden.total, hidden.items, hidden.me?.status, hidden.me?.score], [0, [], "private", 15]);
+  const { scope } = await (await profile(owner)).json();
+  await oracle.query("update player_profile set betting_profit_public=true where user_id in ('rk00','rk03','rk04','rk08')");
+  assert.equal((await profile(owner, { scope, bettingProfitPublic: true })).status, 200);
+  const first = await board("points", "week", owner);
+  assert.equal(first.startsAt, new Date(week).toISOString());
+  assert.deepEqual(first.items, [{ nickname: "관중07", avatar: "default", score: 15, rank: 1 }]);
+  assert.deepEqual(first.me, { ...first.items[0], status: "ranked", position: 1, remaining: 0 });
+  const monthly = await board("points", "month", owner);
+  assert.equal(monthly.startsAt, new Date(month).toISOString());
+  assert.equal(monthly.me?.score, 19);
+  assert.equal((await board("points", "all", owner)).me?.status, "private");
+  assert.equal((await board("points", "all")).total, 0);
+  for (const [n, score, remaining, status] of [[0, null, 10, "empty"], [3, -10, 0, "unranked"],
+    [4, 18, 1, "unranked"], [8, 0, 0, "unranked"]] as const) {
+    const { me, ...visible } = await board("points", "week", accounts[n]);
+    assert.deepEqual({ ...visible, me: null }, { ...first, me: null });
+    assert.deepEqual(me, { nickname: "관중0" + n, avatar: "default", status, score, remaining, rank: null, position: null });
+  }
+  assert.equal((await board("points", "week", { ...owner, session: accounts[6].session })).me, null);
+  assert.equal((await board("points", "week", { ...owner, guest: true })).me, null);
+  assert.equal((await profile(owner, { scope, rankingsPublic: false })).status, 200);
+  await changed(first);
+  assert.equal((await board("points", "week")).total, 0);
+  await profile(owner, { scope, rankingsPublic: true });
+  assert.deepEqual(await board("points", "week", owner), first);
+  await profile(owner, { scope, bettingProfitPublic: false });
+  assert.deepEqual(await board("points", "week", owner), hidden);
+  for (const old of oldBoards) assert.deepEqual(await board(old.category, "week", owner), old);
+});
+
+test("로컬 합성 승패를 적중률에 반영해도 포인트 수익과 참여 횟수에서 제외한다", async () => {
+  await oracle.query(`create schema devtools;
+    create view devtools.decisions as
+    select 'rk04'::text as user_id,'WON'::text as status,'2026-12-07 00:00+09'::timestamptz as settled_at
+    from generate_series(1,12)`);
+  const env = process.env;
+  assert.ok(url);
+  try {
+    process.env = {
+      ...env, NODE_ENV: "development", DATABASE_URL: url.href, POSTGRES_DB: url.pathname.slice(1),
+      POSTGRES_USER: url.username, POSTGRES_PORT: url.port, PORT: "3000", ARENA_LOCAL_TOOLS: "1",
+      ARENA_LOCAL_TOOLS_KEY: "a".repeat(64), ARENA_LOCAL_DB_ID: "1:2:3", BETTER_AUTH_URL: "http://127.0.0.1:3000",
+      RACE_INTERNAL_ORIGIN: "http://127.0.0.1:3000", RACE_STORAGE_MODE: "volume",
+    };
+    assert.ok(!!toolsConfig());
+    assert.equal((await board("hitRate", "week", accounts[4])).me?.wins, 12);
+    const { me } = await board("points", "week", accounts[4]);
+    assert.deepEqual([me?.score, me?.remaining, me?.rank], [18, 1, null]);
+  } finally {
+    process.env = env;
+    await oracle.query("drop view devtools.decisions; drop schema devtools");
+  }
+});
+
+test("보유액은 미정산 원금만 더하고 환불과 지급이 커밋된 시점에 맞춰 읽는다", async () => {
+  const owner = accounts[9];
+  await bets(9, Array(10).fill("LOST"));
+  await oracle.query(`update "user" set points=100 where id='rk09'`);
+  const { scope } = await (await profile(owner)).json();
+  assert.equal((await profile(owner, { scope, holdingsPublic: true })).status, 200);
+  const holdings = async (score: number) => {
+    const data = await board("points", "all", owner);
+    assert.deepEqual(data.items, [{ nickname: "관중09", avatar: "default", score, rank: 1 }]);
+    assert.deepEqual(data.me, { ...data.items[0], position: 1, status: "ranked", remaining: 0 });
+    assert.equal(data.total, 1);
+    return data;
+  };
+  const initial = await holdings(100);
+  for (const [race, status, payout] of [[cancelled, "REFUNDED", 30], [races[10], "WON", 90]] as const) {
+    await oracle.query(`update "user" set points=70,reserved_payout=90 where id='rk09'`);
+    await oracle.query(`insert into bets(user_id,race_id,entry_id,amount)
+      select 'rk09',race_id,id,30 from race_entries where race_id=$1`, [race]);
+    await oracle.query(`insert into bet_receipts(user_id,request_id,race_id,racer_id,all_in,amount,accepted_at)
+      select 'rk09',gen_random_uuid(),$1,'fixture',false,10,$2 from generate_series(1,3)`, [race, new Date(week)]);
+    assert.deepEqual(await holdings(100), initial);
+    const writer = await oracle.connect();
+    try {
+      await writer.query("begin");
+      await writer.query(`update "user" set points=points+$1,reserved_payout=0 where id='rk09'`, [payout]);
+      await writer.query(`update bets set status=$1,payout=$2,settled_at=$3 where user_id='rk09' and race_id=$4`,
+        [status, payout, new Date(now), race]);
+      assert.deepEqual(await holdings(100), initial);
+      await writer.query("commit");
+    } finally {
+      writer.release(true);
+    }
+    await holdings(status === "REFUNDED" ? 100 : 160);
+  }
+  const profit = await board("points", "week", owner);
+  assert.deepEqual([profit.me?.status, profit.me?.score, profit.me?.rank], ["private", 50, null]);
+  await oracle.query(`update "user" set points=170 where id='rk09'`);
+  await holdings(170);
+  assert.deepEqual(await board("points", "week", owner), profit);
+  await profile(owner, { scope, holdingsPublic: false });
+});
+
+test("최고액 비공개·프로필 누락·9경기를 먼저 제외하고 동점과 21번째 회원을 같은 스냅샷으로 조회한다", async () => {
+  const viewer = (n: number) => ({ user: { id: id(n) }, session: { token: id(n), expiresAt: new Date(Date.now() + 60000) } });
+  await oracle.query(`
+    insert into "user"(id,name,email,points)
+      select 'rk'||n,'private','rk'||n||'@example.invalid',
+        case when n>80 then 2147483647 when n=80 then 0 when n<=61 then 200 else 100 end
+      from generate_series(60,83) n;
+    insert into player_profile(user_id,nickname,changed_at,holdings_public)
+      select 'rk'||n,'관중'||n,now(),n<>81 from generate_series(60,82) n;
+    insert into session(id,user_id,token,updated_at,expires_at)
+      select id,id,id,now(),now()+interval '1 day' from "user" where id between 'rk60' and 'rk83'`);
+  for (let n = 60; n <= 83; n++) await bets(n, Array(n === 82 ? 9 : 10).fill("WON"));
+  const read = (n: number, first?: Rankings) => board("points", "all", viewer(n), first);
+  const first = await read(80);
+  const next = await read(80, first);
+  assert.deepEqual([first.total, first.items.length, next.total, next.items.length], [21, 20, 21, 1]);
+  const names = Array.from({ length: 21 }, (_, i) => "관중" + (60 + i));
+  assert.deepEqual([...first.items, ...next.items].map(r => r.nickname), names);
+  assert.deepEqual(first.items.slice(0, 3).map(r => [r.rank, r.score]), [[1, 200], [1, 200], [3, 100]]);
+  assert.deepEqual(first.me, { nickname: "관중80", avatar: "default", score: 0,
+    status: "ranked", rank: 21, position: 21, remaining: 0 });
+  assert.deepEqual(next.me, first.me);
+  assert.equal((await read(81)).me?.status, "private");
+  assert.equal((await read(83)).me?.status, "private");
+  assert.equal((await read(82)).me?.remaining, 1);
+  assert.equal((await board("points", "week", viewer(60))).me?.status, "private");
+  await oracle.query(`update "user" set points=999999 where id='rk81'`);
+  assert.deepEqual(await read(80), first);
+  const writer = await oracle.connect();
+  try {
+    await writer.query("begin");
+    await writer.query("update player_profile set holdings_public=false where user_id='rk60'");
+    assert.deepEqual(await read(80), first);
+    assert.deepEqual(await read(80, first), next);
+    await writer.query("commit");
+  } finally {
+    writer.release(true);
+  }
+  await changed(first);
+  const updated = await read(80);
+  assert.deepEqual([updated.total, updated.items.length, updated.me?.score, updated.me?.rank, updated.me?.position],
+    [20, 20, 0, 20, 20]);
+  assert.deepEqual(updated.items.map(r => r.nickname), names.slice(1));
+  assert.equal((await read(60)).me?.status, "private");
+
+  // The tenth settlement changes eligibility after the first-page cutoff.
+  const nine = await read(82);
+  assert.equal(nine.me?.remaining, 1);
+  assert.equal((await request("points", "all", viewer(82), nine, now + 1)).status, 200);
+  await oracle.query(`insert into bets(user_id,race_id,entry_id,amount,status,payout,settled_at)
+    select 'rk82',race_id,id,1,'LOST',0,$2 from race_entries where race_id=$1`, [races[9], new Date(now + 2)]);
+  await oracle.query(`update "user" set points=points-1 where id='rk82'`);
+  assert.equal((await request("points", "all", viewer(82), nine, now + 3)).status, 409);
+  const fresh = await (await request("points", "all", viewer(82), undefined, now + 3)).json();
+  assert.deepEqual([fresh.total, fresh.me.score, fresh.me.rank, fresh.me.remaining], [21, 2147483646, 1, 0]);
 });

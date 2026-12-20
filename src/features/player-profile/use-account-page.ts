@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { RankingVisibility } from "@/shared/rankings";
 import type { publicProfile } from "@/entities/player-profile/policy";
 import { useAccountLogout } from "../sign-in/auth-client";
 import { checkSession, sessionBlocked, watchSession } from "../sign-in/session-events";
@@ -7,10 +8,9 @@ import { retainAccountPages } from "./account-cache";
 import { accountQuery, SessionChanged } from "./account-request";
 
 type Session = { scope: string; expiresAt: string };
-export type Profile = Session & {
+export type Profile = Session & RankingVisibility & {
   guest?: boolean;
   publicProfile: ReturnType<typeof publicProfile>;
-  rankingsPublic: boolean;
   isDefault: boolean;
   nextChangeAt: string | null;
 };

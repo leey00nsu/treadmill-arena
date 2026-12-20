@@ -28,5 +28,7 @@ export function rankingQuery(params: URLSearchParams, now: number): RankingQuery
     if (!Number.isFinite(ms) || ms < 0 || ms > now || new Date(ms).toISOString() !== asOf) return;
     if (start(period, ms) !== start(period, now)) return "changed";
   }
-  return { category, period, page, asOf, startsAt: start(period, now), version };
+  // Holdings have no historical wallet. Compare the live public rows on every page.
+  const live = category === "points" && period === "all";
+  return { category, period, page, asOf: live ? new Date(now).toISOString() : asOf, startsAt: start(period, now), version };
 }

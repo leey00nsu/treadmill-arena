@@ -1,0 +1,40 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>포인트 랭킹 · 변경 시안</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11.woff2)}*{box-sizing:border-box}body{background:#080808;color:#fff5dd;font:16px/1.6 G,monospace;margin:0;word-break:keep-all}main{max-width:980px;margin:auto;padding:24px 15px}header,nav,.row,label{display:flex;align-items:center;justify-content:space-between;gap:6px}header{border-bottom:4px solid #49453e;padding-bottom:14px}h1,h2,p{margin:8px 0}h1{font-size:28px}h2{font-size:18px}b,h1,small{color:#ffd859}small{font-size:13px}nav{margin:14px 0;flex-wrap:wrap}button,article,.board{font:inherit;color:inherit;background:#1c1c1c;border:2px solid #635f56;box-shadow:inset 0 3px #ffffff16,0 4px #000}button{cursor:pointer;padding:7px 10px;flex:1;white-space:nowrap}button[aria-pressed=true]{background:#ffd859;border-color:#fff0a1;color:#100e08;box-shadow:inset 0 -4px #d68618}button:hover,button:focus-visible{outline:2px solid #70e1f5}article,.board{padding:16px}section{display:grid;grid-template-columns:1fr 2fr;gap:14px}article{align-self:start}p,.muted{color:#cbc6b9;font-size:14px}hr{border:1px solid #433f39;margin:16px 0}label{padding:7px 0}input{width:20px;height:20px;accent-color:#ffd859}.row{padding:12px 7px;border-bottom:2px solid #383632}.row span{flex:1}.row i{width:35px;text-align:center;font-style:normal}.row strong,#score{color:#65edb3}#score{font-size:24px}.mine{background:#38311b;outline:2px solid #ffd859}.coin{display:inline-block;width:21px;height:21px;background:#ffbd2f;box-shadow:inset 4px 3px #fff287,inset -4px -3px #bc630a;clip-path:polygon(25% 0,75% 0,75% 10%,90% 10%,90% 25%,100% 25%,100% 75%,90% 75%,90% 90%,75% 90%,75% 100%,25% 100%,25% 90%,10% 90%,10% 75%,0 75%,0 25%,10% 25%,10% 10%,25% 10%)}.medal{width:18px;height:18px;vertical-align:middle;margin-right:6px}#old{display:none}details{padding:14px 0;color:#c5bdae}summary{cursor:pointer} @media(max-width:700px){section{grid-template-columns:1fr}main{padding:12px}body{font-size:14px}button{padding:8px 5px}article,.board{padding:12px}.row{padding:11px 3px}.row i{width:23px}.medal{margin-right:2px;width:13px;height:13px}header small{max-width:120px}h1{font-size:23px}}
+</style>
+<main><a style="color:#ffdb55" href="#verified">구현 화면 6장 보기 ↓</a><header><h1><i class="coin"></i> 유저 랭킹</h1><small>스펙 검토용 · 예시 데이터</small></header>
+<nav><button id="before" aria-pressed="false">변경 전</button><button id="after" aria-pressed="true">포인트 추가 시안</button></nav>
+<div id="old"><article><h2>적중률　최다 연승　업적　응원</h2><p>현재 네 부문만 제공하며 포인트는 공개하지 않습니다. 내 프로필에서 랭킹 공개를 한 번에 설정합니다.</p></article></div>
+<div id="proposal"><p>적중률　 최다 연승　 업적　 응원　 <b>포인트</b></p>
+<nav id="periods"><button>이번 주</button><button>이번 달</button><button>전체</button></nav>
+<section><article><small>내 기록</small><h2>용감한장미#001</h2><div id="score"></div><div id="place"></div><p id="detail"></p><hr><small>체험용 기록 선택</small><select id="scenario" aria-label="내 기록 예시" style="width:100%;padding:9px;background:#101010;border:2px solid #686257;color:#fff5dd;font:inherit"></select><hr><h2>내 프로필 · 공개 설정</h2>
+<label>베팅 수익 <input type="checkbox" id="profit"></label><label>보유 포인트 <input type="checkbox" id="wallet"></label><p>공개를 켜면 해당 금액이 순위표에 표시돼요. 두 설정은 처음에는 꺼져 있어요.</p></article>
+<div class="board"><small id="stamp"></small><div id="rows" aria-live="polite"></div></div></section>
+<details open><summary>집계 방식과 체험 방법</summary><p>기간을 바꾸고 공개를 켜 보세요. 내 프로필에만 보이던 금액이 순위에 반영됩니다. 전체 랭킹 공개가 켜진 예시입니다. 주간·월간은 해당 기간, 전체는 통산 승패 10경기부터 참여합니다. 무승부와 환불은 세지 않습니다.</p><p>이번 주·이번 달은 정산 지급액에서 베팅 원금을 뺀 수익입니다. 출석·구제·쇼핑·환불은 제외합니다. 수익이 0P 이하라면 본인에게만 표시됩니다. 전체 보유 포인트는 0P도 순위에 포함됩니다.</p><p>전체는 현재 지갑과 정산 대기 중인 베팅 원금을 더합니다. 개별 베팅과 지갑 내역은 다른 사람에게 보이지 않습니다.</p></details></div>
+<small>AC-1~7 · 구현 전 비교용입니다. 실제 계정과 공개 설정에는 영향이 없습니다.</small><section id="verified"><h2>포인트 랭킹 · 구현 결과</h2><p>격리한 PostgreSQL과 Chrome에서 가상 회원 25명으로 확인했습니다. 아래 이미지를 누르면 원본이 열립니다.</p><p>실제 계정과 무관한 테스트입니다. 프로필의 전적 카운터는 별도로 채우지 않았습니다.</p><h3>이번 주 · 공동 1위와 22위 내 기록</h3><a href="week.png"><img style="max-width:100%;height:auto" alt="이번 주 · 공동 1위와 22위 내 기록" src="week.png"></a><h3>내 순위로 이동 · 2페이지 강조</h3><a href="jump.png"><img style="max-width:100%;height:auto" alt="내 순위로 이동 · 2페이지 강조" src="jump.png"></a><h3>전체 · 모바일 390px</h3><a href="all.png"><img style="max-width:100%;height:auto" alt="전체 · 모바일 390px" src="all.png"></a><h3>내 프로필 · 두 공개 항목을 모두 켠 예시</h3><a href="settings.png"><img style="max-width:100%;height:auto" alt="내 프로필 · 두 공개 항목을 모두 켠 예시" src="settings.png"></a><h3>손실 −20P · 본인만 확인</h3><a href="loss.png"><img style="max-width:100%;height:auto" alt="손실 −20P · 본인만 확인" src="loss.png"></a><h3>참여자가 없는 경우</h3><a href="empty.png"><img style="max-width:100%;height:auto" alt="참여자가 없는 경우" src="empty.png"></a><p>수익 공개를 끄자 참여자가 24명에서 23명으로 줄었습니다. 거절된 변경은 저장되지 않았고, 응답 도착 전에 계정을 바꾸자 새 계정의 −20P만 내 기록에 표시됐습니다.</p></section></main>
+<script>
+const el=id=>document.getElementById(id), tabs=[...el('periods').children];let k=0;
+const players=[['번개수달#003',156,412,1020],['수박협회장',89,210,1340],['달리는감자',89,316,756],['오후의오리',56,142,952],['민트초코',18,87,433],['토끼대장',12,98,230],['용감한장미#001',72,275,895]];
+function draw(){
+tabs.forEach((b,i)=>b.setAttribute('aria-pressed',k===i))
+const all=k===2,key=k+1,scenario=el('scenario')
+if(scenario.dataset.mode!==String(all)){
+scenario.dataset.mode=String(all)
+scenario.innerHTML=(all?['보유 · 10경기','0P · 10경기','보유 · 9경기']:['수익 · 10경기','0P · 10경기','손실 · 10경기','수익 · 9경기']).map((label,i)=>'<option value="'+i+'">'+label+'</option>').join('')
+scenario.value='0'
+}
+const mode=Number(scenario.value),short=mode===(all?2:3),metric=all?'보유 포인트':'베팅 수익',fmt=n=>(all||n<=0?'':'+')+n.toLocaleString('ko-KR')+'P',show=el(all?'wallet':'profit').checked
+const amount=mode===1?0:!all&&mode===2?-15:[72,275,895][k]
+players[6][key]=amount
+const eligible=show&&!short&&(all||amount>0)
+const rows=players.filter((p,i)=>i!==6||eligible).sort((a,b)=>b[key]-a[key])
+el('stamp').textContent=['12.14 ~ 12.20','12.01 ~ 12.20','전체'][k]+' · 2026.12.20 13:30 (KST)'
+el('score').textContent=fmt(players[6][key]);el('score').style.color=amount<0?'#ff827b':amount===0?'#fff5dd':'#65edb3'
+el('detail').textContent=mode===1?(all?'지갑 0P + 정산 대기 0P':'지급 100P − 베팅 100P'):amount<0?'지급 85P − 베팅 100P':['지급 192P − 베팅 120P','지급 675P − 베팅 400P','지갑 865P + 정산 대기 30P'][k]
+el('place').textContent=eligible?'내 순위 '+(1+rows.indexOf(players[6]))+'위':[!show?metric+' 비공개':'',short?'승패 1경기 더 필요':!all&&amount<=0?'수익이 0P 이하면 나만 볼 수 있어요.':''].filter(Boolean).join(' · ')
+el('rows').innerHTML='<div class="row muted">순위 <span>플레이어</span>'+metric+'</div>'+rows.map(p=>{let r=1+rows.findIndex(x=>x[key]===p[key]);return '<div class="row '+(p===players[6]?'mine':'')+'"><i>'+r+'</i><span>'+(r<=3?'<i class="coin medal" style="filter:'+['','none','grayscale(1)','hue-rotate(-20deg) brightness(.8)'][r]+'"></i>':'')+p[0]+(p===players[6]?' · 나':'')+'</span><strong>'+fmt(p[key])+'</strong></div>'}).join('')}
+tabs.forEach((b,i)=>b.onclick=()=>{k=i;draw()});el('scenario').onchange=el('profit').onchange=el('wallet').onchange=draw;
+for(const name of ['before','after'])el(name).onclick=()=>{el('old').style.display=name==='before'?'block':'none';el('proposal').hidden=name==='before';for(const v of ['before','after'])el(v).setAttribute('aria-pressed',v===name)}
+draw()
+</script></html>

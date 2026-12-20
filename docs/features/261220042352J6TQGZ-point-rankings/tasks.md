@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261220042352J6TQGZ-point-rankings`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261220042352J6TQGZ-point-rankings/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 전체 집계 시점, 재선택, 문서 동기화
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: f0f25064078a03c2e31ea7805c474c2c50792477
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 984a3871362a09f1ddda85f8efc9755b394ab2ba
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,40 @@
 
 ---
 
+- [DONE][PRD-UI-RANKINGS] T-261220042352J6TQGZ-point-rankings-01 포인트 랭킹 집계와 공개 설정 및 내 순위
+  - Date: 2026-12-20
+  - Acceptance:
+    - AC-1~7 기간별 집계·별도 동의·본인 조회·공개 페이지와 기존 부문 검증
+  - Checklist:
+    - [x] 공개 설정과 마이그레이션, 개인정보 안내
+    - [x] 기간별 집계 및 공개·개인 조회 경계
+    - [x] 랭킹과 프로필 화면 및 회귀 검증, 디자인 문서의 탭과 공개 제어 규칙 갱신
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+    - docs:prd/local-dev-tools.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261220042352J6TQGZ-point-rankings-02 적중률과 포인트 랭킹 참여 안내 간소화
+  - Date: 2026-12-20
+  - Acceptance:
+    - 적중률과 포인트만 승패 10경기 안내를 공유하고 계산 설명 제거, 집계와 개인 사유 유지
+  - Checklist:
+    - [x] 다섯 부문과 기간별 조건 문구 확인
+    - [x] 디자인 문서 안내 규칙 동기화
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +123,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +134,24 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| pnpm lint | 2026-12-20 | PASS 기존 경고 1 |
+| pnpm typecheck | 2026-12-20 | PASS 타입 검사 |
+| pnpm build | 2026-12-20 | PASS 기존 Edge 경고 8 |
+| pnpm db:generate 및 pnpm db:migrate | 2026-12-20 | PASS 기존 회원 25명 기본 off, 충돌 시 이력 30, 복구·재시도 각 31 |
+| pnpm exec tsx --conditions=react-server --test tests/rankings-api.test.ts tests/rankings-db.test.ts | 2026-12-20 | PASS 14 |
+| pnpm test:profile:db | 2026-12-20 | PASS 10 |
+| pnpm test:auth | 2026-12-20 | PASS 8 |
+| pnpm test:props | 2026-12-20 | PASS 33 |
+| pnpm test:race | 2026-12-20 | PASS 473 |
+| pnpm test:wallet | 2026-12-20 | PASS 41 |
+| pnpm test:betting | 2026-12-20 | PASS 6 |
+| Chrome 1360px, 390px | 2026-12-20 | PASS [화면 증거](artifacts/change-report.html#verified) · 내 순위, 기간, 계정 전환 및 오류 |
+| git diff --check | 2026-12-20 | PASS 공백 검사 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+
+추가 검증 2026-12-20 · pnpm lint, pnpm typecheck, pnpm build, git diff --check PASS. Chromium 5부문×3기간에서 계산식 미노출 및 적중률·포인트에만 안내 표시, 390px 및 1360px, 손실 사유·내 순위 이동·재선택 통과. [수정 화면](artifacts/change-report.html#verified)
+<!-- lee-spec-kit:workflow-sync sha256:4726bec96dc32c697252f962aed7acd7e90a722d6c78346a301dd1a81ca079c5 -->
+
+2026-12-20 사용자가 A로 포인트 랭킹과 안내 문구 수정 결과를 승인했다. 로컬 검증을 진행하고 병합은 별도 승인을 받는다.

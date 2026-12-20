@@ -79,6 +79,8 @@ export const playerProfile = pgTable(
     userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
     nickname: text("nickname").notNull(),
     rankingsPublic: boolean("rankings_public").default(true).notNull(),
+    bettingProfitPublic: boolean("betting_profit_public").default(false).notNull(),
+    holdingsPublic: boolean("holdings_public").default(false).notNull(),
     changedAt: timestamp("changed_at", { withTimezone: true, precision: 3 }),
   },
   (table) => [

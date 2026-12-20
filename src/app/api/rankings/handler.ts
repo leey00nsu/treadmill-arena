@@ -18,7 +18,7 @@ export async function rankingsRequest(request: Request, api: RankingsApi = { ses
     if (!query) return invalid();
     if (query === "changed") return json(409, { code: "RANKINGS_CHANGED" });
     const session = await api.session(request.headers);
-    const viewer = session && session.session.expiresAt.getTime() > realMs ? session : null;
+    const viewer = session && !session.guest && session.session.expiresAt.getTime() > realMs ? session : null;
     const result = await readRankings(api.database(), query, viewer);
     if (result === "changed") return json(409, { code: "RANKINGS_CHANGED" });
     return json(200, result);
