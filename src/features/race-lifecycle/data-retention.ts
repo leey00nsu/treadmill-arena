@@ -186,11 +186,36 @@ export async function recordRetention(db: Database, owner: Runner, signal: Abort
   });
 }
 
+// Wall time only. Keep owners and every game/ledger FK intact for late
+// settlement, refunds and pending orders. SKIP LOCKED defers active writers.
+export async function expireGuests(tx: WalletTransaction) {
+  await tx.execute(sql`
+    with due as (
+      select id from "user" where guest_last_active_at <= statement_timestamp() - interval '2160 hours'
+      order by guest_last_active_at limit 100 for update skip locked
+    ), expired as (
+      update "user" u set guest_state='expired', guest_last_active_at=null,
+        guest_return_hash=null, guest_browser_hash=null from due where u.id=due.id returning u.id
+    ) delete from session s using expired where s.user_id=expired.id`);
+  await tx.execute(sql`delete from guest_flow where session_id in (
+    select session_id from guest_flow where expires_at <= statement_timestamp() limit 100 for update skip locked)`);
+  await tx.execute(sql`delete from guest_ip_issue where id in (
+    select id from guest_ip_issue where issued_at <= statement_timestamp() - interval '60 minutes'
+    order by issued_at limit 100 for update skip locked)`);
+  await tx.execute(sql`delete from guest_issue where browser_hash in (
+    select browser_hash from guest_issue where issued_at <= statement_timestamp() - interval '24 hours'
+    limit 100 for update skip locked)`);
+}
+
 export async function runRetentionCycle(db: Database, owner: Runner, signal: AbortSignal, cursor: number, measure: boolean) {
   let result = { cursor, processed: 0, failures: 0 };
   let metrics: RaceRetentionMetrics | undefined;
   try {
     if (!await db.transaction(tx => ownsRace(tx, owner))) return result;
+    if (measure) await db.transaction(async tx => {
+      await requireOwner(tx, owner, signal);
+      await expireGuests(tx);
+    }).catch(() => { result.failures++; });
     if (measure) metrics = await measureRaces(db).catch(() => { result.failures++; return undefined; });
     const batch = await compactBatch(db, owner, signal, cursor);
     result = { ...batch, failures: result.failures + batch.failures };

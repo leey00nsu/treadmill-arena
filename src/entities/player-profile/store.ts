@@ -4,7 +4,7 @@ import { ensureProfile, profileFields as fields } from "@/shared/nickname/profil
 import { readGameClock } from "@/shared/local-dev/clock-db";
 import { and, DrizzleQueryError, eq } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
-import { operationEvent, playerProfile, session } from "@/shared/db/schema";
+import { operationEvent, playerProfile, session, user } from "@/shared/db/schema";
 import { nicknameChange } from "./policy";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -22,7 +22,8 @@ class ExpiredSession extends Error {}
 // Check after any wait on a write and hold the session through commit.
 async function checkLogin(tx: Transaction, userId: string, { token, expiresAt }: Login) {
   const [current] = await tx.select({ expiresAt: session.expiresAt }).from(session)
-    .where(and(eq(session.userId, userId), eq(session.token, token))).for("share");
+    .innerJoin(user, eq(user.id, session.userId))
+    .where(and(eq(session.userId, userId), eq(session.token, token), eq(user.guestState, "member"))).for("share", { of: session });
   const now = Date.now();
   if (!current || now >= current.expiresAt.getTime() || now >= expiresAt.getTime()) throw new ExpiredSession();
 }

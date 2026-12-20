@@ -27,3 +27,8 @@ export function createDatabaseConnection(connectionString = process.env.DATABASE
     close: () => pool.end(),
   };
 }
+
+let connection: ReturnType<typeof createDatabaseConnection> | undefined;
+export function database() {
+  return (connection ??= createDatabaseConnection()).db;
+}

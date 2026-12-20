@@ -37,6 +37,11 @@ export const user = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
     role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
+    guestState: text("guest_state", { enum: ["member", "active", "held", "expired"] }).default("member").notNull(),
+    guestLastActiveAt: timestamp("guest_last_active_at", { withTimezone: true, precision: 3 }),
+    guestReturnHash: text("guest_return_hash"),
+    guestBrowserHash: text("guest_browser_hash"),
+    guestRequestHash: text("guest_request_hash"),
     points: integer("points").default(0).notNull(),
     reservedPayout: integer("reserved_payout").default(0).notNull(),
     betWins: integer("bet_wins").default(0).notNull(),
@@ -46,6 +51,16 @@ export const user = pgTable(
     lastDailyClaimAt: timestamp("last_daily_claim_at", { withTimezone: true }),
   },
   (table) => [
+    check("guest_state_check", sql`
+      ${table.guestState} in ('member', 'active', 'held', 'expired')
+      and (${table.guestState} = 'member' or (${table.role} = 'user' and not ${table.emailVerified}))
+      and (${table.guestState} = 'held') = (${table.guestReturnHash} is not null)
+      and (${table.guestState} in ('active','held')) = (${table.guestLastActiveAt} is not null)
+    `),
+    uniqueIndex("guest_return_unique").on(table.guestReturnHash),
+    uniqueIndex("guest_browser_unique").on(table.guestBrowserHash),
+    uniqueIndex("guest_request_unique").on(table.guestRequestHash),
+    index("guest_expiry_idx").on(table.guestLastActiveAt).where(sql`${table.guestLastActiveAt} is not null`),
     check("user_role_check", sql`${table.role} in ('user', 'admin')`),
     check("user_points_check", sql`${table.points} >= 0`),
     check("user_reserved_payout_check", sql`
@@ -141,6 +156,34 @@ export const session = pgTable(
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
+
+// At most one live authorization or confirmation per initiating session.
+export const guestFlow = pgTable("guest_flow", {
+  sessionId: text("session_id").primaryKey().references(() => session.id, { onDelete: "cascade" }),
+  stateHash: text("state_hash").notNull().unique(),
+  phase: text("phase", { enum: ["start", "exchange", "confirm", "held"] }).notNull(),
+  confirmationId: uuid("confirmation_id"),
+  memberId: text("member_id").references(() => user.id, { onDelete: "cascade" }),
+  subject: text("subject"),
+  email: text("email"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, t => [index("guest_flow_expiry_idx").on(t.expiresAt)]);
+
+export const guestIssue = pgTable("guest_issue", {
+  browserHash: text("browser_hash").primaryKey(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").notNull(),
+}, t => [index("guest_issue_time_idx").on(t.issuedAt)]);
+
+// Independent of account and browser identifiers. Only committed issues count.
+export const guestIpIssue = pgTable("guest_ip_issue", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ipHash: text("ip_hash").notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true, precision: 3 }).notNull(),
+}, t => [
+  index("guest_ip_issue_window_idx").on(t.ipHash, t.issuedAt),
+  index("guest_ip_issue_expiry_idx").on(t.issuedAt),
+]);
 
 export const account = pgTable(
   "account",
@@ -696,9 +739,12 @@ export const marqueeReviewCall = pgTable("marquee_review_call", {
   id: uuid("id").primaryKey().defaultRandom(),
   ...reviewKey(),
   requestId: uuid("request_id").notNull(),
+  browserHash: text("browser_hash"),
+  guest: boolean("guest").notNull().default(false),
   calledAt: raceTime("called_at").notNull().default(sql`clock_timestamp()`),
   outcome: text("outcome"),
 }, t => [
+  index("marquee_calls_by_browser").on(t.browserHash, t.calledAt),
   index("marquee_calls_by_account").on(t.userId, t.calledAt),
   uniqueIndex("marquee_call_request_unique").on(t.userId, t.requestId),
 ]);

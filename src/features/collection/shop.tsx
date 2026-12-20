@@ -31,7 +31,8 @@ export function Shop({ catalog }: { catalog: Catalog }) {
   return (
     <>
       <HeaderAccount>
-        {session ? <AccountMenu key={session.profile.scope} profile={session.account} onLogout={logout} logoutError={logoutError} />
+        {session ? <AccountMenu key={session.profile.scope} profile={session.account}
+            guestScope={session.profile.guest ? session.profile.scope : undefined} points={session.collection.points} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
             : <AccountButton busy={view.phase === "loading"} onClick={refresh}
               aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}
@@ -156,7 +157,7 @@ function Storefront({ catalog: baseCatalog, session, phase, refresh }: {
           </div>}
           <p className={styles.note}>구매한 종류만 자동 장착됩니다. 다른 종류는 현재 착용한 상태를 유지합니다.</p>
           {phase === "error" && <p role="alert">보관함을 불러오지 못했습니다. 다시 조회해 주세요.</p>}
-          {phase === "guest" && <small>구매·장착과 내 보관함은 로그인 후 이용할 수 있어요.</small>}
+          {phase === "guest" && <small>경기장에서 게스트로 시작하거나 Google로 로그인하면 구매하고 장착할 수 있어요.</small>}
           <p role="status">{notice}</p>
         </PixelPanel>
       </aside>

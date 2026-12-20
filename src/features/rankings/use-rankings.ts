@@ -22,7 +22,7 @@ function periodExpired(data: Rankings, updatedAt: number) {
   return end !== null && gameTime(Date.parse(data.asOf) + Date.now() - updatedAt) >= end;
 }
 
-export function rankingQuery(client: QueryClient, scope: string | null | undefined, query: Query, snapshotAt?: number) {
+export function rankingQuery(client: QueryClient, scope: string | null | undefined, query: Query, snapshotAt?: number, guest = false) {
   const { category, period, page, snapshot } = query;
   const params = selectors(query);
   return queryOptions<Rankings | "changed">({
@@ -56,7 +56,7 @@ export function rankingQuery(client: QueryClient, scope: string | null | undefin
         throw new Error("Unexpected rankings page");
       }
       if (scope === undefined) return { ...data, me: null };
-      if (!!scope !== !!data.me) throw new SessionChanged();
+      if ((!!scope && !guest) !== !!data.me) throw new SessionChanged();
       return data;
     },
   });
@@ -72,7 +72,7 @@ export function useRankings() {
   });
   const access = view.phase === "ready" ? scope : view.phase === "guest" ? null : undefined;
   const enabled = view.phase !== "loading" && !(view.phase === "guest" && view.checking);
-  const options = rankingQuery(client, access, query, snapshotAt);
+  const options = rankingQuery(client, access, query, snapshotAt, view.phase === "ready" && view.profile.guest);
   const ranking = useQuery({ ...options, enabled });
   const result = enabled && !ranking.isFetching && !ranking.error ? ranking.data : undefined;
 

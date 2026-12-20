@@ -148,8 +148,8 @@ function Editor(access: ShopAccess) {
           조회에 실패했습니다.<PixelButton size="sm" onClick={shop.reload}>다시 조회</PixelButton>
         </div>}
         {!access.scope ? <>
-          <LoginDialog trigger={<PixelButton variant="default">로그인 후 신청</PixelButton>} />
-          <p className={styles.hint}>로그인한 뒤 문구를 확인하고 직접 신청해 주세요.</p>
+          <LoginDialog trigger={<PixelButton variant="default">계정 확인 후 신청</PixelButton>} />
+          <p className={styles.hint}>계정을 선택한 뒤 문구를 확인하고 직접 신청해 주세요.</p>
         </> : uncertain ? <div className={styles.confirm}>
           <p role="status">아직 접수 여부를 확인하지 못했습니다. 같은 신청을 다시 보내도 한 번만 결제됩니다.</p>
           <div className={styles.line}>

@@ -13,6 +13,7 @@ import { Avatar, outfit, type Catalog } from "../collection/appearance";
 import appearance from "../collection/appearance.module.css";
 import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
+import { ConnectGuest } from "../sign-in/google-dialog";
 import { useRankings } from "./use-rankings";
 import styles from "./rankings.module.css";
 
@@ -127,7 +128,8 @@ function Standings({ data, catalog }: { data: Rankings; catalog: Catalog }) {
   );
 }
 
-function RankingCard({ data: { me, category }, catalog, accountError, refresh, onJump }: {
+function RankingCard({ data: { me, category }, catalog, accountError, guestScope, refresh, onJump }: {
+  guestScope?: string;
   data: Rankings;
   catalog: Catalog;
   accountError: boolean;
@@ -140,6 +142,10 @@ function RankingCard({ data: { me, category }, catalog, accountError, refresh, o
       {accountError ? <>
         <p role="alert">계정을 확인하지 못했습니다.</p>
         <PixelButton size="sm" onClick={refresh}>계정 다시 조회</PixelButton>
+      </> : guestScope ? <>
+        <h2>GUEST · 내 순위</h2>
+        <p>랭킹에는 공개 설정을 켠 Google 회원만 참여해요. 새 회원으로 연결하면 게스트 때의 기록도 활동한 날짜에 반영돼요.</p>
+        <ConnectGuest scope={guestScope} />
       </> : me ? <>
         <h2>{me.rank !== null ? "내 순위" : "내 기록"}</h2>
         <Player player={me} catalog={catalog} card />
@@ -147,7 +153,7 @@ function RankingCard({ data: { me, category }, catalog, accountError, refresh, o
         {onJump && <PixelButton size="sm" className={styles.jump} onClick={onJump}>내 순위로 이동</PixelButton>}
       </> : <>
         <h2>내 순위</h2>
-        <p>로그인하면 내 순위를 확인할 수 있어요.</p>
+        <p>Google 회원은 내 순위를 확인할 수 있어요.</p>
         <LoginDialog trigger={<PixelButton size="sm">로그인</PixelButton>} />
       </>}
     </PixelPanel>
@@ -247,7 +253,8 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
   return (
     <>
       <HeaderAccount>
-        {view.phase === "ready" && data ? <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} logoutError={logoutError} />
+        {view.phase === "ready" && data ? <AccountMenu key={view.profile.scope} profile={view.account}
+            guestScope={view.profile.guest ? view.profile.scope : undefined} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
             : <AccountButton busy={checkingAccount} onClick={refresh}
               aria-label={checkingAccount ? "계정 확인 중" : "계정 다시 조회"} />}
@@ -279,6 +286,7 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
               {data && (
                 <div className={styles.layout}>
                   <RankingCard data={data} catalog={catalog} accountError={view.phase === "error"} refresh={refresh}
+                    guestScope={view.phase === "ready" && view.profile.guest ? view.profile.scope : undefined}
                     onJump={myPage !== null ? jumpToMine : undefined} />
                   <RankingBoard data={data} catalog={catalog} move={move} />
                 </div>

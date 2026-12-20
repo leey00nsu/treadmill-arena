@@ -1,38 +1,24 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { useFirstVisit } from "@/shared/ui/pixel/first-visit";
 import { PixelArt } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelPanel } from "@/shared/ui/pixel/pixel-ui";
-import { PixelFeedbackTarget, type PixelFeedbackRef } from "@/shared/ui/pixel/use-pixel-effects";
+import { usePixelFeedback } from "@/shared/ui/pixel/use-pixel-effects";
 import { accountChanged } from "../player-profile/account-updates";
 import { checkSession, sessionBlocked, watchSession } from "../sign-in/session-events";
 import styles from "./achievement-notifications.module.css";
 import { pollNotifications, type NoticeGoal } from "./notifications";
 
-const pages = new Set(["/", "/arena", "/racers", "/shop", "/me", "/me/achievements"]);
-
-export function AchievementNotifications({ children }: { children: ReactNode }) {
-  const path = usePathname();
-  const firstVisit = useFirstVisit(path);
-  const feedback: PixelFeedbackRef = useRef(null);
-  return (
-    <PixelFeedbackTarget.Provider value={feedback}>
-      {children}
-      {pages.has(path) && firstVisit === false && <NoticeRegion key={path} feedback={feedback} />}
-    </PixelFeedbackTarget.Provider>
-  );
-}
-
-function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
+export function AchievementNotifications() {
+  const feedback = usePixelFeedback();
+  const readFeedback = useEffectEvent(() => feedback);
   const client = useQueryClient();
-  const [notice, setNotice] = useState<{ goal: NoticeGoal; reduced: boolean }>();
+  const [notice, setNotice] = useState<{ goal: NoticeGoal; guest: boolean; reduced: boolean }>();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let active: AbortController | undefined;
     let showing = false;
     let stopSound: (() => void) | undefined;
@@ -43,13 +29,13 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
       stopSound = undefined;
       flushSync(() => setNotice(undefined));
     }
-    function show(goal: NoticeGoal) {
+    function show(goal: NoticeGoal, guest: boolean) {
       showing = true;
-      const current = feedback.current;
+      const current = readFeedback();
       // Commit the live region before acknowledging this notification.
-      flushSync(() => setNotice({ goal, reduced: current?.reduced ?? true }));
+      flushSync(() => setNotice({ goal, guest, reduced: current.reduced }));
       accountChanged("reward");
-      stopSound = current?.audio.playNotice();
+      stopSound = current.playNotice();
     }
     function hide() {
       active?.abort();
@@ -72,7 +58,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
       window.removeEventListener("arena-session-changed", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [client, feedback]);
+  }, [client]);
 
   const reward = notice?.goal.rewards[0];
   return (
@@ -84,6 +70,7 @@ function NoticeRegion({ feedback }: { feedback: PixelFeedbackRef }) {
           <div role="group" aria-label="획득 보상" className={styles.reward}>
             {reward.kind === "avatar" ? "아바타" : "칭호"} · {reward.name}
           </div>
+          {notice.guest && <small>계정 메뉴에서 Google로 연결해 업적을 보관하세요.</small>}
         </div>
       </PixelPanel>}
     </div>

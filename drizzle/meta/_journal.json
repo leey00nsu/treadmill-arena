@@ -197,6 +197,20 @@
       "when": 1797572612517,
       "tag": "0027_nickname_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797585747701,
+      "tag": "0028_guest_play",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797650595202,
+      "tag": "0029_guest_limits",
+      "breakpoints": true
     }
   ]
 }

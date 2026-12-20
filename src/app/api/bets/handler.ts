@@ -1,3 +1,4 @@
+import { SessionChanged } from "@/shared/auth/guest";
 import { BetConflict, placeBet, readBets, readReceipt, type BetRequest } from "@/entities/betting/store";
 import { MAX_POINTS } from "@/entities/wallet/limits";
 import { WalletError } from "@/entities/wallet/store";
@@ -39,7 +40,13 @@ export async function betsRequest(request: Request, api = { session: pointSessio
     if (post) {
       const bet = parseBet(await jsonBody(request));
       if (!bet) return invalid();
-      const receipt = await api.database().transaction(tx => placeBet(tx, owner, bet));
+      if (!login) return json(401, { code: "LOGIN_REQUIRED" });
+      const receipt = await api.database().transaction(async tx => {
+        const result = await placeBet(tx, owner, bet);
+        const current = await api.session(request.headers, { tx, login });
+        if (current?.session.token !== login.session.token) throw new SessionChanged();
+        return result;
+      });
       // Suppress only the committed response. The original request ID and
       // receipt remain available to the normal recovery and retry paths.
       if (process.env.NODE_ENV === "development" && login) {
@@ -51,8 +58,11 @@ export async function betsRequest(request: Request, api = { session: pointSessio
       }
       return json(200, { ...context, receipt });
     }
-    return json(200, { ...context, ...await readBets(api.database(), owner, cursor) });
+    const bets = await readBets(api.database(), owner, cursor);
+    if (login?.guest && (await api.session(request.headers))?.session.token !== login.session.token) throw new SessionChanged();
+    return json(200, { ...context, ...bets });
   } catch (error) {
+    if (error instanceof SessionChanged) return json(401, { code: "LOGIN_REQUIRED" });
     if (error instanceof BetConflict) return json(409, { code: error.code });
     if (error instanceof WalletError && error.code === "INVALID_CURSOR") return invalid();
     return json(503, { code: "BETTING_UNAVAILABLE" });
@@ -61,14 +71,17 @@ export async function betsRequest(request: Request, api = { session: pointSessio
 
 export async function receiptRequest(request: Request, api = { session: pointSession, database }) {
   try {
-    const access = pointContext(request, await api.session(request.headers));
+    const login = await api.session(request.headers);
+    const access = pointContext(request, login);
     if (access instanceof Response) return access;
     const requestId = request.headers.get("x-bet-request-id");
     if (access.post || access.cursor !== undefined || !request.headers.has("x-wallet-scope") ||
         !requestId || !uuid.test(requestId)) return invalid();
     const result = await readReceipt(api.database(), access.owner, requestId.toLowerCase());
+    if (login?.guest && (await api.session(request.headers))?.session.token !== login.session.token) throw new SessionChanged();
     return json(200, { ...access.context, ...result });
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionChanged) return json(401, { code: "LOGIN_REQUIRED" });
     return json(503, { code: "BETTING_UNAVAILABLE" });
   }
 }

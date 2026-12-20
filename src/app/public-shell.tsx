@@ -2,8 +2,10 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useLayoutEffect, useState, type PointerEvent, type ReactNode } from "react";
+import { AchievementNotifications } from "@/features/achievements/achievement-notifications";
 import { ArenaHeader, HeaderSlot, publicPages } from "@/features/arena-playback/arena-header";
 import arena from "@/features/arena-playback/arena.module.css";
+import { GuestAccess } from "@/features/sign-in/guest-access";
 import { LoginFailurePending } from "@/features/sign-in/auth-entry";
 import { firstVisit, useFirstVisit } from "@/shared/ui/pixel/first-visit";
 import { FirstVisitDialog } from "@/shared/ui/pixel/first-visit-dialog";
@@ -62,9 +64,12 @@ function PublicLayout({ path, children }: { path: string; children: ReactNode })
         }}>
         <div inert={blocked} className={`${arena.board} ${path === "/" ? home.board : ""}`}>
           <ArenaHeader path={path} accountRef={setSlot} />
-          <LoginFailurePending.Provider value={setLoginPending}>
-            <HeaderSlot.Provider value={slot}>{children}</HeaderSlot.Provider>
-          </LoginFailurePending.Provider>
+          <GuestAccess arena={path === "/arena"} blocked={blocked}
+            notifications={path !== "/rankings" && <AchievementNotifications key={path} />}>
+            <LoginFailurePending.Provider value={setLoginPending}>
+              <HeaderSlot.Provider value={slot}>{children}</HeaderSlot.Provider>
+            </LoginFailurePending.Provider>
+          </GuestAccess>
         </div>
       </div>
       {required && !waitForLogin && <FirstVisitDialog onEnter={enter} />}

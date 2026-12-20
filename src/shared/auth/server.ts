@@ -4,7 +4,7 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { toolsConfig } from "@/shared/local-dev/database";
 import { guardLocalSession, validLocalSecret } from "@/shared/local-dev/session";
-import { createDatabaseConnection } from "@/shared/db/connection";
+import { database, type createDatabaseConnection } from "@/shared/db/connection";
 import { ensureProfile } from "@/shared/nickname/profile.server";
 import { googleRoleSync } from "./google-role-sync";
 import { AUTH_RETURN_PATH } from "./paths";
@@ -20,7 +20,7 @@ function createAuth() {
   } = process.env;
   const local = toolsConfig();
   if (!secret?.trim() || !baseURL || !databaseURL?.trim() ||
-      (local ? !validLocalSecret(secret) : !clientId?.trim() || !clientSecret?.trim())) {
+      (local && !validLocalSecret(secret))) {
     return null;
   }
 
@@ -33,9 +33,7 @@ function createAuth() {
     return null;
   }
 
-  const { db } = createDatabaseConnection(databaseURL);
-
-  return configureAuth(db, { baseURL: url.origin, secret, clientId: clientId ?? "", clientSecret: clientSecret ?? "" });
+  return configureAuth(database(), { baseURL: url.origin, secret, clientId: clientId ?? "", clientSecret: clientSecret ?? "" });
 }
 
 export function configureAuth(db: ReturnType<typeof createDatabaseConnection>["db"],

@@ -17,21 +17,21 @@ function scores({ category, startsAt, asOf }: RankingQuery) {
   if (category === "cheers") return sql`
     select user_id, count(*) as score, null::int as wins, null::int as losses
     from (
-      select user_id from achievement_reaction where not golden and ${during(sql`accepted_at`)}
+      select user_id from achievement_reaction join members using (user_id) where not golden and ${during(sql`accepted_at`)}
       union all
-      select user_id from achievement_reaction where golden and ${during(sql`broadcast_at`)}
+      select user_id from achievement_reaction join members using (user_id) where golden and ${during(sql`broadcast_at`)}
     ) reactions group by user_id`;
   // The completion primary key is (user_id, achievement_id), fixed on first completion.
   if (category === "achievements") return sql`
     select user_id, count(*) as score, null::int as wins, null::int as losses
-    from achievement_completion where ${during(sql`completed_at`)} group by user_id`;
+    from achievement_completion join members using (user_id) where ${during(sql`completed_at`)} group by user_id`;
 
   // The local view interleaves marked preparation rows after the last real
   // decision at edit time, including while the race clock is frozen.
   const local = toolsConfig();
   const order = local ? sql`b.round_number, b.ordinal` : sql`b.settled_at, r.round_number`;
-  const decisions = local ? sql`from devtools.decisions b where ${during(sql`b.settled_at`)}` : sql`
-    from bets b join races r on r.id = b.race_id
+  const decisions = local ? sql`from devtools.decisions b join members using (user_id) where ${during(sql`b.settled_at`)}` : sql`
+    from bets b join members using (user_id) join races r on r.id = b.race_id
     where b.status in ('WON','LOST') and r.status <> 'CANCELLED' and r.result_reason is null and ${during(sql`b.settled_at`)}`;
   // 30 decimal places separate distinct ratios even at the integer counter limit.
   if (category === "hitRate") return sql`
@@ -68,7 +68,8 @@ export async function readRankings(db: Database, query: RankingQuery, viewer: Vi
   // Keep the private row outside the window functions. The digest covers every
   // eligible row, including late commits whose event time precedes the cutoff.
   const { rows } = await db.execute<Row>(sql`
-    with scores as (${scores(query)}),
+    with members as not materialized (select id as user_id from "user" where guest_state = 'member'),
+    scores as (${scores(query)}),
     ranked as (
       select s.*, rank() over (order by score desc) as place,
         row_number() over (order by score desc, s.user_id collate "C") as pos
@@ -84,7 +85,7 @@ export async function readRankings(db: Database, query: RankingQuery, viewer: Vi
       from ranked where pos > ${offset} and pos <= ${offset + rankingPageSize}
       union all
       select v.user_id, s.score, s.wins, s.losses, r.place, r.pos, true
-      from session v left join scores s using (user_id) left join ranked r using (user_id)
+      from session v join members using (user_id) left join scores s using (user_id) left join ranked r using (user_id)
       where v.user_id = ${viewer?.user.id ?? null} and v.token = ${viewer?.session.token ?? null}
         and v.expires_at > (statement_timestamp() at time zone 'UTC')
     )

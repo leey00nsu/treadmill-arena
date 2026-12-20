@@ -30,7 +30,8 @@ export function Achievements() {
     <>
       <HeaderAccount>
         {view.phase === "ready" ? (
-          <AccountMenu key={view.profile.scope} profile={view.account} onLogout={logout} logoutError={logoutError} />
+          <AccountMenu key={view.profile.scope} profile={view.account}
+            guestScope={view.profile.guest ? view.profile.scope : undefined} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
@@ -44,7 +45,7 @@ export function Achievements() {
             <h1>내 업적</h1>
             {view.phase === "loading" && <p role="status">업적 확인 중…</p>}
             {view.phase === "guest" && <>
-              <p>로그인하면 달성한 업적과 보상을 확인할 수 있어요.</p>
+              <p>경기장에 입장하거나 Google로 로그인하면 달성한 업적과 보상을 확인할 수 있어요.</p>
               <LoginDialog trigger={<PixelButton variant="default">로그인</PixelButton>} />
             </>}
             {view.phase === "error" && <>

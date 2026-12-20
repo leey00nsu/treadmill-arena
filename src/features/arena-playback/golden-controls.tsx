@@ -120,7 +120,7 @@ export function GoldenControls({ audience, book, race, selected, live, busy, coo
   );
   const status = pending ? state.phase === "unknown" ? "접수 미확정 · 확인 중" : "전송 확인 중…"
     : current && state.code && !choice ? reasons[state.code] ?? "전송하지 못했습니다. 다시 선택하세요"
-    : guest ? "로그인 후 사용" : reason || "경기당 한 번";
+    : guest ? "계정 확인 후 사용" : reason || "경기당 한 번";
   return (
     <div className={styles.goldenRow} data-golden-phase={current ? state.phase : "idle"}>
       {guest ? <LoginDialog trigger={trigger} /> : trigger}

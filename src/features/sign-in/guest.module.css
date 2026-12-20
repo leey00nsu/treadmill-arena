@@ -1,0 +1,33 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.banner [role="alert"] { color: var(--pixel-warning); }
+.balances {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--pixel-black);
+}
+.balances > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.balances dd { font-variant-numeric: tabular-nums; }
+.enter {
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--pixel-action);
+}
+.enter:focus-visible { outline: 3px solid var(--pixel-focus); outline-offset: 4px; }

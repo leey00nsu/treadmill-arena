@@ -75,6 +75,14 @@ export function createRaceFeed(
     };
   }
 
+  // Stop old tabs immediately on a local credential change. Other workers
+  // still verify live sessions on admission and every roster refresh.
+  function revokeSession(token: string) {
+    for (const connection of connections.values()) {
+      if (connection.login?.token === token) connection.listener(null);
+    }
+  }
+
   let timer: ReturnType<typeof setInterval> | undefined;
   let pending: Promise<FeedState | null> | undefined;
 
@@ -454,7 +462,7 @@ export function createRaceFeed(
   }
 
   return {
-    current, overview, events, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof,
+    current, overview, events, revokeSession, audienceName, broadcastCheer, audienceKey: audience.audienceKey, viewProof: audience.viewProof,
     audienceMembers: audience.members, subscribeSpectator, refreshAudience: audience.refresh, get audienceCount() { return audience.count; },
   };
 }

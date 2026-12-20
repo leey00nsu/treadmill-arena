@@ -38,13 +38,14 @@ function Guide({ onEnter }: GuideProps) {
           <Image src="/racers/arcade-v2/rubber-duck.png" width={74} height={74} unoptimized alt="" />
         </header>
         <section>
-          <h3>로그인 없이 바로 관전</h3>
-          <p>실시간 경주를 보고 레이서 도감과 랭킹, 상점을 둘러보세요.</p>
+          <h3>로그인 없이 바로 플레이</h3>
+          <p>경기장에 처음 입장하면 새 게스트는 오늘의 출석 보상 10P를 바로 받아요. 다음 날부터는 매일 직접 받으세요. (한국 시간)</p>
+          <p>도감에서 레이서를 살펴보고 무료 포인트로 베팅하거나 응원과 야유를 보내세요. 업적과 상점에서 아바타와 칭호를 모을 수 있어요.</p>
         </section>
         <section>
-          <h3 className={styles.gold}>Google로 로그인하면</h3>
-          <p>경기장에서 매일 10P를 직접 받아 무료 포인트로 베팅하고, 응원이나 야유를 보내세요.</p>
-          <p>업적을 달성하거나 상점에서 아바타와 칭호를 모아 내 관중을 꾸밀 수 있어요.</p>
+          <h3 className={styles.gold}>게스트 기록을 지키려면</h3>
+          <p>기록은 서버에 저장돼요. 이 브라우저의 사이트 데이터를 지우거나 마지막 활동 후 90일이 지나면 복구할 수 없어요. 기존 회원으로 전환한 뒤 로그아웃하면 게스트로 자동 복귀해요. 공용 기기에서는 다른 사람도 기록을 볼 수 있어요.</p>
+          <p>계정 메뉴에서 Google로 새 회원이 되면 기록을 유지하고 랭킹에 참여할 수 있어요.</p>
           <div className={styles.row}>
             <small>닉네임과 장착한 아바타·칭호가 공개돼요.</small>
             <PrivacyPolicy />

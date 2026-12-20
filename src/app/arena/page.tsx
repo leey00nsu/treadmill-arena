@@ -13,7 +13,7 @@ export function generateMetadata() {
 }
 
 export default function ArenaPage() {
-  const login = <LoginDialog trigger={<PixelButton variant="default">로그인하고 받기</PixelButton>} />;
+  const login = <LoginDialog trigger={<PixelButton variant="default">계정 확인하고 받기</PixelButton>} />;
   return (
     <AudienceProvider catalog={audienceCatalog}>
       <Arena version={runtimeWeb()?.self.version} login={login} reward={<WalletTrigger />} />

@@ -18,7 +18,7 @@ import { databaseTime, publicSnapshot, withMarquee, type Board, type Order } fro
 
 export { readPublicMarquee } from "./timeline";
 export const MARQUEE_PAGE_SIZE = 10;
-export type MarqueeLogin = { user: { id: string }; session: { token: string; expiresAt: Date } };
+export type MarqueeLogin = { guest?: boolean; browserHash?: string; user: { id: string }; session: { token: string; expiresAt: Date } };
 export type MarqueeRequest = { requestId: string; message: string; expectedPrice: number };
 export type MarqueeApproval = { model: string; policy: string; callId: string };
 

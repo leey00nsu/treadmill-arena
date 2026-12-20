@@ -15,6 +15,7 @@ export async function profileRequest(request: Request, api = { session: pointSes
     let profile;
     let appearance;
     if (post) {
+      if (session.guest) return json(403, { code: "MEMBER_REQUIRED" });
       const body = await jsonBody(request);
       if (!body || Object.keys(body).length !== 1) return invalid();
       if (typeof body.rankingsPublic === "boolean") {
@@ -42,7 +43,7 @@ export async function profileRequest(request: Request, api = { session: pointSes
     return json(200, {
       ...context,
       publicProfile: publicProfile(profile, equipped),
-      rankingsPublic: profile.rankingsPublic,
+      rankingsPublic: !session.guest && profile.rankingsPublic,
       isDefault: profile.changedAt === null,
       nextChangeAt: nextChangeAt(profile.changedAt),
     });

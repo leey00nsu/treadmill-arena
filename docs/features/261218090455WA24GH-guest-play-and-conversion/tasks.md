@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261218090455WA24GH-guest-play-and-conversion`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261218090455WA24GH-guest-play-and-conversion/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 복귀·발급 응답 유실과 만료 갱신, 중계 문서 수정
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 9443455514407ead3540e20c64054021401add82
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: adaaca8bf62bb47dd109911b32943f752ac48715
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -51,7 +51,7 @@
   - Acceptance:
     - (검증 조건)
   - Checklist:
-    - [ ] (서브 태스크)
+    - [x] (서브 태스크)
   - Docs:
     - (docs 디렉터리 기준 `docs:<path>` 또는 프로젝트 루트 기준 `project:<path>` 대상을 사용하거나 이 섹션을 생략)
   - Review Evidence: -
@@ -77,6 +77,57 @@
 
 ---
 
+- [DONE][PRD-AUTH-ACCESS] T-261218090455WA24GH-guest-play-and-conversion-01 게스트 지갑과 Google 전환 및 회원 순위 보호
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-1~8 서버 발급·전환·복귀·만료·랭킹 격리
+  - Checklist:
+    - [x] 발급과 출석 원자성 및 공개 범위 검사
+    - [x] Google 전환·보류·복귀와 만료·제한 DB 검증
+  - Docs:
+    - docs:prd/authentication-overview.md
+    - docs:prd/runtime-deployment.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-ARENA] T-261218090455WA24GH-guest-play-and-conversion-02 게스트 진입과 계정 연결 화면 및 공개 안내
+  - Date: 2026-12-18
+  - Acceptance:
+    - AC-1~9 진입·전환·잔상 방지 및 정책과 후속 순서 안내
+  - Checklist:
+    - [x] 모바일과 데스크톱 입장 및 계정 상태 확인
+    - [x] 방침·PRD와 로드맵 대조
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-AUTH-ACCESS] T-261218090455WA24GH-guest-play-and-conversion-03 게스트 자동 복귀와 브라우저·IP 발급 제한 및 전광판 검토 한도
+  - Date: 2026-12-19
+  - Acceptance:
+    - AC-5·6·10~12 로그아웃 시 기존 게스트 자동 복귀, 신규 발급 이중 제한 및 게스트 하루 3회 검토
+  - Checklist:
+    - [x] 동시 탭·세션 만료·응답 유실·보류 자격 없음과 공용 기기 안내 확인
+    - [x] 신뢰된 IP와 브라우저별 신규 발급 경계, 위조 헤더·재시도 및 동시 요청 검증
+    - [x] 게스트와 회원 검토 한도, 승인 재사용 및 원장 불변 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+    - docs:prd/runtime-deployment.md
+    - docs:prd/race-lifecycle-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,17 +140,36 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
 > 명령어당 1개 행만 유지합니다. 같은 명령어를 다시 실행하면 새 행 추가 대신 기존 행의 시간/결과를 갱신하세요.
 > `마지막 실행`은 `YYYY-MM-DD` 형식(로컬 날짜)으로 기록하세요.
 
-| 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
-| ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
-
-완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+| 실행 | 마지막 실행 | 결과 |
+| --- | --- | --- |
+| `pnpm db:generate` | 2026-12-19 | PASS |
+| `pnpm db:migrate` | 2026-12-19 | PASS |
+| `pnpm exec tsx --conditions=react-server --test tests/guest-db.test.ts tests/rankings-db.test.ts` | 2026-12-18 | PASS |
+| `pnpm exec tsx --test tests/race-local-dev-reset.test.ts` | 2026-12-18 | PASS |
+| `pnpm lint` | 2026-12-19 | PASS |
+| `pnpm typecheck` | 2026-12-19 | PASS |
+| `pnpm build` | 2026-12-19 | PASS |
+| `pnpm test:auth` | 2026-12-19 | PASS |
+| `git diff --check` | 2026-12-19 | PASS |
+| `격리 HTTP·SSE 전환` | 2026-12-18 | PASS |
+| `pnpm test:props` | 2026-12-19 | PASS |
+| `pnpm test:wallet` | 2026-12-19 | PASS |
+| `pnpm test:betting` | 2026-12-19 | PASS |
+| `pnpm test:race` | 2026-12-19 | PASS |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-19 | PASS |
+| `Chrome 모바일·데스크톱 확인` | 2026-12-19 | PASS |
+| `pnpm exec tsx --conditions=react-server --test tests/guest-db.test.ts` | 2026-12-19 | PASS 12 |
+| `pnpm exec tsx --test tests/race-deployment.test.ts` | 2026-12-19 | PASS 4 |
+| `pnpm build:init` | 2026-12-19 | PASS |
+| 로컬 IP 동시 요청 및 발급 재시도 | 2026-12-19 | PASS 30건 허용, 31번째 거부 |
+<!-- lee-spec-kit:workflow-sync sha256:f637dbbdbe6f349df0007b91d78333a897b1d16329618a5a5f9e7abd56a30a5e -->
+2026-12-20 구현 결과와 로컬 검증 진행 승인. 로컬 병합은 별도 단계에서 확인한다. 로컬의 미인식 로그인 쿠키로 재시도 오류 재현, 사용자 탭의 실제 원인은 미확인. 세션 복구 개선은 배포 전 안정화 대상으로 보류했다.

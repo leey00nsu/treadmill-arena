@@ -4,7 +4,7 @@ import { readQuery, runMutation } from "@/shared/lib/query/client";
 import { request, SessionChanged } from "../player-profile/account-request";
 import { acceptedAmount, type Ticket } from "./bet-ticket";
 
-type Snapshot = Awaited<ReturnType<typeof readBets>> & { scope: string; expiresAt: string };
+type Snapshot = Awaited<ReturnType<typeof readBets>> & { scope: string; expiresAt: string; guest?: boolean };
 const endpoint = "/api/bets";
 
 export async function readBetBook(client: QueryClient, signal: AbortSignal, scope?: string, cursor?: string,

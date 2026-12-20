@@ -1,18 +1,23 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { requireLiveSession, walletScope, type Transaction } from "@/shared/auth/guest";
 import type { WalletSession } from "@/entities/wallet/store";
 import { getAuthenticatedSession } from "@/shared/auth/access";
-import { createDatabaseConnection } from "@/shared/db/connection";
+export { database } from "@/shared/db/connection";
 
-let connection: ReturnType<typeof createDatabaseConnection> | undefined;
-export function database() {
-  return (connection ??= createDatabaseConnection()).db;
-}
+type Session = WalletSession & {
+  guest?: boolean;
+  user: { browserHash?: string | null };
+  session: { token: string; expiresAt: Date };
+};
 
-type Session = WalletSession & { session: { token: string; expiresAt: Date } };
-
-export function pointSession(headers: Headers): Promise<Session | null> {
+export async function pointSession(headers: Headers, check?: { tx: Transaction; login: Session }): Promise<Session | null> {
+  // During a write use the transaction's connection, even if the pool is
+  // saturated. Hold the original session row until the caller commits.
+  if (check) {
+    await requireLiveSession(check.tx, check.login);
+    return check.login;
+  }
   return getAuthenticatedSession(headers);
 }
 
@@ -36,14 +41,14 @@ export function pointContext(request: Request, session: Session | null) {
   if (post && request.headers.get("origin") !== URL.parse(process.env.BETTER_AUTH_URL ?? "")?.origin) {
     return json(403, { code: "INVALID_ORIGIN" });
   }
-  const scope = createHash("sha256").update("wallet:" + session.session.token).digest("base64url");
+  const scope = walletScope(session.session.token);
   const expected = request.headers.get("x-wallet-scope");
   if (expected !== null && expected !== scope) return json(409, { code: "SESSION_CHANGED" });
   const params = new URL(request.url).searchParams;
   if (params.size && (post || params.size !== 1 || !params.has("cursor"))) return invalid();
   return {
     owner: { user: { id: session.user.id } },
-    context: { scope, expiresAt: session.session.expiresAt },
+    context: { scope, ...(session.guest && { guest: true }), expiresAt: session.session.expiresAt },
     post, cursor: params.get("cursor") ?? undefined,
   };
 }

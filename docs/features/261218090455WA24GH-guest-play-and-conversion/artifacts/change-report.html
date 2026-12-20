@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게스트 플레이 · 체험 시안</title>
+<style>
+@font-face{font-family:G;src:url(../../../../public/pixel/galmuri/Galmuri11.woff2)}
+*{box-sizing:border-box}body{background:#090909;color:#fff7e4;font:15px/1.65 G,monospace;word-break:keep-all;margin:0}main{width:min(100% - 30px,550px);margin:28px auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header,small{color:#bdbbb6;font-size:13px}article{background:#191919;border:3px solid #e9dfc6;box-shadow:0 5px #685f52;margin:16px 0 30px;padding:clamp(14px,4vw,24px)}section{border-top:2px dashed #484848;padding:14px 0}h1{font-size:clamp(18px,5vw,23px);line-height:1.45;margin:8px 0}h2{font-size:17px}b,strong{color:#ffda54}strong{font-size:23px}em{color:#7bf1ba;font-style:normal}p{margin:6px 0 13px}button{cursor:pointer;font:inherit;color:inherit;padding:9px;background:#292929;border:2px solid #888;box-shadow:0 3px #060606;width:100%;margin:6px 0}button:active{transform:translateY(2px)}button:focus-visible{outline:3px solid #7bf1ba;outline-offset:2px}button:disabled{color:#999;cursor:default}.gold{background:#ffda54;color:#121212;border-color:#fff2a8;box-shadow:0 4px #94501e;font-weight:bold}header button{width:auto;padding:5px 10px}img{width:82px;image-rendering:pixelated}.racer{display:flex;align-items:center;gap:16px;background:#0b0b0b;padding:10px;margin-bottom:10px}.score{padding:10px 0}.badge{border:1px solid;padding:2px 6px;font-size:12px}.hint{background:#0b0b0b;padding:12px;margin-top:14px}aside{color:#c7c4ba;font-size:14px}aside b{display:block}
+</style>
+<div style="text-align:center;padding:12px"><a style="color:#ffdc56" href="#return">자동 복귀와 발급 제한 · 구현 화면 보기 ↓</a></div><main><header>게스트 플레이 · 체험 시안<button onclick="reset()">처음부터</button></header>
+<article id="screen" aria-live="polite"></article>
+<aside><h2>추가 변경 시안</h2><p>기존 회원 로그아웃 후 이어하기 버튼을 누르던 단계를 없앱니다.</p><button class="gold" onclick="reset();points=5;bet=5;kind='guest';switchUser()">5P 베팅 후 계정 전환 체험</button><p>기존 회원으로 전환한 뒤 회원 로그아웃을 눌러 보세요. 기존 게스트 잔액과 베팅으로 돌아갑니다.</p><section><b>게스트 신규 발급</b><p>브라우저 24시간 3회 유지 · IP 60분 30회 추가</p><b>전광판 새 문구 검토</b><p>게스트 하루 10회 → 3회 · 회원 10회 유지</p></section><h2>변경 전후 비교</h2>
+<p><b>최초 변경 전</b>경주를 보다가 베팅을 누르면 Google 로그인이 필요해요.</p>
+<p><b>제안 · 첫 입장</b>오늘의 10P로 바로 플레이하고, 다음 날부터는 출석 보상을 직접 받아요. 오늘 이미 받았다면 다시 지급하지 않아요.</p>
+<p><b>제안 · Google 연결</b>신규 회원은 게스트 때의 유효한 기록도 원래 기간의 랭킹에 반영해요. 기존 회원은 두 계정을 합치지 않고 전환해요. 게스트는 공개 순위에서 제외돼요.</p>
+<p><b>다음 기능 · 포인트 랭킹</b>이번 주와 이번 달에는 베팅 수익, 전체에는 보유 포인트와 미정산 원금의 합을 비교해요. 포인트 공개는 따로 선택해요.</p>
+<small>가상 데이터로 구성한 시안입니다. 실제 Google 인증·거래·저장은 없습니다. 승인 전 기능 시뮬레이션입니다. AC-1~12</small></aside></main>
+<div id="return" style="max-width:1080px;margin:1em auto;padding:1em"><h2>추가 구현 · Chrome 검증</h2>
+<p>모바일 한 탭과 데스크톱 두 탭 모두 자동 복귀 요청이 한 번만 처리됐습니다. 게스트 계정과 원장 건수는 그대로였습니다. Google 응답은 격리 서버에서 모의했습니다.</p>
+<div style="display:flex;flex-wrap:wrap;gap:20px"><div style="flex:1 1 220px"><h3>로그아웃 직후</h3><img width="100%" alt="게스트로 전환되었습니다" src="auto390.png"></div>
+<div style="flex:3 1 470px"><h3>같은 IP에서 31번째 발급 시도</h3><a href="limit1440.png"><img width="100%" alt="신규 발급 제한과 재시도 가능 시각" src="limit1440.png"></a><p>관전과 로그인은 유지됩니다. 해당 IP의 앞선 발급이 60분을 지나면 자리가 생깁니다.</p>
+<section><b>전광판 새 문구 검토 · 격리 DB 확인</b><p>게스트 하루 3회 · 회원 하루 10회 (한국 시간)</p><p>게스트로 3회 검토 후 같은 계정을 회원으로 바꾸면 7회가 남습니다. 유효한 승인 문구를 재사용하면 새 검토 횟수가 줄지 않습니다.</p></section></div></div></div>
+<div id="verified" style="max-width:1080px;margin:2em auto;padding:1em"><h2>추가 변경 전 구현 화면 · 모바일 390px</h2>
+<p>격리된 서버와 Chrome에서 확인했습니다. Google 인증은 로컬에서 서명한 테스트 응답을 사용했습니다.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px"><div><h3>첫날 잔액 10P</h3><img width="100%" alt="첫날 잔액 10P" src="menu390.png"></div><div><h3>기존 회원과 잔액 비교</h3><img width="100%" alt="기존 회원과 잔액 비교" src="confirm390.png"></div><div><h3>로그아웃 후 직접 복귀</h3><img width="100%" alt="로그아웃 후 직접 복귀" src="resume390.png"></div></div></div>
+<script>
+const view=document.getElementById('screen')
+let points,bet,kind,member,paid
+const btn=(label,action,gold=false)=>'<button class="'+(gold?'gold':'')+'" onclick="'+action+'">'+label+'</button>'
+const profile=()=>'<div class="row"><em class="badge">'+(kind==='guest'?'GUEST':'MEMBER')+'</em><strong>'+points+' P</strong></div><h1>'+(kind==='existing'?'씩씩한수달#003':'용감한장미#001')+'</h1>'
+function reset(){points=10;bet=0;kind='guest';member={points:350,bet:0};paid=false;view.innerHTML='<em>첫 경기</em><h1>로그인 없이 바로 뛰어들어요!</h1><p>무료 포인트로 베팅하고 응원하면서 아바타와 칭호를 모으세요.</p><section><b>Google 계정을 연결하면</b><p>다른 기기에서도 이어서 플레이하고 랭킹에 참여할 수 있어요.</p><small>기존 게임 소리 선택을 마친 뒤의 체험입니다.</small></section>'+btn('게스트로 경기장 입장하기','arena()',true)}
+function arena(){const first=!paid;paid=true;view.innerHTML=profile()+'<section><div class="racer"><img alt="" src="../../../../public/racers/arcade-v2/rubber-duck.png"><div><b>러버덕</b><br>'+(bet?'5P 베팅 접수 완료':'베팅 접수 중')+'</div></div>'+(bet?'<p>사용 가능 '+points+'P · 정산 대기 5P</p>':(first?'<p>첫 출석 보상 <b>+10P</b>를 받았어요. 내일부터는 직접 받아 주세요.</p>':kind==='existing'?'':'<p>오늘의 출석 보상은 이미 받았어요.</p>')+btn('러버덕에 5P 베팅','points-=5;bet=5;arena()',true))+'</section>'+(kind==='guest'?'<small>브라우저 데이터를 지우면 이 기록을 잃을 수 있어요.</small>'+btn('Google 계정 연결하기','connect()')+btn('내 랭킹 확인','rank()'):btn('내 랭킹 확인','rank()')+(kind==='existing'?btn('회원 로그아웃','logout()'):''))}
+function rank(){view.innerHTML=profile()+'<section><b>랭킹</b><p>'+(kind==='guest'?'게스트는 순위에 표시되지 않아요. Google 계정을 연결하면 참여할 수 있어요.':kind==='new'?'게스트 때 쌓은 기록도 원래 활동한 기간에 반영돼요. 부문별 참여 기준을 충족하면 순위에 올라요.':'기존 회원의 기록만 반영돼요. 게스트 기록은 합산하지 않아요.')+'</p></section>'+(kind==='guest'?btn('Google 계정 연결하기','connect()',true):'')+btn('경기장으로','arena()')}
+function connect(){view.innerHTML=profile()+'<section><b>계정 연결 체험</b><p>실제 게임에서는 Google 인증 결과에 따라 다음 화면이 결정돼요.</p></section>'+btn('처음 가입하는 계정 체험','join()',true)+btn('이미 가입한 계정 체험','switchUser()')+btn('취소','arena()')}
+function join(){kind='new';view.innerHTML=profile()+'<section><em>회원 전환 완료</em><p>기존 닉네임과 잔액, 베팅, 업적과 수집품을 그대로 이어가요.</p><p>정산 대기 '+bet+'P · 오늘 출석 완료</p></section>'+btn('내 랭킹 확인','rank()',true)+btn('경기장으로','arena()')}
+let guestPoints,guestBet
+function logout(){member={points,bet};points=guestPoints;bet=guestBet;kind='guest';arena();const toast=document.createElement('p');toast.setAttribute('role','status');toast.style.color='#69ffb8';toast.textContent='게스트로 전환되었습니다.';view.prepend(toast);setTimeout(()=>toast.remove(),2600)}
+function switchUser(){view.innerHTML='<em>기존 회원 확인</em><h1>이미 게임 기록이 있는 계정이에요</h1><section><div class="row score">게스트 · 용감한장미#001<b>'+points+'P</b></div><div class="row score">회원 · 씩씩한수달#003<b>'+member.points+'P</b></div></section><p>두 계정의 포인트와 기록은 합쳐지지 않아요. 게스트의 진행 중인 베팅은 게스트에게 정산돼요.</p><small>로그아웃하면 이 브라우저에서 게스트로 자동 복귀해요. 공용 기기에서는 다른 사람도 이어갈 수 있으니 주의하세요.</small>'+btn('기존 회원으로 전환','guestPoints=points;guestBet=bet;points=member.points;bet=member.bet;kind=&quot;existing&quot;;arena()',true)+btn('취소하고 게스트 유지','arena()')}
+reset()
+</script></html>

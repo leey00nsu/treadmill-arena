@@ -33,7 +33,7 @@ function markDisplayed(id: string, pending: boolean) {
 }
 
 export function pollNotifications(
-  client: QueryClient, signal: AbortSignal, show: (goal: NoticeGoal) => void, clear: () => void,
+  client: QueryClient, signal: AbortSignal, show: (goal: NoticeGoal, guest: boolean) => void, clear: () => void,
   onSessionChanged?: () => void,
 ) {
   let scope: string | undefined;
@@ -62,14 +62,14 @@ export function pollNotifications(
 
         // Recheck the cookie after the claim. A response for the old login
         // can arrive after a switch even without a BroadcastChannel event.
-        const session = await request<{ expiresAt: string }>(client, "/shop/account", signal, scope, { verify: "claim" });
+        const session = await request<{ expiresAt: string; guest?: boolean }>(client, "/shop/account", signal, scope, { verify: "claim" });
         const now = Date.now();
         const until = Math.min(Date.parse(expiresAt), Date.parse(session.expiresAt), Date.parse(notification.claimExpiresAt));
         if (!active() || !(until > now)) return schedule(pollMs);
         pending = notification;
         if (!displayed(notification.id)) {
           clearTimeout(dismissal);
-          show(notification.achievement);
+          show(notification.achievement, !!session.guest);
           markDisplayed(notification.id, true);
           nextDisplay = Math.min(Date.now() + displayMs, until);
           dismissal = setTimeout(clear, Math.max(0, nextDisplay - Date.now()));

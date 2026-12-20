@@ -1,15 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { reactionKind, type ReactionKind } from "../../cheers";
 import {
   arenaSoundDefaults, EffectAudio, type ArenaSound, type AudioChannel, type AudioStatus, type InteractionSound, type PixelSound,
 } from "./effect-audio";
 import { EffectTimeline, type EffectEvent, type EffectFrame } from "./effect-timeline";
-
-// A layout notice borrows the public shell's feedback without opening another audio context.
-export type PixelFeedbackRef = RefObject<{ audio: EffectAudio; reduced: boolean } | null>;
-export const PixelFeedbackTarget = createContext<PixelFeedbackRef | null>(null);
 
 export const PixelFeedback = createContext<ReturnType<typeof useFeedbackOwner> | null>(null);
 
@@ -33,16 +29,6 @@ export function useFeedbackOwner(mode: "home" | "showcase") {
   const [systemReduced, setSystemReduced] = useState(false);
   const [manualReduced, setManual] = useState<boolean>();
   const reduced = systemReduced || !!manualReduced;
-
-  const targetRef = useContext(PixelFeedbackTarget);
-  useEffect(() => {
-    if (!targetRef || mode === "showcase") return;
-    const feedback = { audio, reduced };
-    targetRef.current = feedback;
-    return () => {
-      if (targetRef.current === feedback) targetRef.current = null;
-    };
-  }, [audio, mode, reduced, targetRef]);
 
   function setManualReduced(value: boolean) {
     setManual(value);
@@ -99,7 +85,7 @@ export function useFeedbackOwner(mode: "home" | "showcase") {
     enterArena, stopArena, interact, activate: () => audio.activate(), motionReady: manualReduced !== undefined,
     arenaSound, getMixer, setChannel: (key: AudioChannel, value: number) => audio.setChannel(key, value),
     blockPlayback, confirmSound: (enabled: boolean) => audio.confirmSound(enabled),
-    retryAudio: () => audio.activate(true),
+    retryAudio: () => audio.activate(true), playNotice: () => audio.playNotice(),
     volume, audioStatus, toggleAudio: () => audio.toggle(), setVolume: (value: number) => audio.setVolume(value),
     sound, crowd, stopCrowd, retainCrowd, setMotor, stopEffects, stopAudio, reduced, systemReduced, setManualReduced,
   };

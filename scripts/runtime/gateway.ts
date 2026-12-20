@@ -1,9 +1,35 @@
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import { isIP } from "node:net";
+import { guestSourceHeader, guestSourceProof, localGuestOrigin } from "../../src/shared/auth/guest-source";
 import type { RuntimeReadiness } from "../../src/features/race-lifecycle/runtime-config";
 import { isReplayFile, replayFiles, replayId } from "../../src/features/race-lifecycle/replay-volume";
 import { handoffDocument } from "../../src/features/arena-playback/recovery-script";
 import { createHandoff, publicSource } from "./handoff";
 import { publicProof } from "./public-probe";
+
+function address(raw?: string) {
+  if (!raw || raw.includes("%") || !isIP(raw)) return;
+  if (isIP(raw) === 4) return raw;
+  const canonical = new URL("http://[" + raw + "]").hostname.slice(1, -1);
+  const mapped = /^::ffff:([a-f0-9]+):([a-f0-9]+)$/.exec(canonical);
+  if (!mapped) return canonical;
+  const hi = parseInt(mapped[1], 16);
+  const lo = parseInt(mapped[2], 16);
+  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
+}
+
+// In proxy mode the last hop must overwrite X-Forwarded-For with one IP.
+// Never fall back to a shared proxy bucket on incomplete configuration.
+export function guestAddressResolver(config: string | undefined, publicOrigin: string) {
+  const direct = config === "direct" || (config === undefined && localGuestOrigin(publicOrigin));
+  const peers = config?.split(",").map(item => address(item.trim()));
+  return (remote?: string, forwarded?: string | string[]) => {
+    const peer = address(remote);
+    if (direct) return peer;
+    if (!peer || !peers?.every(Boolean) || !peers.includes(peer)) return;
+    return typeof forwarded === "string" ? address(forwarded) : undefined;
+  };
+}
 
 const ready = "/api/runtime/ready";
 const traffic = ready + "/traffic";
@@ -37,6 +63,7 @@ function publicType(path: string) {
 // 운영 감독자 하나당 한 번 생성한다. 컨테이너 ID가 같아도 새 프로세스에는 서비스 이력이 없다.
 export function gateway(origin: string, version: string, publicOrigin: string, stop: AbortSignal, buildId?: string) {
   const upstream = new URL(origin);
+  const guestAddress = guestAddressResolver(process.env.GUEST_TRUSTED_PROXY_IPS, publicOrigin);
   // The build identifier belongs to this image, never to a request or a probe payload.
   const identity = buildId && /^[A-Za-z0-9_-]{1,128}$/.test(buildId) ? buildId : undefined;
   let servedGeneration = 0;
@@ -59,6 +86,11 @@ export function gateway(origin: string, version: string, publicOrigin: string, s
   const handoff = createHandoff(inspect, stop);
   const server = createServer(async (req, res) => {
     const path = req.url ?? "/";
+    delete req.headers[guestSourceHeader];
+    if (path === "/api/guest" && req.method === "POST" && process.env.BETTER_AUTH_SECRET) {
+      const ip = guestAddress(req.socket.remoteAddress, req.headers["x-forwarded-for"]);
+      if (ip) req.headers[guestSourceHeader] = guestSourceProof(ip);
+    }
     const local = req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::1" ||
       req.socket.remoteAddress === "::ffff:127.0.0.1";
     if ((path === traffic && !local) || ((path === ready || path === traffic) && !readOnly(req))) return unavailable(res);

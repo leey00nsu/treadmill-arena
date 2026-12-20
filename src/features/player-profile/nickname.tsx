@@ -86,7 +86,7 @@ export function Nickname({ profile, points, signal, refresh, catalog, equipped }
           <strong dir="auto">{profile.publicProfile.nickname}</strong>
         </div>
       </section>
-      {mode === "edit" || mode === "saving" ? (
+      {profile.guest ? null : mode === "edit" || mode === "saving" ? (
         <form className={styles.form} onSubmit={submit} onKeyDown={event => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing && mode === "edit") cancel();
         }}>

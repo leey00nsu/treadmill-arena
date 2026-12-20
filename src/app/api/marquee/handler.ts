@@ -1,3 +1,4 @@
+import { digest, randomValue, readCookie, writeCookie } from "@/shared/auth/guest";
 import { MarqueeError, readPublicMarquee } from "@/entities/marquee/store.server";
 import { WalletError } from "@/entities/wallet/ledger";
 import { boundedJson } from "@/features/live-marquee/json.server";
@@ -29,9 +30,12 @@ export async function personalMarquee(
     if (access instanceof Response) return access;
     if (!request.headers.has("x-wallet-scope")) return json(403, { code: "SCOPE_REQUIRED" });
     const { context, cursor, post } = access;
+    const browser = readCookie(request.headers, "browser");
     if (action === "list") {
       if (post) return invalid();
-      return json(200, { ...context, ...await api.service().list(login, cursor) });
+      const response = json(200, { ...context, ...await api.service().list(login, cursor) });
+      if (!browser && login.guest === false) writeCookie(response.headers, "browser", randomValue());
+      return response;
     }
     if (!post || request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return invalid();
@@ -56,7 +60,17 @@ export async function personalMarquee(
       const scope = faultScope(login.session.token);
       if (scope && faults.read(scope).review) return json(503, { code: "REVIEW_UNAVAILABLE" });
     }
-    const result = await api.service().submit(login, { requestId: requestId.toLowerCase(), message, expectedPrice });
+    const browserHash = login.guest ? login.user.browserHash : browser && digest(browser);
+    // Members who signed in before browser quotas were deployed receive
+    // the cookie on their order list. Require the round trip before review.
+    if (login.guest !== undefined && !browserHash) {
+      const response = json(409, { code: "COOKIES_REQUIRED" });
+      writeCookie(response.headers, "browser", randomValue());
+      return response;
+    }
+    const result = await api.service().submit(browserHash ? { ...login, browserHash } : login, {
+      requestId: requestId.toLowerCase(), message, expectedPrice,
+    });
     if (result.code) {
       const status = { MESSAGE_REJECTED: 422, REVIEW_PENDING: 202, REVIEW_LIMIT: 429, REVIEW_UNAVAILABLE: 503 };
       return json(status[result.code], result);

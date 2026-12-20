@@ -83,7 +83,7 @@ async function main() {
   if (existsSync(rejected) || !DATABASE_URL?.trim() || !BETTER_AUTH_SECRET || BETTER_AUTH_SECRET.trim().length < 32 ||
       !url || (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1")) ||
       !BETTER_AUTH_URL || new URL(BETTER_AUTH_URL).origin !== BETTER_AUTH_URL ||
-      !GOOGLE_CLIENT_ID?.trim() || !GOOGLE_CLIENT_SECRET?.trim()) throw new Error("설정 오류");
+      Boolean(GOOGLE_CLIENT_ID?.trim()) !== Boolean(GOOGLE_CLIENT_SECRET?.trim())) throw new Error("설정 오류");
   const volume = statSync(root);
   if (volume.uid !== writer || (volume.mode & 0o022) ||
       !readFileSync("/proc/self/mountinfo", "utf8").includes(" /data/replays ")) throw new Error("볼륨 오류");

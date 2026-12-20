@@ -52,7 +52,7 @@ function Wallet({ login, preview }: WalletProps) {
         </div>
         <div className={styles.actions} aria-live="polite">
           {phase === "loading" && <p role="status">지갑 확인 중…</p>}
-          {phase === "guest" && <><p>로그인 후 직접 수령해 주세요.</p>{login}</>}
+          {phase === "guest" && <><p>플레이 계정을 확인한 뒤 수령해 주세요.</p>{login}</>}
           {wallet && (
             <PixelButton variant="default" busy={phase === "claim"} onClick={claim}
               className={wallet.claimedToday ? styles.complete : undefined}

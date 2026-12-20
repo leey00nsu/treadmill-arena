@@ -153,7 +153,9 @@ export function useCollection(session: CollectionSession | null, refresh: () => 
       if (action.action !== "buy" || result.purchased) notifyChange(action);
       setNotice(action.action === "clearTitle" ? "칭호를 해제했습니다."
         : action.action === "equip" ? "장착했습니다."
-        : result.purchased ? "구매하고 장착했습니다." : "이미 보유한 상품입니다. 현재 착용을 유지했습니다.");
+        : !result.purchased ? "이미 보유한 상품입니다. 현재 착용을 유지했습니다."
+        : session.profile.guest ? "구매하고 장착했어요. 계정 메뉴에서 Google로 새 회원이 되면 수집품을 다른 기기에서도 쓸 수 있어요."
+        : "구매하고 장착했습니다.");
       return result;
     } catch (error) {
       if (signal.aborted) return;

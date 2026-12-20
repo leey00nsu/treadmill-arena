@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import { AchievementNotifications } from "@/features/achievements/achievement-notifications";
 import { chunkRecovery } from "@/features/arena-playback/recovery-script";
 import { PublicShell } from "./public-shell";
 import { QueryProvider } from "./query-provider";
@@ -23,9 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <QueryProvider>
           {LocalDevEntry && <LocalDevEntry />}
-          <AchievementNotifications>
-            <PublicShell>{children}</PublicShell>
-          </AchievementNotifications>
+          <PublicShell>{children}</PublicShell>
         </QueryProvider>
       </body>
     </html>

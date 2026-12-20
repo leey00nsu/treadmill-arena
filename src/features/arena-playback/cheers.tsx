@@ -260,7 +260,7 @@ export function CheerControls({ audience, race, book, bet, selection, sync }: {
 
   const status = !live ? race.status === "RESULT" || race.status === "RACING" ? "응원·야유 마감" : "경주 중 응원·야유 가능"
     : pending ? "황금 응원 확인 중…" : sending ? "전송 중…" : visible?.kind === "lost" ? "탈락 · 다시 선택하세요"
-    : message || (guest ? "로그인 후 전송" : !scope ? "계정 확인 중…" : !connected ? "좌석 확인 중…"
+    : message || (guest ? "계정 확인 후 전송" : !scope ? "계정 확인 중…" : !connected ? "좌석 확인 중…"
     : remaining ? "다시 전송 " + (Math.ceil(remaining / 100) / 10).toFixed(1) + "초"
     : selected ? "응원·야유 가능" : "대상을 선택하세요");
   return (

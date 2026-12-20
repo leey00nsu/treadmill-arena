@@ -3,7 +3,9 @@ import { once } from "node:events";
 import { createServer, get, type Server } from "node:http";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { gateway } from "../scripts/runtime/gateway";
+import { randomUUID } from "node:crypto";
+import { guestIpHash, guestSourceHeader, guestSourceProof } from "../src/shared/auth/guest-source";
+import { gateway, guestAddressResolver } from "../scripts/runtime/gateway";
 import { chunkRecovery } from "../src/features/arena-playback/recovery-script";
 
 async function listen(server: Server) {
@@ -314,4 +316,66 @@ test("공개 대기는 검증한 출처만 허용하고 느린 준비 조회와 
   assert.equal(entry.waitingCount(), 0);
   assert.equal(await last.read(), reconnect);
   assert.equal((await last.reader.read()).done, true);
+});
+
+test("게스트 발급 출처는 직접 연결과 신뢰 프록시를 구분하고 IP 표기를 정규화한다", () => {
+  const direct = guestAddressResolver("direct", publicOrigin);
+  assert.equal(direct("::ffff:192.0.2.7", "203.0.113.7"), "192.0.2.7");
+  assert.equal(direct("::FFFF:c000:207"), "192.0.2.7");
+  assert.equal(direct("2001:0DB8:0:0000:0:0:0:1"), "2001:db8::1");
+  assert.equal(direct(undefined, "203.0.113.7"), undefined);
+  const proxy = guestAddressResolver(" 192.0.2.1, 2001:db8::5 ", publicOrigin);
+  assert.equal(proxy("::ffff:192.0.2.1", "::ffff:192.0.2.7"), "192.0.2.7");
+  assert.equal(proxy("2001:DB8::5", "2001:db8:0::1"), "2001:db8::1");
+  assert.equal(proxy("192.0.2.2", "192.0.2.7"), undefined);
+  for (const invalid of [undefined, "", "192.0.2.7, 192.0.2.1", ["192.0.2.7"], "192.0.2.7:80",
+    "0192.0.2.7", "fe80::1%eth0", "[::1]", "127.1", "unknown"]) {
+    assert.equal(proxy("192.0.2.1", invalid), undefined);
+  }
+  for (const config of [undefined, "", "*", "192.0.2.1,", "192.0.2.1,invalid", "192.0.2.0/24"]) {
+    assert.equal(guestAddressResolver(config, publicOrigin)("192.0.2.1", "192.0.2.7"), undefined);
+  }
+  assert.equal(guestAddressResolver(undefined, "http://127.0.0.1:3000")("::1", "192.0.2.7"), "::1");
+});
+
+test("게이트웨이는 외부 발급 헤더를 제거하고 확인한 주소의 서명값만 내부로 보낸다", async t => {
+  const keys = ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "GUEST_TRUSTED_PROXY_IPS"];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, { BETTER_AUTH_URL: publicOrigin, BETTER_AUTH_SECRET: randomUUID(),
+    GUEST_TRUSTED_PROXY_IPS: "127.0.0.1" });
+  t.after(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const received: Headers[] = [];
+  const web = createServer((req, res) => {
+    if (req.url === ready) return res.end(JSON.stringify({ version: "v1", generation: 1, status: "ready",
+      active: true, publicPending: false }));
+    received.push(new Headers(req.headers as Record<string, string>));
+    res.end();
+  });
+  const stop = new AbortController();
+  const entry = gateway(await listen(web), "v1", publicOrigin, stop.signal);
+  const origin = await listen(entry);
+  t.after(() => {
+    stop.abort();
+    for (const server of [entry, web]) {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+  const forged = { [guestSourceHeader]: guestSourceProof("192.0.2.7"), "x-real-ip": "192.0.2.7" };
+  for (const forwarded of ["", "192.0.2.7, 203.0.113.1", "::ffff:203.0.113.1"]) {
+    const response = await fetch(origin + "/api/guest", { method: "POST",
+      headers: { ...forged, ...(forwarded && { "x-forwarded-for": forwarded }) } });
+    assert.equal(response.status, 200);
+  }
+  await fetch(origin + "/", { headers: forged });
+  assert.deepEqual(received.map(headers => headers.has(guestSourceHeader)), [false, false, true, false]);
+  assert.ok(guestIpHash(received[2]) === guestSourceProof("203.0.113.1").split(".")[0]);
+  assert.ok(!received[2].get(guestSourceHeader)!.includes("203.0.113.1"));
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  assert.ok(guestIpHash(new Headers(forged)) === guestIpHash(new Headers()));
 });

@@ -33,3 +33,4 @@ button.avatar { width: 44px; padding: 0; }
 .menu p[role="alert"] { color: var(--pixel-warning); font-size: 14px; }
 .menu a:hover { --edge: var(--pixel-ink); }
 .menu a:active { transform: translateY(3px); }
+.menuBody small { font-size: 13px; line-height: 1.55; color: var(--pixel-muted); }

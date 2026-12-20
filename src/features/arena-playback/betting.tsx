@@ -97,7 +97,7 @@ function keepPanelFocus(button: HTMLButtonElement | null) {
 
 function AccountStatus({ book, raceId }: { book: BetBook; raceId?: string }) {
   if (book.phase === "guest") return (
-    <LoginDialog trigger={<PixelButton variant="default">로그인하고 베팅하기</PixelButton>} />
+    <LoginDialog trigger={<PixelButton variant="default">계정 확인하고 베팅하기</PixelButton>} />
   );
   if (book.phase === "loading") return <p role="status">내 베팅 확인 중…</p>;
   if (book.phase === "error") return (

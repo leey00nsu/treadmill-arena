@@ -348,3 +348,79 @@ test("해제한 누적 업적은 다음 관련 활동에만 최초 기간으로 
   await toggle(true);
   await restored();
 });
+
+test("네 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 원래 시각·자격을 구분한다", async () => {
+  // A cutoff before the other fixtures keeps this oracle independent of their scores.
+  const m = Date.parse("2026-09-30T15:00:00Z");
+  const w = Date.parse("2026-10-04T15:00:00Z");
+  const cutoff = w + 1000;
+  const leaders = [m - 1, m, w - 1, ...Array.from({ length: 9 }, (_, i) => w + i)];
+  const peers = Array.from({ length: 21 }, (_, i) => "관중" + (30 + i));
+  const login = (n: number) => ({ user: { id: id(n) }, session: { token: id(n), expiresAt: new Date(Date.now() + 60000) } });
+  for (let n = 30; n <= 54; n++) {
+    const state = n === 51 ? "active" : n === 52 ? "held" : n === 53 ? "expired" : "member";
+    const times = n < 51 ? [w] : leaders;
+    await oracle.query(`insert into "user"(id,name,email,guest_state,guest_last_active_at,guest_return_hash)
+      values($1,'private',$2,$3,case when $3 in ('active','held') then now() end,case when $3='held' then 'held' end)`,
+    [id(n), id(n) + "@example.invalid", state]);
+    await oracle.query("insert into player_profile(user_id,nickname,changed_at,rankings_public) values($1,$2,now(),$3)",
+      [id(n), "관중" + n, n !== 54]);
+    await oracle.query("insert into session(id,user_id,token,updated_at,expires_at) values($1,$1,$1,now(),now()+interval '1 day')", [id(n)]);
+    await bets(n, n < 51 ? ["WON", ...Array(9).fill("LOST")] : Array(12).fill("WON"),
+      n < 51 ? Array(10).fill(w) : times);
+    const { rows: [activity] } = await oracle.query(`insert into achievement_activity(user_id,kind,source_id,version,processed_at)
+      values($1,'reaction','fixture',1,now()) returning id`, [id(n)]);
+    for (const [i, at] of times.entries()) {
+      await react(n, i, "cheer", at);
+      await oracle.query(`insert into achievement_completion(user_id,achievement_id,activity_id,version,completed_at)
+        values($1,$2,$3,1,$4)`, [id(n), "test-" + i, activity.id, new Date(at)]);
+    }
+  }
+  const original = async () => (await oracle.query(`select
+    (select array_agg(settled_at order by settled_at) from bets where user_id='rk51') as bets,
+    (select array_agg(completed_at order by completed_at) from achievement_completion where user_id='rk51') as goals,
+    (select array_agg(accepted_at order by accepted_at) from achievement_reaction where user_id='rk51') as cheers`)).rows[0];
+  const dates = leaders.map(n => new Date(n));
+  for (const promoted of [false, true]) {
+    if (promoted) await oracle.query(`update "user" set guest_state='member',guest_last_active_at=null where id='rk51'`);
+    assert.deepEqual(await original(), { bets: dates, goals: dates, cheers: dates });
+    for (const category of ["hitRate", "streak", "achievements", "cheers"] as const) {
+      for (const [period, count] of [["week", 9], ["month", 11], ["all", 12]] as const) {
+        async function read(viewer: number, first?: Rankings): Promise<Rankings> {
+          const params = new URLSearchParams({ category, period });
+          if (first) {
+            params.set("page", "2");
+            params.set("asOf", first.asOf);
+            params.set("version", first.version);
+          }
+          const response = await rankingsRequest(new Request(origin + "/api/rankings?" + params), {
+            session: async () => login(viewer), database: () => app.db, now: () => cutoff,
+          });
+          assert.equal(response.status, 200);
+          return response.json();
+        }
+        const top = promoted && (category !== "hitRate" || count >= 10);
+        const first = await read(51);
+        const last = await read(50, first);
+        const rows = [...first.items, ...last.items];
+        const names = top ? ["관중51", ...peers] : peers;
+        assert.equal(first.total, names.length);
+        assert.equal(last.total, names.length);
+        assert.deepEqual(rows.map(r => r.nickname), names);
+        assert.deepEqual(rows.map(r => r.rank), names.map((_, i) => top && i ? 2 : 1));
+        assert.equal(last.me?.position, names.length);
+        assert.equal(last.me?.rank, top ? 2 : 1);
+        assert.equal((await read(54)).me?.status, "private");
+        if (!promoted) assert.equal(first.me, null);
+        else {
+          assert.equal(first.me?.rank, top ? 1 : null);
+          assert.equal(first.me?.score, category === "hitRate" ? 1 : count);
+          if (category === "hitRate") {
+            assert.equal(first.me?.wins, count);
+            assert.equal(first.me?.remaining, count === 9 ? 1 : 0);
+          }
+        }
+      }
+    }
+  }
+});

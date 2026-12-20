@@ -12,6 +12,7 @@ import { useCollection } from "../collection/use-collection";
 import { HistoryPages } from "../point-wallet/history-pages";
 import { AccountButton, AccountMenu } from "../sign-in/account-menu";
 import { LoginDialog } from "../sign-in/auth-entry";
+import { ConnectGuest } from "../sign-in/google-dialog";
 import { Nickname } from "./nickname";
 import { RankingsVisibility } from "./rankings-visibility";
 import { useProfile, type Bets, type Ready } from "./use-profile";
@@ -78,7 +79,10 @@ function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
         <h1>내 프로필</h1>
         <Nickname catalog={catalog} equipped={state?.equipped ?? session.collection.equipped}
           profile={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
-        <RankingsVisibility profile={session.profile} signal={session.signal} refresh={refresh} />
+        {session.profile.guest ? <>
+          <p>GUEST · 자동 닉네임으로 플레이 중이에요. Google로 새 회원이 되면 닉네임을 바꾸고 랭킹에 참여할 수 있어요.</p>
+          <ConnectGuest scope={session.profile.scope} />
+        </> : <RankingsVisibility profile={session.profile} signal={session.signal} refresh={refresh} />}
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
       <ProfileAchievements {...achievements} />
@@ -131,7 +135,8 @@ export function PlayerProfile({ catalog }: { catalog: Catalog }) {
     <>
       <HeaderAccount>
         {view.phase === "ready" ? (
-          <AccountMenu key={view.profile.scope} profile={view.bets.page.profile} onLogout={logout} logoutError={logoutError} />
+          <AccountMenu key={view.profile.scope} profile={view.bets.page.profile}
+            guestScope={view.profile.guest ? view.profile.scope : undefined} points={view.wallet.page.points} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
@@ -145,7 +150,7 @@ export function PlayerProfile({ catalog }: { catalog: Catalog }) {
             <h1>내 프로필</h1>
             {view.phase === "loading" && <p role="status">프로필 확인 중…</p>}
             {view.phase === "guest" && <>
-              <p>로그인하면 내 프로필과 전적을 확인할 수 있어요.</p>
+              <p>경기장에 입장하거나 Google로 로그인하면 내 프로필과 전적을 확인할 수 있어요.</p>
               <LoginDialog trigger={<PixelButton variant="default">로그인</PixelButton>} />
             </>}
             {view.phase === "error" && <>

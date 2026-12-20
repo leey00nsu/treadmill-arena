@@ -8,6 +8,7 @@ import { accountQuery, SessionChanged } from "./account-request";
 
 type Session = { scope: string; expiresAt: string };
 export type Profile = Session & {
+  guest?: boolean;
   publicProfile: ReturnType<typeof publicProfile>;
   rankingsPublic: boolean;
   isDefault: boolean;

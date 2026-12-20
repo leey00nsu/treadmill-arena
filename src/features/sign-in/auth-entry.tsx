@@ -3,14 +3,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
-import { PixelButton, PixelDialog } from "@/shared/ui/pixel/pixel-ui";
-import { PrivacyPolicy } from "@/shared/ui/pixel/privacy-policy";
+import { GoogleDialog } from "./google-dialog";
 import { request, SessionChanged } from "../player-profile/account-request";
 import { announceSession, checkSession, sessionBlocked, watchSession } from "./session-events";
 import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
-import { googleAuthorizationURL, useAccountLogout } from "./auth-client";
+import { useAccountLogout } from "./auth-client";
 
-const loginError = "Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.";
 export const LoginFailurePending = createContext<((pending?: boolean) => void) | null>(null);
 
 export function LoginDialog({ loginFailed = false, defaultOpen = false, onDismiss, trigger }: {
@@ -19,62 +17,11 @@ export function LoginDialog({ loginFailed = false, defaultOpen = false, onDismis
   trigger?: ReactElement;
   onDismiss?: () => void;
 }) {
-  const [open, setOpen] = useState(loginFailed || defaultOpen);
-  const [failed, setFailed] = useState(loginFailed);
-  const [pending, setPending] = useState(false);
-  const request = useRef<AbortController | null>(null);
-
-  useEffect(() => () => request.current?.abort(), []);
-
-  function onOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      onDismiss?.();
-      request.current?.abort();
-      request.current = null;
-      setFailed(false);
-      setPending(false);
-    }
-    setOpen(nextOpen);
-  }
-
-  async function startGoogleLogin() {
-    if (request.current) return;
-
-    const attempt = new AbortController();
-    request.current = attempt;
-    setPending(true);
-    setFailed(false);
-
-    try {
-      const url = await googleAuthorizationURL(attempt.signal);
-      if (!attempt.signal.aborted) window.location.assign(url);
-    } catch {
-      if (!attempt.signal.aborted) setFailed(true);
-    } finally {
-      if (request.current === attempt) {
-        request.current = null;
-        setPending(false);
-      }
-    }
-  }
-
-  return (
-    <PixelDialog open={open} onOpenChange={onOpenChange}
-      trigger={trigger ?? <AccountButton aria-label="계정 로그인" />}
-      title="로그인" description="Google 계정으로 로그인하세요.">
-      {failed && <p role="alert">{loginError}</p>}
-      {/* Keep focus on the action while the request guard prevents duplicate attempts. */}
-      <PixelButton variant="default" aria-disabled={pending} aria-busy={pending} onClick={startGoogleLogin}>
-        <span aria-live="polite">
-          {pending ? "Google 로그인 연결 중…" : failed ? "Google로 다시 시도" : "Google로 로그인"}
-        </span>
-      </PixelButton>
-      <PrivacyPolicy />
-    </PixelDialog>
-  );
+  return <GoogleDialog loginFailed={loginFailed} defaultOpen={defaultOpen} onDismiss={onDismiss}
+    trigger={trigger ?? <AccountButton aria-label="계정 로그인" />} />;
 }
 
-type Account = AccountProfile & { scope: string; expiresAt: string };
+type Account = AccountProfile & { guest?: boolean; scope: string; expiresAt: string };
 
 // Announce an OAuth return once per document. Never use this flag to trust a session.
 let visited = false;
@@ -96,7 +43,7 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   useLayoutEffect(() => {
     if (!notifySession || !reportPending) return;
     if (!showFailure || current !== undefined) {
-      reportPending(showFailure && current === null);
+      reportPending(showFailure && (current === null || (current !== "error" && !!current?.guest)));
       return;
     }
     // Keep the last decision during a session refresh. A broadcast handoff
@@ -169,6 +116,11 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   if (current === undefined) return <AccountButton busy aria-label="계정 확인 중" />;
   if (current === "error") return <AccountButton onClick={refresh} aria-label="계정 다시 조회" />;
   return current
-    ? <AccountMenu key={current.scope} profile={current} onLogout={logout} logoutError={logoutError} />
+    ? <>
+      <AccountMenu key={current.scope} profile={current} guestScope={current.guest ? current.scope : undefined}
+        onLogout={logout} logoutError={logoutError} />
+      {showFailure && current.guest && <GoogleDialog guestScope={current.scope} loginFailed
+        trigger={<button hidden />} onDismiss={() => setDismissed(true)} />}
+    </>
     : <LoginDialog key={String(loginFailed)} loginFailed={showFailure} onDismiss={() => setDismissed(true)} />;
 }
