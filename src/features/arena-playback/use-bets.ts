@@ -188,12 +188,14 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
         const { raceId, racerId, amount, displayedPoints } = ticket.body;
         const otherBet = active.receiptUnavailable && account.currentRaceId === raceId && account.currentBet &&
           (account.currentBet.racerId !== racerId || account.currentBet.amount !== (displayedPoints ?? amount));
-        if (raceId !== account.currentRaceId || otherBet) {
+        // A new round says nothing about the previous request. Only its receipt
+        // and the subsequent wallet read can close that ticket.
+        if (otherBet) {
           lookup.current?.abort();
           posting.current?.abort();
           posting.current = null;
           clearTicket();
-          publish(otherBet ? { ticket, status: "rejected", message: "이미 이번 경기에 베팅했습니다." } : undefined);
+          publish({ ticket, status: "rejected", message: "이미 이번 경기에 베팅했습니다." });
         }
       }
     } catch (error) {
@@ -436,6 +438,7 @@ export function useBets(sync: ArenaSync | null, board: GoldenBoard, suspended = 
 
   return {
     phase: view.phase, logout, logoutError, golden,
+    currentRound: race?.status === "WAITING" ? undefined : race,
     account: account && golden.state.scope === account.scope && golden.state.pointsOverride !== undefined
       ? { ...account, points: golden.state.pointsOverride } : account,
     canRetry: !!(pending && submission && sync && sync !== expired &&

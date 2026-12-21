@@ -13,6 +13,7 @@ function fixture(roundNumber: number, count: number): ArenaRace {
     .map(({ id, ...entry }, laneIndex) => ({ ...entry, racerId: id, propId: id, userBetPool: 0, laneIndex }));
   return {
     status: "BETTING", sequence: 1, raceId: String(roundNumber), roundNumber,
+    roundDate: "2026-01-01", dailyRoundNumber: roundNumber,
     bettingOpen: true, totalBetPool: 0, bettingEndsAt: "2026-01-01T00:01:00Z",
     serverTime: "2026-01-01T00:00:00Z", track: getTrackSettings(count === 10 ? "BRAWL" : "STANDARD"), entries,
   };

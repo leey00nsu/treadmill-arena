@@ -56,6 +56,7 @@ export async function readCurrentRace(client: Pick<Pool, "query"> = getPool()): 
     select ${clockFields()},
       d.status as "deploymentStatus", d.completed_at as "completedAt", d.requested_at as "requestedAt",
       d.previous_version as "previousVersion", d.target_version as "targetVersion",
+      to_char(r.round_date, 'YYYY-MM-DD') as "roundDate", r.daily_round_number as "dailyRoundNumber",
       r.id, r.round_number::float8 as "roundNumber", r.status, r.track_config as "trackConfig",
       (select count(distinct b.user_id)::int from bets b where b.race_id = r.id) as "participantCount",
       r.total_bet_pool as "totalBetPool", r.betting_ends_at as "bettingEndsAt", r.published_at as "publishedAt",

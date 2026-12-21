@@ -24,7 +24,7 @@ const entries = Array.from({ length: 8 }, (_, laneIndex) => ({
   eliminatedAtMs: laneIndex === 7 ? null : 70_000,
 }));
 const betting: CurrentRace = {
-  id: "r1", participantCount: 0, totalBetPool: 0, roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
+  id: "r1", participantCount: 0, totalBetPool: 0, roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, status: "BETTING", bettingEndsAt: new Date(0), entries, trackConfig,
   publishedAt: null, raceStartsAt: null, raceEndsAt: null, replayUrl: null, fallsUrl: null,
   endTick: null, eliminations: null, finishedAt: null, winnerRacerId: null, cancelledAt: null, cancelReason: null,
 };
@@ -45,7 +45,7 @@ function at(ms: number, race: CurrentRace | null = betting): RaceRead {
 
 test("공개 경계마다 허용된 키만 제공하고 종료와 확정을 모두 기다린다", () => {
   const waiting = ["serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen"];
-  const details = [...waiting, "bettingEndsAt", "track", "entries"];
+  const details = [...waiting, "roundDate", "dailyRoundNumber", "bettingEndsAt", "track", "entries"];
   const base = [...details, "totalBetPool"];
   const playback = [...base, "raceStartsAt", "raceEndsAt", "replayUrl", "fallsUrl", "timing", "eliminations"];
   const result = [...playback, "winnerRacerId", "winnerPropId", "rankings"];
@@ -578,7 +578,7 @@ test("같은 계정 세 연결과 게스트 두 연결은 세 자리만 쓰고 �
     const live = await feed.overview(69);
     assert.deepEqual([live.viewerCount, live.seatCount, live.seatCapacity], [connections, seats, 69]);
     assert.deepEqual(Object.keys(live).sort(),
-      ["asOf", "participantCount", "roundNumber", "seatCapacity", "seatCount", "status", "viewerCount"]);
+      ["asOf", "dailyRoundNumber", "participantCount", "roundDate", "roundNumber", "seatCapacity", "seatCount", "status", "viewerCount"]);
   }
   await counts(5, 2);
   await feed.poll(at(-90));
@@ -1335,7 +1335,7 @@ test("사전 준비 중·완료·실패의 HTTP와 SSE 원문에는 베팅 공�
     assert.equal(raw.split("data: ")[1].split("\n")[0], http);
     const json = JSON.parse(http);
     assert.deepEqual(Object.keys(json).sort(), [
-      "serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen", "bettingEndsAt",
+      "serverTime", "roundNumber", "raceId", "status", "sequence", "bettingOpen", "roundDate", "dailyRoundNumber", "bettingEndsAt",
       "track", "totalBetPool", "entries", "announcerSchedule",
     ].sort());
     assert.deepEqual(json.announcerSchedule.cues.map((c: AnnouncerCue) => c.kind),

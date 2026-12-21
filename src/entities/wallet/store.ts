@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, desc, eq, lt, sql } from "drizzle-orm";
-import { pointLedger, user } from "@/shared/db/schema";
+import { betReceipts, bets, pointLedger, races, user } from "@/shared/db/schema";
 import { raceTimestamp } from "@/shared/local-dev/clock-db";
 import { toolsConfig } from "@/shared/local-dev/database";
 import { dailyStatus } from "./day";
@@ -31,12 +31,24 @@ export async function readWallet(db: WalletDatabase, session: WalletSession, cur
       'sampleMs', floor(extract(epoch from statement_timestamp()) * 1000), 'rate', rate
     ) from devtools.clock where id=1)` : sql<null>`null`,
     points: user.points, lastDailyClaimAt: user.lastDailyClaimAt, entry: entryFields,
+    roundDate: races.roundDate, dailyRoundNumber: races.dailyRoundNumber,
   }).from(user).leftJoin(pointLedger, and(
     eq(pointLedger.userId, user.id), before === undefined ? undefined : lt(pointLedger.id, before),
-  )).where(eq(user.id, session.user.id)).orderBy(desc(pointLedger.id)).limit(HISTORY_PAGE_SIZE + 1);
+  )).leftJoin(betReceipts, and(
+    eq(pointLedger.type, "BET"), eq(betReceipts.userId, pointLedger.userId),
+    sql`${betReceipts.requestId}::text = ${pointLedger.referenceId}`,
+  )).leftJoin(bets, and(
+    sql`${pointLedger.type} in ('PAYOUT','REFUND')`, eq(bets.userId, pointLedger.userId),
+    sql`${bets.id}::text = ${pointLedger.referenceId}`,
+  )).leftJoin(races, sql`${races.id} = coalesce(${betReceipts.raceId}, ${bets.raceId})`)
+    .where(eq(user.id, session.user.id)).orderBy(desc(pointLedger.id)).limit(HISTORY_PAGE_SIZE + 1);
 
   if (!rows.length) throw new WalletError("ACCOUNT_MISSING");
-  const entries = rows.slice(0, HISTORY_PAGE_SIZE).flatMap(({ entry }) => entry ? [serializeEntry(entry)] : []);
+  const entries = rows.slice(0, HISTORY_PAGE_SIZE).flatMap(({ entry, roundDate, dailyRoundNumber }) =>
+    entry ? [{
+      ...serializeEntry(entry),
+      ...(roundDate !== null && dailyRoundNumber !== null && { roundDate, dailyRoundNumber }),
+    }] : []);
   return {
     ...dailyStatus(rows[0].now, rows[0].lastDailyClaimAt),
     ...(rows[0].clock && { clock: rows[0].clock }),

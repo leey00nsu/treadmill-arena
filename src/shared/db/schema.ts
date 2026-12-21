@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   doublePrecision,
   foreignKey,
   index,
@@ -316,6 +317,9 @@ export const races = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     roundNumber: bigserial("round_number", { mode: "number" }).notNull().unique(),
+    // The BEFORE INSERT trigger supplies both fields, including for older runners.
+    roundDate: date("round_date").notNull().$defaultFn(() => sql`default`),
+    dailyRoundNumber: integer("daily_round_number").notNull().$defaultFn(() => sql`default`),
     status: text("status", { enum: ["BETTING", "LOCKED", "RACING", "FINISHED", "CANCELLED"] }).notNull(),
     revision: integer("revision").default(1).notNull(),
     trackCondition: text("track_condition").$type<TrackPreset>().notNull(),
@@ -349,6 +353,8 @@ export const races = pgTable(
     cancelReason: text("cancel_reason", { enum: ["PREPARATION_FAILED", "PREPARATION_TIMEOUT"] }),
   },
   (t) => [
+    uniqueIndex("races_daily_round_unique").on(t.roundDate, t.dailyRoundNumber),
+    check("races_daily_round_positive", sql`${t.dailyRoundNumber} > 0`),
     uniqueIndex("races_detail_state_unique").on(t.id, t.compacted),
     index("races_retention_idx").on(t.roundNumber).where(sql`not ${t.compacted}`),
     index("races_replay_dir_idx").on(sql`split_part(${t.replayUrl}, '/', -2)`),

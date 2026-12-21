@@ -8,8 +8,8 @@ import { useCollectionUpdates } from "./account-updates";
 import { pageQuery, SessionChanged } from "./account-request";
 import { useAccountPage, usePageView } from "./use-account-page";
 
-export type Bets = Pick<Awaited<ReturnType<typeof readBets>>, "record" | "profile" | "history" | "nextCursor">;
-type Wallet = Pick<Awaited<ReturnType<typeof readWallet>>, "points" | "entries" | "nextCursor">;
+export type Bets = Pick<Awaited<ReturnType<typeof readBets>>, "date" | "record" | "profile" | "history" | "nextCursor">;
+type Wallet = Pick<Awaited<ReturnType<typeof readWallet>>, "date" | "points" | "entries" | "nextCursor">;
 type History = { bets: Bets; wallet: Wallet };
 type Position = { scope: string; cursors: string[] };
 const first: string[] = [];

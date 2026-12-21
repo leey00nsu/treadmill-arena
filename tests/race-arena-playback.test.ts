@@ -22,7 +22,7 @@ function fixture(endTick = 5400, lineup = entries, heights = landings) {
   const eliminations = ticks.map((tick, i) =>
     ({ tick, racerId: racerIds[i], propId: racerIds[i], lastValidProgressMeters: 1 }));
   const race = {
-    roundNumber: 42, totalBetPool: 0, raceId: "r42", status: "RACING", sequence: 4, serverTime: iso(0),
+    roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 42, totalBetPool: 0, raceId: "r42", status: "RACING", sequence: 4, serverTime: iso(0),
     raceStartsAt: iso(0), raceEndsAt: iso(Math.ceil(timing.viewingDurationSeconds * 1000)),
     replayUrl: "/replay.gz", fallsUrl: "/falls.json", bettingEndsAt: iso(-3000), bettingOpen: false,
     track: getTrackSettings("STANDARD", "v2"), entries: [...lineup], eliminations, timing,

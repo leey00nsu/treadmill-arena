@@ -22,7 +22,7 @@ const entries = ["watermelon", "egg", "brick", "banana", "cola-can", "toy-car", 
   }));
 const waiting = { roundNumber: 0, sequence: 6, status: "WAITING", raceId: null,
   bettingOpen: false, serverTime: iso(0) } satisfies RaceSnapshot;
-const betting = { roundNumber: 1, sequence: 1, status: "BETTING", raceId: "race",
+const betting = { roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, sequence: 1, status: "BETTING", raceId: "race",
   bettingOpen: true, serverTime: iso(-63_000), bettingEndsAt: iso(-3000),
   track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0, entries } satisfies RaceSnapshot;
 const locked = { ...betting, sequence: 2, status: "LOCKED", bettingOpen: false } satisfies RaceSnapshot;

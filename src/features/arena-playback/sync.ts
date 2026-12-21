@@ -1,3 +1,4 @@
+import { isDailyRound } from "../../shared/daily-round";
 import { matchesRaceTiming, raceTime, viewingMsAtTick } from "../../shared/replay/timing";
 import { overtimeRate, resolveTrackSettings } from "../../shared/replay/track";
 import type { RaceMetrics, RaceSnapshot } from "../race-lifecycle/snapshot";
@@ -166,7 +167,7 @@ function validateDetails(race: RaceSnapshot) {
   if (race.status !== "RESULT" && ("resultReason" in race || "rankings" in race ||
       "winnerRacerId" in race || "winnerPropId" in race)) throw new Error("확정 전 경기 결과");
   if (race.status === "WAITING") return;
-  if (typeof race.raceId !== "string" || !Number.isFinite(Date.parse(race.bettingEndsAt)) ||
+  if (!isDailyRound(race) || typeof race.raceId !== "string" || !Number.isFinite(Date.parse(race.bettingEndsAt)) ||
     typeof race.bettingOpen !== "boolean" || !race.track ||
     !Array.isArray(race.entries) ||
     !race.entries.every(entry => typeof entry?.racerId === "string" &&

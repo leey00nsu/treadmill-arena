@@ -59,7 +59,8 @@ button.trigger { color: var(--pixel-action); font-size: 16px; margin-block: 6px 
 .actions .complete:disabled { color: var(--pixel-success); --edge: var(--pixel-success); }
 .history h3 span { margin-left: auto; font-weight: 400; }
 .history p { font-size: 14px; text-align: center; color: var(--pixel-muted); padding-block: 12px; }
-.history li { border-top: 2px solid var(--pixel-bevel); padding-block: 10px; font-size: 15px; }
+.history li { flex-wrap: wrap; border-top: 2px solid var(--pixel-bevel); padding-block: 10px; font-size: 15px; }
+.history li strong { display: block; }
 .history li > div:last-child { margin-left: auto; text-align: right; white-space: nowrap; }
 .history [data-credit="true"] { color: var(--pixel-success); }
 .history [data-credit="false"] { color: var(--pixel-warning); }

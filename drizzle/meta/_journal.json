@@ -218,6 +218,13 @@
       "when": 1797743058667,
       "tag": "0030_point_rankings",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797829986577,
+      "tag": "0031_medical_makkari",
+      "breakpoints": true
     }
   ]
 }

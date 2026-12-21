@@ -25,6 +25,7 @@ import type { EditorState } from "./editor.server";
 import { DataControls } from "./data-controls";
 import { OperatorControls } from "./operator-controls";
 import { announceSession, checkSession, refreshSession, sessionNotifier, watchSession } from "../sign-in/session-events";
+import { formatDailyRound } from "@/shared/daily-round";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelBadge, PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
@@ -43,6 +44,7 @@ type Status = {
   faults: FaultState;
   current: string | null; operators: Operator[]; external?: boolean; unavailable?: boolean;
   database: string; host: string; port: string; viewerCount: number; roundNumber: number | null;
+  roundDate: string | null; dailyRoundNumber: number | null;
   status: keyof typeof phases; asOf: string; csrf: string;
 };
 const endpoint = "/dev/tools";
@@ -145,7 +147,7 @@ function ClockControls({ status, busy, change }: {
   );
   return <>
     {time}
-    <strong>전체 창 · #{status.roundNumber} {phases[status.status]}</strong>
+    <strong>전체 창 · {formatDailyRound(status)} (누적 #{status.roundNumber}) {phases[status.status]}</strong>
     <div className={styles.group}>
       {clock.rate ? button("pause", "일시정지") : button("resume", "재개")}
       {button("normal", "1배속")}{button("double", "2배속")}
@@ -393,7 +395,7 @@ export function LocalDevPanel() {
                   <span><PixelIcon name="monitor" />DB <strong>연결됨</strong></span>
                   <span><PixelIcon name="eye" />중계 <strong>{status.viewerCount}개 연결</strong></span>
                   <span><PixelIcon name="users" />가상 관중 <strong>{status.crowd.online}명</strong></span>
-                  <span><PixelIcon name="flag" />{status.roundNumber && `#${status.roundNumber}`} <strong>{phases[status.status]}</strong></span>
+                  <span><PixelIcon name="flag" />{formatDailyRound(status)} <strong>{phases[status.status]}</strong></span>
                 </div>
               </PixelTabContent>
               <PixelTabContent className={styles.details} value="clock">

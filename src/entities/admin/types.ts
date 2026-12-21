@@ -32,6 +32,8 @@ export type AdminOverview = {
   asOf: string;
   status: "WAITING" | "BETTING" | "LOCKED" | "RACING" | "RESULT" | "CANCELLED";
   roundNumber: number | null;
+  roundDate: string | null;
+  dailyRoundNumber: number | null;
   participantCount: number | null;
   viewerCount: number;
   seatCount: number;
@@ -65,6 +67,8 @@ export type AdminLog = {
   userId: string | null;
   nickname: string | null;
   roundNumber: number | null;
+  roundDate: string | null;
+  dailyRoundNumber: number | null;
   ledgerId: string | null;
   detail: {
     scheduledAt?: string; resultReason?: "ALL_OUT"; winnerRacerId?: string; racerId?: string; count?: number;

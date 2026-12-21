@@ -45,7 +45,7 @@ async function handle(request: Request) {
         const { guardPanelCommand } = await import("@/features/local-dev-tools/clock.server");
         await guardPanelCommand(client, config);
       }
-      const { viewerCount, roundNumber, status, asOf, clock, raceId } = await raceFeed.overview(seats.length);
+      const { viewerCount, roundNumber, roundDate, dailyRoundNumber, status, asOf, clock, raceId } = await raceFeed.overview(seats.length);
       if (command?.action === "check") await client.query(`
         insert into devtools.commands(request_id, action, result) values ($1, $2, $3)
         on conflict (request_id) do nothing`, [command.requestId, command.action, { asOf, roundNumber, status }]);
@@ -60,7 +60,7 @@ async function handle(request: Request) {
         lineup: await lineupStatus(client, config, raceId ?? null),
         crowd: await crowdStatus(client, shortage),
         ...accounts, operators, cookies, editor, database: config.database, host: config.host, port: config.port,
-        viewerCount, roundNumber, status, asOf, clock, raceId,
+        viewerCount, roundNumber, roundDate, dailyRoundNumber, status, asOf, clock, raceId,
       };
     });
     // Publish only after the guarded command has committed.

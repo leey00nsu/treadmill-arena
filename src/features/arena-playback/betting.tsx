@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { formatDailyRound } from "@/shared/daily-round";
+import { ticketLabel } from "./bet-ticket";
 import { betStatusLabel, maximumPayout, PAYOUT_MULTIPLIERS, settleBet } from "@/entities/betting/rules";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { MAX_POINTS } from "@/entities/wallet/limits";
@@ -69,11 +71,11 @@ function Stats({ entry }: { entry: Entry }) {
 }
 
 
-function Result({ bet }: { bet: Bet }) {
+function Result({ bet, date }: { bet: Bet; date?: string }) {
   return (
     <div className={styles.result} data-status={bet.status}>
       <div>
-        <span>#{bet.roundNumber} {bet.name} {bet.finalRank && bet.finalRank + "위"}</span>
+        <span>{date ? formatDailyRound(bet, date) : "#" + bet.dailyRoundNumber} {bet.name} {bet.finalRank && bet.finalRank + "위"}</span>
         <strong>{betStatusLabel(bet)}</strong>
       </div>
       <div>
@@ -114,7 +116,7 @@ function AccountStatus({ book, raceId }: { book: BetBook; raceId?: string }) {
   return (
     <>
       <p role={status === "unknown" || status === "rejected" ? "alert" : "status"} data-state={status}>
-        #{ticket.round} {status === "rejected" ? "" : ticket.name + " · "}{message}
+        {ticketLabel(ticket, book.currentRound, book.account?.date)} {status === "rejected" ? "" : ticket.name + " · "}{message}
       </p>
       {status === "unknown" && book.canRetry &&
         <PixelButton ref={raceId ? keepPanelFocus : undefined} onClick={() => book.send(ticket)}>
@@ -145,7 +147,7 @@ export function BetHistory({ book }: { book: BetBook }) {
         <HistoryPages label="베팅 내역" page={account} busy={phase === "moving"}
           failed={phase === "moveError"} onMove={book.move} />
         {!account.history.length && <p>아직 베팅 내역이 없습니다.</p>}
-        <ol>{account.history.map(bet => <li key={bet.raceId}><Result bet={bet} /></li>)}</ol>
+        <ol>{account.history.map(bet => <li key={bet.raceId}><Result date={account.date} bet={bet} /></li>)}</ol>
       </>}
     </section>
   );
@@ -198,6 +200,7 @@ function StakeControls({ race, sync, book, current, target, amounts }: Pick<Bett
   function submit() {
     if (!valid || !stake || !isOpen(race, sync)) return;
     void book.send({
+      display: { roundDate: race.roundDate, dailyRoundNumber: race.dailyRoundNumber },
       scope: current.scope, round: race.roundNumber, name: target.name,
       body: {
         raceId: race.raceId, racerId: target.racerId, amount: stake, expectedBet: 0, requestId: crypto.randomUUID(),
@@ -243,7 +246,7 @@ export function Betting({ race, sync, book, bet, target, observed, open, editabl
     <section className={styles.box} aria-label="경기 베팅" tabIndex={-1}>
       <div className={styles.balance} role="status" aria-atomic="true">
         {confirmed ? <>
-          <span className={styles.done}><PixelIcon name="check" size={18} />베팅 완료</span>
+          <span className={styles.done}><PixelIcon name="check" size={18} />#{confirmed.dailyRoundNumber} 베팅 완료</span>
           <b data-confirmed="true">{confirmed.name} <span>{points(confirmed.amount)}</span></b>
         </> : editable && <span>베팅 대상 <b>{target?.name ?? "카드를 선택하세요"}</b></span>}
         {current && <strong><PixelArt name="coin" size={20} />잔액 {points(current.points)}</strong>}

@@ -13,7 +13,7 @@ type Entry = Pick<typeof raceEntries.$inferSelect,
 > & { snapshot: EntrySnapshot };
 
 export type CurrentRace = Pick<typeof races.$inferSelect,
-  "id" | "totalBetPool" | "roundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
+  "id" | "totalBetPool" | "roundNumber" | "roundDate" | "dailyRoundNumber" | "status" | "trackConfig" | "bettingEndsAt" | "publishedAt" |
   "raceStartsAt" | "raceEndsAt" | "replayUrl" | "fallsUrl" | "winnerRacerId" |
   "finishedAt" | "cancelledAt" | "cancelReason"
 > & {
@@ -129,6 +129,7 @@ export function raceSnapshot(data: RaceRead) {
   const open = race.status === "BETTING" && now < race.bettingEndsAt.getTime();
   const details = {
     ...clock, raceId: race.id, bettingOpen: open, bettingEndsAt: race.bettingEndsAt.toISOString(),
+    roundDate: race.roundDate, dailyRoundNumber: race.dailyRoundNumber,
     track: publicTrack(race.trackConfig),
   };
   if (race.status === "CANCELLED" && race.cancelledAt && now >= race.cancelledAt.getTime()) {

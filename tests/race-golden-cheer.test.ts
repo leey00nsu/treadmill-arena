@@ -16,7 +16,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function race(status: "RACING" | "RESULT" = "RACING", raceId = "race") {
   return createArenaSync().receive({
-    raceId, roundNumber: 1, status, sequence: status === "RESULT" ? 5 : 4,
+    raceId, roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, status, sequence: status === "RESULT" ? 5 : 4,
     serverTime: iso(status === "RESULT" ? 60_000 : 0),
     raceStartsAt: iso(0), raceEndsAt: iso(60_000), bettingEndsAt: iso(0), bettingOpen: false,
     track: getTrackSettings("STANDARD"), timing: raceTiming(3600, 2),

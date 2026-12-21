@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Activity, useEffect, useMemo, useState } from "react";
 import { request as account, SessionChanged } from "../player-profile/account-request";
 import { checkSession, sessionBlocked, sessionNotifier, watchSession } from "../sign-in/session-events";
+import { formatDailyRound } from "@/shared/daily-round";
 import type { AdminOverview } from "@/entities/admin/types";
 import { PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
@@ -21,7 +22,7 @@ const phases = {
 
 function Overview({ data }: { data: AdminOverview }) {
   const cards = [
-    [phases[data.status], data.roundNumber != null ? data.roundNumber.toLocaleString("ko-KR") + " R" : "—", "flag"],
+    [phases[data.status], formatDailyRound(data) || "—", "flag"],
     ["관전 연결", data.viewerCount, "eye"],
     ["표시 좌석", data.seatCount + " / " + data.seatCapacity, "monitor"],
     ["베팅 참여자", data.participantCount != null ? data.participantCount.toLocaleString("ko-KR") + "명" : "—", "users"],

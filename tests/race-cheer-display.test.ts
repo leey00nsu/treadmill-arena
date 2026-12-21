@@ -14,7 +14,7 @@ import { createArenaSync } from "../src/features/arena-playback/sync";
 import { EffectAudio } from "../src/shared/ui/pixel/effect-audio";
 
 const sync = createArenaSync().receive({
-  raceId: "race", roundNumber: 1, sequence: 4, status: "RACING", serverTime: new Date(0).toISOString(),
+  raceId: "race", roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, sequence: 4, status: "RACING", serverTime: new Date(0).toISOString(),
   raceStartsAt: new Date(0).toISOString(), raceEndsAt: new Date(60000).toISOString(),
   bettingOpen: false, bettingEndsAt: new Date(0).toISOString(),
   track: getTrackSettings("STANDARD"), timing: raceTiming(3600, 2),

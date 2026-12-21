@@ -122,6 +122,10 @@
   .results { margin: 0; }
   .dashboard h1, .record h2 { font-size: 20px; }
   .ledger li span:last-child { font-size: 12px; }
+  .bets li div:first-child, .ledger li > span:first-of-type { grid-column: 1 / -1; }
+  .ledger time { grid-row: 3; grid-column: 1 / -1; }
+  .ledger li > strong { grid-column: 1; text-align: left; }
+  .bets li div:last-of-type { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 }
 
 .visibility { border-top: 2px solid var(--pixel-bevel); padding-top: 12px; }

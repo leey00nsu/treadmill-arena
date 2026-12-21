@@ -177,6 +177,8 @@ export function createRaceFeed(
       ...(snapshot.clock && { clock: snapshot.clock, raceId: snapshot.raceId }),
       asOf: snapshot.serverTime, status: snapshot.status, viewerCount: streamCount(),
       seatCount: Math.min(audience.count, seatCapacity), seatCapacity,
+      roundDate: snapshot.status === "WAITING" ? null : snapshot.roundDate,
+      dailyRoundNumber: snapshot.status === "WAITING" ? null : snapshot.dailyRoundNumber,
       roundNumber: snapshot.raceId ? snapshot.roundNumber : null,
       participantCount: snapshot.raceId ? participantCount : null,
     };

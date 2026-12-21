@@ -436,3 +436,54 @@ test("daily before relief leaves just 10P, relief before daily records 1P then 1
   assert.equal(daily.points, 11);
   await assertLedger(secondId, [1, 10]);
 });
+
+test("ledger pages retain original rows and identify only the owner's receipts, payouts and refunds", async () => {
+  const owner = await account(), peer = await account();
+  const racer = randomUUID();
+  await oracle.query("insert into racers(id,name,normalized_name,status) values ($1,$1,$1,'GENERATING')", [racer]);
+  async function references(userId: string, at: string) {
+    const race = randomUUID(), bet = randomUUID(), receipt = randomUUID();
+    await oracle.query(`insert into races(id,status,track_condition,track_config,seed,created_at,betting_ends_at,cancelled_at,cancel_reason)
+      values ($1,'CANCELLED','STANDARD','{}',0,$2::timestamptz,$2::timestamptz+interval '60 seconds',
+      $2::timestamptz+interval '62 seconds','PREPARATION_FAILED')`, [race, at]);
+    await oracle.query(`with entry as (
+      insert into race_entries(race_id,racer_id,lane_index,snapshot,collider_data)
+      values ($1,$2,0,'{}','{}') returning id
+    ) insert into bets(id,user_id,race_id,entry_id,amount) select $3,$4,$1,id,10 from entry`,
+    [race, racer, bet, userId]);
+    await oracle.query(`insert into bet_receipts(user_id,request_id,race_id,racer_id,amount,all_in,accepted_at)
+      values ($1,$2,$3,$4,10,false,$5)`, [userId, receipt, race, racer, at]);
+    return { bet, receipt };
+  }
+  const firstDay = await references(owner, "2024-12-31T14:59:30Z");
+  const secondDay = await references(owner, "2025-01-01T14:59:30Z");
+  const other = await references(peer, "2025-01-02T14:59:30Z");
+  const expected: Awaited<ReturnType<typeof readWallet>>["entries"] = [];
+  async function record(type: string, ref: string, amount: number, date?: string, at = "2025-01-02T15:01:00.000Z") {
+    const description = "보존 " + expected.length;
+    const { rows: [row] } = await oracle.query(`insert into point_ledger(user_id,type,amount,balance_after,reference_id,description,created_at)
+      values ($1,$2,$3,100,$4,$5,$6) returning id`, [owner, type, amount, ref, description, at]);
+    expected.unshift({ id: row.id, type, amount, balanceAfter: 100, referenceId: ref, description, createdAt: at,
+      ...(date && { roundDate: date, dailyRoundNumber: 1 }) });
+  }
+  await record("BET", firstDay.receipt, -10, "2024-12-31", "2024-12-31T14:59:40.000Z");
+  await record("PAYOUT", firstDay.bet, 30, "2024-12-31", "2024-12-31T15:01:00.000Z");
+  await apply(credit(peer));
+  await record("BET", secondDay.receipt, -10, "2025-01-01", "2025-01-01T14:59:40.000Z");
+  await record("REFUND", secondDay.bet, 10, "2025-01-01", "2025-01-01T15:01:00.000Z");
+  await record("BET", other.receipt, -10);
+  await record("PAYOUT", other.bet, 10);
+  await record("REFUND", other.bet, 10);
+  await record("BET", firstDay.bet, -1);
+  await record("PAYOUT", secondDay.receipt, 10);
+  await record("REFUND", "unresolved", 1);
+  await record("DAILY", firstDay.receipt, 10);
+  await record("COLLECTION_PURCHASE", secondDay.bet, -5);
+  const session = { user: { id: owner } };
+  const head = await readWallet(first.db, session);
+  assert.equal(head.nextCursor, expected[9].id);
+  assert.deepEqual(head.entries, expected.slice(0, 10));
+  const tail = await readWallet(second.db, session, head.nextCursor!);
+  assert.deepEqual(tail.entries, expected.slice(10));
+  assert.equal(tail.nextCursor, null);
+});

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { getBaseRacerSeedRows } from "../src/entities/racer/base-racers";
 import { storedVersion } from "../src/entities/racer/seed";
 import { planBetting, planRace, planResult } from "../src/shared/announcer/planner";
+import { raceSnapshot, type CurrentRace } from "../src/features/race-lifecycle/snapshot";
+import { getTrackSettings } from "../src/shared/replay/track";
 import { nextTransition, type Attempt, type RaceState } from "../src/features/race-lifecycle/transition";
 
 const betting: RaceState = {
@@ -182,5 +184,30 @@ test("고정 출발은 게시와 재게시 모두 마감 기준 4초이고 2초�
     assert.deepEqual(nextTransition(saved, 63_999), wait);
     assert.deepEqual(nextTransition(saved, 64_000), { kind: "start" });
     assert.deepEqual(nextTransition(saved, 124_000), { kind: "finish", scheduleNext: false });
+  }
+});
+
+test("개시일과 일일 번호는 자정 후 취소까지 공개하고 대기 중에는 생략한다", () => {
+  const midnight = Date.parse("2026-12-20T15:00:00Z");
+  const race: CurrentRace = {
+    id: "open", roundNumber: 2548, roundDate: "2026-12-20", dailyRoundNumber: 683,
+    status: "BETTING", bettingEndsAt: new Date(midnight + 30_000), trackConfig: getTrackSettings("STANDARD", "v2"),
+    participantCount: 0, totalBetPool: 0, entries: [], publishedAt: null, raceStartsAt: null, raceEndsAt: null,
+    replayUrl: null, fallsUrl: null, endTick: null, eliminations: null, finishedAt: null, winnerRacerId: null,
+    cancelledAt: null, cancelReason: null,
+  };
+  const cancelled: CurrentRace = {
+    ...race, status: "CANCELLED", cancelledAt: new Date(midnight + 31_000), cancelReason: "PREPARATION_FAILED",
+  };
+  for (const row of [race, cancelled]) {
+    const state = raceSnapshot({ race: row, serverTime: row.cancelledAt ?? new Date(midnight) });
+    assert.equal(state.status, row.status);
+    assert.deepEqual([state.roundNumber, state.roundDate, state.dailyRoundNumber], [2548, "2026-12-20", 683]);
+  }
+  for (const row of [null, cancelled]) {
+    const state = raceSnapshot({ race: row, serverTime: new Date(midnight + 46_000) });
+    assert.equal(state.status, "WAITING");
+    assert.equal(state.roundNumber, row ? 2548 : 0);
+    assert.ok(!("dailyRoundNumber" in state) && !("roundDate" in state));
   }
 });

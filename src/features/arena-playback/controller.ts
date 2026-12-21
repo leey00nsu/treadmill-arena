@@ -1,5 +1,6 @@
 import { reportPlayback } from "../../shared/local-dev/telemetry";
 import { setBroadcastWaiting } from "../../shared/broadcast-wait";
+import { isDailyRound } from "../../shared/daily-round";
 import { DISPLAY_MS } from "../../shared/replay/timing";
 import type { ReactionKind } from "../../shared/cheers";
 import { MarqueeBoard } from "./marquee-board";
@@ -380,6 +381,12 @@ function watchBroadcast({ connection: publish, live, arena, version }: {
             if (waitingSince === undefined && version && runtime?.version !== version) {
               waitingSince = performance.now();
               return connect(true);
+            }
+            // After a lost handoff the old build may not know daily labels.
+            // Probe before decoding its payload. Never feed it into playback.
+            if (waitingSince !== undefined && !verified && snapshot.status !== "WAITING" && !isDailyRound(snapshot)) {
+              if (!verifying) connect(true);
+              return;
             }
             // Returning from an accelerated local round can move server time
             // backwards. A future subscription floor would hide new reactions.

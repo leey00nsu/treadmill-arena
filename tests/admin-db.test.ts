@@ -407,10 +407,10 @@ test("혼합 원천 6분류와 동시각 키 순서, 실제 송출·마감·정�
   for (const [category, list] of Object.entries(keys)) {
     assert.deepEqual((await collect("&category=" + category)).map(item => item.key), list);
   }
-  assert.deepEqual((await collect("&round=200&userId=target")).map(item => item.key),
+  assert.deepEqual((await collect("&round=1&userId=target")).map(item => item.key),
     [settled, "ledger:104", achievement, broadcast, "ledger:103", golden, "ledger:101"]);
-  assert.deepEqual((await collect("&round=200&userId=target&pointType=PAYOUT")).map(item => item.key), ["ledger:104"]);
-  assert.deepEqual((await collect("&round=200&userId=other")), []);
+  assert.deepEqual((await collect("&round=1&userId=target&pointType=PAYOUT")).map(item => item.key), ["ledger:104"]);
+  assert.deepEqual((await collect("&round=1&userId=other")), []);
   const get = (key: string) => items.find(item => item.key === key)!;
   assert.equal(get(finish).detail.winnerRacerId, "cola-can");
   assert.equal(get(closed).detail.scheduledAt, "2025-03-01T00:01:00.000Z");
@@ -708,3 +708,27 @@ test("조회 전에 발생하고 조회 뒤 커밋된 거래는 기존 페이지
     throw error;
   }
 });
+
+test("일일 번호로 여러 날짜를 검색하고 자정 후 취소도 발생일과 개시일을 구분한다", () => fixture(async db => {
+  const first = randomUUID(), second = randomUUID();
+  await oracle.query(`insert into races(id,status,track_condition,track_config,seed,created_at,betting_ends_at,
+    cancelled_at,cancel_reason)
+    select id::uuid,'CANCELLED','STANDARD','{}',0,at,at+interval '60 seconds',at+interval '62 seconds','PREPARATION_FAILED'
+    from (values ($1::uuid,'2025-02-28 14:59:30Z'::timestamptz),($2::uuid,'2025-02-28 15:02:00Z')) as times(id,at)`,
+    [first, second]);
+  await oracle.query(`insert into operation_event(kind,code,occurred_at) values ('DB_RETRY','RACE','2025-02-28 15:01:00Z')`);
+  const read = async (end: string, start = end) => {
+    const filter = "period=custom&start=" + start + "&end=" + end + "&round=1";
+    const { items } = await readAdminLogs(db, query("logs", filter));
+    return items.map(item => [item.key, item.roundDate, item.dailyRoundNumber]);
+  };
+  const before = [["race:" + first + ":BETTING_OPENED", "2025-02-28", 1]];
+  const after = [
+    ["race:" + second + ":RACE_CANCELLED", "2025-03-01", 1],
+    ["race:" + second + ":BETTING_OPENED", "2025-03-01", 1],
+    ["race:" + first + ":RACE_CANCELLED", "2025-02-28", 1],
+  ];
+  assert.deepEqual(await read("2025-03-01", "2025-02-28"), [...after, ...before]);
+  assert.deepEqual(await read("2025-02-28"), before);
+  assert.deepEqual(await read("2025-03-01"), after);
+}));

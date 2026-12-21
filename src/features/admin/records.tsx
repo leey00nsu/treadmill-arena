@@ -1,4 +1,5 @@
 import type { AdminCategory, AdminLog, AdminTotals } from "@/entities/admin/types";
+import { formatDailyRound } from "@/shared/daily-round";
 import { kst, points } from "./client";
 import styles from "./dashboard.module.css";
 
@@ -20,12 +21,12 @@ function actionValue(value: number | boolean) {
 }
 
 export function RecordRow({ item, ledger }: { item: AdminLog; ledger: boolean }) {
-  const { occurredAt, category, nickname, userId, roundNumber, detail, ledgerId } = item;
+  const { occurredAt, category, nickname, userId, detail, ledgerId } = item;
   const { amount, action, balanceAfter, scheduledAt } = detail;
   const at = kst(occurredAt);
   const result = results[item.result] ?? item.result;
   const summary = [
-    roundNumber != null && roundNumber.toLocaleString("ko-KR") + " R",
+    formatDailyRound(item),
     nickname || userId, detail.itemName, detail.achievementName, item.summary,
     detail.resultReason === "ALL_OUT" && "전원 탈락 · 경기 무효",
     detail.winnerRacerId && detail.winnerRacerId + " 우승",

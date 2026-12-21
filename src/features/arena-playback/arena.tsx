@@ -113,7 +113,7 @@ function Broadcast({ cache, connection, audience, race, selection, sync, pool, m
         {race ? <PixelPanel className={styles.hud}>
           {frozen ? <PixelBadge tone="info">대기</PixelBadge>
             : <PixelBadge tone="warning"><PixelIcon name="play" size={18} />LIVE</PixelBadge>}
-          <strong>ROUND #{race.roundNumber.toLocaleString("ko-KR")}</strong>
+          <strong>ROUND #{race.dailyRoundNumber.toLocaleString("ko-KR")}</strong>
           <div className={styles.signal}>
             {frozen && race.status !== "RESULT" ? "중계 대기" : <RaceStatus sync={sync} />}
           </div>
@@ -124,7 +124,7 @@ function Broadcast({ cache, connection, audience, race, selection, sync, pool, m
           <span>경사 {race.track.startInclineDegrees}°</span>
           {!frozen && <LiveMetrics metrics={metrics} raceId={race.raceId} />}
         </PixelPanel> : <PixelPanel className={styles.hud} role="status">
-          {sync.snapshot.status === "CANCELLED" && <strong>제{sync.snapshot.roundNumber}라운드</strong>}
+          {sync.snapshot.status === "CANCELLED" && <strong>제{sync.snapshot.dailyRoundNumber}라운드</strong>}
           <RaceStatus sync={sync} />
           {!frozen && <LiveMetrics metrics={metrics} raceId={sync.snapshot.raceId} />}
         </PixelPanel>}

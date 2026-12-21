@@ -143,7 +143,7 @@ test("가상 연결은 송출로 세지 않고 실제 SSE가 모두 폐기된 �
   const feed = createRaceFeed(async () => ({
     serverTime: new Date(4000),
     race: {
-      id: command.raceId, roundNumber: 7, status: "RACING", totalBetPool: 0, participantCount: 0, entries: [],
+      id: command.raceId, roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 7, status: "RACING", totalBetPool: 0, participantCount: 0, entries: [],
       trackConfig: getTrackSettings("STANDARD"), bettingEndsAt: new Date(0), publishedAt: new Date(1000),
       raceStartsAt: new Date(3000), raceEndsAt: new Date(63000), replayUrl: "/replay", fallsUrl: "/falls",
       endTick: 3600, eliminations: [], finishedAt: null, winnerRacerId: null, cancelledAt: null, cancelReason: null,
@@ -219,7 +219,7 @@ test("정지·배속 중 말풍선과 구역 대기열이 게임 시각을 따�
   const gold = new GoldenBoard();
   const sync = (version: number, rate: number, raceMs: number) => {
     const value = arena.receive({
-      raceId: command.raceId, roundNumber: 1, status: "RACING", sequence: 4, serverTime: iso(raceMs),
+      raceId: command.raceId, roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, status: "RACING", sequence: 4, serverTime: iso(raceMs),
       raceStartsAt: iso(0), raceEndsAt: iso(60_000), bettingEndsAt: iso(0), bettingOpen: false,
       track: getTrackSettings("STANDARD"), timing: raceTiming(3600, 2),
       entries: [{ name: "수박", racerId: "red", laneIndex: 0 }],

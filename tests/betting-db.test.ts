@@ -48,13 +48,14 @@ async function account(points = 10) {
   return { user: { id } };
 }
 
-async function race(t: TestContext, size = 2, allOut = false) {
+async function race(t: TestContext, size = 2, allOut = false, openedAt?: string) {
   const raceId = randomUUID();
   const racers = Array.from({ length: size }, () => randomUUID());
   await oracle.query(`
     insert into races(id, status, track_condition, track_config, seed, created_at, betting_ends_at, result_rule)
-    values ($1, 'BETTING', 'STANDARD', '{}', 1, now(), now() + interval '60 seconds', $2)
-  `, [raceId, allOut ? "VOID_ALL_OUT" : "RANKED"]);
+    values ($1, 'BETTING', 'STANDARD', '{}', 1, coalesce($3::timestamptz,now()),
+      coalesce($3::timestamptz,now()) + interval '60 seconds', $2)
+  `, [raceId, allOut ? "VOID_ALL_OUT" : "RANKED", openedAt]);
   async function close() {
     await oracle.query(`update races set status='CANCELLED', cancelled_at=now(), cancel_reason='PREPARATION_FAILED'
       where id=$1 and status='BETTING'`, [raceId]);
@@ -556,7 +557,7 @@ test("history pages use exclusive round cursors while retaining the current bet"
 type Round = Awaited<ReturnType<typeof race>>;
 
 // Give each lane its one-based rank. The prepared order is deliberately private until FINISHED.
-async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
+async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED", closeAt?: string) {
   const elapsed = { LOCKED: 1, RACING: 5, FINISHED: 14 }[status];
   const prepared = {
     endTick: 600, overtimePlaybackRate: 3, secret: "hidden-result", racerIds: round.racers,
@@ -574,8 +575,8 @@ async function publish(round: Round, status: "LOCKED" | "RACING" | "FINISHED") {
       finished_at=case when $2='FINISHED' then t+interval '13 seconds' end,
       result_reason=case when $2='FINISHED' and $6 then 'ALL_OUT' end,
       winner_racer_id=case when $2='FINISHED' and not $6 then $4::text end
-    from (select now()-$5*interval '1 second' as t) timing where id=$1
-  `, [round.raceId, status, prepared, round.racers[0], elapsed, round.allOut]);
+    from (select coalesce($7::timestamptz,now()-$5*interval '1 second') as t) timing where id=$1
+  `, [round.raceId, status, prepared, round.racers[0], elapsed, round.allOut, closeAt]);
 }
 
 const arenaOrigin = "http://127.0.0.1:3432";
@@ -1286,4 +1287,52 @@ test("attendance and arena entry serialize credits under the account lock", asyn
   const row = await state(owner, round.raceId);
   assert.ok(row.points === 10 || row.points === 11);
   assert.deepEqual(row.ledger.map((e: { amount: number }) => e.amount), row.points === 10 ? [10] : [1, 10]);
+});
+
+test("two opening days across the cursor retain their own #1 and a post-midnight win pays once", async t => {
+  const owner = await account(80), peer = await account(89);
+  const expected = [];
+  for (let i = 0; i < 11; i++) {
+    const openedAt = i === 0 ? "2024-12-31T14:59:30Z" : "2024-12-31T15:" + String(i * 2).padStart(2, "0") + ":00Z";
+    const round = await race(t, 2, false, openedAt);
+    const amount = i === 0 ? 10 : 1;
+    expected.unshift([round.raceId, i === 0 ? "2024-12-31" : "2025-01-01", i || 1, amount]);
+    // Historical pending bets already debited before the settlement worker starts.
+    for (const [userId, lane, stake] of [[owner.user.id, 0, amount], [peer.user.id, 1, 1]] as const) {
+      await oracle.query(`with stake as (
+        insert into bets(user_id,race_id,entry_id,amount)
+        select $1,race_id,id,$3 from race_entries where race_id=$2 and lane_index=$4 returning race_id
+      ) insert into bet_receipts(user_id,request_id,race_id,racer_id,amount,all_in,accepted_at)
+        select $1,gen_random_uuid(),race_id,$5,$3,false,$6 from stake`,
+      [userId, round.raceId, stake, lane, round.racers[lane], openedAt]);
+      await oracle.query(`insert into point_ledger(user_id,type,amount,balance_after,reference_id,description,created_at)
+        select user_id,'BET',-amount,$3,request_id::text,'경기 베팅',accepted_at from bet_receipts
+        where user_id=$1 and race_id=$2`, [userId, round.raceId, lane ? 99 - i : 90 - i]);
+    }
+    if (i === 0) await publish(round, "FINISHED", "2024-12-31T15:00:30Z");
+    else await round.close();
+  }
+  await oracle.query('update "user" set reserved_payout=case when id=$1 then 60 else 33 end where id in ($1,$2)',
+    [owner.user.id, peer.user.id]);
+  assert.equal(await settlePending(db), 0);
+  assert.equal(await settlePending(db), 0);
+  for (const player of [owner, peer]) {
+    const first = await readBets(db, player);
+    assert.ok(first.nextCursor);
+    const second = await readBets(db, player, first.nextCursor);
+    assert.deepEqual([first.history.length, second.history.length, second.nextCursor], [10, 1, null]);
+    const rows = [...first.history, ...second.history];
+    assert.deepEqual(rows.map(b => [b.raceId, b.roundDate, b.dailyRoundNumber, b.amount]),
+      player === owner ? expected : expected.map(([id, date, n]) => [id, date, n, 1]));
+    assert.ok(rows.every((b, i) => i === 0 || b.roundNumber < rows[i - 1].roundNumber));
+    if (player === owner) {
+      const [win] = second.history;
+      assert.deepEqual([win.finalRank, win.status, win.payout, win.net, first.points, first.record.betWins],
+        [1, "WON", 30, 20, 120, 1]);
+      assert.ok(win.settledAt && win.settledAt >= new Date("2024-12-31T15:00:00Z"));
+    }
+  }
+  const { rows } = await oracle.query(`select amount,description from point_ledger
+    where user_id=$1 and type='PAYOUT'`, [owner.user.id]);
+  assert.deepEqual(rows, [{ amount: 30, description: "경기 베팅 지급" }]);
 });

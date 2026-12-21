@@ -1,6 +1,7 @@
 "use client";
 
 import { betStatusLabel } from "@/entities/betting/rules";
+import { formatDailyRound } from "@/shared/daily-round";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import { PixelButton, PixelPanel, PixelTab, PixelTabContent, PixelTabList, PixelTabs } from "@/shared/ui/pixel/pixel-ui";
 import { ProfileAchievements, useProfileAchievements } from "../achievements/profile-achievements";
@@ -47,11 +48,11 @@ function RecordPanel({ record }: { record: Bets["record"] }) {
   );
 }
 
-function BetRow({ bet }: { bet: Bets["history"][number] }) {
+function BetRow({ bet, date }: { date: string; bet: Bets["history"][number] }) {
   return (
     <li data-result={bet.status}>
       <div>
-        <strong>#{bet.roundNumber} {bet.name} {bet.finalRank && bet.finalRank + "위"}</strong>
+        <strong>{formatDailyRound(bet, date)} {bet.name} {bet.finalRank && bet.finalRank + "위"}</strong>
         <span>{betStatusLabel(bet)}</span>
       </div>
       <div>
@@ -104,7 +105,7 @@ function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
               {wallet.page.entries.map(entry => (
                 <li key={entry.id}>
                   <time dateTime={entry.createdAt}>{time.format(new Date(entry.createdAt))}</time>
-                  <span>{entry.description}</span>
+                  <span>{entry.roundDate && <>{formatDailyRound(entry, wallet.page.date)}<br /></>}{entry.description}</span>
                   <strong data-credit={entry.amount > 0}>{points(entry.amount, true)}</strong>
                   <span>잔액 {points(entry.balanceAfter)}</span>
                 </li>
@@ -118,7 +119,7 @@ function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
             </div>
             {!bets.page.history.length && <p>아직 베팅 내역이 없습니다.</p>}
             <ol className={styles.bets}>
-              {bets.page.history.map(bet => <BetRow key={bet.raceId} bet={bet} />)}
+              {bets.page.history.map(bet => <BetRow key={bet.raceId} date={bets.page.date} bet={bet} />)}
             </ol>
           </PixelTabContent>
         </PixelTabs>

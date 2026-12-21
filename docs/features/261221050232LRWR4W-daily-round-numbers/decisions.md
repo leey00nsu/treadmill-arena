@@ -66,39 +66,69 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[변경 비교 시안](artifacts/change-report.html). store.ts의 편성 시각과 베팅 개시 시각이 같다. stream.ts와 sync.ts의 누적 번호 비교, betting/store.ts의 내역 커서, betting/settlement.ts의 처리 순서를 확인했다. 기존 원장 설명에는 번호가 없어 거래 연결을 통해 표시한다.
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 날짜 전환과 식별
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 한국 시간 자정에 어떤 경기부터 새 번호를 적용할까?
+- **Options**: 베팅 개시 시 고정하면 경기 중 번호가 유지된다. 자정 즉시 변경하면 같은 경기에서 번호가 달라진다.
+- **Recommendation**: 베팅 개시일을 고정하고 취소된 번호도 보존한다.
+- **Answer**: 사용자가 베팅 시작일 기준으로 매일 1부터 표시하고 이력에 날짜를 병기하는 제안을 채택했다.
+- **Decision**: 실시간에는 일일 번호를 표시하고 과거 기록과 관리자 조회에는 해당 경기 날짜를 함께 표시한다. 내부 누적 순서는 계속 사용한다.
+- **Spec Refs**: AC-1, AC-2, AC-3, AC-4, AC-5, AC-7
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 테스트 데이터 처리
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: DELEGATED
+- **Question**: 테스트 기록을 삭제하고 새 구조로 시작할 필요가 있는가?
+- **Options**: 초기화는 과거 번호 부여를 생략할 수 있고 보존 이전은 기존 기록을 검증에 활용할 수 있다.
+- **Recommendation**: 저장된 개시 시각과 순서를 사용해 이전한다.
+- **Answer**: 사용자가 테스트 단계이므로 더 나은 구조가 있다면 변경하고 데이터를 삭제해도 된다고 허용했다.
+- **Decision**: 개시 시각이 이미 있고 초기화해도 중계와 정산 순서가 필요하므로 데이터는 유지한다. 기존 일자별 기록에도 같은 규칙을 적용한다.
+- **Spec Refs**: AC-6, AC-7
 
----
+## D001: 경기의 순서와 표시 번호 분리 (2026-12-21)
 
-## D001: daily-round-numbers 결정 (2026-12-21)
-
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 중계·정산·이력은 날짜에 무관한 순서를 요구한다.
+- **Constraints**: 구 실행기와 신규 실행기의 쓰기가 공존하며 기존 티켓과 원장을 유지해야 한다.
+- **Options**: 매일 시퀀스 초기화, 조회마다 순위 계산, 편성 시 별도 날짜·번호 저장
+- **Decision**: 누적 번호와 UUID를 유지하고 DB 편성 트랜잭션에서 표시 날짜와 번호를 고정한다.
+- **Rationale**: 날짜가 바뀌어도 중계 비교와 거래 식별이 안정적이며 실패한 편성은 취소할 수 있다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 기존 시각을 사용하고 구 실행기 쓰기까지 포괄한다.
+  - **DONE 전 확정 시점**: 경기 개시일·양수 번호를 DB 트리거와 날짜별 트랜잭션 잠금으로 고정했다.
+  - **머지 후 확인**: 병합 전
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: c81378db7924f36e9731e0affdfebb6c05d5d0d7
+  - **PR**: 로컬 통합
+  - **Test/Log**: [검증 결과](tasks.md) · [실행 화면](artifacts/change-report.html#verified)
+- **Consequences**: 최초 이전 시 기존 경기 행 갱신과 잠금이 필요하다.
+
+### Plan Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Poincare 01a29701-e4fe-7843-bd6f-9be9ec621b5c, model inherit, reasoning high, onUnavailable inherit.
+Reviewed Spec Hash 523ace034cf1be7988f5d1212c72e33b7d553fbe58769d9e79cb51102142cc6c
+Reviewed Plan Hash c860e8f563029591b6936399bfe3756a1b0314536f2ba3e8977aeb0e3465a326
+
+Evidence: 두 해시 대조, spec AC-4,6,7 및 plan 39~41·94~96·110~112 검토. 중복·재시작·보존 작업 후 번호, 페이지 및 계정별 거래 격리, 자정 전후 정산과 리플레이의 구체적인 기대값을 검증하도록 요청했다.
+검증 계약 변경분은 1/1 제한으로 재검수하지 않는다. 운영 환경 부하와 구 버전 교체 전체 조합은 격리 검증 밖의 위험으로 남는다.
+
+### 구현 검증
+
+Russell 01a29703-f034-7283-a699-28956d7e9c1a (inherit/high/inherit). PG17 이전용 DB에서 0031 인덱스명 충돌 시 이력 31과 신규 열 0개. 해소 후 2회 모두 이력 32. 기존 2547~2549는 12.19 #1·#2, 12.20 #1. DB 재시작 뒤 12.20 #2가 정상 발급됐다. 원래 ID·누적 번호·시각·결과·리플레이 경로와 베팅·원장·업적·잔액·전적의 이전 전후 추출값이 동일했다.
+기기 시간대 America/Los_Angeles에서 관리자 1번 검색으로 12.19 및 12.20의 1번만 조회했다. 별도 UI DB에서 실제 편성 2550은 12.21 #1. 현재 번호·취소 표시, 123,456,789P 잔액, 대기 중 모바일에서 영수증 503을 주입해 이전 경기 12.19 #2 표시를 확인했다. 외부 로그인이나 운영 DB 적용은 하지 않았다.
+
+### Feature Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Pascal 01a2970f-735a-7752-bc5a-2543dccbe787 (model inherit, reasoning high, onUnavailable inherit).
+Base ba9e7ed3671cc11cf87977ab9e39370f3af0429a
+Pre-PR Reviewed Head c81378db7924f36e9731e0affdfebb6c05d5d0d7
+Pre-PR Reviewed Tree 566a4106dda99fd93d7a961e843214336bf99d9a
+
+Evidence: Git 대상 해시·문서 검토, git diff --check 및 단위 검사 80건 통과. P1 use-bets.ts:118~196에서 새 경기 개시 시 이전 요청이 조회 0회로 제거됐다. P1 sync.ts:170과 controller.ts:375~400,464~473에서 구형 응답의 필드 검증이 배포 호환성 확인보다 먼저 실행되어 재접속 6회 후에도 갱신이 없었다. P2 모바일 관리자와 홈, 데스크톱 내역과 경기 전환 후 미확인 티켓 증거를 추가한다.
+
+### 검수 보완과 잔여 위험
+
+e9172de에서 이전 경기라는 이유로 영수증 조회 전에 요청을 버리는 분기를 제거했다. 같은 계정의 원래 요청만 조회하며 이전 베팅을 새 경기에 전송하지 않는다. 1360px와 390px에서 오늘 #2 중 이전 경기 12.19 #2로 표시했고 영수증 503 후 정상화 시 각각 조회 3회·POST 0회, 저장 티켓 정리를 확인했다. 구형 중계의 전환 신호 유실 시 준비·current 대조를 먼저 수행한다. tests/race-landing.test.ts에 이전 빌드 응답과 31초 내 갱신 1회 확인을 추가했다. 누락된 화면을 포함한 [검증 화면 14장](artifacts/change-report.html#verified)을 보존한다.
+pnpm lint, typecheck, build, test:auth·props·race·wallet·betting 및 git diff --check 재통과. 검수 1/1 한도로 변경분의 추가 독립 검수는 없으며 실배포 롤백은 모의 응답으로만 확인했다. 영수증 조회가 장기간 복구되지 않으면 중복 방지를 위해 해당 탭에서 새 베팅을 기다리게 된다.

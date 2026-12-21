@@ -20,7 +20,7 @@ function lineup(count: number, preset: TrackPreset) {
   const entries = catalog.slice(0, count).map(({ id, ...row }, laneIndex) =>
     ({ ...row, laneIndex, racerId: id, propId: id, userBetPool: 0 }));
   const race = {
-    raceId: "one", roundNumber: 1, status: "BETTING", sequence: 1, serverTime: iso(0),
+    raceId: "one", roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, status: "BETTING", sequence: 1, serverTime: iso(0),
     bettingEndsAt: iso(60_000), bettingOpen: true, totalBetPool: 0, track: getTrackSettings(preset), entries,
   } satisfies ArenaRace;
   const racers = entries.map(({ colliderData }) => ({

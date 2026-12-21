@@ -12,141 +12,113 @@
 - **기능 ID**: 261221050232LRWR4W
 - **대상 레포**: treadmill-arena
 - **작성일**: 2026-12-21
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261221050232LRWR4W-daily-round-numbers/decisions.md
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested — 재시작·계정 경계와 정산 검증 보강
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: 523ace034cf1be7988f5d1212c72e33b7d553fbe58769d9e79cb51102142cc6c
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: c860e8f563029591b6936399bfe3756a1b0314536f2ba3e8977aeb0e3465a326
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
 
 ## 기술 스택
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+기존 PostgreSQL 17·Drizzle과 Next.js, TypeScript, SSE, 픽셀 UI를 유지한다. 단일 경기 식별 계약이 DB·중계·내역까지 연결되므로 한 태스크에서 변경한다.
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. AC-1,2,6. races에 한국 날짜 round_date와 양의 daily_round_number를 저장하고 두 열을 유일하게 묶는다. created_at은 경기 시계상의 베팅 개시 시각이다. 기존 행은 서울 날짜별로 round_number 순 row_number를 채운 뒤 필수 제약을 적용한다. 취소·경량화 포함. Drizzle 생성 SQL을 검토해 한 트랜잭션에 적용한다. 기존 UUID와 누적 시퀀스는 불변이다.
+2. 신규 INSERT 시 DB 트리거로 날짜별 발급을 직렬화한다. 해당 날짜의 마지막 확정 번호 + 1을 부여한다. 날짜별 트랜잭션 잠금 후 새 조회 또는 동등한 원자 연산을 사용한다. 실패·중복 요청 시 번호를 잃지 않도록 별도 비트랜잭션 시퀀스는 쓰지 않는다. 자정 작업이나 시각 역산을 두지 않는다. 구 실행기의 열 생략 INSERT와 로컬 시계 이동도 처리한다. 기존 경기를 재편성하지 않는다.
+3. AC-3,7. 현재 조회와 SSE 스냅샷에 표시 필드를 함께 넣고 홈·경기장·취소·베팅 확인에 사용한다. 대기 상태는 번호가 없다. SSE id, sequence 비교, 중계 복구·오디오·리플레이·정산·커서·개발 자동화는 누적 번호와 raceId를 유지한다. 이전 클라이언트가 읽는 기존 필드를 바꾸지 않는다. 구형 미확인 티켓은 현재 경기로 둔갑하지 않게 식별하고 중복 전송하지 않는다.
+4. AC-4. 공용 포맷으로 MM.DD #N을 표시하고 한국 시각 기준 타 연도는 YYYY.MM.DD #N을 사용한다. 경기장과 프로필 베팅 내역은 경기 행을 사용한다. 포인트 내역은 BET는 본인 bet_receipts.request_id, PAYOUT·REFUND는 본인 bets.id로 원장 reference_id를 연결한다. 없는 연결은 생략하며 기존 시각, 설명, 금액, 페이지 크기, 계정 경계를 유지한다. 원장은 수정하지 않는다.
+5. AC-5. 관리자 현황·기록은 전체 연도와 번호를 표시한다. 서버 로그 라운드 검색에는 daily_round_number를 쓰고 기존 발생 시각 기간 필터와 교차한다. 자정 뒤 발생한 기록도 소속 경기 날짜는 유지한다. 권한 검사를 그대로 유지한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- src/shared/db/schema.ts, drizzle/ 신규 SQL·meta, 공용 표시 타입과 포맷
+- src/features/race-lifecycle, arena-playback, player-profile, admin, 관련 src/entities/{admin,betting,wallet}, API와 공유 DTO, 필요한 로컬 도구 연동
+- 아래 계약의 테스트 및 문서. 배포·세션·거래 정책은 유지한다.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: [D001](decisions.md)에 일일 표시와 영속 순서 분리, 기존 자료 이전 근거를 기록한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 자정 경계와 일일 표기, 중계 계약·기존 기록 이전과 로컬 시계의 검색 방법을 동기화한다. 개발 시작 절차는 유지한다.
+- **Targets**: docs:prd/treadmill-arena-prd.md, docs:prd/race-lifecycle-overview.md, docs:prd/local-dev-tools.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| design-system-ux | UPDATE | docs:designs/design-system.md | 현재·이력·관리자 날짜별 표기와 좁은 화면 |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: HIGH_RISK
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: AC-1~7 일일 발급, 표시·검색, 데이터 보존과 순서
+- **전제조건**: 격리된 loopback PostgreSQL 17, UTC 저장 시각 및 KST 경계, 기존 실행기의 열 생략
+- **성공 후 보장**: 같은 경기 날짜와 일일 번호가 모든 사용자 경로에서 같고 누적 순서는 유지된다.
+- **중요한 실패 후 보장**: 편성 실패와 이전 실패가 기존 번호·거래·이력에 영향을 주지 않는다.
+- **의도적으로 지원하지 않는 사례**: 관리자가 임의로 날짜·순서를 수정하는 기능, 저장된 거래 설명 재작성
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-1,2,6 tests/daily-round-db.test.ts | ADD | DB 통합 | 날짜 오차·중복·빈 번호 | 14:59:59.999Z와 15:00Z의 번호 1→1, 취소 후 2, 별도 연결 동시 편성과 롤백 뒤 연속성, 재접속·빈 날 첫 편성 |
+| AC-3,7 tests/race-lifecycle.test.ts, tests/race-arena-sync.test.ts | UPDATE | 단위 | 683→1을 과거로 오인 | WAITING, 취소 및 공개 스냅샷, 누적 2548→2549 수용과 뒤늦은 이전 상태 무시 |
+| AC-4 tests/betting-db.test.ts, tests/wallet-db.test.ts | UPDATE | DB 통합 | 동일 번호 내역 누락·거래 오연결 | 다른 날의 1번 두 건과 자정 후 지급·환불의 원래 날짜, 비경기 항목, 원래 순서 및 금액 |
+| AC-5 tests/admin-db.test.ts | UPDATE | DB 통합 | 같은 일일 번호 검색 누락 | 서로 다른 날짜의 1번 로그, 발생일 필터 교차와 비경기 로그 제외 |
+| AC-3,4 tests/daily-round.test.ts | ADD | 단위 | 타 연도·시간대·티켓 혼동 | 12.31과 01.01의 고정 포맷 및 미확인 티켓 식별 |
+| AC-1~7 화면·기존 스키마 이전 | NONE | 비테스트 | 부분 이전, 잘림 | 아래 수동 검증으로 확인 |
+
+위 외 기존 테스트는 타입 호환용 fixture 및 변경된 응답의 기대값만 맞춘다. 새 영구 테스트 파일은 명시한 두 경로로 한정한다.
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+외부 인증과 실서비스 배포는 변경하지 않는다. 실제 운영 DB에 쓰지 않는다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: pnpm db:generate 후 새 전용 DB별 pnpm db:migrate. 주 에이전트가 0030 이력 31건 DB에 두 날짜의 경기·거래를 넣고 새 마이그레이션 중간 충돌을 유도한다. 실패 시 부분 열·이력·기존 값 불변, 충돌 해소 후 두 번 적용하면 이력 32와 날짜별 1·2·1, 원래 id·누적 번호·거래 불변을 확인한다.
+- **태스크 완료 전**: 각 격리 DB에서 DATABASE_URL과 해당 *_TEST_DATABASE_URL을 맞춰 pnpm exec tsx --conditions=react-server --test tests/daily-round-db.test.ts, tests/admin-db.test.ts, tests/retention-db.test.ts를 각각 실행한다. pnpm test:betting:db, pnpm test:wallet:db, pnpm exec tsx --test tests/daily-round.test.ts, git diff --check. pnpm lint → pnpm typecheck → pnpm build는 DB 설정 없이 실행한다.
+- **Feature 완료 전**: pnpm lint, pnpm typecheck, pnpm build, pnpm test:auth, pnpm test:props, pnpm test:race, pnpm test:wallet, pnpm test:betting. 동일 코드 검사는 재사용한다.
+- **수동/UI 검증**: 주 에이전트가 격리 서버와 테스트 세션으로 1360px·390px에서 홈·경기장 현재 번호, 자정 전후 내역 및 관리자 번호 검색을 확인하고 비교 보고서에 남긴다.
+- **전체 테스트 필요 여부**: No — 위 공통 검사와 영향받는 DB·중계·브라우저 검사로 제한한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+[Spec](spec.md) · [Decisions](decisions.md)
+
+### 검수 반영 확인 절차
+
+- AC-6 daily-round-db에서 동일 UUID 중복 시도 후 원래 날짜·번호 한 행, 다음 번호는 정확히 +1임을 확인한다. 보존 작업 후에도 기존 쌍과 다음 번호가 같아야 한다. 실제 경량화 검사는 tests/retention-db.test.ts도 UPDATE한다. 주 에이전트가 이전용 격리 컨테이너만 재시작해 12.19 #1·#2, 12.20 #1 보존과 12.20 #2 신규 발급을 확인한다.
+- AC-4 wallet-db·betting-db에서 두 계정과 페이지 경계를 넘는 자료로 양 페이지 식별자 순서·건수·금액·설명, 다른 사용자 참조나 연결 실패 시 날짜·번호가 없음을 확인한다.
+- AC-7 race-arena-sync에서 재연결 후 늦은 이전 상태를 무시하고 새 UUID와 리플레이 경로를 유지하는지 본다. betting-db에서 자정 전에 연 경기 10P 1위 정산은 실제 지급 30P, 순증 20P, 승리 전적 1회로 확인한다. 기존 tests/rankings-db.test.ts의 전 기간 접수 후 현 기간 정산과 tests/achievements-db.test.ts의 업적 중복 방지를 별도 격리 DB에서 각각 pnpm exec tsx --conditions=react-server --test tests/rankings-db.test.ts 및 pnpm test:achievements:db로 확인한다. 이전 전후 리플레이·포인트·전적·업적 증거도 비교한다.
+- 수동 확인에는 취소, 이전 티켓, 긴 금액을 포함한다. 재현 불가 상태는 단위·통합 검사 근거와 구별해 기록한다.

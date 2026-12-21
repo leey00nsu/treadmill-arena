@@ -46,7 +46,7 @@ const published: AnnouncerSchedule = { ...initial, cues: [
 const official: AnnouncerSchedule = { ...published, cues: [...published.cues,
   cue("winner", 6, 70_000, 85_000, [["intro-1", 1.54], ["win-egg", 0.82, 1.72], ["end-1", 1.05, 2.595]]),
 ] };
-const betting = { raceId: "r", roundNumber: 1, status: "BETTING", sequence: 1, bettingOpen: true,
+const betting = { raceId: "r", roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 1, status: "BETTING", sequence: 1, bettingOpen: true,
   entries, track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0,
   announcerSchedule: initial, serverTime: iso(-65_000), bettingEndsAt: iso(-5000) } satisfies RaceSnapshot;
 const locked = { ...betting, status: "LOCKED", sequence: 2, bettingOpen: false } satisfies RaceSnapshot;

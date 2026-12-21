@@ -1,3 +1,4 @@
+import { formatDailyRound, isDailyRound, type DailyRound } from "../../shared/daily-round";
 import { MAX_POINTS } from "../../entities/wallet/limits";
 import { checkRacerIds, MAX_ID_BYTES } from "../../shared/replay/format";
 
@@ -5,9 +6,17 @@ export type Stake = 1 | 5 | 10 | "ALL-IN";
 export type Ticket = {
   scope: string;
   round: number;
+  display?: DailyRound;
   name: string;
   body: { raceId: string; racerId: string; amount: Stake; displayedPoints?: number; expectedBet: number; requestId: string };
 };
+
+// Older tabs persisted only the cumulative round. Resolve it only by UUID.
+export function ticketLabel(ticket: Ticket, current?: DailyRound & { raceId: string }, today?: string) {
+  if (ticket.body.raceId === current?.raceId) return "#" + current.dailyRoundNumber;
+  const label = ticket.display && isDailyRound(ticket.display) ? formatDailyRound(ticket.display, today) : "";
+  return label ? "이전 경기 " + label : "이전 베팅 요청";
+}
 
 const key = "arena:pending-bet";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

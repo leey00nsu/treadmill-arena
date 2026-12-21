@@ -203,6 +203,9 @@ test("real settlement, legacy ALL_OUT recovery, duplicate sources and historical
     assert.equal((await measureRaces(tx)).protected.invalid, 1);
     await tx.execute(sql`update bets set status='WON', payout=30 where race_id=${ids[1]}`);
   });
+  const rounds = async () => (await oracle.query(`select id,round_date::text,daily_round_number
+    from races order by round_number`)).rows;
+  const assigned = await rounds();
   const before = await audit(ids, time);
   assert.equal(before.evidence.refunds, 2);
   assert.equal(before.evidence.payouts, 3);
@@ -224,6 +227,20 @@ test("real settlement, legacy ALL_OUT recovery, duplicate sources and historical
     where r.compacted and e.compacted and r.prepared_result is null and r.strong_collisions is null
       and r.announcer_plan is null and e.collider_data is null and e.snapshot - 'name' = '{}'`);
   assert.equal(row.n, 40);
+  assert.deepEqual(await rounds(), assigned);
+  // Probe the same opening day even if the test crosses midnight.
+  const date = assigned[0].round_date;
+  const expected = assigned.filter(row => row.round_date === date).length + 1;
+  await oracle.query("begin");
+  try {
+    const { rows: [next] } = await oracle.query(`insert into races(status,track_condition,track_config,seed,
+        created_at,betting_ends_at,cancelled_at,cancel_reason)
+      select 'CANCELLED',track_condition,track_config,seed,created_at,betting_ends_at,betting_ends_at,'PREPARATION_FAILED'
+      from races where id=$1 returning round_date::text,daily_round_number`, [ids[0]]);
+    assert.deepEqual(next, { round_date: date, daily_round_number: expected });
+  } finally {
+    await oracle.query("rollback");
+  }
 });
 
 test("a full blocked page cannot starve later work, locked rows are revisited and two workers compact once", async () => {

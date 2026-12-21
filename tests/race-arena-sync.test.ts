@@ -9,7 +9,7 @@ import { getTrackSettings } from "../src/shared/replay/track";
 const iso = (ms: number) => new Date(ms).toISOString();
 const waiting = { roundNumber: 42, sequence: 6, status: "WAITING", raceId: null,
   bettingOpen: false, serverTime: iso(0) } satisfies RaceSnapshot;
-const betting = { roundNumber: 43, sequence: 1, status: "BETTING", raceId: "r43",
+const betting = { roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 43, sequence: 1, status: "BETTING", raceId: "r43",
   bettingOpen: true, serverTime: iso(1000), bettingEndsAt: iso(60_000),
   track: getTrackSettings("STANDARD", "v2"), totalBetPool: 0, entries: [] } satisfies RaceSnapshot;
 const locked = { ...betting, sequence: 2, status: "LOCKED", bettingOpen: false, serverTime: iso(60_000) } satisfies RaceSnapshot;
@@ -261,4 +261,20 @@ test("같은 종료 틱도 편성 버전과 관전 길이·배율이 모두 맞�
     { ...current, raceEndsAt: racing.raceEndsAt },
     { ...current, timing: { ...current.timing, endTick: 10801 } },
   ]) assert.throws(() => createArenaSync().receive(item, 0));
+});
+
+test("재접속 시 683 → 1을 수용하고 늦은 2548 응답이 새 리플레이를 덮지 않는다", () => {
+  const clock = createArenaSync();
+  const old = { ...racing, roundNumber: 2548, dailyRoundNumber: 683, roundDate: "2026-12-20",
+    raceId: "00000000-0000-4000-8000-000000002548", replayUrl: "/old/replay.gz" };
+  const next = { roundNumber: 2549, roundDate: "2026-12-21", dailyRoundNumber: 1,
+    raceId: "00000000-0000-4000-8000-000000002549" };
+  assert.ok(clock.receive(old, 0));
+  clock.pause(10);
+  assert.ok(clock.receive({ ...betting, ...next }, 20));
+  assert.ok(clock.receive({ ...racing, ...next, replayUrl: "/new/replay.gz" }, 30));
+  assert.equal(clock.receive({ ...old, serverTime: iso(99_000) }, 40, 5), null);
+  const restored = clock.receive({ ...racing, ...next, serverTime: iso(100_000) }, 50)!.snapshot;
+  assert.equal(restored.status, "RACING");
+  assert.deepEqual([restored.raceId, restored.replayUrl, restored.dailyRoundNumber], [next.raceId, "/new/replay.gz", 1]);
 });

@@ -130,6 +130,7 @@ export async function placeBet(tx: WalletTransaction, session: WalletSession, re
 
 function historyQuery(tx: WalletTransaction, userId: string, filter?: SQL) {
   return tx.select({
+    roundDate: races.roundDate, dailyRoundNumber: races.dailyRoundNumber,
     raceId: bets.raceId, roundNumber: races.roundNumber, racerId: raceEntries.racerId,
     name: sql<string>`${raceEntries.snapshot}->>'name'`,
     amount: bets.amount, status: bets.status, payout: bets.payout, settledAt: bets.settledAt,
@@ -155,13 +156,14 @@ export async function readBets(db: WalletDatabase, session: WalletSession, curso
   const before = cursor === undefined ? undefined : parseWalletCursor(cursor);
   return db.transaction(async tx => {
     const [account] = await tx.select({
+      date: sql<string>`to_char(${raceTimestamp("now()")} at time zone 'Asia/Seoul', 'YYYY-MM-DD')`,
       name: user.name, image: user.image, points: user.points, betWins: user.betWins, betLosses: user.betLosses,
       // Outstanding settlements can be outside both currentBet and the visible page.
       pending: sql<boolean>`exists (select 1 from ${bets} where ${bets.userId} = ${userId} and ${bets.status} = 'PENDING')`,
       currentStreak: user.currentStreak, maxWinStreak: user.maxWinStreak,
     }).from(user).where(eq(user.id, userId));
     if (!account) throw new WalletError("ACCOUNT_MISSING");
-    const { name, image, points, pending, ...record } = account;
+    const { date, name, image, points, pending, ...record } = account;
     const [latest] = await tx.select({
       id: races.id,
       visible: sql<boolean>`coalesce(${races.cancelledAt}, ${races.raceEndsAt}, 'infinity'::timestamptz)
@@ -179,7 +181,7 @@ export async function readBets(db: WalletDatabase, session: WalletSession, curso
       currentBet = current ? historyItem(current) : null;
     }
     return {
-      profile: { name, image }, points, pending, record: { ...record, hitRate: hitRate(record) },
+      date, profile: { name, image }, points, pending, record: { ...record, hitRate: hitRate(record) },
       currentRaceId, currentBet, participantCount: currentRaceId ? latest.participantCount : 0,
       history, nextCursor: rows.length > HISTORY_PAGE_SIZE ? String(history[HISTORY_PAGE_SIZE - 1].roundNumber) : null,
     };

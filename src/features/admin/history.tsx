@@ -92,7 +92,7 @@ export function History({ view, version }: { view: "points" | "logs"; version: n
         {category === "points" && filters}
         <div className={styles.filters}>
           <UserSearch forLogs value={user} change={setUser} />
-          <input type="search" inputMode="numeric" aria-label="라운드 번호" placeholder="라운드 번호" maxLength={16}
+          <input type="search" inputMode="numeric" aria-label="라운드 번호" placeholder="일일 라운드 번호" maxLength={16}
             value={round} onChange={e => setRound(e.target.value)} aria-invalid={invalid} />
         </div>
         {invalid && <p role="alert">라운드 번호는 1 이상의 정수로 입력하세요.</p>}

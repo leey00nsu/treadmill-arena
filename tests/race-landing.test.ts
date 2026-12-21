@@ -10,7 +10,7 @@ import { getTrackSettings } from "../src/shared/replay/track";
 const iso = (ms: number) => new Date(ms).toISOString();
 const waiting = { status: "WAITING", sequence: 6, roundNumber: 42, raceId: null, serverTime: iso(0) };
 const betting = {
-  status: "BETTING", sequence: 1, roundNumber: 43, raceId: "r43", serverTime: iso(1000),
+  status: "BETTING", sequence: 1, roundDate: "1970-01-01", dailyRoundNumber: 1, roundNumber: 43, raceId: "r43", serverTime: iso(1000),
   track: getTrackSettings("STANDARD", "v2"), bettingOpen: true, bettingEndsAt: iso(60_000), totalBetPool: 0,
   entries: ["a", "b"].map((racerId, laneIndex) => ({ racerId, laneIndex, name: racerId, userBetPool: 0 })),
 };
@@ -771,4 +771,20 @@ test("경기장 current가 첫 중계와 같은 시각에 먼저 도착해도 10
   assert.equal(active(), 1);
   assert.equal(state.audience.getSnapshot()?.selfKey, "A");
   leave();
+});
+
+test("전환 신호 유실 뒤 일일 번호가 없는 구버전은 빌드 대조 후 한 번 갱신한다", async t => {
+  const { sources, requests, window, active, stop } = browser(t, "v1");
+  sources[0].emit("race", { ...betting, runtime: activeRuntime });
+  sources[0].onerror!();
+  t.mock.timers.tick(1000);
+  const legacy = { ...nextRace, roundDate: undefined, dailyRoundNumber: undefined };
+  sources[1].emit("race", legacy);
+  await answer(requests, "runtime/ready", build(directB, "old"));
+  assert.equal(window.location.reload.mock.callCount(), 0);
+  await answer(requests, "races/current", legacy);
+  t.mock.timers.tick(31_000);
+  assert.equal(window.location.reload.mock.callCount(), 1);
+  assert.equal(active(), 0);
+  stop();
 });

@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261221050232LRWR4W-daily-round-numbers`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261221050232LRWR4W-daily-round-numbers/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 이전 요청 복구, 구형 중계 전환 및 화면 증거
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: c81378db7924f36e9731e0affdfebb6c05d5d0d7
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 566a4106dda99fd93d7a961e843214336bf99d9a
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,25 @@
 
 ---
 
+- [DONE][PRD-RACE-CYCLE] T-261221050232LRWR4W-daily-round-numbers-01 일일 라운드 발급과 실시간 표시 및 날짜별 이력 조회
+  - Date: 2026-12-21
+  - Acceptance:
+    - AC-1~7 자정 경계, 취소·재시도·기존 이력, 관전·거래·관리자 화면과 내부 순서 유지
+  - Checklist:
+    - [x] DB 이전과 일일 번호 발급 및 재시작 검증
+    - [x] 중계·베팅·원장·관리자 조회와 내역 날짜 검증
+    - [x] 모바일 및 데스크톱 화면과 디자인 문서, 운영 문서 및 회귀 검증
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/race-lifecycle-overview.md
+    - docs:prd/local-dev-tools.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +108,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +119,24 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| pnpm lint | 2026-12-21 | PASS 기존 경고 1 |
+| pnpm typecheck | 2026-12-21 | PASS 타입 검사 |
+| pnpm build | 2026-12-21 | PASS 기존 Edge 경고 8 |
+| pnpm db:generate 및 pnpm db:migrate | 2026-12-21 | PASS 오류 시 이력 31건과 열 0개, 재적용 32건 유지 |
+| pnpm exec tsx --test tests/daily-round.test.ts | 2026-12-21 | PASS 2 |
+| pnpm exec tsx --conditions=react-server --test tests/{daily-round,admin,retention,rankings}-db.test.ts 각각 | 2026-12-21 | PASS 1·15·5·10 |
+| pnpm test:achievements:db | 2026-12-21 | PASS 27 |
+| pnpm test:betting:db | 2026-12-21 | PASS 30 |
+| pnpm test:wallet:db | 2026-12-21 | PASS 13 |
+| pnpm test:auth | 2026-12-21 | PASS 8 |
+| pnpm test:props | 2026-12-21 | PASS 33 |
+| pnpm test:race | 2026-12-21 | PASS 476+9 · 구버전 복귀 검사 포함, 검수 보완 후 재실행 |
+| pnpm test:wallet | 2026-12-21 | PASS 41 |
+| pnpm test:betting | 2026-12-21 | PASS 6 |
+| Chrome 1360px, 390px | 2026-12-21 | PASS [실행 화면](artifacts/change-report.html#verified) · 홈·경기장·취소·내역·관리자 |
+| git diff --check | 2026-12-21 | PASS 공백 검사 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+<!-- lee-spec-kit:workflow-sync sha256:62ca0ac8c52c7564f4c95f0ac0722db4e5dcd5375322a7448c6f0eb8265b823c -->
+
+2026-12-21 사용자가 A로 일일 라운드 번호 구현을 승인했다. 로컬 검증을 진행하고 main 병합은 별도로 승인받는다.

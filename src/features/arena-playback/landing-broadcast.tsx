@@ -137,7 +137,7 @@ export function LandingBroadcast({ reduced, version }: { reduced: boolean; versi
         {frame && race && (
           <>
             {live && active && <strong>LIVE</strong>}
-            {race.status !== "WAITING" && <span>{race.roundNumber.toLocaleString("ko-KR")}라운드</span>}
+            {race.status !== "WAITING" && <span>{race.dailyRoundNumber.toLocaleString("ko-KR")}라운드</span>}
             {(live || race.status === "RESULT" || race.status === "CANCELLED") && <RaceStatus sync={frame.sync} />}
             {!live && race.status === "CANCELLED" && <b>전액 환불 대상입니다.</b>}
             {"winnerRacerId" in race && <b>우승 {race.entries.find(entry => entry.racerId === race.winnerRacerId)?.name}</b>}

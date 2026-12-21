@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { formatDailyRound } from "@/shared/daily-round";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
 import theme from "@/shared/ui/pixel/pixel-theme.module.css";
 import { PixelButton, PixelPanel } from "@/shared/ui/pixel/pixel-ui";
@@ -76,6 +77,7 @@ function Wallet({ login, preview }: WalletProps) {
             {wallet.entries.map(entry => (
               <li key={entry.id}>
                 <div>
+                  {entry.roundDate && <strong>{formatDailyRound(entry, wallet.date)}</strong>}
                   <strong>{entry.description}</strong>
                   <time dateTime={entry.createdAt}>{time.format(new Date(entry.createdAt))}</time>
                 </div>

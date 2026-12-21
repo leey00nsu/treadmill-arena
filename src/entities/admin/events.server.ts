@@ -105,7 +105,7 @@ export function eventPage(query: AdminQuery) {
     : sql`case when e.category='system' or e.kind in ('LOGIN','SIGNUP') then ${real} else ${game} end`];
   if (category) conditions.push(sql`e.category=${category}`);
   if (userId) conditions.push(sql`e.user_id=${userId}`);
-  if (round) conditions.push(sql`r.round_number=${round}::bigint`);
+  if (round) conditions.push(sql`r.daily_round_number=${round}::bigint`);
   if (pointType === "UNKNOWN") {
     const known = Object.keys(pointTypes).filter(type => type !== "UNKNOWN");
     conditions.push(sql`e.detail->>'pointType' not in ${known}`);
@@ -117,6 +117,7 @@ export function eventPage(query: AdminQuery) {
     with events(key,occurred_at,category,kind,user_id,race_id,result,ledger_id,detail) as (${sources(query)})
     select e.key, to_char(e.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "occurredAt",
       e.category,e.kind,e.user_id as "userId",p.nickname,r.round_number::float8 as "roundNumber",
+      to_char(r.round_date,'YYYY-MM-DD') as "roundDate",r.daily_round_number as "dailyRoundNumber",
       e.result,e.ledger_id as "ledgerId",
       e.detail || case when r.result_reason='ALL_OUT' and r.finished_at <= ${query.asOf}::timestamptz
         and (e.kind in ('RACE_FINISHED','SETTLEMENT') or e.detail->>'pointType'='REFUND')
