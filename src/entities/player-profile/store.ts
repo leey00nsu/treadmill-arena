@@ -5,7 +5,6 @@ import { readGameClock } from "@/shared/local-dev/clock-db";
 import { and, DrizzleQueryError, eq } from "drizzle-orm";
 import type { createDatabaseConnection } from "@/shared/db/connection";
 import { operationEvent, playerProfile, session, user } from "@/shared/db/schema";
-import type { VisibilityField } from "@/shared/rankings";
 import { nicknameChange } from "./policy";
 
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
@@ -14,7 +13,14 @@ type Profile = Pick<typeof playerProfile.$inferSelect, keyof typeof fields>;
 type Login = { token: string; expiresAt: Date };
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-export async function readProfile(db: Pick<Database, "select" | "insert">, owner: Owner) {
+export async function readProfile(db: Pick<Database, "select" | "insert">, owner: Owner, verifyWrite = false) {
+  if (verifyWrite) {
+    // A disconnected POST may still hold the row. Wait for its commit or
+    // rollback before returning the setting to a scoped verification read.
+    const [profile] = await db.select(fields).from(playerProfile)
+      .where(eq(playerProfile.userId, owner.user.id)).for("share");
+    if (profile) return profile;
+  }
   return ensureProfile(db, owner.user.id);
 }
 
@@ -29,12 +35,12 @@ async function checkLogin(tx: Transaction, userId: string, { token, expiresAt }:
   if (!current || now >= current.expiresAt.getTime() || now >= expiresAt.getTime()) throw new ExpiredSession();
 }
 
-export async function saveVisibility(db: Database, owner: Owner, field: VisibilityField, value: boolean, login: Login) {
+export async function saveVisibility(db: Database, owner: Owner, rankingsPublic: boolean, login: Login) {
   const userId = owner.user.id;
   try {
     return await db.transaction(async tx => {
       await ensureProfile(tx, userId);
-      const [profile] = await tx.update(playerProfile).set({ [field]: value })
+      const [profile] = await tx.update(playerProfile).set({ rankingsPublic })
         .where(eq(playerProfile.userId, userId)).returning(fields);
       if (!profile) throw new Error("Missing profile");
       await checkLogin(tx, userId, login);

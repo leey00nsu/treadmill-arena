@@ -3,9 +3,7 @@ export const rankingPeriods = ["week", "month", "all"] as const;
 export const rankingPageSize = 20;
 export const minimumDecisions = 10;
 
-export const visibilityFields = ["rankingsPublic", "bettingProfitPublic", "holdingsPublic"] as const;
-export type VisibilityField = typeof visibilityFields[number];
-export type RankingVisibility = Record<VisibilityField, boolean>;
+export type RankingVisibility = { rankingsPublic: boolean };
 
 export type RankingCategory = typeof rankingCategories[number];
 export type RankingPeriod = typeof rankingPeriods[number];

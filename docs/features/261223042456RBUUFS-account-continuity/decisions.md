@@ -66,39 +66,83 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+[변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## SC-01: 기존 회원의 공개 설정 이전
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+- **Status**: RESOLVED
+- **Question**: 기존 세 값이 서로 다른 경우 어떤 회원이 공개 상태를 유지할까?
+- **Options**: 모두 켠 회원만 유지하면 노출 확대가 없고, 기존 전체 값을 유지하면 기존 랭킹 참여는 유지되지만 금액이 새로 노출된다.
+- **Recommendation**: 세 값이 모두 참인 경우만 공개해 기존 비공개 선택을 지킨다.
+- **Answer**: 기존 ‘랭킹 공개’ 값을 유지한다. 기존에 숨긴 베팅 수익과 보유 포인트도 공개될 수 있다.
+- **Decision**: 기존 8가지 설정 조합 모두 rankingsPublic 값만 따른다. 켜져 있으면 금액 부문도 참가 조건에 따라 공개하고 꺼져 있으면 전 부문에서 제외한다.
+- **Spec Refs**: FR-3, AC-6
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+## SC-02: 새 회원과 전환 회원의 기본값
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+- **Status**: RESOLVED
+- **Question**: 새 회원 가입과 게스트의 신규 회원 전환 시 기본 공개 상태는 무엇인가?
+- **Options**: 비공개는 명시적으로 켜야 하며, 공개는 곧바로 참여하지만 금액도 공개된다.
+- **Recommendation**: 금액이 포함되므로 비공개로 시작한다.
+- **Answer**: 신규 가입과 게스트에서 회원으로 전환할 때는 기본 공개하고 원하면 프로필에서 전체 비공개로 바꾼다.
+- **Decision**: 신규 회원과 게스트에서 새로 전환한 회원은 랭킹 공개를 켠다. 게스트는 계속 제외하고 기존 계정 재로그인 시에는 저장된 값을 유지한다.
+- **Spec Refs**: FR-3, AC-7
 
----
+## D001: 확인된 표시와 계정 권한의 수명 분리 (2026-12-23)
 
-## D001: account-continuity 결정 (2026-12-23)
+- **Context**: 페이지 포털과 프로필의 재조회가 계정 버튼 및 편집 화면을 제거한다.
+- **Constraints**: 계정 변경·만료·실패 때 이전 계정 개인 정보가 남으면 안 된다.
+- **Options**: 페이지마다 재생성하거나 전역에 전체 계정을 보관하거나 최소 표시만 유지한다.
+- **Decision**: 셸에 사진과 범위·만료만 유지하고 일반 복귀는 재검증한다. 실제 세션 경계는 폐기하고 서버 검증 전 쓰지 않는다.
+- **Rationale**: 페이지별 잔액과 대화상자 수명을 유지하며 확인 중 사진 교체와 입력 손실을 피한다.
+- **Trace**: AC-1~3, 태스크 01. 포털과 focus·visibility 이벤트를 대조했다. c5486af에서 같은 계정의 표시를 유지하며 미확인 복귀 시에는 내용과 조작을 가렸다. 아래 태스크 01 검사 참조.
+- **Evidence**: arena-header.tsx의 HeaderAccount, session-events.ts의 freeze와 checkSession, use-account-page.ts의 isFetching, player-profile.tsx의 generation 키.
+- **Consequences**: 새로고침 및 신뢰 불가 상태에는 재확인이 필요하다.
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+## D002: 전체 공개 값 단일화 (2026-12-23)
+
+- **Context**: 세 공개 설정과 포인트 SQL의 이중 조건을 통합한다.
+- **Constraints**: SC-01과 SC-02의 공개 정책 및 기존 점수 산정 유지.
+- **Options**: 열 삭제, 기존 열 동기화, 기존 전체 값만 사용.
+- **Decision**: rankings_public만 읽고 변경한다. 옛 금액 열은 사용하지 않고 남긴다.
+- **Rationale**: 기존 선택과 신규 true 기본값을 보존하며 파괴적 DDL을 피한다.
+- **Trace**: AC-5~7, 태스크 03. 프로필 저장과 기간별 조회 조건을 대조했다. 기존 공개 값으로 목록과 내 순위를 통일했고 옛 값은 저장하지 않는다. 아래 태스크 03 검사 참조.
+- **Evidence**: shared/db/schema.ts 기존 기본값과 entities/rankings/store.server.ts의 consent 조건.
+- **Consequences**: 기존 공개 회원의 숨긴 금액도 참가 조건 충족 시 공개된다. 구버전 롤백 시 개별 값이 다시 적용될 수 있다.
+
+### Plan Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Pauli 01a2a12f-5226-7bf1-b628-0007eb698283, model inherit, reasoning high, onUnavailable inherit.
+Reviewed Spec Hash d64150ada63a65539471d6f26755d8b0c1c397e7291e002255a01ccd93f6c2dc
+Reviewed Plan Hash c9a5d731ac8e20a17d58f7c088cc3c9b92cf6f898c5ffefec1b943bc017bb946
+
+Evidence: spec.md 43·56·62·74~75행과 plan.md 42·45·98~113행, 대상 해시 대조. 변경 신호 누락 시 개인 정보 보호, 저장 전 실패와 커밋 후 응답 유실 구분, 폴링·캐시 및 저장소 검사 보강 요청.
+조치: 계획의 실패 및 격리 판정에 세 절차와 합격 기준을 추가했다. 1/1 상한에 따라 보완분은 독립 재검수하지 않았다. 실제 브라우저의 복귀 시점 차이는 구현 검증에서 확인한다.
+
+### 태스크 01 검증
+
+공용 셸 사진·입력·스크롤 유지, 두 탭 쿠키 교체·지연·401·503·만료 확인. Chrome 500ms 지연 회원 823·게스트 850프레임 이상 없음, 신호 누락 시 노출·쓰기 0건. 30초 유휴 각 6건, 저장소 변화 없음, 쿼리 13·인증 8·lint·타입 통과. 테스트 계정·모의 사진과 Playwright 숨김 이벤트 사용. 토큰·워크벤치 변경 없음. lint 기존 경고 1건.
+
+### 태스크 02 검증
+
+390·1280px Chrome에서 조합 문구 제거와 아바타 39·칭호 96 확인. 필터, 미리보기, 구매, 자동 장착·재장착, 새로고침, lint·타입·diff 검사 통과.
+
+### 태스크 03 검증
+
+기존 8조합·신규·전환·게스트와 9/10경기, 탭 간 저장·실패·응답 유실·4.5초 지연, 세 기간과 SQL 결과 일치. 격리 PG17 프로필 10·랭킹 15 및 전체 자동 테스트 575건 통과. 공개 설명과 방침·가이드 갱신. 디자인 토큰과 워크벤치 영향 없음. 첫 비공개 안내 검사 선택자를 고쳐 재확인했다. 실제 OAuth와 운영 배포는 제외했다.
+
+### Feature Review Round 1/1
+
+Status Done, Decision changes_requested. 독립 Codex Planck 01a2a14c-15e9-78d0-ba9f-b86c1eb3ed99 (model inherit, reasoning high, onUnavailable inherit).
+Base 4520181c24830f87656c592c45a67467f49f9c6a
+Pre-PR Reviewed Head 67bd3bc412aa18c38d50f4b330921d597b0f3b4e
+Pre-PR Reviewed Tree 73df98d259ba043847614a40c3bc9d3bfbf4406d
+
+Evidence: 대상 해시와 diff, React 메모리 모의 응답 검사. P1 use-account-page.ts 숨긴 상태의 재조회가 복귀를 막음, rankings-visibility.tsx의 3.35초 이후 잠금 전 늦은 쓰기 불일치. P2 auth-entry.tsx 홈 탭 열기 통지로 기존 입력 초기화, use-collection.ts 장착 도중 복귀 시 안내 고착. P3 PRD 40·364행과 디자인 시스템 266행 정정 필요.
+
+### 검수 보완과 잔여 위험
+
+- 숨긴 상태의 재조회는 hidden을 보존한다. 홈 초기화는 인증 변경 확정과 구분해 확인만 요청한다. 별도 홈을 열고 다른 탭에서 공개를 변경한 뒤 첫 복귀에 완료된 화면과 입력 ‘프로필복귀’를 확인했다.
+- 랭킹 저장은 행 잠금 전에 요청을 4.5초 보류하고 확인 중 탭을 전환했다. 서버 조회만 재시도하며 자동 확인 시간 초과 시 표시하는 ‘설정 다시 확인’도 GET만 수행한다. 커밋 전 실패와 응답 유실, 탭 전환 세 경우에서 쓰기 각 1회, 세 기간과 SQL·다른 탭 일치를 확인했다. 수동 확인 후에도 도착하지 않은 요청은 뒤늦게 반영될 수 있어 다음 세션 확인 때 서버 값을 다시 읽는다.
+- 보관함만 검증 세대별로 다시 연결했다. 장착 응답을 막은 뒤 숨김·복귀하고 요청 1회와 ‘저장 결과를 확인했습니다.’를 확인했다. PRD의 탭 복귀, 디자인 시스템의 메뉴 잔액 안내와 인증 문서도 수정했다.
+- Playwright의 합성 숨김·복귀, 401·503·만료·미통지 쿠키 교체를 재검사했다. 일반 복귀 중 23프레임에서 확인 중 문구 0건, 신호 누락 22프레임에서 이전 정보와 쓰기 0건. 실서비스와 물리 기기 백그라운드 절전은 제외했다. 검수 1/1 한도에 따라 수정 후 트리는 독립 재검수하지 않았다.

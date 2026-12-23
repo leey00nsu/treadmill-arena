@@ -102,6 +102,8 @@ test("공개 설정은 본인·동일 출처·유효한 세션 범위와 명시�
   }
   for (const key of ["bettingProfitPublic", "holdingsPublic"]) {
     const setting = { [key]: true };
+    assert.equal(await write(current, setting), 400);
+    assert.equal(await write(current, { [key]: false }), 400);
     assert.equal(await write({ ...current, guest: true }, setting), 403);
     assert.equal(await write(current, setting, "https://other.invalid"), 403);
     assert.equal(await write(current, setting, origin, null), 400);
@@ -113,7 +115,7 @@ test("공개 설정은 본인·동일 출처·유효한 세션 범위와 명시�
   assert.equal(accesses, 1);
 });
 
-test("포인트 공개 응답에는 선택한 금액만, 본인 응답에는 상태와 남은 승패만 추가한다", async t => {
+test("포인트 공개 응답에는 해당 기간의 금액만, 본인 응답에는 상태와 남은 승패만 추가한다", async t => {
   const db = drizzle.mock({ schema });
   const database = () => db;
   const row = {

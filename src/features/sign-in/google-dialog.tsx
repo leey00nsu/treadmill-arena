@@ -72,8 +72,9 @@ export function GoogleDialog({ guestScope, loginFailed = false, defaultOpen = fa
         <GuestButton />
         {path !== "/arena" && <Link className={styles.enter} href="/arena" prefetch={false}
           onClick={() => onOpenChange(false)}>경기장 입장하기</Link>}
-        <p>닉네임과 장착한 아바타·칭호는 공개돼요. 랭킹에는 공개를 선택한 Google 회원만 참여해요.</p>
+        <p>닉네임과 장착한 아바타·칭호는 공개돼요. 랭킹에는 Google 회원만 참여해요.</p>
       </>}
+      <p>새 회원은 랭킹 공개가 기본으로 켜져 있어요. 참여 조건을 충족하면 베팅 수익과 보유 포인트도 공개돼요.</p>
       <small>게스트 기록은 서버에 저장되며 이 브라우저의 쿠키로 이어가요. 사이트 데이터를 지우거나 마지막 활동 후 90일이 지나면 복구할 수 없어요. 공용 기기에서는 다른 사람도 접근할 수 있어요.</small>
       {failed && <p role="alert">{guestScope ? "계정을 연결하지 못했어요. 게스트로 계속 플레이할 수 있어요." : loginError}</p>}
       <PixelButton variant="default" aria-disabled={pending} aria-busy={pending} onClick={startGoogleLogin}>

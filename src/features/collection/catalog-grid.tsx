@@ -32,7 +32,6 @@ export function CatalogGrid({ catalog, state, preview, onPreview }: {
     <PixelPanel className={styles.catalog}>
       <div className={styles.between}>
         <h1 id="shop-items" tabIndex={-1}>아이템 상점</h1>
-        <small>{avatars.length} × {titles.length} · {avatars.length * titles.length}가지 조합</small>
       </div>
       <div className={styles.categories} role="group" aria-label="종류">
         {(["avatar", "title"] as const).map(key => (

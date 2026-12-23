@@ -166,7 +166,7 @@ test("simultaneous first reads preserve one alias and competing owners can retry
     assert.equal(typeof initial.data.scope, "string");
     assert.deepEqual(initial.data, {
       publicProfile: { nickname: alias.nickname, avatar: "default" },
-      rankingsPublic: true, bettingProfitPublic: false, holdingsPublic: false,
+      rankingsPublic: true,
       isDefault: true, nextChangeAt: null, scope: initial.data.scope, expiresAt: login.session.expiresAt.toISOString(),
     });
     assert.deepEqual(await request(login, { connection: second }), initial);
@@ -301,13 +301,17 @@ test("Better Auth 첫 세션 전에 이름을 한 번 저장하고 재로그인�
   const { data } = await request(login);
   assert.equal(data.publicProfile.nickname, alias.nickname);
   assert.equal(data.isDefault, true);
+  assert.equal(data.rankingsPublic, true);
+  const off = await request(login, { scope: data.scope, body: { rankingsPublic: false } });
+  assert.deepEqual(off, { status: 200, data: { ...data, rankingsPublic: false } });
   assert.equal((await save(login, data.scope, alias.nickname)).status, 400);
   const nickname = "N" + id.slice(0, 8);
   assert.equal((await save(login, data.scope, nickname)).status, 200);
   const changed = await stored(login);
   assert.equal(changed.nickname, nickname);
   assert.ok(changed.changed_at);
-  await auth.createSession(user.id);
+  const relogin = { user, session: await auth.createSession(user.id) };
+  assert.equal((await request(relogin, { connection: second })).data.rankingsPublic, false);
   assert.deepEqual(await stored(login), changed);
   assert.deepEqual(await save(login, data.scope, "다음이름"), {
     status: 409, data: { code: "NICKNAME_COOLDOWN", nextChangeAt: new Date(+changed.changed_at + 604800000).toISOString() },
@@ -437,53 +441,48 @@ test("여섯 글자 조합의 1000번째 번호는 잘리지 않고 공개되며
   assert.deepEqual(await issued(stem), Array.from({ length: 1000 }, (_, i) => i + 1));
 });
 
-test("포인트 공개는 기본 꺼짐이며 독립 저장과 거절 모두 닉네임 시각·지갑을 보존한다", async () => {
+test("기존 공개 설정 8조합에서 랭킹 공개만 조회·변경하고 구형 요청은 거절한다", async () => {
   const login = await account();
   const other = await account();
-  await oracle.query("insert into player_profile(user_id,nickname,changed_at) values($1,'공개선택',now())", [login.user.id]);
+  await oracle.query("insert into player_profile(user_id,nickname,changed_at) values($1,$2,now())",
+    [login.user.id, "P" + randomUUID().slice(0, 8)]);
   const before = await privateState();
   const name = await stored(login);
   const { data: initial } = await request(login);
   const { scope } = initial;
-  assert.deepEqual([initial.rankingsPublic, initial.bettingProfitPublic, initial.holdingsPublic], [true, false, false]);
+  assert.equal(initial.rankingsPublic, true);
+  assert.ok(!("bettingProfitPublic" in initial || "holdingsPublic" in initial));
   const state = async () => (await oracle.query(`
     select rankings_public,betting_profit_public,holdings_public from player_profile where user_id=$1
   `, [login.user.id])).rows[0];
-  const check = async (rankingsPublic: boolean, bettingProfitPublic: boolean, holdingsPublic: boolean) => {
-    assert.deepEqual(await state(), {
-      rankings_public: rankingsPublic, betting_profit_public: bettingProfitPublic, holdings_public: holdingsPublic,
-    });
-    assert.deepEqual(await request(login, { connection: second }), {
-      status: 200, data: { ...initial, rankingsPublic, bettingProfitPublic, holdingsPublic },
-    });
-  };
-  const profit = { bettingProfitPublic: true }, holdings = { holdingsPublic: true };
-  const write = (body: object, connection = first) => request(login, { scope, body, connection });
-  assert.equal((await write(profit)).status, 200);
-  await check(true, true, false);
-  assert.equal((await write({ rankingsPublic: false })).status, 200);
-  await check(false, true, false);
-  assert.equal((await write(holdings)).status, 200);
-  await check(false, true, true);
-  await write({ bettingProfitPublic: false });
-  await write({ rankingsPublic: true });
-  await check(true, false, true);
-  const results = await concurrent(() => [write(profit), write({ holdingsPublic: false }, second)]);
-  assert.deepEqual(results.map(r => r.status), [200, 200]);
-  await check(true, true, false);
+  const write = (body: object) => request(login, { scope, body });
+  for (let mask = 0; mask < 8; mask++) {
+    const visible = Boolean(mask & 4), profit = Boolean(mask & 2), holdings = Boolean(mask & 1);
+    await oracle.query(`update player_profile set rankings_public=$2, betting_profit_public=$3, holdings_public=$4
+      where user_id=$1`, [login.user.id, visible, profit, holdings]);
+    const expected = (rankingsPublic: boolean) => ({ status: 200, data: { ...initial, rankingsPublic } });
+    assert.deepEqual(await request(login), expected(visible));
+    const change = { rankingsPublic: !visible };
+    for (const legacy of [{ bettingProfitPublic: !profit }, { holdingsPublic: !holdings }]) {
+      for (const body of [legacy, { ...change, ...legacy }, { nickname: "금지", ...legacy }]) {
+        assert.deepEqual(await write(body), { status: 400, data: { code: "INVALID_REQUEST" } });
+      }
+    }
+    const columns = { rankings_public: visible, betting_profit_public: profit, holdings_public: holdings };
+    assert.deepEqual(await state(), columns);
+    assert.deepEqual(await write(change), expected(!visible));
+    assert.deepEqual(await state(), { ...columns, rankings_public: !visible });
+    assert.deepEqual(await request(login, { connection: second, scope }), expected(!visible));
+  }
 
   const unchanged = await state();
-  for (const body of [{ ...profit, ...holdings }, { ...holdings, nickname: "금지" }, { ...holdings, userId: other.user.id },
-    { holdingsPublic: 1 }, { bettingProfitPublic: "false" }]) {
-    assert.equal((await write(body)).status, 400);
-  }
-  const input = { scope, body: holdings };
+  const input = { scope, body: { rankingsPublic: true } };
   assert.equal((await request(null, input)).status, 401);
   assert.equal((await request(other, input)).status, 409);
   assert.equal((await request({ ...login, guest: true }, input)).status, 403);
   assert.equal((await request(login, { ...input, origin: "https://other.invalid" })).status, 403);
   await oracle.query("delete from session where user_id=$1", [login.user.id]);
-  assert.equal((await write(holdings)).status, 401);
+  assert.equal((await write(input.body)).status, 401);
   assert.deepEqual(await state(), unchanged);
   assert.deepEqual(await stored(login), name);
   assert.deepEqual(await privateState(), before);

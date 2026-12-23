@@ -31,7 +31,7 @@ export function Achievements() {
       <HeaderAccount>
         {view.phase === "ready" ? (
           <AccountMenu key={view.profile.scope} profile={view.account}
-            guestScope={view.profile.guest ? view.profile.scope : undefined} onLogout={logout} logoutError={logoutError} />
+            session={view.profile} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />

@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { broadcastWaiting, onBroadcastWaitChange } from "@/shared/broadcast-wait";
 import { GoogleDialog } from "./google-dialog";
 import { request, SessionChanged } from "../player-profile/account-request";
-import { announceSession, checkSession, sessionBlocked, watchSession } from "./session-events";
+import { announceSession, checkSession, confirmScope, sessionBlocked, watchSession } from "./session-events";
 import { AccountButton, AccountMenu, type AccountProfile } from "./account-menu";
 import { useAccountLogout } from "./auth-client";
 
@@ -77,9 +77,12 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
           return;
         } catch (error) {
           if (signal.aborted || !(error instanceof SessionChanged)) throw error;
+          confirmScope(null);
         }
       }
       const { scope } = await request<{ scope: string }>(client, "/api/profile", signal);
+      if (signal.aborted) return;
+      confirmScope(scope);
       const fresh = await request<Account>(client, "/shop/account", signal, scope);
       if (!signal.aborted) setCurrent(fresh);
     } catch (error) {
@@ -100,7 +103,7 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   }, [current, notifySession]);
 
   useEffect(() => {
-    if (notifySession && !visited) announceSession();
+    if (notifySession && !visited) announceSession(true);
     visited = true;
     const timer = !broadcastWaiting() ? window.setTimeout(refresh, 0) : undefined;
     const stop = watchSession({ refresh, hide, resume: refresh });
@@ -117,7 +120,7 @@ export function AuthEntry({ scope, loginFailed, notifySession = false }: {
   if (current === "error") return <AccountButton onClick={refresh} aria-label="계정 다시 조회" />;
   return current
     ? <>
-      <AccountMenu key={current.scope} profile={current} guestScope={current.guest ? current.scope : undefined}
+      <AccountMenu key={current.scope} profile={current} session={current}
         onLogout={logout} logoutError={logoutError} />
       {showFailure && current.guest && <GoogleDialog guestScope={current.scope} loginFailed
         trigger={<button hidden />} onDismiss={() => setDismissed(true)} />}

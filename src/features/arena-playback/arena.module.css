@@ -23,9 +23,6 @@
 }
 .actions { display: flex; justify-self: end; gap: 8px; }
 .account { width: 44px; min-height: 44px; }
-.account .accountStatus { width: 44px; padding: 0; }
-/* The account portal attaches after hydration. Reserve its indicator from the first paint. */
-.board:has(.grid) .account:empty::before { content: ""; margin: 16px 0 0 16px; }
 .header svg { max-width: 100%; height: auto; }
 .navigation { display: flex; align-self: stretch; }
 .navigation a {
@@ -203,7 +200,7 @@
   background: #090909e6;
   color: var(--pixel-action);
 }
-.spinner, .board:has(.grid) .account:empty::before {
+.spinner {
   display: inline-block;
   width: 18px;
   height: 18px;

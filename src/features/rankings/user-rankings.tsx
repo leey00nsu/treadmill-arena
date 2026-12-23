@@ -77,7 +77,7 @@ function Rank({ rank }: { rank: number }) {
 function PointEntry({ me, period }: { me: MyRanking; period: RankingPeriod }) {
   const all = period === "all";
   return <>
-    {me.status === "private" && <span>비공개 · <Link href="/me">내 프로필</Link>에서 랭킹 공개와 {metric("points", period)} 설정을 켜세요.</span>}
+    {me.status === "private" && <span>비공개 · <Link href="/me">내 프로필</Link>에서 랭킹 공개를 켜세요.</span>}
     {all && me.remaining === minimumDecisions && <span>승패 기록 없음</span>}
     {me.remaining > 0 && <span>{all ? "통산" : periods[period]} 승패 {me.remaining}경기 더 필요</span>}
     {!all && me.score !== null && me.score <= 0 && <span>수익이 0P를 넘어야 순위에 올라요.</span>}
@@ -281,7 +281,7 @@ export function UserRankings({ initialReduced, catalog }: { initialReduced: bool
     <>
       <HeaderAccount>
         {view.phase === "ready" && data ? <AccountMenu key={view.profile.scope} profile={view.account}
-            guestScope={view.profile.guest ? view.profile.scope : undefined} onLogout={logout} logoutError={logoutError} />
+            session={view.profile} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
             : <AccountButton busy={checkingAccount} onClick={refresh}
               aria-label={checkingAccount ? "계정 확인 중" : "계정 다시 조회"} />}

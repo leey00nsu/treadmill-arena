@@ -32,7 +32,7 @@ export function Shop({ catalog }: { catalog: Catalog }) {
     <>
       <HeaderAccount>
         {session ? <AccountMenu key={session.profile.scope} profile={session.account}
-            guestScope={session.profile.guest ? session.profile.scope : undefined} points={session.collection.points} onLogout={logout} logoutError={logoutError} />
+            session={session.profile} points={session.collection.points} onLogout={logout} logoutError={logoutError} />
           : view.phase === "guest" ? <LoginDialog />
             : <AccountButton busy={view.phase === "loading"} onClick={refresh}
               aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />}

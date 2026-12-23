@@ -5,6 +5,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
 }
+.dashboard[data-masked="true"] > div > :not(h1, h2) { visibility: hidden; }
 .dashboard > div, .notice > div { padding: clamp(16px, 2.2vw, 28px); }
 .profile, .record, .notice > div { display: flex; flex-direction: column; gap: 16px; }
 .dashboard h1, .notice h1, .record h2 { font-size: 24px; }

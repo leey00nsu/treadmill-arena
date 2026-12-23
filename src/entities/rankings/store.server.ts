@@ -94,8 +94,7 @@ export async function readRankings(db: Database, query: RankingQuery, viewer: Vi
   const { category, period, page, startsAt, asOf } = query;
   const offset = (page - 1) * rankingPageSize;
   const points = category === "points";
-  const consent = period === "all" ? sql`p.holdings_public` : sql`p.betting_profit_public`;
-  const visible = points ? sql`coalesce(p.rankings_public and ${consent}, false)` : sql`coalesce(p.rankings_public, true)`;
+  const visible = sql`coalesce(p.rankings_public, true)`;
   const eligible = points ? sql`s.decisions >= ${minimumDecisions} and (${period === "all"} or s.score > 0)`
     : category === "hitRate" ? sql`s.wins + s.losses >= ${minimumDecisions}` : sql`s.score > 0`;
   // Keep the private row outside the window functions. The digest covers every

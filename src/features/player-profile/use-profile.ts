@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { readBets } from "@/entities/betting/store";
 import type { readWallet } from "@/entities/wallet/store";
 import { lockerQuery } from "../collection/use-collection";
@@ -63,8 +63,8 @@ function useHistory<K extends keyof History>(kind: K, scope?: string) {
   const navigationError = cursor && head.data && !(head.error instanceof SessionChanged) &&
     (returning || head.error === failedReturn);
   return {
-    page: (returning || !head.isFetching) && head.data && current.data && !current.isFetching
-      ? { ...head.data, ...current.data } : undefined,
+    page: useMemo(() => head.data && current.data ? { ...head.data, ...current.data } : undefined,
+      [head.data, current.data]),
     error: moving?.error instanceof SessionChanged ? moving.error : navigationError ? current.error : head.error ?? current.error,
     controls: {
       page: { cursors, nextCursor: current.data?.nextCursor ?? null },
@@ -90,15 +90,15 @@ export function useProfile() {
   const bets = useHistory("bets", scope);
   const wallet = useHistory("wallet", scope);
   const collection = useQuery(lockerQuery(client, scope));
-  const view = usePageView(account, scope && bets.page && wallet.page && collection.data && !collection.isFetching ? {
+  const view = usePageView(account, scope && bets.page && wallet.page && collection.data ? {
     bets: { ...bets, page: bets.page },
     wallet: { ...wallet, page: wallet.page },
     collection: { ...collection.data, points: wallet.page.points },
     tab: tab?.scope === scope ? tab.value : "wallet",
     selectTab: (value: string) => setTab({ scope, value }),
   } : undefined, bets.error, wallet.error, collection.error);
-  useCollectionUpdates("profile", page.refresh);
-  return { ...page, view };
+  useCollectionUpdates("profile", page.recheck);
+  return { ...page, account, view };
 }
 
 export type Ready = Extract<ReturnType<typeof useProfile>["view"], { phase: "ready" }>;

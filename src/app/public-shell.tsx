@@ -5,6 +5,7 @@ import { useLayoutEffect, useState, type PointerEvent, type ReactNode } from "re
 import { AchievementNotifications } from "@/features/achievements/achievement-notifications";
 import { ArenaHeader, HeaderSlot, publicPages } from "@/features/arena-playback/arena-header";
 import arena from "@/features/arena-playback/arena.module.css";
+import { AccountHeader, useAccountHeader } from "@/features/sign-in/account-menu";
 import { GuestAccess } from "@/features/sign-in/guest-access";
 import { LoginFailurePending } from "@/features/sign-in/auth-entry";
 import { firstVisit, useFirstVisit } from "@/shared/ui/pixel/first-visit";
@@ -23,6 +24,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
 
 function PublicLayout({ path, children }: { path: string; children: ReactNode }) {
   const router = useRouter();
+  const { header, button } = useAccountHeader(path);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const feedback = useFeedbackOwner("home");
   const { blockPlayback } = feedback;
@@ -63,11 +65,13 @@ function PublicLayout({ path, children }: { path: string; children: ReactNode })
           feedback.interact(control.getAttribute("data-sound") === "select" ? "select" : "click");
         }}>
         <div inert={blocked} className={`${arena.board} ${path === "/" ? home.board : ""}`}>
-          <ArenaHeader path={path} accountRef={setSlot} />
+          <ArenaHeader path={path} accountRef={setSlot} account={button} />
           <GuestAccess arena={path === "/arena"} blocked={blocked}
             notifications={path !== "/rankings" && <AchievementNotifications key={path} />}>
             <LoginFailurePending.Provider value={setLoginPending}>
-              <HeaderSlot.Provider value={slot}>{children}</HeaderSlot.Provider>
+              <AccountHeader.Provider value={header}>
+                <HeaderSlot.Provider value={slot}>{children}</HeaderSlot.Provider>
+              </AccountHeader.Provider>
             </LoginFailurePending.Provider>
           </GuestAccess>
         </div>

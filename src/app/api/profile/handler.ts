@@ -1,7 +1,6 @@
 import { CollectionError, readCollection } from "@/entities/collection/store";
-import { nextChangeAt, nicknameError, publicProfile } from "@/entities/player-profile/policy";
+import { nextChangeAt, nicknameError, profileChange, publicProfile } from "@/entities/player-profile/policy";
 import { readProfile, saveNickname, saveVisibility } from "@/entities/player-profile/store";
-import { visibilityFields } from "@/shared/rankings";
 import { database, invalid, json, jsonBody, pointContext, pointSession } from "../points";
 
 export async function profileRequest(request: Request, api = { session: pointSession, database }) {
@@ -17,17 +16,15 @@ export async function profileRequest(request: Request, api = { session: pointSes
     let appearance;
     if (post) {
       if (session.guest) return json(403, { code: "MEMBER_REQUIRED" });
-      const body = await jsonBody(request);
-      if (!body || Object.keys(body).length !== 1) return invalid();
-      const field = visibilityFields.find(key => Object.hasOwn(body, key));
-      if (field && typeof body[field] === "boolean") {
+      const body = profileChange(await jsonBody(request));
+      if (!body) return invalid();
+      if (body.rankingsPublic !== undefined) {
         // Complete the response lookup before committing a visibility change.
         appearance = (await readCollection(api.database(), session)).equipped;
-        const result = await saveVisibility(api.database(), owner, field, body[field], session.session);
+        const result = await saveVisibility(api.database(), owner, body.rankingsPublic, session.session);
         if (result.status === "expired") return json(401, { code: "LOGIN_REQUIRED" });
         profile = result.profile;
       } else {
-        if (typeof body.nickname !== "string") return invalid();
         const code = nicknameError(body.nickname);
         if (code) return json(400, { code });
         const result = await saveNickname(api.database(), owner, body.nickname, session.session);
@@ -39,15 +36,13 @@ export async function profileRequest(request: Request, api = { session: pointSes
         profile = result.profile;
       }
     } else {
-      profile = await readProfile(api.database(), owner);
+      profile = await readProfile(api.database(), owner, request.headers.has("x-wallet-scope"));
     }
     const equipped = appearance ?? (await readCollection(api.database(), session)).equipped;
     return json(200, {
       ...context,
       publicProfile: publicProfile(profile, equipped),
       rankingsPublic: !session.guest && profile.rankingsPublic,
-      bettingProfitPublic: !session.guest && profile.bettingProfitPublic,
-      holdingsPublic: !session.guest && profile.holdingsPublic,
       isDefault: profile.changedAt === null,
       nextChangeAt: nextChangeAt(profile.changedAt),
     });

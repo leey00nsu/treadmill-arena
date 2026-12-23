@@ -7,6 +7,7 @@ import { invalidateAccount, retainAccountPages } from "../src/features/player-pr
 import { accountQuery, achievementsQuery, menuQuery } from "../src/features/player-profile/account-request";
 import { currentQuery, historyQuery } from "../src/features/player-profile/use-profile";
 import { rankingQuery } from "../src/features/rankings/use-rankings";
+import { watchSession, watchSessionQueries } from "../src/features/sign-in/session-events";
 import { syncGameTime, watchClockChanges } from "../src/shared/game-deadline";
 import { onlineManager, QueryObserver } from "@tanstack/react-query";
 import {
@@ -117,6 +118,63 @@ test("a generation change isolates the same scope and discards late read and wri
     assert.equal(client.getQueryData(old), undefined);
     assert.equal(client.getMutationCache().getAll().length, 0);
   }
+});
+
+test("focus and visibility share a return, but a cookie change always cancels that generation", async t => {
+  const browser = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+  const tab = Object.assign(new EventTarget(), { hidden: false });
+  const restore: Array<() => void> = [];
+  for (const [name, value] of Object.entries({ window: browser, document: tab })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    restore.push(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+  const client = createQueryClient();
+  const events: string[] = [];
+  const stopQueries = watchSessionQueries(client);
+  const stop = watchSession({
+    pause: () => events.push("pause"), recheck: () => events.push("return"),
+    hide: () => events.push("hide"), refresh: () => events.push("change"),
+  });
+  t.after(() => {
+    stop();
+    stopQueries();
+    restore.forEach(reset => reset());
+  });
+  for (const first of ["focus", "visibilitychange"]) {
+    events.length = 0;
+    const cached = menuQuery(client, "A").queryKey;
+    client.setQueryData(cached, { name: "A" });
+    tab.hidden = true;
+    tab.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(client.getQueryData(cached), undefined);
+    tab.hidden = false;
+    const focus = () => browser.dispatchEvent(new Event("focus"));
+    if (first === "focus") focus();
+    tab.dispatchEvent(new Event("visibilitychange"));
+    if (first !== "focus") focus();
+    assert.deepEqual(events, ["pause", "return"]);
+
+    const old = requestKey(client, identity);
+    const pending = Promise.withResolvers<string>();
+    const read = readQuery(client, identity, signal(), () => pending.promise);
+    const change = Object.assign(new Event("storage"), { key: "arena-session-changed", newValue: first });
+    browser.dispatchEvent(change);
+    assert.deepEqual(events, ["pause", "return", "change"]);
+    await assert.rejects(read, aborted);
+    const fresh = { ...identity, scope: "B" };
+    await readQuery(client, fresh, signal(), async () => "B");
+    pending.resolve("A");
+    await Promise.resolve();
+    assert.equal(client.getQueryData(old), undefined);
+    assert.equal(client.getQueryData(requestKey(client, fresh)), "B");
+  }
+  browser.dispatchEvent(new Event("pagehide"));
+  browser.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  assert.deepEqual(events.slice(-2), ["hide", "change"]);
 });
 
 test("a write invalidated before dispatch never reaches the transport", async () => {

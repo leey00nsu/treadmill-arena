@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { betStatusLabel } from "@/entities/betting/rules";
 import { formatDailyRound } from "@/shared/daily-round";
 import { PixelArt, PixelIcon } from "@/shared/ui/pixel/pixel-assets";
@@ -64,31 +65,45 @@ function BetRow({ bet, date }: { date: string; bet: Bets["history"][number] }) {
   );
 }
 
-function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
+// Equipment reconciliation belongs to a single verified generation. Keep
+// the editable nickname outside this boundary when returning to the tab.
+function ProfileLocker({ session, refresh, catalog }: {
+  session: Ready; refresh: () => void; catalog: Catalog;
+}) {
+  const { state, busy, notice, change } = useCollection(session, refresh);
+  return state && <Locker profile catalog={catalog} state={state} busy={busy} notice={notice}
+    onEquip={item => void change(item ? { action: "equip", itemId: item.id } : { action: "clearTitle" })} />;
+}
+
+function Dashboard({ session, refresh, catalog: baseCatalog, achievements, masked, updating }: {
+  masked: boolean;
+  updating: boolean;
   session: Ready;
   refresh: () => void;
   catalog: Catalog;
   achievements: ReturnType<typeof useProfileAchievements>;
 }) {
-  const { state, busy, notice, change } = useCollection(session, refresh);
-  const catalog = accountCatalog(baseCatalog, state);
+  // The dashboard survives a same-account check. Carry only the target for a
+  // read-back, never the previous switch's write lock or success notice.
+  const [pendingVisibility, setPendingVisibility] = useState<boolean>();
+  const catalog = accountCatalog(baseCatalog, session.collection);
   // Keep both pages alive while Radix mounts only the selected tab panel.
   const { wallet, bets } = session;
   return (
-    <main className={styles.dashboard}>
+    <main className={styles.dashboard} inert={updating} aria-busy={updating} data-masked={masked}>
       <PixelPanel className={styles.profile}>
         <h1>내 프로필</h1>
-        <Nickname catalog={catalog} equipped={state?.equipped ?? session.collection.equipped}
+        <Nickname catalog={catalog} equipped={session.collection.equipped}
           profile={session.profile} points={wallet.page.points} signal={session.signal} refresh={refresh} />
         {session.profile.guest ? <>
           <p>GUEST · 자동 닉네임으로 플레이 중이에요. Google로 새 회원이 되면 닉네임을 바꾸고 랭킹에 참여할 수 있어요.</p>
-          <ConnectGuest scope={session.profile.scope} />
-        </> : <RankingsVisibility profile={session.profile} signal={session.signal} refresh={refresh} />}
+          {!updating && <ConnectGuest scope={session.profile.scope} />}
+        </> : <RankingsVisibility key={session.generation} profile={session.profile} signal={session.signal}
+          pending={pendingVisibility} setPending={setPendingVisibility} refresh={refresh} />}
       </PixelPanel>
       <RecordPanel record={bets.page.record} />
       <ProfileAchievements {...achievements} />
-      {state && <Locker profile catalog={catalog} state={state} busy={busy} notice={notice}
-        onEquip={item => void change(item ? { action: "equip", itemId: item.id } : { action: "clearTitle" })} />}
+      <ProfileLocker key={session.generation} catalog={catalog} session={session} refresh={refresh} />
       <PixelPanel className={styles.history}>
         <PixelTabs defaultValue={session.tab} onValueChange={session.selectTab}>
           <PixelTabList aria-label="내역">
@@ -129,22 +144,36 @@ function Dashboard({ session, refresh, catalog: baseCatalog, achievements }: {
 }
 
 export function PlayerProfile({ catalog }: { catalog: Catalog }) {
-  const { view, refresh, logout, logoutError } = useProfile();
-  const achievements = useProfileAchievements(view.phase === "ready" ? view : undefined, refresh);
+  const { view, account, retain, refresh, logout, logoutError } = useProfile();
+  // The paused dashboard keeps its input DOM and scroll geometry. Its old
+  // signal has already been aborted, and it cannot supply a menu or a query.
+  const [previous, setPrevious] = useState<Ready>();
+  const ready = view.phase === "ready" ? view : undefined;
+  const verified = account.phase === "ready" ? account : undefined;
+  const keep = retain && view.phase === "loading" && !("revoked" in view) &&
+    (!verified || verified.profile.scope === previous?.profile.scope);
+  if (previous && !ready && !keep) setPrevious(undefined);
+  if (ready && (ready.signal !== previous?.signal || ready.profile !== previous.profile ||
+      ready.bets.page !== previous.bets.page || ready.wallet.page !== previous.wallet.page ||
+      ready.collection.equipped !== previous.collection.equipped)) setPrevious(ready);
+  const dashboard = ready ?? (keep && previous
+    ? { ...previous, profile: verified?.profile ?? previous.profile } : undefined);
+  const achievements = useProfileAchievements(verified, refresh);
 
   return (
     <>
       <HeaderAccount>
         {view.phase === "ready" ? (
           <AccountMenu key={view.profile.scope} profile={view.bets.page.profile}
-            guestScope={view.profile.guest ? view.profile.scope : undefined} points={view.wallet.page.points} onLogout={logout} logoutError={logoutError} />
+            session={view.profile} points={view.wallet.page.points} onLogout={logout} logoutError={logoutError} />
         ) : view.phase === "guest" ? <LoginDialog defaultOpen /> : (
           <AccountButton busy={view.phase === "loading"} onClick={refresh}
             aria-label={view.phase === "loading" ? "계정 확인 중" : "계정 다시 조회"} />
         )}
       </HeaderAccount>
-      {view.phase === "ready" ? (
-        <Dashboard catalog={catalog} key={view.generation} session={view} refresh={refresh} achievements={achievements} />
+      {dashboard ? (
+        <Dashboard catalog={catalog} key={dashboard.profile.scope} session={dashboard}
+          masked={!verified} updating={!ready} refresh={refresh} achievements={achievements} />
       ) : (
         <main className={styles.notice}>
           <PixelPanel>

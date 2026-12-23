@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawAliasStem, isPublicNickname } from "../src/shared/nickname/policy";
-import { nicknameChange, nicknameError, publicProfile } from "../src/entities/player-profile/policy";
+import { nicknameChange, nicknameError, profileChange, publicProfile } from "../src/entities/player-profile/policy";
 
 test("nicknames accept only 2–10 unmodified Hangul syllables, ASCII letters and digits", () => {
   for (const name of ["수박", "Racer12345", "가힣", "01", "AB가9"]) {
@@ -22,6 +22,19 @@ test("reserved names and prohibited words are blocked within a nickname in any c
   for (const name of ["시발", "씨발", "개새끼", "병신", "FUck", "Shit1"]) {
     assert.equal(nicknameError(name), "PROHIBITED_NICKNAME", name);
   }
+});
+
+test("프로필 변경은 닉네임 또는 통합 공개 값 하나만 받는다", () => {
+  for (const value of [false, true]) {
+    const setting = { rankingsPublic: value };
+    assert.deepEqual(profileChange(setting), setting);
+    for (const key of ["bettingProfitPublic", "holdingsPublic"]) {
+      assert.equal(profileChange({ [key]: value }), undefined);
+      assert.equal(profileChange({ ...setting, [key]: value }), undefined);
+    }
+  }
+  assert.deepEqual(profileChange({ nickname: "Racer" }), { nickname: "Racer" });
+  assert.equal(profileChange({ nickname: "Racer", rankingsPublic: false }), undefined);
 });
 
 test("public profile copies only the display name and equipped slots", () => {

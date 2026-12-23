@@ -9,7 +9,6 @@ import { drawAliasStem, isPublicNickname } from "./policy";
 type Database = ReturnType<typeof createDatabaseConnection>["db"];
 export const profileFields = {
   nickname: playerProfile.nickname, changedAt: playerProfile.changedAt, rankingsPublic: playerProfile.rankingsPublic,
-  bettingProfitPublic: playerProfile.bettingProfitPublic, holdingsPublic: playerProfile.holdingsPublic,
 };
 
 export async function ensureProfile(db: Pick<Database, "select" | "insert">, userId: string,

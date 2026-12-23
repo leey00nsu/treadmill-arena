@@ -2,6 +2,12 @@ import type { Equipment } from "../collection/types";
 
 export { nicknameError, isPublicNickname } from "../../shared/nickname/policy";
 
+export function profileChange(body: unknown) {
+  if (!body || typeof body !== "object" || Object.keys(body).length !== 1) return;
+  if ("rankingsPublic" in body && typeof body.rankingsPublic === "boolean") return { rankingsPublic: body.rankingsPublic };
+  if ("nickname" in body && typeof body.nickname === "string") return { nickname: body.nickname };
+}
+
 export function publicProfile({ nickname }: { nickname: string }, equipment?: Equipment) {
   const avatar = equipment?.avatar ?? "default";
   return { nickname, avatar, ...(equipment?.title ? { title: equipment.title } : {}) };

@@ -231,7 +231,7 @@ test("20위 동점과 지연 송출 반영 전후 페이지 합집합·화면 �
   assert.deepEqual(updated.items.concat(next.items).map(r => r.nickname), [...names.slice(0, 19), "관중22", "관중20", "관중21"]);
 });
 
-async function profile(viewer: Login, change?: { scope: string } & Partial<RankingVisibility>) {
+async function profile(viewer: Login, change?: { scope: string } & RankingVisibility) {
   const headers = new Headers({ "content-type": "application/json", origin });
   const { scope, ...body } = change ?? {};
   if (scope) headers.set("x-wallet-scope", scope);
@@ -355,7 +355,8 @@ test("해제한 누적 업적은 다음 관련 활동에만 최초 기간으로 
 });
 
 test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의 원래 시각·자격을 구분한다", async () => {
-  // A cutoff before the other fixtures keeps this oracle independent of their scores.
+  // All-time holdings also include settlements after the cutoff.
+  await oracle.query("update player_profile set rankings_public=false");
   const m = Date.parse("2026-09-30T15:00:00Z");
   const w = Date.parse("2026-10-04T15:00:00Z");
   const cutoff = w + 1000;
@@ -368,8 +369,7 @@ test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의
     await oracle.query(`insert into "user"(id,name,email,guest_state,guest_last_active_at,guest_return_hash)
       values($1,'private',$2,$3,case when $3 in ('active','held') then now() end,case when $3='held' then 'held' end)`,
     [id(n), id(n) + "@example.invalid", state]);
-    await oracle.query("insert into player_profile(user_id,nickname,changed_at,rankings_public) values($1,$2,now(),$3)",
-      [id(n), "관중" + n, n !== 54]);
+    await oracle.query("insert into player_profile(user_id,nickname,changed_at) values($1,$2,now())", [id(n), "관중" + n]);
     await oracle.query("insert into session(id,user_id,token,updated_at,expires_at) values($1,$1,$1,now(),now()+interval '1 day')", [id(n)]);
     await bets(n, n < 51 ? ["WON", ...Array(9).fill("LOST")] : Array(12).fill("WON"),
       n < 51 ? Array(10).fill(w) : times);
@@ -385,6 +385,7 @@ test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의
     (select array_agg(settled_at order by settled_at) from bets where user_id='rk51') as bets,
     (select array_agg(completed_at order by completed_at) from achievement_completion where user_id='rk51') as goals,
     (select array_agg(accepted_at order by accepted_at) from achievement_reaction where user_id='rk51') as cheers`)).rows[0];
+  await oracle.query("update player_profile set rankings_public=false where user_id='rk54'");
   // Even an inconsistent stored choice cannot expose held or expired guests.
   await oracle.query("update player_profile set betting_profit_public=true,holdings_public=true where user_id in ('rk52','rk53')");
   const dates = leaders.map(n => new Date(n));
@@ -395,24 +396,31 @@ test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의
     assert.equal(response.status, 200);
     return response.json();
   };
-  for (const promoted of [false, true]) {
-    if (promoted) await oracle.query(`update "user" set guest_state='member',guest_last_active_at=null where id='rk51'`);
+  const guest = { ...login(51), guest: true };
+  const guestProfile = await (await profile(guest)).json();
+  assert.equal(guestProfile.rankingsPublic, false);
+  assert.equal((await profile(guest, { scope: guestProfile.scope, rankingsPublic: true })).status, 403);
+  for (const stage of ["guest", "member", "hidden"] as const) {
+    if (stage === "member") await oracle.query(`update "user" set guest_state='member',guest_last_active_at=null where id='rk51'`);
+    if (stage === "hidden") {
+      const { scope, rankingsPublic } = await (await profile(login(51))).json();
+      assert.equal(rankingsPublic, true);
+      assert.equal((await profile(login(51), { scope, rankingsPublic: false })).status, 200);
+    }
+    const promoted = stage === "member";
     assert.deepEqual(await original(), { bets: dates, goals: dates, cheers: dates });
-    const initial = await points(51, "month");
-    assert.equal(initial.total, 0);
-    if (!promoted) assert.equal(initial.me, null);
-    else {
-      assert.equal(initial.me?.status, "private");
-      const { scope, bettingProfitPublic, holdingsPublic } = await (await profile(login(51))).json();
-      assert.deepEqual([bettingProfitPublic, holdingsPublic], [false, false]);
-      assert.equal((await profile(login(51), { scope, bettingProfitPublic: true })).status, 200);
-      const weekly = await points(51, "week"), monthly = await points(51, "month");
-      assert.deepEqual([weekly.total, weekly.me?.score, weekly.me?.remaining], [0, 18, 1]);
-      assert.deepEqual([monthly.total, monthly.me?.rank, monthly.me?.score], [1, 1, 22]);
-      assert.equal((await points(51, "all")).me?.status, "private");
-      assert.equal((await points(50, "month")).me?.score, -7);
-      assert.equal((await profile(login(51), { scope, bettingProfitPublic: false })).status, 200);
-      assert.equal((await points(51, "month")).total, 0);
+    const weekly = await points(51, "week"), monthly = await points(51, "month"), lifetime = await points(51, "all");
+    assert.deepEqual([weekly.total, monthly.total, lifetime.total], [0, promoted ? 1 : 0, promoted ? 22 : 21]);
+    assert.equal((await points(50, "month")).me?.score, -7);
+    if (promoted) {
+      assert.deepEqual([weekly.me?.score, weekly.me?.remaining, weekly.me?.rank], [18, 1, null]);
+      assert.deepEqual([monthly.me?.rank, monthly.me?.score], [1, 22]);
+      assert.deepEqual([lifetime.me?.rank, lifetime.me?.position, lifetime.me?.score], [1, 22, 0]);
+    } else {
+      for (const result of [weekly, monthly, lifetime]) {
+        if (stage === "guest") assert.equal(result.me, null);
+        else assert.equal(result.me?.status, "private");
+      }
     }
     for (const category of ["hitRate", "streak", "achievements", "cheers"] as const) {
       for (const [period, count] of [["week", 9], ["month", 11], ["all", 12]] as const) {
@@ -441,7 +449,8 @@ test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의
         assert.equal(last.me?.position, names.length);
         assert.equal(last.me?.rank, top ? 2 : 1);
         assert.equal((await read(54)).me?.status, "private");
-        if (!promoted) assert.equal(first.me, null);
+        if (stage === "guest") assert.equal(first.me, null);
+        else if (stage === "hidden") assert.equal(first.me?.status, "private");
         else {
           assert.equal(first.me?.rank, top ? 1 : null);
           assert.equal(first.me?.score, category === "hitRate" ? 1 : count);
@@ -456,6 +465,7 @@ test("다섯 부문 세 기간에서 페이지 밖 회원과 상위 게스트의
 });
 
 test("기간 수익은 접수·영수증 개수와 관계없이 유효 정산만 합산하며 미달·손실은 본인만 본다", async () => {
+  await oracle.query("update player_profile set rankings_public=user_id < 'rk30'");
   const owner = accounts[7];
   // 10→30, 5→0, four offsetting pairs (+1, -1), draw 3→3. The
   // first win was accepted before this month, the last loss settles at asOf.
@@ -479,11 +489,7 @@ test("기간 수익은 접수·영수증 개수와 관계없이 유효 정산만
 
   const oldBoards = await Promise.all((["hitRate", "streak", "achievements", "cheers"] as const)
     .map(category => board(category, "week", owner)));
-  const hidden = await board("points", "week", owner);
-  assert.deepEqual([hidden.total, hidden.items, hidden.me?.status, hidden.me?.score], [0, [], "private", 15]);
   const { scope } = await (await profile(owner)).json();
-  await oracle.query("update player_profile set betting_profit_public=true where user_id in ('rk00','rk03','rk04','rk08')");
-  assert.equal((await profile(owner, { scope, bettingProfitPublic: true })).status, 200);
   const first = await board("points", "week", owner);
   assert.equal(first.startsAt, new Date(week).toISOString());
   assert.deepEqual(first.items, [{ nickname: "관중07", avatar: "default", score: 15, rank: 1 }]);
@@ -491,8 +497,8 @@ test("기간 수익은 접수·영수증 개수와 관계없이 유효 정산만
   const monthly = await board("points", "month", owner);
   assert.equal(monthly.startsAt, new Date(month).toISOString());
   assert.equal(monthly.me?.score, 19);
-  assert.equal((await board("points", "all", owner)).me?.status, "private");
-  assert.equal((await board("points", "all")).total, 0);
+  const lifetime = await board("points", "all", owner);
+  assert.deepEqual([lifetime.total, lifetime.me?.rank, lifetime.me?.score], [6, 1, 100]);
   for (const [n, score, remaining, status] of [[0, null, 10, "empty"], [3, -10, 0, "unranked"],
     [4, 18, 1, "unranked"], [8, 0, 0, "unranked"]] as const) {
     const { me, ...visible } = await board("points", "week", accounts[n]);
@@ -502,12 +508,15 @@ test("기간 수익은 접수·영수증 개수와 관계없이 유효 정산만
   assert.equal((await board("points", "week", { ...owner, session: accounts[6].session })).me, null);
   assert.equal((await board("points", "week", { ...owner, guest: true })).me, null);
   assert.equal((await profile(owner, { scope, rankingsPublic: false })).status, 200);
-  await changed(first);
-  assert.equal((await board("points", "week")).total, 0);
+  for (const previous of [first, monthly, lifetime]) {
+    await changed(previous);
+    const hidden = await board("points", previous.period, owner);
+    assert.deepEqual([hidden.total, hidden.me?.status, hidden.me?.score, hidden.me?.rank, hidden.me?.position],
+      [previous.total - 1, "private", previous.me?.score, null, null]);
+    assert.ok(!hidden.items.some(item => item.nickname === "관중07"));
+  }
   await profile(owner, { scope, rankingsPublic: true });
-  assert.deepEqual(await board("points", "week", owner), first);
-  await profile(owner, { scope, bettingProfitPublic: false });
-  assert.deepEqual(await board("points", "week", owner), hidden);
+  for (const previous of [first, monthly, lifetime]) assert.deepEqual(await board("points", previous.period, owner), previous);
   for (const old of oldBoards) assert.deepEqual(await board(old.category, "week", owner), old);
 });
 
@@ -536,11 +545,11 @@ test("로컬 합성 승패를 적중률에 반영해도 포인트 수익과 참�
 });
 
 test("보유액은 미정산 원금만 더하고 환불과 지급이 커밋된 시점에 맞춰 읽는다", async () => {
+  await oracle.query("update player_profile set rankings_public=false where user_id <> 'rk09'");
   const owner = accounts[9];
   await bets(9, Array(10).fill("LOST"));
   await oracle.query(`update "user" set points=100 where id='rk09'`);
   const { scope } = await (await profile(owner)).json();
-  assert.equal((await profile(owner, { scope, holdingsPublic: true })).status, 200);
   const holdings = async (score: number) => {
     const data = await board("points", "all", owner);
     assert.deepEqual(data.items, [{ nickname: "관중09", avatar: "default", score, rank: 1 }]);
@@ -570,21 +579,21 @@ test("보유액은 미정산 원금만 더하고 환불과 지급이 커밋된 �
     await holdings(status === "REFUNDED" ? 100 : 160);
   }
   const profit = await board("points", "week", owner);
-  assert.deepEqual([profit.me?.status, profit.me?.score, profit.me?.rank], ["private", 50, null]);
+  assert.deepEqual([profit.me?.status, profit.me?.score, profit.me?.rank], ["ranked", 50, 1]);
   await oracle.query(`update "user" set points=170 where id='rk09'`);
   await holdings(170);
   assert.deepEqual(await board("points", "week", owner), profit);
-  await profile(owner, { scope, holdingsPublic: false });
+  await profile(owner, { scope, rankingsPublic: false });
 });
 
-test("최고액 비공개·프로필 누락·9경기를 먼저 제외하고 동점과 21번째 회원을 같은 스냅샷으로 조회한다", async () => {
+test("비공개·9경기는 제외하고 프로필 누락 회원과 동점·페이지 경계를 같은 스냅샷으로 조회한다", async () => {
   const viewer = (n: number) => ({ user: { id: id(n) }, session: { token: id(n), expiresAt: new Date(Date.now() + 60000) } });
   await oracle.query(`
     insert into "user"(id,name,email,points)
       select 'rk'||n,'private','rk'||n||'@example.invalid',
         case when n>80 then 2147483647 when n=80 then 0 when n<=61 then 200 else 100 end
       from generate_series(60,83) n;
-    insert into player_profile(user_id,nickname,changed_at,holdings_public)
+    insert into player_profile(user_id,nickname,changed_at,rankings_public)
       select 'rk'||n,'관중'||n,now(),n<>81 from generate_series(60,82) n;
     insert into session(id,user_id,token,updated_at,expires_at)
       select id,id,id,now(),now()+interval '1 day' from "user" where id between 'rk60' and 'rk83'`);
@@ -592,23 +601,23 @@ test("최고액 비공개·프로필 누락·9경기를 먼저 제외하고 동�
   const read = (n: number, first?: Rankings) => board("points", "all", viewer(n), first);
   const first = await read(80);
   const next = await read(80, first);
-  assert.deepEqual([first.total, first.items.length, next.total, next.items.length], [21, 20, 21, 1]);
-  const names = Array.from({ length: 21 }, (_, i) => "관중" + (60 + i));
+  assert.deepEqual([first.total, first.items.length, next.total, next.items.length], [22, 20, 22, 2]);
+  const names = ["관객", ...Array.from({ length: 21 }, (_, i) => "관중" + (60 + i))];
   assert.deepEqual([...first.items, ...next.items].map(r => r.nickname), names);
-  assert.deepEqual(first.items.slice(0, 3).map(r => [r.rank, r.score]), [[1, 200], [1, 200], [3, 100]]);
+  assert.deepEqual(first.items.slice(0, 4).map(r => [r.rank, r.score]), [[1, 2147483647], [2, 200], [2, 200], [4, 100]]);
   assert.deepEqual(first.me, { nickname: "관중80", avatar: "default", score: 0,
-    status: "ranked", rank: 21, position: 21, remaining: 0 });
+    status: "ranked", rank: 22, position: 22, remaining: 0 });
   assert.deepEqual(next.me, first.me);
   assert.equal((await read(81)).me?.status, "private");
-  assert.equal((await read(83)).me?.status, "private");
+  assert.equal((await read(83)).me?.rank, 1);
   assert.equal((await read(82)).me?.remaining, 1);
-  assert.equal((await board("points", "week", viewer(60))).me?.status, "private");
+  assert.equal((await board("points", "week", viewer(60))).me?.status, "ranked");
   await oracle.query(`update "user" set points=999999 where id='rk81'`);
   assert.deepEqual(await read(80), first);
   const writer = await oracle.connect();
   try {
     await writer.query("begin");
-    await writer.query("update player_profile set holdings_public=false where user_id='rk60'");
+    await writer.query("update player_profile set rankings_public=false where user_id='rk60'");
     assert.deepEqual(await read(80), first);
     assert.deepEqual(await read(80, first), next);
     await writer.query("commit");
@@ -618,8 +627,8 @@ test("최고액 비공개·프로필 누락·9경기를 먼저 제외하고 동�
   await changed(first);
   const updated = await read(80);
   assert.deepEqual([updated.total, updated.items.length, updated.me?.score, updated.me?.rank, updated.me?.position],
-    [20, 20, 0, 20, 20]);
-  assert.deepEqual(updated.items.map(r => r.nickname), names.slice(1));
+    [21, 20, 0, 21, 21]);
+  assert.deepEqual(updated.items.map(r => r.nickname), names.filter(name => name !== "관중60").slice(0, 20));
   assert.equal((await read(60)).me?.status, "private");
 
   // The tenth settlement changes eligibility after the first-page cutoff.
@@ -631,5 +640,33 @@ test("최고액 비공개·프로필 누락·9경기를 먼저 제외하고 동�
   await oracle.query(`update "user" set points=points-1 where id='rk82'`);
   assert.equal((await request("points", "all", viewer(82), nine, now + 3)).status, 409);
   const fresh = await (await request("points", "all", viewer(82), undefined, now + 3)).json();
-  assert.deepEqual([fresh.total, fresh.me.score, fresh.me.rank, fresh.me.remaining], [21, 2147483646, 1, 0]);
+  assert.deepEqual([fresh.total, fresh.me.score, fresh.me.rank, fresh.me.remaining], [22, 2147483646, 2, 0]);
+  const missing = await (await profile(viewer(83))).json();
+  assert.equal(missing.rankingsPublic, true);
+  assert.equal((await read(83)).me?.rank, 1);
+});
+
+test("8가지 기존 설정에서 세 기간의 금액 순위와 9·10경기 경계는 랭킹 공개만 따른다", async () => {
+  await oracle.query("update player_profile set rankings_public=false");
+  for (let mask = 0; mask < 9; mask++) {
+    const n = 10 + mask;
+    await oracle.query(`update player_profile set rankings_public=$2,betting_profit_public=$3,holdings_public=$4
+      where user_id=$1`, [id(n), mask >= 4, Boolean(mask & 2), Boolean(mask & 1)]);
+    await oracle.query('update "user" set points=$2 where id=$1', [id(n), 200 - mask]);
+    await bets(n, Array(mask === 8 ? 9 : 10).fill("WON"));
+  }
+  for (const period of ["week", "month", "all"] as const) {
+    const rows = [14, 15, 16, 17].map((n, i) => ({
+      nickname: "관중" + n, avatar: "default", rank: period === "all" ? i + 1 : 1, score: period === "all" ? 196 - i : 20,
+    }));
+    for (let n = 10; n <= 18; n++) {
+      const { total, items, me } = await board("points", period, accounts[n]);
+      assert.equal(total, 4);
+      assert.deepEqual(items, rows);
+      assert.deepEqual([me?.status, me?.rank, me?.position, me?.remaining], [
+        n < 14 ? "private" : n === 18 ? "unranked" : "ranked",
+        rows[n - 14]?.rank ?? null, n >= 14 && n < 18 ? n - 13 : null, n === 18 ? 1 : 0,
+      ]);
+    }
+  }
 });

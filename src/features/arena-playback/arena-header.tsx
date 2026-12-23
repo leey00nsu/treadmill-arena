@@ -22,7 +22,8 @@ export function HeaderAccount({ children }: { children: ReactNode }) {
   return slot && createPortal(children, slot);
 }
 
-export function ArenaHeader({ path, accountRef }: {
+export function ArenaHeader({ path, accountRef, account }: {
+  account: ReactNode;
   path: string;
   accountRef: Ref<HTMLDivElement>;
 }) {
@@ -48,7 +49,7 @@ export function ArenaHeader({ path, accountRef }: {
       </nav>
       <div className={styles.actions}>
         <ArenaSettings path={path} />
-        <div ref={accountRef} className={styles.account} />
+        <div className={styles.account}>{account}<div ref={accountRef} /></div>
       </div>
     </PixelPanel>
   );

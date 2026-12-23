@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: treadmill-arena
 - **브랜치**: `feat/261223042456RBUUFS-account-continuity`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261223042456RBUUFS-account-continuity/decisions.md
+- **Feature 리뷰 Decision**: 결정: changes_requested — 복귀 경합, 느린 저장, 홈 신호와 장착 상태, 문서 정합성
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 67bd3bc412aa18c38d50f4b330921d597b0f3b4e
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 73df98d259ba043847614a40c3bc9d3bfbf4406d
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,55 @@
 
 ---
 
+- [DONE][PRD-UI-PROFILE] T-261223042456RBUUFS-account-continuity-01 공통 아바타와 프로필 복귀 상태 유지
+  - Date: 2026-12-23
+  - Acceptance:
+    - AC-1~3 페이지 이동과 탭 전환 중 표시 유지 및 세션 변경 시 개인 정보 차단
+    - 확인 결과 · 공용 셸 사진·입력·스크롤 유지, 두 탭 쿠키 교체·지연·401·503·만료 확인. Chrome 500ms 지연 회원 823·게스트 850프레임 이상 없음, 신호 누락 시 노출·쓰기 0건. 30초 유휴 각 6건, 저장소 변화 없음, 쿼리 13·인증 8·lint·타입 통과.
+  - Checklist:
+    - [x] 세션 신호 분리와 헤더 사진 유지, 프로필 편집 보존, 두 탭 및 지연 응답 검증
+    - [x] 변경 신호 누락·저장소·캐시·추가 폴링 확인, 공용 헤더 디자인 지침 및 토큰·워크벤치 영향 검토
+  - Docs:
+    - docs:prd/authentication-overview.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-SHOP] T-261223042456RBUUFS-account-continuity-02 아이템 상점 조합 수 안내 제거
+  - Date: 2026-12-23
+  - Acceptance:
+    - AC-4 종류별 개수와 상점 동작 유지
+    - 확인 결과 · 390·1280px Chrome에서 조합 문구 제거와 아바타 39·칭호 96 확인. 필터, 미리보기, 구매, 자동 장착·재장착, 새로고침, lint·타입·diff 검사 통과.
+  - Checklist:
+    - [x] 동적 곱셈 문구 제거 및 390px·1280px 확인
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-UI-RANKINGS] T-261223042456RBUUFS-account-continuity-03 전 부문 랭킹 공개 설정과 안내 통합
+  - Date: 2026-12-23
+  - Acceptance:
+    - AC-5~7 기존 8조합과 신규·전환·게스트, 공개 변경과 복구를 검증
+    - 확인 결과 · 기존 8조합·신규·전환·게스트와 9/10경기, 탭 간 저장·실패·응답 유실·4.5초 지연, 세 기간과 SQL 결과 일치. 격리 PG17 프로필 10·랭킹 15 및 전체 자동 테스트 575건 통과.
+  - Checklist:
+    - [x] 저장·읽기·공개 필터·안내 통합 및 격리 PG17, 두 탭, 전체 계약 확인
+    - [x] 저장 전 실패와 응답 유실을 분리 검증하고 디자인 지침·공용 스위치·토큰·워크벤치 영향 검토
+  - Docs:
+    - docs:prd/treadmill-arena-prd.md
+    - docs:prd/authentication-overview.md
+    - docs:prd/local-dev-tools.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +138,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +149,16 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm lint` | 2026-12-23 | PASS 경고 1건 |
+| `pnpm typecheck` | 2026-12-23 | PASS 타입 검사 |
+| `pnpm build` | 2026-12-23 | PASS Edge Runtime 경고 8건 |
+| `pnpm test:auth` | 2026-12-23 | PASS 9건 |
+| `pnpm test:props` | 2026-12-23 | PASS 33건 |
+| `pnpm test:race` | 2026-12-23 | PASS 477+9건 |
+| `pnpm test:wallet` | 2026-12-23 | PASS 41건 |
+| `pnpm test:betting` | 2026-12-23 | PASS 6건 |
+| `pnpm test:profile:db` | 2026-12-23 | PASS 10건 |
+| `pnpm exec tsx --conditions=react-server --test tests/rankings-api.test.ts tests/rankings-db.test.ts` | 2026-12-23 | PASS 15건 |
 
-완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+[변경 전후 화면과 검증](artifacts/change-report.html)
+<!-- lee-spec-kit:workflow-sync sha256:de3215b45dcf08c546ee577bc9dcd888e34ada11f1ef81f5302860ee88d6e144 -->
